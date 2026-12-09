@@ -14,7 +14,7 @@ namespace Jadyx {
 enum class Ps2Page : unsigned { Graphics, Audio, Controls, System, Saves, Count };
 enum class Ps2Value : unsigned { Toggle, Resolution, Aspect, Percent, Milliseconds, File, Binding,
     TextureFilter, PresentFilter, Deinterlace, Dither, BlendAccuracy, TexturePreload, CAS, Anisotropy,
-    AudioSync, AudioExpansion, EERate, EESkip, Speed, ControllerType, Rounding, CompressionType, CompressionLevel, MacroTrigger, MacroTarget, Frames, Hotkey, MacroBank, UsbDevice, UsbSubtype, CreateCard, CreateHdd, BackupCard, DnsMode, Octet, ShotSize, ShotFormat, Pixels, SpriteLevel, ClutMode, GpuClut, AutoFlush, InsideRt, DepthLimit, RoundSprite, DirtyBilinear, HalfPixel, NativeScale, TvShader, HwDownload, GsCompression, TriFilter, SignedOffset, Alignment, Seconds, Integer, OsdPosition, AudioBackend, AudioBlock, AudioSignedPercent, RtcYear, FmvAspect, WheelDamping, AudioEndpoint };
+    AudioSync, AudioExpansion, EERate, EESkip, Speed, ControllerType, Rounding, CompressionType, CompressionLevel, MacroTrigger, MacroTarget, Frames, Hotkey, MacroBank, UsbDevice, UsbSubtype, CreateCard, CreateHdd, BackupCard, DnsMode, Octet, ShotSize, ShotFormat, Pixels, SpriteLevel, ClutMode, GpuClut, AutoFlush, InsideRt, DepthLimit, RoundSprite, DirtyBilinear, HalfPixel, NativeScale, TvShader, HwDownload, GsCompression, TriFilter, SignedOffset, Alignment, Seconds, Integer, OsdPosition, AudioBackend, AudioBlock, AudioSignedPercent, RtcYear, FmvAspect, WheelDamping, AudioEndpoint, TenthsPercent };
 struct Ps2Row {
     Ps2Page page;
     const char* section;
@@ -27,7 +27,7 @@ struct Ps2Row {
     unsigned macro{}; // 0 = standard bindings, 1..16 = a specific macro
 };
 // Explicit element type avoids a deduction-guide pack with over a thousand rows.
-inline constexpr std::array<Ps2Row, 1442> Ps2Rows{
+inline constexpr std::array<Ps2Row, 1478> Ps2Rows{
     Ps2Row{Ps2Page::Graphics,"Graphics","SyncToHostRefreshRate",L"Sync to host refresh rate",L"Sincronizar à frequência da tela",Ps2Value::Toggle,0,1,1},
     Ps2Row{Ps2Page::Graphics,"Graphics","UseVSyncForTiming",L"Use host VSync timing",L"Usar temporização VSync do host",Ps2Value::Toggle,0,1,1},
     Ps2Row{Ps2Page::Graphics,"Graphics","SoftwareMipmaps",L"Software renderer mipmapping",L"Mipmapping por software",Ps2Value::Toggle,0,1,1},
@@ -1381,10 +1381,46 @@ inline constexpr std::array<Ps2Row, 1442> Ps2Rows{
     Ps2Row{Ps2Page::System,"USB","USBPort1SteeringDeadzone",L"USB 1 · Steering deadzone",L"USB 1 · Zona morta do volante",Ps2Value::Percent,0,100,1},
     Ps2Row{Ps2Page::System,"USB","USBPort1SteeringCurveExponent",L"USB 1 · Steering damping",L"USB 1 · Amortecimento do volante",Ps2Value::WheelDamping,0,3,1},
     Ps2Row{Ps2Page::System,"USB","USBPort1FfbDropoutWorkaround",L"USB 1 · Force feedback dropout workaround",L"USB 1 · Correção de falhas do force feedback",Ps2Value::Toggle,0,1,1},
+    Ps2Row{Ps2Page::System,"USB","USBPort1input_latency",L"USB 1 · Input latency",L"USB 1 · Latência de entrada",Ps2Value::Milliseconds,1,1000,1},
+    Ps2Row{Ps2Page::System,"USB","USBPort1output_latency",L"USB 1 · Output latency",L"USB 1 · Latência de saída",Ps2Value::Milliseconds,1,1000,1},
+    Ps2Row{Ps2Page::System,"USB","USBPort1custom_config",L"USB 1 · Manual screen setup",L"USB 1 · Configuração manual da tela",Ps2Value::Toggle,0,1,1},
+    Ps2Row{Ps2Page::System,"USB","USBPort1cursor_scale",L"USB 1 · Crosshair size",L"USB 1 · Tamanho da mira",Ps2Value::Percent,1,1000,1},
+    Ps2Row{Ps2Page::System,"USB","USBPort1scale_x",L"USB 1 · X sensitivity",L"USB 1 · Sensibilidade X",Ps2Value::TenthsPercent,0,2000,1},
+    Ps2Row{Ps2Page::System,"USB","USBPort1scale_y",L"USB 1 · Y sensitivity",L"USB 1 · Sensibilidade Y",Ps2Value::TenthsPercent,0,2000,1},
+    Ps2Row{Ps2Page::System,"USB","USBPort1center_x",L"USB 1 · Screen center X",L"USB 1 · Centro X da tela",Ps2Value::Pixels,0,1024,1},
+    Ps2Row{Ps2Page::System,"USB","USBPort1center_y",L"USB 1 · Screen center Y",L"USB 1 · Centro Y da tela",Ps2Value::Pixels,0,1024,1},
+    Ps2Row{Ps2Page::System,"USB","USBPort1screen_width",L"USB 1 · Screen width",L"USB 1 · Largura da tela",Ps2Value::Pixels,1,1024,1},
+    Ps2Row{Ps2Page::System,"USB","USBPort1screen_height",L"USB 1 · Screen height",L"USB 1 · Altura da tela",Ps2Value::Pixels,1,1024,1},
+    Ps2Row{Ps2Page::System,"USB","USBPort1invert_x_axis",L"USB 1 · Invert X axis",L"USB 1 · Inverter eixo X",Ps2Value::Toggle,0,1,1},
+    Ps2Row{Ps2Page::System,"USB","USBPort1invert_y_axis",L"USB 1 · Invert Y axis",L"USB 1 · Inverter eixo Y",Ps2Value::Toggle,0,1,1},
+    Ps2Row{Ps2Page::System,"USB","USBPort1invert_z_axis",L"USB 1 · Invert Z axis",L"USB 1 · Inverter eixo Z",Ps2Value::Toggle,0,1,1},
+    Ps2Row{Ps2Page::System,"USB","USBPort1limit_z_axis",L"USB 1 · Z axis limit",L"USB 1 · Limite do eixo Z",Ps2Value::Integer,100,4095,1},
+    Ps2Row{Ps2Page::System,"USB","USBPort1Passthrough",L"USB 1 · Axes passthrough",L"USB 1 · Eixos sem processamento",Ps2Value::Toggle,0,1,1},
+    Ps2Row{Ps2Page::System,"USB","USBPort1power_notches",L"USB 1 · Power notches",L"USB 1 · Níveis de aceleração",Ps2Value::Integer,3,6,1},
+    Ps2Row{Ps2Page::System,"USB","USBPort1brake_notches",L"USB 1 · Brake notches",L"USB 1 · Níveis de frenagem",Ps2Value::Integer,5,8,1},
+    Ps2Row{Ps2Page::System,"USB","USBPort1TurntableMultiplier",L"USB 1 · Turntable multiplier",L"USB 1 · Multiplicador do toca-discos",Ps2Value::Integer,0,512,1},
     Ps2Row{Ps2Page::System,"USB","USBPort2SteeringSmoothing",L"USB 2 · Steering smoothing",L"USB 2 · Suavização do volante",Ps2Value::Percent,0,100,1},
     Ps2Row{Ps2Page::System,"USB","USBPort2SteeringDeadzone",L"USB 2 · Steering deadzone",L"USB 2 · Zona morta do volante",Ps2Value::Percent,0,100,1},
     Ps2Row{Ps2Page::System,"USB","USBPort2SteeringCurveExponent",L"USB 2 · Steering damping",L"USB 2 · Amortecimento do volante",Ps2Value::WheelDamping,0,3,1},
     Ps2Row{Ps2Page::System,"USB","USBPort2FfbDropoutWorkaround",L"USB 2 · Force feedback dropout workaround",L"USB 2 · Correção de falhas do force feedback",Ps2Value::Toggle,0,1,1},
+    Ps2Row{Ps2Page::System,"USB","USBPort2input_latency",L"USB 2 · Input latency",L"USB 2 · Latência de entrada",Ps2Value::Milliseconds,1,1000,1},
+    Ps2Row{Ps2Page::System,"USB","USBPort2output_latency",L"USB 2 · Output latency",L"USB 2 · Latência de saída",Ps2Value::Milliseconds,1,1000,1},
+    Ps2Row{Ps2Page::System,"USB","USBPort2custom_config",L"USB 2 · Manual screen setup",L"USB 2 · Configuração manual da tela",Ps2Value::Toggle,0,1,1},
+    Ps2Row{Ps2Page::System,"USB","USBPort2cursor_scale",L"USB 2 · Crosshair size",L"USB 2 · Tamanho da mira",Ps2Value::Percent,1,1000,1},
+    Ps2Row{Ps2Page::System,"USB","USBPort2scale_x",L"USB 2 · X sensitivity",L"USB 2 · Sensibilidade X",Ps2Value::TenthsPercent,0,2000,1},
+    Ps2Row{Ps2Page::System,"USB","USBPort2scale_y",L"USB 2 · Y sensitivity",L"USB 2 · Sensibilidade Y",Ps2Value::TenthsPercent,0,2000,1},
+    Ps2Row{Ps2Page::System,"USB","USBPort2center_x",L"USB 2 · Screen center X",L"USB 2 · Centro X da tela",Ps2Value::Pixels,0,1024,1},
+    Ps2Row{Ps2Page::System,"USB","USBPort2center_y",L"USB 2 · Screen center Y",L"USB 2 · Centro Y da tela",Ps2Value::Pixels,0,1024,1},
+    Ps2Row{Ps2Page::System,"USB","USBPort2screen_width",L"USB 2 · Screen width",L"USB 2 · Largura da tela",Ps2Value::Pixels,1,1024,1},
+    Ps2Row{Ps2Page::System,"USB","USBPort2screen_height",L"USB 2 · Screen height",L"USB 2 · Altura da tela",Ps2Value::Pixels,1,1024,1},
+    Ps2Row{Ps2Page::System,"USB","USBPort2invert_x_axis",L"USB 2 · Invert X axis",L"USB 2 · Inverter eixo X",Ps2Value::Toggle,0,1,1},
+    Ps2Row{Ps2Page::System,"USB","USBPort2invert_y_axis",L"USB 2 · Invert Y axis",L"USB 2 · Inverter eixo Y",Ps2Value::Toggle,0,1,1},
+    Ps2Row{Ps2Page::System,"USB","USBPort2invert_z_axis",L"USB 2 · Invert Z axis",L"USB 2 · Inverter eixo Z",Ps2Value::Toggle,0,1,1},
+    Ps2Row{Ps2Page::System,"USB","USBPort2limit_z_axis",L"USB 2 · Z axis limit",L"USB 2 · Limite do eixo Z",Ps2Value::Integer,100,4095,1},
+    Ps2Row{Ps2Page::System,"USB","USBPort2Passthrough",L"USB 2 · Axes passthrough",L"USB 2 · Eixos sem processamento",Ps2Value::Toggle,0,1,1},
+    Ps2Row{Ps2Page::System,"USB","USBPort2power_notches",L"USB 2 · Power notches",L"USB 2 · Níveis de aceleração",Ps2Value::Integer,3,6,1},
+    Ps2Row{Ps2Page::System,"USB","USBPort2brake_notches",L"USB 2 · Brake notches",L"USB 2 · Níveis de frenagem",Ps2Value::Integer,5,8,1},
+    Ps2Row{Ps2Page::System,"USB","USBPort2TurntableMultiplier",L"USB 2 · Turntable multiplier",L"USB 2 · Multiplicador do toca-discos",Ps2Value::Integer,0,512,1},
     Ps2Row{Ps2Page::System,"Hotkeys","ToggleFrameLimit",L"Hotkey · Frame limiter",L"Atalho · Limite de quadros",Ps2Value::Hotkey,0,36,1},
     Ps2Row{Ps2Page::System,"Hotkeys","ToggleTurbo",L"Hotkey · Toggle fast-forward",L"Atalho · Alternar avanço rápido",Ps2Value::Hotkey,0,36,1},
     Ps2Row{Ps2Page::System,"Hotkeys","HoldTurbo",L"Hotkey · Hold fast-forward",L"Atalho · Manter avanço rápido",Ps2Value::Hotkey,0,36,1},
@@ -1689,6 +1725,7 @@ inline std::wstring Ps2SettingLabel(std::size_t index, int value, bool pt) {
     case Ps2Value::Toggle: return value ? (pt ? L"Ativado" : L"On") : (pt ? L"Desativado" : L"Off");
     case Ps2Value::Resolution: return std::to_wstring(value) + L"x";
     case Ps2Value::Percent: return std::to_wstring(value) + L"%";
+    case Ps2Value::TenthsPercent: return std::to_wstring(value/10)+(pt?L",":L".")+std::to_wstring(value%10)+L"%";
     case Ps2Value::Milliseconds: return std::to_wstring(value) + L" ms";
     case Ps2Value::File: case Ps2Value::AudioEndpoint: return {};
     case Ps2Value::BackupCard: return {};
