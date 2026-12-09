@@ -158,7 +158,9 @@ inline int RunNativePs2(const winrt::Windows::UI::Core::CoreWindow& window,
             Gamepad menu_owner{nullptr};
             bool menu_open = false;
             bool quick_settings = false;
-            unsigned detail_page=0, detail_offset=0;
+            unsigned detail_page=0, detail_offset=0, rank_offset=0;
+            bool rank_entries=false, rank_top=false;
+            auto rank_refresh=Clock::now();
             bool confirm = false;
             bool resume_after_release = false;
             using DiscPickerOperation = winrt::Windows::Foundation::IAsyncOperation<winrt::Windows::Storage::StorageFile>;
@@ -173,7 +175,8 @@ inline int RunNativePs2(const winrt::Windows::UI::Core::CoreWindow& window,
                     ((static_cast<uint32_t>(selected) & 8u) << 10) |
                     (static_cast<uint32_t>(slot) << 4) | (static_cast<uint32_t>(notice) << 8) |
                     (language << 11) | (quick_settings ? (1u << 14) : 0u) |
-                    (detail_page << 15) | (detail_offset << 17)) : 0u;
+                    (detail_page << 15) | (rank_entries && detail_page==3 ?
+                        ((1u<<31) | (rank_top?(1u<<30):0u) | ((detail_offset&255u)<<17) | ((rank_offset&31u)<<25)) : (detail_offset << 17))) : 0u;
                 if (!menu_overlay(snapshot)) WriteDiag("PS2: menu overlay rejected");
             };
             const auto submit = [&](int command, int argument = -1) {
@@ -322,7 +325,8 @@ inline int RunNativePs2(const winrt::Windows::UI::Core::CoreWindow& window,
                             menu_owner = pad;
                             menu_open = true;
                             quick_settings = false;
-                            detail_page=detail_offset=0;
+                            detail_page=detail_offset=rank_offset=0;
+                            rank_entries=rank_top=false;
                             selected = 0;
                             submit(UAIBRAIN_PS2_MENU_PAUSE);
                             continue;
@@ -334,6 +338,22 @@ inline int RunNativePs2(const winrt::Windows::UI::Core::CoreWindow& window,
                         }
                         if (pad != menu_owner) continue;
                         if(detail_page && !chord_edge) {
+                            if(detail_page==3 && rank_entries) {
+                                if(pressed(GamepadButtons::B)) {
+                                    rank_entries=false; rank_offset=0; refresh_menu();
+                                } else if(pressed(GamepadButtons::Y)) {
+                                    rank_top=!rank_top; rank_offset=0; refresh_menu();
+                                } else if(pressed(GamepadButtons::DPadUp) || pressed(GamepadButtons::DPadLeft)) {
+                                    const unsigned step=pressed(GamepadButtons::DPadLeft)?7u:1u;
+                                    rank_offset=rank_offset>step?rank_offset-step:0u; refresh_menu();
+                                } else if(pressed(GamepadButtons::DPadDown) || pressed(GamepadButtons::DPadRight)) {
+                                    rank_offset=std::min(31u,rank_offset+(pressed(GamepadButtons::DPadRight)?7u:1u)); refresh_menu();
+                                }
+                                continue;
+                            }
+                            if(detail_page==3 && pressed(GamepadButtons::A)) {
+                                rank_entries=true; rank_top=false; rank_offset=0; refresh_menu(); continue;
+                            }
                             if(pressed(GamepadButtons::B)) {
                                 detail_page=detail_offset=0; notice=0; refresh_menu();
                             } else if(pressed(GamepadButtons::DPadUp) || pressed(GamepadButtons::DPadLeft)) {
@@ -341,7 +361,7 @@ inline int RunNativePs2(const winrt::Windows::UI::Core::CoreWindow& window,
                                 detail_offset=detail_offset>step?detail_offset-step:0u; refresh_menu();
                             } else if(pressed(GamepadButtons::DPadDown) || pressed(GamepadButtons::DPadRight)) {
                                 const unsigned step=pressed(GamepadButtons::DPadRight)?7u:1u;
-                                detail_offset=std::min(32767u,detail_offset+step); refresh_menu();
+                                detail_offset=std::min(detail_page==3?255u:32767u,detail_offset+step); refresh_menu();
                             }
                             continue;
                         }
@@ -395,6 +415,10 @@ inline int RunNativePs2(const winrt::Windows::UI::Core::CoreWindow& window,
                     }
                 }
                 const auto now = Clock::now();
+                if(menu_open && detail_page==3 && rank_entries && !pending && !exit_requested && now>=rank_refresh) {
+                    rank_refresh=now+std::chrono::milliseconds(350);
+                    refresh_menu();
+                }
                 const bool startup_expired = !saw_active && now >= startup_deadline;
                 if (!exit_requested && (window_closed || startup_expired ||
                                         exit_chord)) {

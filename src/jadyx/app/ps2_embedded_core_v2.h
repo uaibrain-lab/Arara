@@ -86,7 +86,9 @@ UAIBRAIN_PS2_CORE_ENTRY int uaibrain_ps2_core_menu_paused_v2(void);
 // 11..12 language (0 English,1 Portuguese,2 Spanish); bit 13 is the high row bit.
 // Bit 14 selects session quick settings. Main rows 0..15; quick rows 0..11.
 // Bits 15..16 select detail page (1 properties, 2 achievements, 3 leaderboards).
-// Bits 17..31 are the detail list scroll offset. Zero hides.
+// Bits 17..31 are the detail list offset, except leaderboard entry mode:
+// bit 31 opens entries, bit 30 selects top scores, bits 17..24 board index,
+// bits 25..29 entry scroll offset. Zero hides.
 UAIBRAIN_PS2_CORE_ENTRY int uaibrain_ps2_core_menu_overlay_v2(uint32_t snapshot);
 // Same pending/result protocol. Caller supplies a user-selected native path;
 // the engine verifies accessibility and disc format, then uses ChangeDisc.
