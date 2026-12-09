@@ -1370,10 +1370,10 @@ inline constexpr std::array<Ps2Row, 1440> Ps2Rows{
     Ps2Row{Ps2Page::System,"Network","HddFile",L"Internal HDD image (.raw)",L"Imagem HDD interno (.raw)",Ps2Value::File,0,0,1},
     Ps2Row{Ps2Page::System,"Network","",L"Create HDD image (A)",L"Criar imagem HDD (A)",Ps2Value::CreateHdd,0,5,1},
     Ps2Row{Ps2Page::System,"USB","USBPort1Type",L"USB 1 · device",L"USB 1 · dispositivo",Ps2Value::UsbDevice,0,18,1},
-    Ps2Row{Ps2Page::System,"USB","USBPort1Subtype",L"USB 1 · subtype index",L"USB 1 · índice do subtipo",Ps2Value::UsbSubtype,0,15,1},
+    Ps2Row{Ps2Page::System,"USB","USBPort1Subtype",L"USB 1 · subtype",L"USB 1 · subtipo",Ps2Value::UsbSubtype,0,15,1},
     Ps2Row{Ps2Page::System,"USB","USBPort1Image",L"USB 1 · disk image",L"USB 1 · imagem de disco",Ps2Value::File,0,0,1},
     Ps2Row{Ps2Page::System,"USB","USBPort2Type",L"USB 2 · device",L"USB 2 · dispositivo",Ps2Value::UsbDevice,0,18,1},
-    Ps2Row{Ps2Page::System,"USB","USBPort2Subtype",L"USB 2 · subtype index",L"USB 2 · índice do subtipo",Ps2Value::UsbSubtype,0,15,1},
+    Ps2Row{Ps2Page::System,"USB","USBPort2Subtype",L"USB 2 · subtype",L"USB 2 · subtipo",Ps2Value::UsbSubtype,0,15,1},
     Ps2Row{Ps2Page::System,"USB","USBPort2Image",L"USB 2 · disk image",L"USB 2 · imagem de disco",Ps2Value::File,0,0,1},
     Ps2Row{Ps2Page::System,"USB","USBPort1SteeringSmoothing",L"USB 1 · Steering smoothing",L"USB 1 · Suavização do volante",Ps2Value::Percent,0,100,1},
     Ps2Row{Ps2Page::System,"USB","USBPort1SteeringDeadzone",L"USB 1 · Steering deadzone",L"USB 1 · Zona morta do volante",Ps2Value::Percent,0,100,1},
@@ -1537,7 +1537,56 @@ inline std::string SerializePs2Graphics(const Ps2GraphicsSettings& s) {
     }
     return out;
 }
+struct Ps2UsbCatalogue {
+    std::array<std::vector<std::wstring>, 19> subtypes;
+    std::array<bool, 19> available{};
+};
+inline std::size_t Ps2UsbRow(std::size_t index, Ps2Value type) {
+    if (index >= Ps2Rows.size()) return Ps2Rows.size();
+    const std::string_view key = Ps2Rows[index].key;
+    if (!key.starts_with("USBPort1") && !key.starts_with("USBPort2")) return Ps2Rows.size();
+    for (std::size_t k=0; k<Ps2Rows.size(); ++k)
+        if (Ps2Rows[k].type == type && std::string_view(Ps2Rows[k].key).substr(0,8) == key.substr(0,8))
+            return k;
+    return Ps2Rows.size();
+}
+inline int Ps2EffectiveUsbType(const Ps2GraphicsSettings& current, const Ps2GraphicsSettings& global,
+                               bool per_game, std::size_t index) {
+    const auto k=Ps2UsbRow(index,Ps2Value::UsbDevice);
+    if(k>=Ps2Rows.size()) return -1;
+    return per_game && current.values[k]<0 ? global.values[k] : current.values[k];
+}
+inline bool CyclePs2UsbSubtype(Ps2GraphicsSettings& current, const Ps2GraphicsSettings& global,
+                               bool per_game, const Ps2UsbCatalogue& catalogue, std::size_t index, bool previous) {
+    const int type=Ps2EffectiveUsbType(current,global,per_game,index);
+    if(type<0 || type>=static_cast<int>(catalogue.subtypes.size()) || !catalogue.available[type]) return false;
+    const int count=static_cast<int>(catalogue.subtypes[type].size());
+    auto& value=current.values[index];
+    if(count==0) {value=-1;return true;}
+    const int position=value>=0 && value<count?value+1:0;
+    value=(position+(previous?count:1))%(count+1)-1;
+    return true;
+}
+inline std::wstring Ps2UsbSubtypeLabel(const Ps2GraphicsSettings& current, const Ps2GraphicsSettings& global,
+                                      bool per_game, const Ps2UsbCatalogue& catalogue, std::size_t index, bool pt) {
+    const int type=Ps2EffectiveUsbType(current,global,per_game,index);
+    if(type<0) return pt?L"Selecione o dispositivo":L"Select device first";
+    if(type>=static_cast<int>(catalogue.subtypes.size()) || !catalogue.available[type])
+        return pt?L"Motor indisponível":L"Engine unavailable";
+    const auto& labels=catalogue.subtypes[type];
+    if(labels.empty()) return pt?L"Sem subtipos":L"No subtypes";
+    const int value=current.values[index];
+    if(value<0) return per_game?(pt?L"Seguir global":L"Follow global"):(pt?L"Padrão do motor":L"Engine default");
+    if(static_cast<std::size_t>(value)>=labels.size()) return pt?L"Inválido · ajustar":L"Invalid · change";
+    return labels[value];
+}
 inline Ps2GraphicsSettings MergePs2Settings(Ps2GraphicsSettings base, const Ps2GraphicsSettings& game) {
+    // Subtype indices belong to one device, never inherit an unrelated type's subtype.
+    for (std::size_t k=0; k<Ps2Rows.size(); ++k) {
+        if(Ps2Rows[k].type!=Ps2Value::UsbDevice || game.values[k]<0 || game.values[k]==base.values[k]) continue;
+        const auto sub=Ps2UsbRow(k,Ps2Value::UsbSubtype);
+        if(sub<Ps2Rows.size()) base.values[sub]=-1;
+    }
     for (std::size_t k=0; k<Ps2Rows.size(); ++k) {
         if (game.values[k] >= Ps2Rows[k].min && game.values[k] <= Ps2Rows[k].max) base.values[k] = game.values[k];
         if (!game.files[k].empty()) base.files[k] = game.files[k];

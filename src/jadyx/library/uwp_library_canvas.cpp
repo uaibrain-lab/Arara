@@ -3146,6 +3146,8 @@ private:
                             (pt ? L"Importar pelo Portal" : L"Import via Portal")) :
                             view.page.ps2_per_game ? (pt ? L"Seguir global" : L"Follow global") : (pt ? L"Manter atual" : L"Keep current");
                     }
+                    if (row.type == Ps2Value::UsbSubtype)
+                        value = Ps2UsbSubtypeLabel(settings,view.page.ps2_global_graphics,view.page.ps2_per_game,view.page.ps2_usb_catalogue,k,pt);
                     if (row.type == Ps2Value::MacroBank) value = Ps2SettingLabel(k, static_cast<int>(view.page.ps2_macro_bank), pt);
                     else if (row.type == Ps2Value::CreateCard) value = Ps2SettingLabel(k, static_cast<int>(view.page.ps2_card_create_type), pt);
                     else if (row.type == Ps2Value::CreateHdd) value = Ps2SettingLabel(k, static_cast<int>(view.page.ps2_hdd_create_type), pt);

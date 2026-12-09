@@ -132,6 +132,8 @@ struct GameOptionsPage {
     bool foreign{}; ///< Foreign engines must never open Switch-specific managers.
     bool ps2{};
     Ps2GraphicsSettings ps2_graphics;
+    Ps2GraphicsSettings ps2_global_graphics;
+    Ps2UsbCatalogue ps2_usb_catalogue;
     bool ps2_per_game{};
     bool ps2_settings_loaded{}; ///< Do not persist defaults after a failed read.
     std::vector<std::string> ps2_bios_files;
