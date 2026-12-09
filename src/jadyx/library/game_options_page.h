@@ -15,13 +15,14 @@
 #include "jadyx/i18n/localization.h"
 #include "jadyx/ui/ui_icon.h"
 #include "jadyx/library/ps2_graphics_settings.h"
+#include "jadyx/library/gow3_graphics_settings.h"
 
 namespace Jadyx {
 
 /// Pulse's pane shows the kept session and Remove's what deleting the game takes with it. Both
 /// act in place and only on a second confirmation. Graphics' pane holds the game's own graphics
 /// settings (graphics_page.h), changed in place like Settings > Graphics.
-enum class GameOption : std::uint8_t { Cheats, Mods, Updates, Dlc, Pulse, Remove, Graphics, Favorite, Ps2Graphics, Ps2Audio, Ps2Controls, Ps2System, Ps2Saves };
+enum class GameOption : std::uint8_t { Cheats, Mods, Updates, Dlc, Pulse, Remove, Graphics, Favorite, Ps2Graphics, Ps2Audio, Ps2Controls, Ps2System, Ps2Saves, Gow3Graphics };
 
 inline std::optional<Ps2Page> Ps2OptionPage(GameOption option) {
     switch (option) {
@@ -35,7 +36,9 @@ inline std::optional<Ps2Page> Ps2OptionPage(GameOption option) {
 }
 
 /// The options shown, in order.
-inline std::span<const GameOption> GameOptions(bool foreign = false, bool ps2 = false) {
+inline std::span<const GameOption> GameOptions(bool foreign = false, bool ps2 = false, bool gow3 = false) {
+    static constexpr std::array gow3_options{GameOption::Gow3Graphics, GameOption::Favorite};
+    if (gow3) return gow3_options;
     static constexpr std::array ps2_options{GameOption::Ps2Graphics, GameOption::Ps2Audio, GameOption::Ps2Controls,
         GameOption::Ps2System, GameOption::Ps2Saves, GameOption::Favorite};
     if (ps2) return ps2_options;
@@ -50,7 +53,7 @@ inline std::span<const GameOption> GameOptions(bool foreign = false, bool ps2 = 
 /// False for the panes that act in place (with a second press) instead of opening a manager.
 inline bool GameOptionHasManager(GameOption option) {
     return option != GameOption::Pulse && option != GameOption::Remove && option != GameOption::Graphics &&
-           option != GameOption::Favorite && !Ps2OptionPage(option);
+           option != GameOption::Favorite && option != GameOption::Gow3Graphics && !Ps2OptionPage(option);
 }
 
 inline I18n::Text GameOptionTitle(GameOption option) {
@@ -61,6 +64,7 @@ inline I18n::Text GameOptionTitle(GameOption option) {
     case GameOption::Mods: return I18n::Text::ModsTitle;
     case GameOption::Pulse: return I18n::Text::PulseSession;
     case GameOption::Remove: return I18n::Text::GameRemove;
+    case GameOption::Gow3Graphics:
     case GameOption::Ps2Graphics:
     case GameOption::Graphics: return I18n::Text::Graphics;
     case GameOption::Ps2Audio: return I18n::Text::SurroundSound;
@@ -80,6 +84,7 @@ inline I18n::Text GameOptionHint(GameOption option) {
     case GameOption::Mods: return I18n::Text::ModsHint;
     case GameOption::Pulse: return I18n::Text::PulseNone;
     case GameOption::Remove: return I18n::Text::GameRemoveHint;
+    case GameOption::Gow3Graphics:
     case GameOption::Ps2Graphics:
     case GameOption::Graphics: return I18n::Text::GameGraphicsHint;
     case GameOption::Ps2Audio: return I18n::Text::SurroundSoundHint;
@@ -99,6 +104,7 @@ inline UiIcon GameOptionIcon(GameOption option) {
     case GameOption::Mods: return UiIcon::Mods;
     case GameOption::Pulse: return UiIcon::Archive;
     case GameOption::Remove: return UiIcon::Remove;
+    case GameOption::Gow3Graphics:
     case GameOption::Ps2Graphics:
     case GameOption::Graphics: return UiIcon::Display;
     case GameOption::Ps2Audio: return UiIcon::Settings;
@@ -139,13 +145,17 @@ struct GameOptionsPage {
     unsigned ps2_hdd_create_type{};
     std::size_t ps2_backup_card_index{};
     bool ps2_storage_busy{};
+    bool gow3{};
+    Gow3GraphicsSettings gow3_graphics;
+    std::size_t gow3_graphics_row{};
 };
 
 inline void SelectGameOption(GameOptionsPage& options, std::size_t index) {
-    if (index >= GameOptions(options.foreign, options.ps2).size()) return;
+    if (index >= GameOptions(options.foreign, options.ps2, options.gow3).size()) return;
     options.selected = index;
     options.ps2_graphics_row = 0;
-    options.page = GameOptionHasManager(GameOptions(options.foreign, options.ps2)[index]) ? std::optional{GameOptions(options.foreign, options.ps2)[index]} :
+    options.gow3_graphics_row = 0;
+    options.page = GameOptionHasManager(GameOptions(options.foreign, options.ps2, options.gow3)[index]) ? std::optional{GameOptions(options.foreign, options.ps2, options.gow3)[index]} :
                    std::nullopt;
     options.confirm_discard = options.discard = false;
     options.focus = GameOptionsFocus::Content;
@@ -169,7 +179,7 @@ enum class GameOptionsInput : std::uint8_t { Up, Down, Confirm, Back };
 
 /// Pure tab/pane navigation; managers handle their own content inputs.
 inline void HandleGameOptionsInput(GameOptionsPage& options, GameOptionsInput input) {
-    const std::size_t count = GameOptions(options.foreign, options.ps2).size();
+    const std::size_t count = GameOptions(options.foreign, options.ps2, options.gow3).size();
     const bool confirming = std::exchange(options.confirm_discard, false);
     switch (input) {
     case GameOptionsInput::Up:
@@ -179,10 +189,11 @@ inline void HandleGameOptionsInput(GameOptionsPage& options, GameOptionsInput in
         SelectGameOption(options, (options.selected + 1) % count);
         break;
     case GameOptionsInput::Confirm:
-        if (GameOptions(options.foreign, options.ps2)[options.selected] == GameOption::Graphics ||
-            GameOptions(options.foreign, options.ps2)[options.selected] == GameOption::Favorite ||
-            Ps2OptionPage(GameOptions(options.foreign, options.ps2)[options.selected])) break; // Pane-specific actions.
-        if (!GameOptionHasManager(GameOptions(options.foreign, options.ps2)[options.selected])) {
+        if (GameOptions(options.foreign, options.ps2, options.gow3)[options.selected] == GameOption::Graphics ||
+            GameOptions(options.foreign, options.ps2, options.gow3)[options.selected] == GameOption::Favorite ||
+            GameOptions(options.foreign, options.ps2, options.gow3)[options.selected] == GameOption::Gow3Graphics ||
+            Ps2OptionPage(GameOptions(options.foreign, options.ps2, options.gow3)[options.selected])) break; // Pane-specific actions.
+        if (!GameOptionHasManager(GameOptions(options.foreign, options.ps2, options.gow3)[options.selected])) {
             options.confirm_discard = !confirming;
             options.discard = confirming;
             break;

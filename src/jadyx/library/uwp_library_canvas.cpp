@@ -3070,8 +3070,31 @@ private:
                 Type(body, TypeRole::BodyLarge, 80, 298, 1120, Palette::TextHint, 1, TextAlign::Leading, 3);
                 if (!action.empty()) Prompt(PromptKey(Navigation::Play).letters, Palette::Text, action, 80, 404);
             };
-            const auto option = GameOptions(view.page.foreign, view.page.ps2)[view.page.selected];
-            if (const auto page = Ps2OptionPage(option)) {
+            const auto option = GameOptions(view.page.foreign, view.page.ps2, view.page.gow3)[view.page.selected];
+            if (option == GameOption::Gow3Graphics) {
+                const bool pt = I18n::CurrentUiLanguage().tag.starts_with(L"pt");
+                const auto& choices = view.page.gow3_graphics.choices;
+                Card(56, 214, 1168, 368, 24);
+                Icon(UiIcon::Display, 80, 240, Palette::Text);
+                Type(L"God of War III", TypeRole::HeadlineMedium, 132, 234, 1056, Palette::Text);
+                Type(pt ? L"Configuração do motor · boot embutido pendente" : L"Engine settings · embedded boot pending",
+                     TypeRole::Label, 80, 278, 1120, Palette::TextHint);
+                const auto row = [&](std::size_t index, std::wstring_view label, std::wstring_view value) {
+                    const float y = 310 + static_cast<float>(index) * 54;
+                    Round(80, y, 1120, 46, 12, index == view.page.gow3_graphics_row ? Palette::RowActive : Palette::Surface);
+                    Type(label, TypeRole::BodyLarge, 100, y + 10, 720, Palette::Text);
+                    Type(value, TypeRole::BodyLarge, 840, y + 10, 336, Palette::Text, 1, TextAlign::Center);
+                    AddHit(80, y, 1120, 46, LibraryHit::ManagerRow, index);
+                };
+                const auto toggle = [&](std::size_t i) -> std::wstring_view {
+                    return choices[i] ? (pt ? L"Ativado" : L"On") : (pt ? L"Desativado" : L"Off");
+                };
+                row(0, pt ? L"Resolução interna" : L"Internal resolution", Gow3ResolutionLabels[choices[0] % Gow3Resolutions.size()]);
+                row(1, pt ? L"Shaders assíncronos" : L"Async shaders", toggle(1));
+                row(2, pt ? L"Leitura adiada da GPU" : L"Deferred readback", toggle(2));
+                row(3, pt ? L"Reutilizar leitura da GPU" : L"Stale readback", toggle(3));
+                Prompt(PromptKey(Navigation::Play).letters, Palette::Text, Tr(T::Change), 80, 542);
+            } else if (const auto page = Ps2OptionPage(option)) {
                 const bool pt = I18n::CurrentUiLanguage().tag.starts_with(L"pt");
                 const auto& settings = view.page.ps2_graphics;
                 Card(56, 214, 1168, 392, 24);
@@ -3228,7 +3251,7 @@ private:
             Type(about, TypeRole::Label, title_left, top + 28, title_width, Palette::TextHint);
             target->PopAxisAlignedClip();
         }
-        const auto options = GameOptions(view.page.foreign, view.page.ps2);
+        const auto options = GameOptions(view.page.foreign, view.page.ps2, view.page.gow3);
         const float sections = G::SectionsTop - offset;
         Round(56, sections, 1168, G::SectionsHeight, G::SectionsHeight / 2, Palette::Surface);
         Outline(56.5f, sections + 0.5f, 1167, G::SectionsHeight - 1,

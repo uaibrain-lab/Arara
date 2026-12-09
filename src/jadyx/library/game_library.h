@@ -13,6 +13,7 @@
 #include <string_view>
 #include <vector>
 #include <utility>
+#include "jadyx/library/gow3_dump.h"
 
 namespace Jadyx {
 /// Launch path the library returns to run the firmware's Mii editor instead of a game.
@@ -21,7 +22,7 @@ inline constexpr std::string_view MiiEditorLaunch = "jadyx:mii-editor";
 // Stable platform tags for catalog and storage routing, independent of guest title IDs.
 enum class GamePlatform : std::uint8_t { Switch = 0, PS2 = 1, Xbox360 = 2, NativePort = 3 };
 
-enum class MediaKind : std::uint8_t { Unknown, SwitchPackage, PS2Disc, Xbox360Executable, AmbiguousDisc, Xbox360Disc };
+enum class MediaKind : std::uint8_t { Unknown, SwitchPackage, PS2Disc, Xbox360Executable, AmbiguousDisc, Xbox360Disc, NativePortExecutable };
 
 // Extension-only recognition is a candidate, never a claim that a file is valid or playable.
 constexpr MediaKind ClassifyMediaExtension(std::string_view ext) {
@@ -36,6 +37,11 @@ constexpr MediaKind ClassifyMediaExtension(std::string_view ext) {
 // Classify the filename only, including token-scoped USB paths. Do not guess ISO platform.
 inline MediaKind ClassifyMediaPath(std::string_view path) {
     const auto separator = path.find_last_of("/\\");
+    std::string filename{path.substr(separator == std::string_view::npos ? 0 : separator + 1)};
+    std::transform(filename.begin(), filename.end(), filename.begin(),
+                   [](unsigned char ch) { return static_cast<char>(std::tolower(ch)); });
+    // eboot.bin is only a native-port candidate; the local scanner validates its SFO.
+    if (filename == "eboot.bin") return MediaKind::NativePortExecutable;
     const auto dot = path.find_last_of('.');
     if (dot == std::string_view::npos ||
         (separator != std::string_view::npos && dot < separator)) return MediaKind::Unknown;
@@ -56,6 +62,7 @@ inline MediaKind ClassifyMediaPath(std::string_view path) {
 
 inline GamePlatform PlatformForMedia(MediaKind kind) {
     switch (kind) {
+    case MediaKind::NativePortExecutable: return GamePlatform::NativePort;
     case MediaKind::PS2Disc: return GamePlatform::PS2;
     case MediaKind::Xbox360Disc:
     case MediaKind::Xbox360Executable: return GamePlatform::Xbox360;
@@ -65,7 +72,8 @@ inline GamePlatform PlatformForMedia(MediaKind kind) {
 
 inline bool IsForeignMedia(MediaKind kind) {
     return kind == MediaKind::PS2Disc || kind == MediaKind::Xbox360Executable ||
-           kind == MediaKind::Xbox360Disc || kind == MediaKind::AmbiguousDisc;
+           kind == MediaKind::Xbox360Disc || kind == MediaKind::AmbiguousDisc ||
+           kind == MediaKind::NativePortExecutable;
 }
 
 struct LibraryEntry {
@@ -109,6 +117,12 @@ inline bool IsCatalogMedia(MediaKind kind) {
 
 inline void SetCatalogPlatform(LibraryEntry& entry, MediaKind kind) {
     entry.platform = PlatformForMedia(kind);
+    if (kind == MediaKind::NativePortExecutable) {
+        entry.name = L"God of War III Remastered";
+        entry.developer = L"Santa Monica Studio";
+        entry.title_loaded = true;
+        return;
+    }
     if (kind == MediaKind::PS2Disc || kind == MediaKind::Xbox360Executable ||
         kind == MediaKind::Xbox360Disc) {
         entry.developer = kind == MediaKind::PS2Disc ? L"PlayStation 2" : L"Xbox 360";
@@ -171,7 +185,10 @@ inline LibraryScan ScanGameLibrary(const std::filesystem::path& root,
         if (!std::filesystem::is_regular_file(status)) continue;
         const auto encoded = it->path().filename().u8string();
         const auto kind = ClassifyMediaPath(std::string{encoded.begin(), encoded.end()});
-        if (!IsCatalogMedia(kind)) continue;
+        // USB/token paths need a separate broker-backed validator; do not list generic eboot.bin there.
+        if (kind == MediaKind::NativePortExecutable) {
+            if (!IsGow3Dump(it->path())) continue;
+        } else if (!IsCatalogMedia(kind)) continue;
         LibraryEntry entry{it->path().lexically_relative(root), it->path().stem().wstring()};
         SetCatalogPlatform(entry, kind);
         result.entries.push_back(std::move(entry));

@@ -314,6 +314,29 @@ public:
     }
 };
 
+// Reuse the same title parser as the local catalog. Only read the small SFO;
+// the original motor will validate and prepare the actual executable and modules.
+bool IsGow3StorageDump(const StorageFolder& folder, const StorageFile& eboot) {
+    try {
+        if (!eboot.GetBasicPropertiesAsync().get().Size()) return false;
+        const auto modules = folder.GetFolderAsync(L"sce_module").get();
+        for (const auto* name : {L"libc.prx", L"libSceFios2.prx"})
+            if (!modules.GetFileAsync(name).get().GetBasicPropertiesAsync().get().Size()) return false;
+        const auto sys = folder.GetFolderAsync(L"sce_sys").get();
+        const auto sfo = sys.GetFileAsync(L"param.sfo").get();
+        auto stream = sfo.OpenReadAsync().get();
+        const auto size = stream.Size();
+        if (size < 20 || size > 65536) { stream.Close(); return false; }
+        Buffer buffer{static_cast<unsigned>(size)};
+        auto result = stream.ReadAsync(buffer, static_cast<unsigned>(size), InputStreamOptions::None).get();
+        const auto length = result.Length();
+        std::vector<unsigned char> bytes;
+        if (length == size) bytes.assign(result.data(), result.data() + length);
+        stream.Close();
+        return IsGow3TitleSfo(bytes);
+    } catch (const winrt::hresult_error&) { return false; }
+}
+
 void ScanFolder(StorageFolder folder, const std::string& token, const std::wstring& source,
                 std::string relative, unsigned depth, unsigned& visited,
                 LibraryScan& scan, std::stop_token stop) {
@@ -333,7 +356,10 @@ void ScanFolder(StorageFolder folder, const std::string& token, const std::wstri
             } else {
                 const auto p = std::filesystem::path{winrt::to_hstring(child).c_str()};
                 const auto kind = ClassifyMediaPath(name);
-                if (!IsCatalogMedia(kind)) continue;
+                if (kind == MediaKind::NativePortExecutable) {
+                    if (!item.IsOfType(StorageItemTypes::File) ||
+                        !IsGow3StorageDump(folder, item.as<StorageFile>())) continue;
+                } else if (!IsCatalogMedia(kind)) continue;
                 LibraryEntry entry{p, p.stem().wstring()};
                 SetCatalogPlatform(entry, kind);
                 entry.launch_path = MakeStoragePath(token, child);
@@ -482,6 +508,35 @@ std::wstring ResolveDirectExternalGame(std::string_view path) {
         const bool readable = GetFileSizeEx(handle, &size) && size.QuadPart > 0;
         CloseHandle(handle);
         return readable ? native : std::wstring{};
+    } catch (...) { return {}; }
+}
+
+// The existing GoW III loader expects a native dump directory, not a token
+// URI. Keep the token in the catalog and resolve it anew immediately before boot.
+std::wstring ResolveDirectGow3Dump(std::string_view path) {
+    if (ClassifyMediaPath(path) != MediaKind::NativePortExecutable) return {};
+    try {
+        if (!IsStoragePath(path)) {
+            const auto eboot = std::filesystem::u8path(path);
+            return IsGow3Dump(eboot) ? eboot.parent_path().wstring() : std::wstring{};
+        }
+        const auto parsed = ParseStoragePath(path);
+        if (!parsed || !IsGameToken(parsed->token)) return {};
+        EnsureStorageApartment();
+        const auto slash = parsed->relative.rfind('/');
+        const auto parent = slash == std::string::npos ? std::string{} : parsed->relative.substr(0, slash);
+        const auto name = slash == std::string::npos ? parsed->relative : parsed->relative.substr(slash + 1);
+        const auto folder = ResolveFolder(*parsed, parent);
+        if (!IsGow3StorageDump(folder, folder.GetFileAsync(winrt::to_hstring(name)).get())) return {};
+        const auto eboot = ResolveDirectExternalGame(path);
+        if (eboot.empty()) return {};
+        // Refuse broker-only paths rather than give the original native loader
+        // an inaccessible directory. No copying or importing game data.
+        for (const auto* child : {"sce_sys/param.sfo", "sce_module/libc.prx", "sce_module/libSceFios2.prx"}) {
+            const auto relative = parent.empty() ? std::string{child} : parent + "/" + child;
+            if (ResolveDirectExternalGame(MakeStoragePath(parsed->token, relative)).empty()) return {};
+        }
+        return std::filesystem::path{eboot}.parent_path().wstring();
     } catch (...) { return {}; }
 }
 

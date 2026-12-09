@@ -57,6 +57,10 @@ void ReadLibraryMetadata(const std::filesystem::path& root, std::vector<LibraryE
             entry.build_id = {};
             entry.display_version.clear();
             entry.icon.clear();
+            if (media == MediaKind::NativePortExecutable) {
+                SetCatalogPlatform(entry, media);
+                continue;
+            }
             entry.developer = media == MediaKind::PS2Disc ? L"PlayStation 2" :
                               (media == MediaKind::Xbox360Executable || media == MediaKind::Xbox360Disc) ? L"Xbox 360" : L"";
             entry.title_loaded = true;
