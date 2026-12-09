@@ -7,6 +7,7 @@
 #include <string_view>
 #include <algorithm>
 #include <vector>
+#include <map>
 
 namespace Jadyx {
 // Only native settings confirmed in the pinned XBSX2 source are exposed here.
@@ -14,7 +15,7 @@ namespace Jadyx {
 enum class Ps2Page : unsigned { Graphics, Audio, Controls, System, Saves, Count };
 enum class Ps2Value : unsigned { Toggle, Resolution, Aspect, Percent, Milliseconds, File, Binding,
     TextureFilter, PresentFilter, Deinterlace, Dither, BlendAccuracy, TexturePreload, CAS, Anisotropy,
-    AudioSync, AudioExpansion, EERate, EESkip, Speed, ControllerType, Rounding, CompressionType, CompressionLevel, MacroTrigger, MacroTarget, Frames, Hotkey, MacroBank, UsbDevice, UsbSubtype, CreateCard, CreateHdd, BackupCard, DnsMode, Octet, ShotSize, ShotFormat, Pixels, SpriteLevel, ClutMode, GpuClut, AutoFlush, InsideRt, DepthLimit, RoundSprite, DirtyBilinear, HalfPixel, NativeScale, TvShader, HwDownload, GsCompression, TriFilter, SignedOffset, Alignment, Seconds, Integer, OsdPosition, AudioBackend, AudioBlock, AudioSignedPercent, RtcYear, FmvAspect, WheelDamping, AudioEndpoint, TenthsPercent };
+    AudioSync, AudioExpansion, EERate, EESkip, Speed, ControllerType, Rounding, CompressionType, CompressionLevel, MacroTrigger, MacroTarget, Frames, Hotkey, MacroBank, UsbDevice, UsbSubtype, CreateCard, CreateHdd, BackupCard, DnsMode, Octet, ShotSize, ShotFormat, Pixels, SpriteLevel, ClutMode, GpuClut, AutoFlush, InsideRt, DepthLimit, RoundSprite, DirtyBilinear, HalfPixel, NativeScale, TvShader, HwDownload, GsCompression, TriFilter, SignedOffset, Alignment, Seconds, Integer, OsdPosition, AudioBackend, AudioBlock, AudioSignedPercent, RtcYear, FmvAspect, WheelDamping, AudioEndpoint, TenthsPercent, UsbEndpoint };
 struct Ps2Row {
     Ps2Page page;
     const char* section;
@@ -27,7 +28,7 @@ struct Ps2Row {
     unsigned macro{}; // 0 = standard bindings, 1..16 = a specific macro
 };
 // Explicit element type avoids a deduction-guide pack with over a thousand rows.
-inline constexpr std::array<Ps2Row, 1478> Ps2Rows{
+inline constexpr std::array<Ps2Row, 1488> Ps2Rows{
     Ps2Row{Ps2Page::Graphics,"Graphics","SyncToHostRefreshRate",L"Sync to host refresh rate",L"Sincronizar à frequência da tela",Ps2Value::Toggle,0,1,1},
     Ps2Row{Ps2Page::Graphics,"Graphics","UseVSyncForTiming",L"Use host VSync timing",L"Usar temporização VSync do host",Ps2Value::Toggle,0,1,1},
     Ps2Row{Ps2Page::Graphics,"Graphics","SoftwareMipmaps",L"Software renderer mipmapping",L"Mipmapping por software",Ps2Value::Toggle,0,1,1},
@@ -1373,9 +1374,19 @@ inline constexpr std::array<Ps2Row, 1478> Ps2Rows{
     Ps2Row{Ps2Page::System,"Network","",L"Create HDD image (A)",L"Criar imagem HDD (A)",Ps2Value::CreateHdd,0,5,1},
     Ps2Row{Ps2Page::System,"USB","USBPort1Type",L"USB 1 · device",L"USB 1 · dispositivo",Ps2Value::UsbDevice,0,18,1},
     Ps2Row{Ps2Page::System,"USB","USBPort1Subtype",L"USB 1 · subtype",L"USB 1 · subtipo",Ps2Value::UsbSubtype,0,15,1},
+    Ps2Row{Ps2Page::System,"USB","USBPort1input_device_name",L"USB 1 · Capture audio device",L"USB 1 · Dispositivo de captura de áudio",Ps2Value::UsbEndpoint,0,0,1},
+    Ps2Row{Ps2Page::System,"USB","USBPort1output_device_name",L"USB 1 · Headset output device",L"USB 1 · Saída de áudio do headset",Ps2Value::UsbEndpoint,0,0,1},
+    Ps2Row{Ps2Page::System,"USB","USBPort1player1_device_name",L"USB 1 · Player 1 microphone",L"USB 1 · Microfone do jogador 1",Ps2Value::UsbEndpoint,0,0,1},
+    Ps2Row{Ps2Page::System,"USB","USBPort1player2_device_name",L"USB 1 · Player 2 microphone",L"USB 1 · Microfone do jogador 2",Ps2Value::UsbEndpoint,0,0,1},
+    Ps2Row{Ps2Page::System,"USB","USBPort1device_name",L"USB 1 · Video capture device",L"USB 1 · Dispositivo de captura de vídeo",Ps2Value::UsbEndpoint,0,0,1},
     Ps2Row{Ps2Page::System,"USB","USBPort1Image",L"USB 1 · disk image",L"USB 1 · imagem de disco",Ps2Value::File,0,0,1},
     Ps2Row{Ps2Page::System,"USB","USBPort2Type",L"USB 2 · device",L"USB 2 · dispositivo",Ps2Value::UsbDevice,0,18,1},
     Ps2Row{Ps2Page::System,"USB","USBPort2Subtype",L"USB 2 · subtype",L"USB 2 · subtipo",Ps2Value::UsbSubtype,0,15,1},
+    Ps2Row{Ps2Page::System,"USB","USBPort2input_device_name",L"USB 2 · Capture audio device",L"USB 2 · Dispositivo de captura de áudio",Ps2Value::UsbEndpoint,0,0,1},
+    Ps2Row{Ps2Page::System,"USB","USBPort2output_device_name",L"USB 2 · Headset output device",L"USB 2 · Saída de áudio do headset",Ps2Value::UsbEndpoint,0,0,1},
+    Ps2Row{Ps2Page::System,"USB","USBPort2player1_device_name",L"USB 2 · Player 1 microphone",L"USB 2 · Microfone do jogador 1",Ps2Value::UsbEndpoint,0,0,1},
+    Ps2Row{Ps2Page::System,"USB","USBPort2player2_device_name",L"USB 2 · Player 2 microphone",L"USB 2 · Microfone do jogador 2",Ps2Value::UsbEndpoint,0,0,1},
+    Ps2Row{Ps2Page::System,"USB","USBPort2device_name",L"USB 2 · Video capture device",L"USB 2 · Dispositivo de captura de vídeo",Ps2Value::UsbEndpoint,0,0,1},
     Ps2Row{Ps2Page::System,"USB","USBPort2Image",L"USB 2 · disk image",L"USB 2 · imagem de disco",Ps2Value::File,0,0,1},
     Ps2Row{Ps2Page::System,"USB","USBPort1SteeringSmoothing",L"USB 1 · Steering smoothing",L"USB 1 · Suavização do volante",Ps2Value::Percent,0,100,1},
     Ps2Row{Ps2Page::System,"USB","USBPort1SteeringDeadzone",L"USB 1 · Steering deadzone",L"USB 1 · Zona morta do volante",Ps2Value::Percent,0,100,1},
@@ -1548,14 +1559,14 @@ inline Ps2GraphicsSettings ParsePs2Graphics(std::string_view text) {
         if (eq == std::string_view::npos) continue;
         const auto key = line.substr(0, eq), val = line.substr(eq + 1);
         for (std::size_t k = 0; k < Ps2Rows.size(); ++k)
-            if (section == Ps2Rows[k].section && key == Ps2Rows[k].key && ((Ps2Rows[k].type == Ps2Value::File && SafePs2Filename(val)) || (Ps2Rows[k].type == Ps2Value::AudioEndpoint && SafePs2AudioToken(val))))
+            if (section == Ps2Rows[k].section && key == Ps2Rows[k].key && ((Ps2Rows[k].type == Ps2Value::File && SafePs2Filename(val)) || ((Ps2Rows[k].type == Ps2Value::AudioEndpoint || Ps2Rows[k].type == Ps2Value::UsbEndpoint) && SafePs2AudioToken(val))))
                 result.files[k] = val;
         int n = 0;
         const auto parsed = std::from_chars(val.data(), val.data() + val.size(), n);
         if (parsed.ec != std::errc{} || parsed.ptr != val.data() + val.size()) continue;
         for (std::size_t k = 0; k < Ps2Rows.size(); ++k) {
             const auto& row = Ps2Rows[k];
-            if (section != row.section || key != row.key || (row.type == Ps2Value::File || row.type == Ps2Value::AudioEndpoint || row.type == Ps2Value::MacroBank || row.type == Ps2Value::CreateCard || row.type == Ps2Value::CreateHdd || row.type == Ps2Value::BackupCard)) continue;
+            if (section != row.section || key != row.key || (row.type == Ps2Value::File || row.type == Ps2Value::AudioEndpoint || row.type == Ps2Value::UsbEndpoint || row.type == Ps2Value::MacroBank || row.type == Ps2Value::CreateCard || row.type == Ps2Value::CreateHdd || row.type == Ps2Value::BackupCard)) continue;
             if (n == -1 || (row.type == Ps2Value::Resolution && n == 0)) result.values[k] = -1;
             else if (n >= row.min && n <= row.max) result.values[k] = n;
         }
@@ -1574,7 +1585,7 @@ inline std::string SerializePs2Graphics(const Ps2GraphicsSettings& s) {
         out += row.key; out += '=';
         if (row.type == Ps2Value::File) {
             if (SafePs2Filename(s.files[k])) out += s.files[k];
-        } else if(row.type==Ps2Value::AudioEndpoint) {
+        } else if(row.type==Ps2Value::AudioEndpoint || row.type==Ps2Value::UsbEndpoint) {
             if(SafePs2AudioToken(s.files[k])) out+=s.files[k];
         } else out += std::to_string(s.values[k]);
         out += '\n';
@@ -1646,6 +1657,56 @@ inline int Ps2EffectiveUsbType(const Ps2GraphicsSettings& current, const Ps2Grap
     if(k>=Ps2Rows.size()) return -1;
     return per_game && current.values[k]<0 ? global.values[k] : current.values[k];
 }
+struct Ps2UsbEndpointList {
+    int status=-1;
+    std::vector<std::pair<std::string,std::wstring>> entries;
+};
+using Ps2UsbEndpoints=std::map<std::size_t,Ps2UsbEndpointList>;
+inline int Ps2EffectiveUsbSubtype(const Ps2GraphicsSettings& current,const Ps2GraphicsSettings& global,bool per_game,std::size_t index) {
+    const auto sub=Ps2UsbRow(index,Ps2Value::UsbSubtype),type=Ps2UsbRow(index,Ps2Value::UsbDevice);
+    if(sub>=Ps2Rows.size() || type>=Ps2Rows.size()) return 0;
+    if(current.values[sub]>=0) return current.values[sub];
+    if(per_game && (current.values[type]<0 || current.values[type]==global.values[type]) && global.values[sub]>=0) return global.values[sub];
+    return 0;
+}
+inline bool Ps2UsbSamePort(std::size_t a,std::size_t b) {
+    if(a>=Ps2Rows.size() || b>=Ps2Rows.size()) return false;
+    const std::string_view ka=Ps2Rows[a].key,kb=Ps2Rows[b].key;
+    return ka.starts_with("USBPort") && kb.starts_with("USBPort") && ka.substr(0,8)==kb.substr(0,8);
+}
+inline void ClearPs2UsbEndpoints(Ps2GraphicsSettings& settings,std::size_t index) {
+    for(std::size_t k=0;k<Ps2Rows.size();++k)
+        if(Ps2Rows[k].type==Ps2Value::UsbEndpoint && Ps2UsbSamePort(k,index)) settings.files[k].clear();
+}
+inline std::string Ps2EffectiveUsbEndpoint(const Ps2GraphicsSettings& current,const Ps2GraphicsSettings& global,bool per_game,std::size_t k) {
+    if(!current.files[k].empty() || !per_game) return current.files[k];
+    if(Ps2EffectiveUsbType(current,global,true,k)!=Ps2EffectiveUsbType(global,global,false,k) ||
+       Ps2EffectiveUsbSubtype(current,global,true,k)!=Ps2EffectiveUsbSubtype(global,global,false,k)) return {};
+    return global.files[k];
+}
+inline bool CyclePs2UsbEndpoint(Ps2GraphicsSettings& settings,const Ps2UsbEndpoints& catalogue,std::size_t k,bool previous) {
+    const auto it=catalogue.find(k);
+    if(it==catalogue.end() || it->second.status<0 || it->second.entries.empty()) return false;
+    const auto& entries=it->second.entries;
+    auto& value=settings.files[k];
+    const auto found=std::find_if(entries.begin(),entries.end(),[&](const auto& item){return item.first==value;});
+    const auto count=entries.size()+1;
+    const auto current=found==entries.end()?0:static_cast<std::size_t>(found-entries.begin())+1;
+    const auto next=(current+(previous?count-1:1))%count;
+    value=next?entries[next-1].first:std::string{};
+    return true;
+}
+inline std::wstring Ps2UsbEndpointLabel(const Ps2GraphicsSettings& current,const Ps2GraphicsSettings& global,bool per_game,const Ps2UsbEndpoints& catalogue,std::size_t k,bool pt) {
+    const auto it=catalogue.find(k);
+    if(it==catalogue.end() || it->second.status==-2) return pt?L"Não aplicável":L"Not applicable";
+    if(it->second.status<0) return pt?L"Catálogo indisponível":L"Catalogue unavailable";
+    if(it->second.entries.empty()) return pt?L"Nenhum dispositivo":L"No devices";
+    const auto value=Ps2EffectiveUsbEndpoint(current,global,per_game,k);
+    if(value.empty()) return pt?L"Manter atual":L"Keep current";
+    const auto& entries=it->second.entries;
+    const auto found=std::find_if(entries.begin(),entries.end(),[&](const auto& item){return item.first==value;});
+    return found==entries.end()?(pt?L"Indisponível":L"Unavailable"):found->second;
+}
 inline bool CyclePs2UsbSubtype(Ps2GraphicsSettings& current, const Ps2GraphicsSettings& global,
                                bool per_game, const Ps2UsbCatalogue& catalogue, std::size_t index, bool previous) {
     const int type=Ps2EffectiveUsbType(current,global,per_game,index);
@@ -1688,6 +1749,12 @@ inline Ps2GraphicsSettings MergePs2Settings(Ps2GraphicsSettings base, const Ps2G
         }
         if(!game.files[audio_driver].empty() && game.files[audio_driver]!=base.files[audio_driver]) base.files[audio_device]="default";
     }
+    // Endpoints belong to the native device/subtype, not just a USB port.
+    for(std::size_t k=0;k<Ps2Rows.size();++k) {
+        if(Ps2Rows[k].type!=Ps2Value::UsbEndpoint) continue;
+        if(Ps2EffectiveUsbType(game,base,true,k)!=Ps2EffectiveUsbType(base,base,false,k) ||
+           Ps2EffectiveUsbSubtype(game,base,true,k)!=Ps2EffectiveUsbSubtype(base,base,false,k)) base.files[k].clear();
+    }
     // Subtype indices belong to one device, never inherit an unrelated type's subtype.
     for (std::size_t k=0; k<Ps2Rows.size(); ++k) {
         if(Ps2Rows[k].type!=Ps2Value::UsbDevice || game.values[k]<0 || game.values[k]==base.values[k]) continue;
@@ -1703,7 +1770,7 @@ inline Ps2GraphicsSettings MergePs2Settings(Ps2GraphicsSettings base, const Ps2G
 inline void CyclePs2Setting(Ps2GraphicsSettings& settings, std::size_t index, bool previous) {
     if (index >= Ps2Rows.size()) return;
     const auto& row = Ps2Rows[index];
-    if (row.type == Ps2Value::File || row.type == Ps2Value::AudioEndpoint || row.type == Ps2Value::MacroBank || row.type == Ps2Value::CreateCard || row.type == Ps2Value::CreateHdd || row.type == Ps2Value::BackupCard) return;
+    if (row.type == Ps2Value::File || row.type == Ps2Value::AudioEndpoint || row.type == Ps2Value::UsbEndpoint || row.type == Ps2Value::MacroBank || row.type == Ps2Value::CreateCard || row.type == Ps2Value::CreateHdd || row.type == Ps2Value::BackupCard) return;
     auto& value = settings.values[index];
     if (value < row.min || value > row.max) value = previous ? row.max : row.min;
     else if (previous) value = value == row.min ? -1 : (value - row.step < row.min ? row.min : value-row.step);
@@ -1727,7 +1794,7 @@ inline std::wstring Ps2SettingLabel(std::size_t index, int value, bool pt) {
     case Ps2Value::Percent: return std::to_wstring(value) + L"%";
     case Ps2Value::TenthsPercent: return std::to_wstring(value/10)+(pt?L",":L".")+std::to_wstring(value%10)+L"%";
     case Ps2Value::Milliseconds: return std::to_wstring(value) + L" ms";
-    case Ps2Value::File: case Ps2Value::AudioEndpoint: return {};
+    case Ps2Value::File: case Ps2Value::AudioEndpoint: case Ps2Value::UsbEndpoint: return {};
     case Ps2Value::BackupCard: return {};
     case Ps2Value::ShotSize: { constexpr std::array a{L"Display corrected",L"Internal corrected",L"Internal uncorrected"}; constexpr std::array b{L"Tela corrigida",L"Interna corrigida",L"Interna sem correção"}; return (pt ? b : a)[static_cast<std::size_t>(value)]; }
     case Ps2Value::ShotFormat: { constexpr std::array a{L"PNG",L"JPEG",L"WebP"}; constexpr std::array b{L"PNG",L"JPEG",L"WebP"}; return (pt ? b : a)[static_cast<std::size_t>(value)]; }

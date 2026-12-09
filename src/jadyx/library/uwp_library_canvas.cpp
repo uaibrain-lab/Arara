@@ -3148,6 +3148,8 @@ private:
                     }
                     if(row.type==Ps2Value::AudioEndpoint)
                         value=Ps2AudioEndpointLabel(settings,view.page.ps2_global_graphics,view.page.ps2_per_game,view.page.ps2_audio_catalogue,k,pt);
+                    if(row.type==Ps2Value::UsbEndpoint)
+                        value=Ps2UsbEndpointLabel(settings,view.page.ps2_global_graphics,view.page.ps2_per_game,view.page.ps2_usb_endpoints,k,pt);
                     if (row.type == Ps2Value::UsbSubtype)
                         value = Ps2UsbSubtypeLabel(settings,view.page.ps2_global_graphics,view.page.ps2_per_game,view.page.ps2_usb_catalogue,k,pt);
                     if (row.type == Ps2Value::MacroBank) value = Ps2SettingLabel(k, static_cast<int>(view.page.ps2_macro_bank), pt);

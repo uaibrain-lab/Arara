@@ -135,6 +135,7 @@ struct GameOptionsPage {
     Ps2GraphicsSettings ps2_global_graphics;
     Ps2UsbCatalogue ps2_usb_catalogue;
     Ps2AudioCatalogue ps2_audio_catalogue;
+    Ps2UsbEndpoints ps2_usb_endpoints;
     bool ps2_per_game{};
     bool ps2_settings_loaded{}; ///< Do not persist defaults after a failed read.
     std::vector<std::string> ps2_bios_files;
