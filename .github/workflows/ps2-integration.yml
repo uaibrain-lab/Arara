@@ -37,7 +37,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           repository: uaibrain-lab/XBSX2test
-          ref: ed21d191b1f0d721b2dfd1395e1dbf8de59d3997
+          ref: 1dc46709eaa37c5941cf76d352f8ba129ef514b9
           path: _ps2-source
           persist-credentials: false
       - uses: microsoft/setup-msbuild@v2
@@ -91,7 +91,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           repository: uaibrain-lab/XBSX2test
-          ref: ed21d191b1f0d721b2dfd1395e1dbf8de59d3997
+          ref: 1dc46709eaa37c5941cf76d352f8ba129ef514b9
           path: _ps2-source
           persist-credentials: false
       - uses: actions/download-artifact@v8

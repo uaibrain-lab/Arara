@@ -128,8 +128,19 @@ inline int RunNativePs2(const winrt::Windows::UI::Core::CoreWindow& window,
         if (!attached && !window_closed) WriteDiag("PS2: attach_xaml_surface failed");
         int boot_result = -1;
         if (!window_closed && attached) {
-            if (!api->is_ready()) {
-                WriteDiag("PS2: engine thread not ready after attach");
+            // A started native thread is not necessarily an initialized CPU.
+            // Keep dispatching the shared UI while native initialization completes.
+            const auto ready_deadline=std::chrono::steady_clock::now()+std::chrono::seconds(30);
+            while(!window_closed && !api->is_ready() && state()!=3 &&
+                  std::chrono::steady_clock::now()<ready_deadline) {
+                window.Dispatcher().ProcessEvents(CoreProcessEventsOption::ProcessAllIfPresent);
+                api->poll_ui();
+                ::Sleep(16);
+            }
+            if(window_closed) {
+                result=0;
+            } else if (!api->is_ready()) {
+                WriteDiag("PS2: native CPU initialization failed or timed out");
             } else {
                 boot_result = static_cast<int>(api->boot_disc(native_game.c_str(), local.c_str(), resume ? 1 : 0));
                 if (boot_result != UAIBRAIN_PS2_V2_BOOT_ACCEPTED)
