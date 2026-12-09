@@ -345,7 +345,7 @@ inline int RunNativePs2(const winrt::Windows::UI::Core::CoreWindow& window,
                             continue;
                         }
                         if (pressed(GamepadButtons::DPadUp) || pressed(GamepadButtons::DPadDown)) {
-                            const int count = quick_settings ? 9 : 12;
+                            const int count = quick_settings ? 12 : 13;
                             selected = (selected + (pressed(GamepadButtons::DPadUp) ? count - 1 : 1)) % count;
                             confirm = false; notice = 0; refresh_menu();
                         } else if (quick_settings && (pressed(GamepadButtons::A) || pressed(GamepadButtons::DPadLeft) || pressed(GamepadButtons::DPadRight))) {
@@ -369,6 +369,7 @@ inline int RunNativePs2(const winrt::Windows::UI::Core::CoreWindow& window,
                             else if (selected == 4) pick_disc();
                             else if (selected == 9) submit(UAIBRAIN_PS2_MENU_SWAP_CARDS);
                             else if (selected == 10) submit(UAIBRAIN_PS2_MENU_LOAD_BACKUP);
+                            else if (selected == 12) submit(UAIBRAIN_PS2_MENU_EJECT_DISC);
                             else {
                                 confirm = false;
                                 if (menu_exit_save(selected == 5 ? 1 : 0)) exit_chord = true;
