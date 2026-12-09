@@ -1576,7 +1576,17 @@ inline std::wstring Ps2UsbSubtypeLabel(const Ps2GraphicsSettings& current, const
     const auto& labels=catalogue.subtypes[type];
     if(labels.empty()) return pt?L"Sem subtipos":L"No subtypes";
     const int value=current.values[index];
-    if(value<0) return per_game?(pt?L"Seguir global":L"Follow global"):(pt?L"Padrão do motor":L"Engine default");
+    if(value<0) {
+        const auto device_row=Ps2UsbRow(index,Ps2Value::UsbDevice);
+        // A per-game device override cannot inherit the subtype of a different device.
+        if(per_game && device_row<Ps2Rows.size() && global.values[device_row]==type) {
+            const auto inherited=global.values[index];
+            if(inherited>=0 && static_cast<std::size_t>(inherited)<labels.size())
+                return labels[inherited]+L" (global)";
+            if(inherited>=0) return pt?L"Global inválido · padrão":L"Invalid global · default";
+        }
+        return pt?L"Padrão do motor":L"Engine default";
+    }
     if(static_cast<std::size_t>(value)>=labels.size()) return pt?L"Inválido · ajustar":L"Invalid · change";
     return labels[value];
 }
