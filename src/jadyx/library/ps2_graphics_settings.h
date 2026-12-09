@@ -14,7 +14,7 @@ namespace Jadyx {
 enum class Ps2Page : unsigned { Graphics, Audio, Controls, System, Saves, Count };
 enum class Ps2Value : unsigned { Toggle, Resolution, Aspect, Percent, Milliseconds, File, Binding,
     TextureFilter, PresentFilter, Deinterlace, Dither, BlendAccuracy, TexturePreload, CAS, Anisotropy,
-    AudioSync, AudioExpansion, EERate, EESkip, Speed, ControllerType, Rounding, CompressionType, CompressionLevel, MacroTrigger, MacroTarget, Frames, Hotkey, MacroBank, UsbDevice, UsbSubtype, CreateCard, CreateHdd, BackupCard, DnsMode, Octet, ShotSize, ShotFormat, Pixels, SpriteLevel, ClutMode, GpuClut, AutoFlush, InsideRt, DepthLimit, RoundSprite, DirtyBilinear, HalfPixel, NativeScale, TvShader, HwDownload, GsCompression, TriFilter, SignedOffset, Alignment, Seconds, Integer, OsdPosition, AudioBackend, AudioBlock, AudioSignedPercent, RtcYear, FmvAspect, WheelDamping };
+    AudioSync, AudioExpansion, EERate, EESkip, Speed, ControllerType, Rounding, CompressionType, CompressionLevel, MacroTrigger, MacroTarget, Frames, Hotkey, MacroBank, UsbDevice, UsbSubtype, CreateCard, CreateHdd, BackupCard, DnsMode, Octet, ShotSize, ShotFormat, Pixels, SpriteLevel, ClutMode, GpuClut, AutoFlush, InsideRt, DepthLimit, RoundSprite, DirtyBilinear, HalfPixel, NativeScale, TvShader, HwDownload, GsCompression, TriFilter, SignedOffset, Alignment, Seconds, Integer, OsdPosition, AudioBackend, AudioBlock, AudioSignedPercent, RtcYear, FmvAspect, WheelDamping, AudioEndpoint };
 struct Ps2Row {
     Ps2Page page;
     const char* section;
@@ -27,7 +27,7 @@ struct Ps2Row {
     unsigned macro{}; // 0 = standard bindings, 1..16 = a specific macro
 };
 // Explicit element type avoids a deduction-guide pack with over a thousand rows.
-inline constexpr std::array<Ps2Row, 1440> Ps2Rows{
+inline constexpr std::array<Ps2Row, 1442> Ps2Rows{
     Ps2Row{Ps2Page::Graphics,"Graphics","SyncToHostRefreshRate",L"Sync to host refresh rate",L"Sincronizar à frequência da tela",Ps2Value::Toggle,0,1,1},
     Ps2Row{Ps2Page::Graphics,"Graphics","UseVSyncForTiming",L"Use host VSync timing",L"Usar temporização VSync do host",Ps2Value::Toggle,0,1,1},
     Ps2Row{Ps2Page::Graphics,"Graphics","SoftwareMipmaps",L"Software renderer mipmapping",L"Mipmapping por software",Ps2Value::Toggle,0,1,1},
@@ -154,6 +154,8 @@ inline constexpr std::array<Ps2Row, 1440> Ps2Rows{
     Ps2Row{Ps2Page::Audio,"Audio","Sync",L"Audio synchronization",L"Sincronização de áudio",Ps2Value::AudioSync,0,1,1},
     Ps2Row{Ps2Page::Audio,"Audio","Expansion",L"Audio expansion",L"Expansão de áudio",Ps2Value::AudioExpansion,0,5,1},
     Ps2Row{Ps2Page::Audio,"Audio","Backend",L"Audio backend",L"Backend de áudio",Ps2Value::AudioBackend,0,2,1},
+    Ps2Row{Ps2Page::Audio,"Audio","Driver",L"Audio driver",L"Driver de áudio",Ps2Value::AudioEndpoint,0,0,1},
+    Ps2Row{Ps2Page::Audio,"Audio","Device",L"Output device",L"Dispositivo de saída",Ps2Value::AudioEndpoint,0,0,1},
     Ps2Row{Ps2Page::Audio,"Audio","StretchSequenceLengthMS",L"Time stretch sequence",L"Sequência time-stretch",Ps2Value::Milliseconds,20,100,1},
     Ps2Row{Ps2Page::Audio,"Audio","StretchSeekWindowMS",L"Time stretch seek window",L"Janela de busca time-stretch",Ps2Value::Milliseconds,10,30,1},
     Ps2Row{Ps2Page::Audio,"Audio","StretchOverlapMS",L"Time stretch overlap",L"Sobreposição time-stretch",Ps2Value::Milliseconds,5,15,1},
@@ -1493,6 +1495,10 @@ struct Ps2GraphicsSettings {
     std::array<std::string, Ps2Rows.size()> files{};
     Ps2GraphicsSettings() { values.fill(-1); }
 };
+inline bool SafePs2AudioToken(std::string_view token) {
+    return token=="default" || (!token.empty() && token.size()<=4096 && token.size()%2==0 &&
+        std::all_of(token.begin(),token.end(),[](char c){return (c>='0'&&c<='9')||(c>='a'&&c<='f');}));
+}
 inline Ps2GraphicsSettings ParsePs2Graphics(std::string_view text) {
     Ps2GraphicsSettings result;
     std::string_view section;
@@ -1506,14 +1512,14 @@ inline Ps2GraphicsSettings ParsePs2Graphics(std::string_view text) {
         if (eq == std::string_view::npos) continue;
         const auto key = line.substr(0, eq), val = line.substr(eq + 1);
         for (std::size_t k = 0; k < Ps2Rows.size(); ++k)
-            if (Ps2Rows[k].type == Ps2Value::File && section == Ps2Rows[k].section && key == Ps2Rows[k].key && SafePs2Filename(val))
+            if (section == Ps2Rows[k].section && key == Ps2Rows[k].key && ((Ps2Rows[k].type == Ps2Value::File && SafePs2Filename(val)) || (Ps2Rows[k].type == Ps2Value::AudioEndpoint && SafePs2AudioToken(val))))
                 result.files[k] = val;
         int n = 0;
         const auto parsed = std::from_chars(val.data(), val.data() + val.size(), n);
         if (parsed.ec != std::errc{} || parsed.ptr != val.data() + val.size()) continue;
         for (std::size_t k = 0; k < Ps2Rows.size(); ++k) {
             const auto& row = Ps2Rows[k];
-            if (section != row.section || key != row.key || (row.type == Ps2Value::File || row.type == Ps2Value::MacroBank || row.type == Ps2Value::CreateCard || row.type == Ps2Value::CreateHdd || row.type == Ps2Value::BackupCard)) continue;
+            if (section != row.section || key != row.key || (row.type == Ps2Value::File || row.type == Ps2Value::AudioEndpoint || row.type == Ps2Value::MacroBank || row.type == Ps2Value::CreateCard || row.type == Ps2Value::CreateHdd || row.type == Ps2Value::BackupCard)) continue;
             if (n == -1 || (row.type == Ps2Value::Resolution && n == 0)) result.values[k] = -1;
             else if (n >= row.min && n <= row.max) result.values[k] = n;
         }
@@ -1532,10 +1538,58 @@ inline std::string SerializePs2Graphics(const Ps2GraphicsSettings& s) {
         out += row.key; out += '=';
         if (row.type == Ps2Value::File) {
             if (SafePs2Filename(s.files[k])) out += s.files[k];
+        } else if(row.type==Ps2Value::AudioEndpoint) {
+            if(SafePs2AudioToken(s.files[k])) out+=s.files[k];
         } else out += std::to_string(s.values[k]);
         out += '\n';
     }
     return out;
+}
+struct Ps2AudioCatalogue {
+    std::vector<std::pair<std::string,std::wstring>> drivers, devices;
+    bool drivers_available{},devices_available{};
+};
+inline std::size_t Ps2AudioRow(std::string_view key) {
+    for(std::size_t k=0;k<Ps2Rows.size();++k)
+        if(Ps2Rows[k].page==Ps2Page::Audio && key==Ps2Rows[k].key) return k;
+    return Ps2Rows.size();
+}
+inline int Ps2EffectiveAudioBackend(const Ps2GraphicsSettings& current,const Ps2GraphicsSettings& global,bool per_game) {
+    const auto k=Ps2AudioRow("Backend");
+    if(k>=Ps2Rows.size()) return -1;
+    return per_game&&current.values[k]<0?global.values[k]:current.values[k];
+}
+inline std::string Ps2EffectiveAudioToken(const Ps2GraphicsSettings& current,const Ps2GraphicsSettings& global,bool per_game,std::size_t k) {
+    if(k>=Ps2Rows.size()) return {};
+    if(!current.files[k].empty() || !per_game) return current.files[k];
+    const auto backend=Ps2AudioRow("Backend");
+    if(backend<Ps2Rows.size() && current.values[backend]>=0 && current.values[backend]!=global.values[backend]) return "default";
+    const auto driver=Ps2AudioRow("Driver");
+    if(k!=driver && driver<Ps2Rows.size() && !current.files[driver].empty() && current.files[driver]!=global.files[driver]) return "default";
+    return global.files[k];
+}
+inline bool CyclePs2AudioEndpoint(Ps2GraphicsSettings& settings,const Ps2AudioCatalogue& catalogue,std::size_t k,bool previous) {
+    const bool driver=std::string_view(Ps2Rows[k].key)=="Driver";
+    const auto& entries=driver?catalogue.drivers:catalogue.devices;
+    if(!(driver?catalogue.drivers_available:catalogue.devices_available)) return false;
+    auto& value=settings.files[k];
+    const auto found=std::find_if(entries.begin(),entries.end(),[&](const auto& item){return item.first==value;});
+    const auto count=entries.size()+1;
+    const auto current=found==entries.end()?0:static_cast<std::size_t>(found-entries.begin())+1;
+    const auto next=(current+(previous?count-1:1))%count;
+    value=next?entries[next-1].first:std::string{};
+    return true;
+}
+inline std::wstring Ps2AudioEndpointLabel(const Ps2GraphicsSettings& current,const Ps2GraphicsSettings& global,bool per_game,const Ps2AudioCatalogue& catalogue,std::size_t k,bool pt) {
+    const bool driver=std::string_view(Ps2Rows[k].key)=="Driver";
+    if(!(driver?catalogue.drivers_available:catalogue.devices_available))
+        return pt?L"Selecione o backend":L"Select backend";
+    const auto value=Ps2EffectiveAudioToken(current,global,per_game,k);
+    if(value.empty()) return pt?L"Manter atual":L"Keep current";
+    if(value=="default") return pt?L"Padrão do sistema":L"System default";
+    const auto& entries=driver?catalogue.drivers:catalogue.devices;
+    const auto found=std::find_if(entries.begin(),entries.end(),[&](const auto& item){return item.first==value;});
+    return found==entries.end()?(pt?L"Indisponível":L"Unavailable"):found->second;
 }
 struct Ps2UsbCatalogue {
     std::array<std::vector<std::wstring>, 19> subtypes;
@@ -1591,6 +1645,13 @@ inline std::wstring Ps2UsbSubtypeLabel(const Ps2GraphicsSettings& current, const
     return labels[value];
 }
 inline Ps2GraphicsSettings MergePs2Settings(Ps2GraphicsSettings base, const Ps2GraphicsSettings& game) {
+    const auto audio_backend=Ps2AudioRow("Backend"),audio_driver=Ps2AudioRow("Driver"),audio_device=Ps2AudioRow("Device");
+    if(audio_backend<Ps2Rows.size() && audio_driver<Ps2Rows.size() && audio_device<Ps2Rows.size()) {
+        if(game.values[audio_backend]>=0 && game.values[audio_backend]!=base.values[audio_backend]) {
+            base.files[audio_driver]="default"; base.files[audio_device]="default";
+        }
+        if(!game.files[audio_driver].empty() && game.files[audio_driver]!=base.files[audio_driver]) base.files[audio_device]="default";
+    }
     // Subtype indices belong to one device, never inherit an unrelated type's subtype.
     for (std::size_t k=0; k<Ps2Rows.size(); ++k) {
         if(Ps2Rows[k].type!=Ps2Value::UsbDevice || game.values[k]<0 || game.values[k]==base.values[k]) continue;
@@ -1606,7 +1667,7 @@ inline Ps2GraphicsSettings MergePs2Settings(Ps2GraphicsSettings base, const Ps2G
 inline void CyclePs2Setting(Ps2GraphicsSettings& settings, std::size_t index, bool previous) {
     if (index >= Ps2Rows.size()) return;
     const auto& row = Ps2Rows[index];
-    if (row.type == Ps2Value::File || row.type == Ps2Value::MacroBank || row.type == Ps2Value::CreateCard || row.type == Ps2Value::CreateHdd || row.type == Ps2Value::BackupCard) return;
+    if (row.type == Ps2Value::File || row.type == Ps2Value::AudioEndpoint || row.type == Ps2Value::MacroBank || row.type == Ps2Value::CreateCard || row.type == Ps2Value::CreateHdd || row.type == Ps2Value::BackupCard) return;
     auto& value = settings.values[index];
     if (value < row.min || value > row.max) value = previous ? row.max : row.min;
     else if (previous) value = value == row.min ? -1 : (value - row.step < row.min ? row.min : value-row.step);
@@ -1629,7 +1690,7 @@ inline std::wstring Ps2SettingLabel(std::size_t index, int value, bool pt) {
     case Ps2Value::Resolution: return std::to_wstring(value) + L"x";
     case Ps2Value::Percent: return std::to_wstring(value) + L"%";
     case Ps2Value::Milliseconds: return std::to_wstring(value) + L" ms";
-    case Ps2Value::File: return {};
+    case Ps2Value::File: case Ps2Value::AudioEndpoint: return {};
     case Ps2Value::BackupCard: return {};
     case Ps2Value::ShotSize: { constexpr std::array a{L"Display corrected",L"Internal corrected",L"Internal uncorrected"}; constexpr std::array b{L"Tela corrigida",L"Interna corrigida",L"Interna sem correção"}; return (pt ? b : a)[static_cast<std::size_t>(value)]; }
     case Ps2Value::ShotFormat: { constexpr std::array a{L"PNG",L"JPEG",L"WebP"}; constexpr std::array b{L"PNG",L"JPEG",L"WebP"}; return (pt ? b : a)[static_cast<std::size_t>(value)]; }

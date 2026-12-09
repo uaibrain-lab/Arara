@@ -42,6 +42,34 @@ Ps2UsbCatalogue ReadNativePs2UsbCatalogue() {
     } catch (...) {}
     return result;
 }
+Ps2AudioCatalogue ReadNativePs2AudioCatalogue(const Ps2GraphicsSettings& current,const Ps2GraphicsSettings& global,bool per_game) {
+    Ps2AudioCatalogue result;
+    const int backend=Ps2EffectiveAudioBackend(current,global,per_game);
+    if(backend<0 || backend>2) return result;
+    try {
+        const std::filesystem::path root{winrt::Windows::ApplicationModel::Package::Current().InstalledLocation().Path().c_str()};
+        if(!std::filesystem::is_regular_file(root/L"PS2-Native-Dependencies.json") ||
+           !std::filesystem::is_regular_file(root/L"uaibrain_ps2_embedded.dll")) return result;
+        static HMODULE module=LoadPackagedLibrary(L"uaibrain_ps2_embedded.dll",0);
+        if(!module) return result;
+        using Query=int (*)(int,int,const char*,int,char*,uint32_t,wchar_t*,uint32_t);
+        const auto query=reinterpret_cast<Query>(GetProcAddress(module,"uaibrain_ps2_core_audio_options_v2"));
+        if(!query) return result;
+        const auto driver=Ps2EffectiveAudioToken(current,global,per_game,Ps2AudioRow("Driver"));
+        for(int kind=0;kind<2;++kind) {
+            const int count=query(backend,kind,driver.c_str(),-1,nullptr,0,nullptr,0);
+            if(count<0||count>256) continue;
+            auto& entries=kind?result.devices:result.drivers;
+            for(int i=0;i<count;++i) {
+                char token[4097]{}; wchar_t label[1024]{};
+                if(query(backend,kind,driver.c_str(),i,token,4097,label,1024)!=1 || !SafePs2AudioToken(token)) {entries.clear();break;}
+                entries.emplace_back(token,label);
+            }
+            (kind?result.devices_available:result.drivers_available)=static_cast<int>(entries.size())==count;
+        }
+    } catch(...) {}
+    return result;
+}
 bool CreateNativePs2Card(unsigned kind) {
     if (kind > 5) return false;
     try {
@@ -176,6 +204,7 @@ void LibrarySession::OpenGameOptions(bool on_game) {
                 game_options.ps2_graphics = ReadPs2Settings(Ps2GameSettingsPath(scan.entries[selected].launch_path));
                 game_options.ps2_global_graphics = ReadPs2Settings(Ps2GlobalSettingsPath());
                 game_options.ps2_usb_catalogue = ReadNativePs2UsbCatalogue();
+                game_options.ps2_audio_catalogue = ReadNativePs2AudioCatalogue(game_options.ps2_graphics,game_options.ps2_global_graphics,true);
                 game_options.ps2_bios_files = Ps2LocalFiles(true);
                 game_options.ps2_card_files = Ps2LocalFiles(false);
                 game_options.ps2_hdd_files = Ps2ImageFiles(false);
@@ -637,6 +666,7 @@ void LibrarySession::HandlePlainOption(TimePoint now) {
                 auto next = ReadPs2Settings(settings_path(per_game));
                 auto global = ReadPs2Settings(Ps2GlobalSettingsPath());
                 auto usb_catalogue = ReadNativePs2UsbCatalogue();
+                auto audio_catalogue = ReadNativePs2AudioCatalogue(next,global,per_game);
                 auto bios = Ps2LocalFiles(true);
                 auto cards = Ps2LocalFiles(false);
                 auto hdd = Ps2ImageFiles(false);
@@ -644,6 +674,7 @@ void LibrarySession::HandlePlainOption(TimePoint now) {
                 game_options.ps2_graphics = std::move(next);
                 game_options.ps2_global_graphics = std::move(global);
                 game_options.ps2_usb_catalogue = std::move(usb_catalogue);
+                game_options.ps2_audio_catalogue = std::move(audio_catalogue);
                 game_options.ps2_bios_files = std::move(bios);
                 game_options.ps2_card_files = std::move(cards);
                 game_options.ps2_hdd_files = std::move(hdd);
@@ -746,6 +777,15 @@ void LibrarySession::HandlePlainOption(TimePoint now) {
                     *page == Ps2Page::System ? game_options.ps2_bios_files : game_options.ps2_card_files;
                 CyclePs2File(next,index,files,(actions & Left) != 0);
             }
+            else if(Ps2Rows[index].type == Ps2Value::AudioEndpoint) {
+                if(!CyclePs2AudioEndpoint(next,game_options.ps2_audio_catalogue,index,(actions & Left)!=0)) {
+                    Notify(now,T::SystemSaveFailed); dirty=true; return;
+                }
+                if(std::string_view(Ps2Rows[index].key)=="Driver") {
+                    const auto device=Ps2AudioRow("Device");
+                    if(device<Ps2Rows.size()) next.files[device]="default";
+                }
+            }
             else if(Ps2Rows[index].type == Ps2Value::UsbSubtype) {
                 if(!CyclePs2UsbSubtype(next,game_options.ps2_global_graphics,game_options.ps2_per_game,
                                        game_options.ps2_usb_catalogue,index,(actions & Left)!=0)) {
@@ -753,6 +793,12 @@ void LibrarySession::HandlePlainOption(TimePoint now) {
                 }
             } else {
                 CyclePs2Setting(next,index,(actions & Left) != 0);
+                if(Ps2Rows[index].type==Ps2Value::AudioBackend) {
+                    for(const auto* key:{"Driver","Device"}) {
+                        const auto k=Ps2AudioRow(key);
+                        if(k<Ps2Rows.size()) next.files[k]=next.values[index]<0?std::string{}:"default";
+                    }
+                }
                 if(Ps2Rows[index].type==Ps2Value::UsbDevice) {
                     const auto sub=Ps2UsbRow(index,Ps2Value::UsbSubtype);
                     if(sub<Ps2Rows.size()) next.values[sub]=-1;
@@ -763,6 +809,8 @@ void LibrarySession::HandlePlainOption(TimePoint now) {
             if (saved) {
                 game_options.ps2_graphics = next;
                 if(!game_options.ps2_per_game) game_options.ps2_global_graphics=next;
+                if(Ps2Rows[index].type==Ps2Value::AudioBackend || Ps2Rows[index].type==Ps2Value::AudioEndpoint)
+                    game_options.ps2_audio_catalogue=ReadNativePs2AudioCatalogue(next,game_options.ps2_global_graphics,game_options.ps2_per_game);
             }
             Notify(now, saved ? T::SettingsSaved : T::SystemSaveFailed);
         }

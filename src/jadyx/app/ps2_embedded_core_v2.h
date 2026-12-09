@@ -97,6 +97,9 @@ UAIBRAIN_PS2_CORE_ENTRY int uaibrain_ps2_core_menu_exit_save_v2(int save_state);
 // the native UTF-16 subtype label to a caller-owned buffer (1 = success).
 // -1 = unavailable/invalid. Does not initialize the VM or change settings.
 UAIBRAIN_PS2_CORE_ENTRY int uaibrain_ps2_core_usb_subtypes_v2(int type, int index, wchar_t* label, uint32_t capacity);
+// Library-only native audio catalogue: kind 0 drivers, 1 output devices.
+// index -1 returns count. Entries contain a stable encoded id and UTF-16 label.
+UAIBRAIN_PS2_CORE_ENTRY int uaibrain_ps2_core_audio_options_v2(int backend, int kind, const char* driver_token, int index, char* token, uint32_t token_capacity, wchar_t* label, uint32_t label_capacity);
 // Library-only native card creation: kinds 0..5 (8/16/32/64MB, PS1, folder).
 UAIBRAIN_PS2_CORE_ENTRY int uaibrain_ps2_core_create_card_v2(const wchar_t* filename, int kind);
 // Library-only sparse image creation. Refuses non-sparse filesystems and overwrites.
