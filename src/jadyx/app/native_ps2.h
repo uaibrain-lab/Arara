@@ -158,6 +158,7 @@ inline int RunNativePs2(const winrt::Windows::UI::Core::CoreWindow& window,
             Gamepad menu_owner{nullptr};
             bool menu_open = false;
             bool quick_settings = false;
+            unsigned detail_page=0, detail_offset=0;
             bool confirm = false;
             bool resume_after_release = false;
             using DiscPickerOperation = winrt::Windows::Foundation::IAsyncOperation<winrt::Windows::Storage::StorageFile>;
@@ -171,7 +172,8 @@ inline int RunNativePs2(const winrt::Windows::UI::Core::CoreWindow& window,
                 const uint32_t snapshot = menu_open ? (1u | ((static_cast<uint32_t>(selected) & 7u) << 1) |
                     ((static_cast<uint32_t>(selected) & 8u) << 10) |
                     (static_cast<uint32_t>(slot) << 4) | (static_cast<uint32_t>(notice) << 8) |
-                    (language << 11) | (quick_settings ? (1u << 14) : 0u)) : 0u;
+                    (language << 11) | (quick_settings ? (1u << 14) : 0u) |
+                    (detail_page << 15) | (detail_offset << 17)) : 0u;
                 if (!menu_overlay(snapshot)) WriteDiag("PS2: menu overlay rejected");
             };
             const auto submit = [&](int command, int argument = -1) {
@@ -320,6 +322,7 @@ inline int RunNativePs2(const winrt::Windows::UI::Core::CoreWindow& window,
                             menu_owner = pad;
                             menu_open = true;
                             quick_settings = false;
+                            detail_page=detail_offset=0;
                             selected = 0;
                             submit(UAIBRAIN_PS2_MENU_PAUSE);
                             continue;
@@ -330,6 +333,18 @@ inline int RunNativePs2(const winrt::Windows::UI::Core::CoreWindow& window,
                             continue;
                         }
                         if (pad != menu_owner) continue;
+                        if(detail_page && !chord_edge) {
+                            if(pressed(GamepadButtons::B)) {
+                                detail_page=detail_offset=0; notice=0; refresh_menu();
+                            } else if(pressed(GamepadButtons::DPadUp) || pressed(GamepadButtons::DPadLeft)) {
+                                const unsigned step=pressed(GamepadButtons::DPadLeft)?7u:1u;
+                                detail_offset=detail_offset>step?detail_offset-step:0u; refresh_menu();
+                            } else if(pressed(GamepadButtons::DPadDown) || pressed(GamepadButtons::DPadRight)) {
+                                const unsigned step=pressed(GamepadButtons::DPadRight)?7u:1u;
+                                detail_offset=std::min(32767u,detail_offset+step); refresh_menu();
+                            }
+                            continue;
+                        }
                         if (quick_settings && !chord_edge && pressed(GamepadButtons::B)) {
                             quick_settings = false; selected = 11; notice = 0; refresh_menu();
                             continue;
@@ -345,7 +360,7 @@ inline int RunNativePs2(const winrt::Windows::UI::Core::CoreWindow& window,
                             continue;
                         }
                         if (pressed(GamepadButtons::DPadUp) || pressed(GamepadButtons::DPadDown)) {
-                            const int count = quick_settings ? 12 : 13;
+                            const int count = quick_settings ? 12 : 16;
                             selected = (selected + (pressed(GamepadButtons::DPadUp) ? count - 1 : 1)) % count;
                             confirm = false; notice = 0; refresh_menu();
                         } else if (quick_settings && (pressed(GamepadButtons::A) || pressed(GamepadButtons::DPadLeft) || pressed(GamepadButtons::DPadRight))) {
@@ -360,6 +375,7 @@ inline int RunNativePs2(const winrt::Windows::UI::Core::CoreWindow& window,
                             if (quick_settings) continue;
                             if (selected == 0) request_resume();
                             else if (selected == 11) { quick_settings = true; selected = 0; notice = 0; refresh_menu(); }
+                            else if (selected >= 13 && selected <= 15) { detail_page=static_cast<unsigned>(selected-12); detail_offset=0; notice=0; refresh_menu(); }
                             else if (selected == 7) submit(UAIBRAIN_PS2_MENU_TOGGLE_LIMITER);
                             else if (selected == 8) submit(UAIBRAIN_PS2_MENU_TOGGLE_RENDERER);
                             else if (!confirm) { confirm = true; notice = 4; refresh_menu(); }

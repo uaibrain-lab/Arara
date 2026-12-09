@@ -84,7 +84,9 @@ UAIBRAIN_PS2_CORE_ENTRY int uaibrain_ps2_core_menu_paused_v2(void);
 // Packed overlay snapshot: bit 0 visible; bits 1..3 row; 4..7 slot;
 // 8..10 notice (0 none,1 working,2 success,3 failure,4 confirm,5 pausing,6 hardcore restriction);
 // 11..12 language (0 English,1 Portuguese,2 Spanish); bit 13 is the high row bit.
-// Bit 14 selects session quick settings. Main rows 0..12; quick rows 0..11; existing field positions preserved. Zero hides.
+// Bit 14 selects session quick settings. Main rows 0..15; quick rows 0..11.
+// Bits 15..16 select detail page (1 properties, 2 achievements, 3 leaderboards).
+// Bits 17..31 are the detail list scroll offset. Zero hides.
 UAIBRAIN_PS2_CORE_ENTRY int uaibrain_ps2_core_menu_overlay_v2(uint32_t snapshot);
 // Same pending/result protocol. Caller supplies a user-selected native path;
 // the engine verifies accessibility and disc format, then uses ChangeDisc.
