@@ -19,7 +19,8 @@ MARKER = "GoW3-Native-Dependencies.json"
 EXPORTS = {"gow3_uwp_" + name for name in (
     "embedded_abi_version", "prepare_boot_plan", "destroy_boot_plan",
     "bind_host_window", "run_prepared_plan", "request_guest_stop",
-    "release_session_quiescent", "rearm_session_quiescent")}
+    "release_session_quiescent", "rearm_session_quiescent",
+    "toggle_host_exit_menu", "host_exit_menu_state")}
 REQUIRED_NOTICES = ("GoW3-LICENSE.txt", "GoW3-CREDITS.md",
                     "Mesa-MIT.txt", "DXC-LICENCE-MIT.txt", "winpthread-COPYING.txt",
                     "shadPS4-GPL-2.0.txt", "FFmpeg-LGPL-2.1.txt")

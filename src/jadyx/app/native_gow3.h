@@ -26,7 +26,7 @@ inline bool NativeGow3Candidate(std::string_view path) {
     return ClassifyMediaPath(path) == MediaKind::NativePortExecutable;
 }
 
-// Match the actual exported C ABI of gow3_xboxteste 7255719, not the
+// Match the actual exported C ABI of gow3_xboxteste 5cde0d7, not the
 // standalone entry point or an independently invented create/tick ABI.
 struct Gow3HostApi {
     struct Plan;
@@ -38,9 +38,11 @@ struct Gow3HostApi {
     int (*stop)();
     int (*release)(unsigned*);
     int (*rearm)(unsigned*);
+    int (*toggle_exit_menu)();
+    int (*exit_menu_state)();
     explicit operator bool() const {
         return version && prepare && destroy && bind && run && stop && release &&
-               rearm && version() == 1;
+               rearm && toggle_exit_menu && exit_menu_state && version() == 1;
     }
     static Gow3HostApi Load() {
         // Keep loaded for process lifetime. Never load from writable game data.
@@ -54,7 +56,9 @@ struct Gow3HostApi {
             reinterpret_cast<decltype(run)>(GetProcAddress(dll, "gow3_uwp_run_prepared_plan")),
             reinterpret_cast<decltype(stop)>(GetProcAddress(dll, "gow3_uwp_request_guest_stop")),
             reinterpret_cast<decltype(release)>(GetProcAddress(dll, "gow3_uwp_release_session_quiescent")),
-            reinterpret_cast<decltype(rearm)>(GetProcAddress(dll, "gow3_uwp_rearm_session_quiescent"))
+            reinterpret_cast<decltype(rearm)>(GetProcAddress(dll, "gow3_uwp_rearm_session_quiescent")),
+            reinterpret_cast<decltype(toggle_exit_menu)>(GetProcAddress(dll, "gow3_uwp_toggle_host_exit_menu")),
+            reinterpret_cast<decltype(exit_menu_state)>(GetProcAddress(dll, "gow3_uwp_host_exit_menu_state"))
         };
     }
 };
@@ -146,16 +150,21 @@ inline int RunNativeGow3(const winrt::Windows::UI::Core::CoreWindow& window,
                         for (const auto& pad : connected) if (pad == known.pad) return false;
                         return true;
                     });
-                    for (const auto& pad : connected) {
+                    if (connected.Size()) {
+                        const auto pad = connected.GetAt(0);
                         const bool down = (pad.GetCurrentReading().Buttons & chord) == chord;
                         auto it = std::find_if(pads.begin(), pads.end(),
                             [&](const Pad& known) { return known.pad == pad; });
-                        if (it == pads.end()) { pads.push_back({pad, !down}); continue; }
-                        if (!down) it->armed = true;
-                        else if (it->armed) { it->armed = false; stop_requested = true; }
+                        if (it == pads.end()) { pads.push_back({pad, !down}); }
+                        else if (!down) it->armed = true;
+                        else if (it->armed) {
+                            it->armed = false;
+                            api.toggle_exit_menu(); // renderer presents confirmation, never exit on chord alone
+                        }
                     }
                 } catch (...) { pads.clear(); }
             }
+            if (api.exit_menu_state() == 2) stop_requested = true;
             // Retry if the UI requested stop before the worker entered Starting.
             if (stop_requested && !stop_accepted) stop_accepted = api.stop() != 0;
         }
