@@ -18,10 +18,11 @@ def sha(path):
     with path.open("rb") as stream:
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
-def verify_core_exports(path):
+def verify_core_exports(path, required=None):
     """Validate the real PE export names before allowing the host to load it."""
-    required = {f"uaibrain_xenia_core_{name}_v1"
-                for name in ("abi", "create", "boot", "tick", "release")}
+    if required is None:
+        required = {f"uaibrain_xenia_core_{name}_v1"
+                    for name in ("abi", "create", "boot", "tick", "release")}
     data = path.read_bytes()
     def read(fmt, offset):
         if offset < 0 or offset + struct.calcsize(fmt) > len(data):

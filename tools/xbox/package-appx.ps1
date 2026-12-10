@@ -38,6 +38,8 @@ param(
     [string] $XeniaForkSourceDir,
     # Build the embedded engine from a clean local fork checkout before staging.
     [switch] $BuildXenia,
+    [string] $Gow3RuntimeDir,
+    [string] $Gow3ForkSourceDir,
     [ValidateSet("Visual Studio 18 2026", "Visual Studio 17 2022")]
     [string] $XeniaGenerator = "Visual Studio 18 2026",
     # Folder library for PC/Series; game files live under the app's LocalState\games.
@@ -113,6 +115,12 @@ if (!$BuildXenia -and ([bool]$XeniaRuntimeDir -ne [bool]$XeniaForkSourceDir)) {
 }
 if ($XeniaRuntimeDir -and ($Release -or $Canary -or !$Library)) {
     throw 'Native Xenia staging is limited to local library packages with the existing identity'
+}
+if ([bool]$Gow3RuntimeDir -ne [bool]$Gow3ForkSourceDir) {
+    throw "Specify both Gow3RuntimeDir and Gow3ForkSourceDir"
+}
+if ($Gow3RuntimeDir -and ($Release -or $Canary -or !$Library)) {
+    throw "Native GoW III staging is limited to local library packages"
 }
 if ($Release) {
     if ($BootNro -or $Game -or $StageScript -or $Profile -or $Hunt -or $GraphicsCapture -or
@@ -245,7 +253,7 @@ Get-ChildItem (Split-Path $exe) -Filter *.dll -ErrorAction SilentlyContinue |
     # Xenia is staged only by the explicit, provenance-checked runtime path below.
     # A stale CMake output must neither leak into an Eden-only package nor
     # conflict with a freshly built Xenia DLL selected for this package.
-    Where-Object { $_.Name -notin @('uaibrain_xenia_embedded.dll', 'uaibrain_ps2_embedded.dll') } |
+    Where-Object { $_.Name -notin @('uaibrain_xenia_embedded.dll', 'uaibrain_ps2_embedded.dll', 'uaibrain_gow3_embedded.dll') } |
     ForEach-Object { Copy-Item $_.FullName $layout }
 
 # The D3D12 renderer's shader path: spirv_to_dxil.dll translates, dxil.dll (Windows SDK, freely
@@ -255,7 +263,9 @@ if (Test-Path $s2d) {
     Copy-Item $s2d $layout
     Write-Host "shaders  : $s2d"
     try {
-        $dxil = Find-SdkTool "dxil.dll"
+        $dxil = if ($Gow3RuntimeDir) {
+            (Resolve-Path -LiteralPath (Join-Path $Gow3RuntimeDir "dxil.dll")).Path
+        } else { Find-SdkTool "dxil.dll" }
         Copy-Item $dxil $layout
         Write-Host "signing  : $dxil"
     } catch {
@@ -387,6 +397,11 @@ if ($XeniaRuntimeDir) {
 if ($Ps2RuntimeDir) {
     & python (Join-Path $repo "tools\xbox\stage-embedded-ps2.py") $Ps2RuntimeDir $layout $Ps2ForkSourceDir
     if ($LASTEXITCODE -ne 0) { throw "Native PS2 staging failed ($LASTEXITCODE)" }
+}
+
+if ($Gow3RuntimeDir) {
+    & python (Join-Path $repo "tools\xbox\stage-embedded-gow3.py") $Gow3RuntimeDir $layout $Gow3ForkSourceDir
+    if ($LASTEXITCODE -ne 0) { throw "Native GoW III staging failed ($LASTEXITCODE)" }
 }
 
 # --- 3. pack -----------------------------------------------------------------------------
