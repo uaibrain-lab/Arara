@@ -1,0 +1,197 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#pragma once
+
+#include <chrono>
+#include <filesystem>
+#include <fstream>
+#include <future>
+#include <iterator>
+#include <memory>
+#include <string>
+#include <vector>
+#include <algorithm>
+#include <windows.h>
+#include <winrt/Windows.Storage.h>
+#include <winrt/Windows.UI.Core.h>
+#include <winrt/Windows.Gaming.Input.h>
+#include "jadyx/app/boot_diag.h"
+#include "jadyx/app/boot_session.h"
+#include "jadyx/library/game_library.h"
+#include "jadyx/library/gow3_graphics_settings.h"
+#include "jadyx/storage/uwp_rom_storage.h"
+
+namespace Jadyx {
+inline constexpr int NativeGow3ReleaseFailed = 10003;
+inline bool NativeGow3Candidate(std::string_view path) {
+    return ClassifyMediaPath(path) == MediaKind::NativePortExecutable;
+}
+
+// Match the actual exported C ABI of gow3_xboxteste 7255719, not the
+// standalone entry point or an independently invented create/tick ABI.
+struct Gow3HostApi {
+    struct Plan;
+    unsigned (*version)();
+    int (*prepare)(const char*, const char*, const char*, Plan**);
+    void (*destroy)(Plan*);
+    int (*bind)(void*);
+    int (*run)(Plan*, int*);
+    int (*stop)();
+    int (*release)(unsigned*);
+    int (*rearm)(unsigned*);
+    explicit operator bool() const {
+        return version && prepare && destroy && bind && run && stop && release &&
+               rearm && version() == 1;
+    }
+    static Gow3HostApi Load() {
+        // Keep loaded for process lifetime. Never load from writable game data.
+        static HMODULE dll = LoadPackagedLibrary(L"uaibrain_gow3_embedded.dll", 0);
+        if (!dll) return {};
+        return {
+            reinterpret_cast<decltype(version)>(GetProcAddress(dll, "gow3_uwp_embedded_abi_version")),
+            reinterpret_cast<decltype(prepare)>(GetProcAddress(dll, "gow3_uwp_prepare_boot_plan")),
+            reinterpret_cast<decltype(destroy)>(GetProcAddress(dll, "gow3_uwp_destroy_boot_plan")),
+            reinterpret_cast<decltype(bind)>(GetProcAddress(dll, "gow3_uwp_bind_host_window")),
+            reinterpret_cast<decltype(run)>(GetProcAddress(dll, "gow3_uwp_run_prepared_plan")),
+            reinterpret_cast<decltype(stop)>(GetProcAddress(dll, "gow3_uwp_request_guest_stop")),
+            reinterpret_cast<decltype(release)>(GetProcAddress(dll, "gow3_uwp_release_session_quiescent")),
+            reinterpret_cast<decltype(rearm)>(GetProcAddress(dll, "gow3_uwp_rearm_session_quiescent"))
+        };
+    }
+};
+
+// Call only after library/splash presenters have relinquished the CoreWindow.
+// Return-to-library is forbidden until the loader has joined, release and
+// rearm both succeed. Failed teardown is never represented as a normal exit.
+inline int RunNativeGow3(const winrt::Windows::UI::Core::CoreWindow& window,
+                        const BootSurface& surface, const std::string& path) {
+    using namespace winrt::Windows::UI::Core;
+    using namespace winrt::Windows::Gaming::Input;
+    using Clock = std::chrono::steady_clock;
+    using namespace std::chrono_literals;
+    const auto api = Gow3HostApi::Load();
+    if (!api || !NativeGow3Candidate(path) || !surface.core_window) {
+        WriteDiag("GoW3: packaged engine ABI unavailable");
+        return 10001;
+    }
+    bool closed = false, focused = true;
+    const auto on_close = window.Closed(winrt::auto_revoke, [&](auto&&, auto&&) { closed = true; });
+    const auto on_focus = window.Activated(winrt::auto_revoke,
+        [&](auto&&, const WindowActivatedEventArgs& e) {
+            focused = e.WindowActivationState() != CoreWindowActivationState::Deactivated;
+        });
+    const auto pump = [&] {
+        try { window.Dispatcher().ProcessEvents(CoreProcessEventsOption::ProcessAllIfPresent); }
+        catch (...) { closed = true; }
+        ::Sleep(16);
+    };
+    using Plan = Gow3HostApi::Plan;
+    using PlanOwner = std::unique_ptr<Plan, decltype(api.destroy)>;
+    PlanOwner plan{nullptr, api.destroy};
+    try {
+        auto prepare = std::async(std::launch::async, [&] {
+            winrt::init_apartment(winrt::apartment_type::multi_threaded);
+            struct Apartment { ~Apartment() { winrt::uninit_apartment(); } } apartment;
+            const auto dump = ResolveDirectGow3Dump(path);
+            if (dump.empty()) return PlanOwner{nullptr, api.destroy};
+            const auto local = winrt::Windows::Storage::ApplicationData::Current().LocalFolder().Path();
+            const auto root = std::filesystem::path{local.c_str()} / L"gow3";
+            std::ifstream cfg(root / L"user" / L"graphics.cfg", std::ios::binary);
+            const std::string content{std::istreambuf_iterator<char>{cfg}, std::istreambuf_iterator<char>{}};
+            const auto settings = ParseGow3Graphics(content);
+            const std::string resolution{Gow3Resolutions[settings.choices[0]]};
+            Plan* raw = nullptr;
+            const int status = api.prepare(winrt::to_string(winrt::hstring{dump}).c_str(),
+                winrt::to_string(winrt::hstring{root.wstring()}).c_str(), resolution.c_str(), &raw);
+            PlanOwner result{raw, api.destroy};
+            if (status != 0) {
+                WriteDiag("GoW3: preparation rejected " + std::to_string(status));
+                result.reset();
+            }
+            return result;
+        });
+        while (prepare.wait_for(0ms) != std::future_status::ready) pump();
+        plan = prepare.get();
+    } catch (...) {
+        WriteDiag("GoW3: boot preparation failed");
+        return closed ? 0 : 16;
+    }
+    if (closed) return 0;
+    if (!plan) return 16;
+    if (!api.bind(surface.core_window)) {
+        WriteDiag("GoW3: host window binding failed");
+        return 2;
+    }
+    // After successful binding, unexpected failures are terminal for this
+    // host session; do not restore the library's GPU ownership speculatively.
+    try {
+        auto guest = std::async(std::launch::async, [&] {
+            winrt::init_apartment(winrt::apartment_type::multi_threaded);
+            struct Apartment { ~Apartment() { winrt::uninit_apartment(); } } apartment;
+            int status = -1;
+            const int accepted = api.run(plan.get(), &status);
+            return std::pair{accepted, status};
+        });
+        struct Pad { Gamepad pad; bool armed; };
+        std::vector<Pad> pads;
+        const auto chord = GamepadButtons::Menu | GamepadButtons::View;
+        bool stop_requested = false, stop_accepted = false;
+        while (guest.wait_for(0ms) != std::future_status::ready) {
+            pump();
+            if (closed) stop_requested = true;
+            if (!focused) pads.clear();
+            if (focused && !stop_requested) {
+                try {
+                    const auto connected = Gamepad::Gamepads();
+                    std::erase_if(pads, [&](const Pad& known) {
+                        for (const auto& pad : connected) if (pad == known.pad) return false;
+                        return true;
+                    });
+                    for (const auto& pad : connected) {
+                        const bool down = (pad.GetCurrentReading().Buttons & chord) == chord;
+                        auto it = std::find_if(pads.begin(), pads.end(),
+                            [&](const Pad& known) { return known.pad == pad; });
+                        if (it == pads.end()) { pads.push_back({pad, !down}); continue; }
+                        if (!down) it->armed = true;
+                        else if (it->armed) { it->armed = false; stop_requested = true; }
+                    }
+                } catch (...) { pads.clear(); }
+            }
+            // Retry if the UI requested stop before the worker entered Starting.
+            if (stop_requested && !stop_accepted) stop_accepted = api.stop() != 0;
+        }
+        const auto [accepted, status] = guest.get(); // main loader joined
+        WriteDiag("GoW3: worker returned " + std::to_string(status) +
+                  ", accepted=" + std::to_string(accepted));
+        auto teardown = std::async(std::launch::async, [&] {
+            winrt::init_apartment(winrt::apartment_type::multi_threaded);
+            struct Apartment { ~Apartment() { winrt::uninit_apartment(); } } apartment;
+            const auto complete = [&](auto operation, const char* name) {
+                unsigned pending = 0, last = ~0u;
+                auto deadline = Clock::now() + 60s;
+                do {
+                    if (operation(&pending)) return true;
+                    if (pending != last) {
+                        WriteDiag(std::string{"GoW3: "} + name + " pending " + std::to_string(pending));
+                        last = pending;
+                        deadline = Clock::now() + 60s;
+                    }
+                    ::Sleep(50);
+                } while (Clock::now() < deadline);
+                return false;
+            };
+            return complete(api.release, "release") && complete(api.rearm, "rearm");
+        });
+        while (teardown.wait_for(0ms) != std::future_status::ready) pump();
+        if (!teardown.get()) {
+            WriteDiag("GoW3: teardown/rearm failed; host presenter must not resume");
+            return NativeGow3ReleaseFailed;
+        }
+        WriteDiag("GoW3: release and rearm succeeded");
+        if (closed) return 0;
+        return (accepted && (stop_requested || status == 0)) ? RETURN_TO_LIBRARY : 2;
+    } catch (...) {
+        WriteDiag("GoW3: post-bind lifecycle failure; refusing library restoration");
+        return NativeGow3ReleaseFailed;
+    }
+}
+} // namespace Jadyx

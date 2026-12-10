@@ -44,6 +44,7 @@
 #include "jadyx/app/boot_session.h"
 #include "jadyx/app/native_ps2.h"
 #include "jadyx/app/native_xenia.h"
+#include "jadyx/app/native_gow3.h"
 #include "jadyx/app/boot_state.h"
 #include "jadyx/app/user_data_seed.h"
 #include "jadyx/i18n/localization.h"
@@ -594,6 +595,24 @@ struct BootView : implements<BootView, IFrameworkViewSource, IFrameworkView> {
             if (!ChooseLaunch(surface, session, library_error, library_active, choice, focus_path)) return;
             if (choice.library_game && *choice.library_game != MiiEditorLaunch)
                 focus_path = *choice.library_game;
+
+            if (choice.library_game && NativeGow3Candidate(*choice.library_game)) {
+                Jadyx::ReleaseLaunchSplash();
+                window.Dispatcher().ProcessEvents(CoreProcessEventsOption::ProcessAllIfPresent);
+                library_active = true;
+                const int status = RunNativeGow3(window, choice.game_surface, *choice.library_game);
+                library_active = false;
+                if (status == NativeGow3ReleaseFailed) return;
+                if (status == RETURN_TO_LIBRARY) {
+                    library_error.clear();
+                    continue;
+                }
+                if (auto notice = LibraryNotice(status)) {
+                    library_error = std::move(*notice);
+                    continue;
+                }
+                return;
+            }
 
             if (choice.library_game && NativeXeniaCandidate(*choice.library_game)) {
                 Jadyx::ReleaseLaunchSplash();
