@@ -15,7 +15,7 @@ namespace Jadyx {
 enum class Ps2Page : unsigned { Graphics, Audio, Controls, System, Saves, Count };
 enum class Ps2Value : unsigned { Toggle, Resolution, Aspect, Percent, Milliseconds, File, Binding,
     TextureFilter, PresentFilter, Deinterlace, Dither, BlendAccuracy, TexturePreload, CAS, Anisotropy,
-    AudioSync, AudioExpansion, EERate, EESkip, Speed, ControllerType, Rounding, CompressionType, CompressionLevel, MacroTrigger, MacroTarget, Frames, Hotkey, MacroBank, UsbDevice, UsbSubtype, CreateCard, CreateHdd, BackupCard, DnsMode, Octet, ShotSize, ShotFormat, Pixels, SpriteLevel, ClutMode, GpuClut, AutoFlush, InsideRt, DepthLimit, RoundSprite, DirtyBilinear, HalfPixel, NativeScale, TvShader, HwDownload, GsCompression, TriFilter, SignedOffset, Alignment, Seconds, Integer, OsdPosition, AudioBackend, AudioBlock, AudioSignedPercent, RtcYear, FmvAspect, WheelDamping, AudioEndpoint, TenthsPercent, UsbEndpoint };
+    AudioSync, AudioExpansion, EERate, EESkip, Speed, ControllerType, Rounding, CompressionType, CompressionLevel, MacroTrigger, MacroTarget, Frames, Hotkey, MacroBank, UsbDevice, UsbSubtype, CreateCard, CreateHdd, BackupCard, DnsMode, Octet, ShotSize, ShotFormat, Pixels, SpriteLevel, ClutMode, GpuClut, AutoFlush, InsideRt, DepthLimit, RoundSprite, DirtyBilinear, HalfPixel, NativeScale, TvShader, HwDownload, GsCompression, TriFilter, SignedOffset, Alignment, Seconds, Integer, OsdPosition, AudioBackend, AudioBlock, AudioSignedPercent, RtcYear, FmvAspect, WheelDamping, AudioEndpoint, TenthsPercent, UsbEndpoint, UsbBinding };
 struct Ps2Row {
     Ps2Page page;
     const char* section;
@@ -28,7 +28,7 @@ struct Ps2Row {
     unsigned macro{}; // 0 = standard bindings, 1..16 = a specific macro
 };
 // Explicit element type avoids a deduction-guide pack with over a thousand rows.
-inline constexpr std::array<Ps2Row, 1488> Ps2Rows{
+inline constexpr std::array<Ps2Row, 1616> Ps2Rows{
     Ps2Row{Ps2Page::Graphics,"Graphics","SyncToHostRefreshRate",L"Sync to host refresh rate",L"Sincronizar à frequência da tela",Ps2Value::Toggle,0,1,1},
     Ps2Row{Ps2Page::Graphics,"Graphics","UseVSyncForTiming",L"Use host VSync timing",L"Usar temporização VSync do host",Ps2Value::Toggle,0,1,1},
     Ps2Row{Ps2Page::Graphics,"Graphics","SoftwareMipmaps",L"Software renderer mipmapping",L"Mipmapping por software",Ps2Value::Toggle,0,1,1},
@@ -1470,6 +1470,134 @@ inline constexpr std::array<Ps2Row, 1488> Ps2Rows{
     Ps2Row{Ps2Page::System,"Hotkeys","LoadStateFromSlot9",L"Hotkey · Load state from slot 9",L"Atalho · Carregar estado do slot 9",Ps2Value::Hotkey,0,36,1},
     Ps2Row{Ps2Page::System,"Hotkeys","SaveStateToSlot10",L"Hotkey · Save state to slot 10",L"Atalho · Salvar estado no slot 10",Ps2Value::Hotkey,0,36,1},
     Ps2Row{Ps2Page::System,"Hotkeys","LoadStateFromSlot10",L"Hotkey · Load state from slot 10",L"Atalho · Carregar estado do slot 10",Ps2Value::Hotkey,0,36,1},
+    Ps2Row{Ps2Page::System,"USBBindings","USBPort1Binding0",L"USB 1 binding",L"USB 1 controle",Ps2Value::UsbBinding,0,0,1},
+    Ps2Row{Ps2Page::System,"USBBindings","USBPort1Binding1",L"USB 1 binding",L"USB 1 controle",Ps2Value::UsbBinding,0,0,1},
+    Ps2Row{Ps2Page::System,"USBBindings","USBPort1Binding2",L"USB 1 binding",L"USB 1 controle",Ps2Value::UsbBinding,0,0,1},
+    Ps2Row{Ps2Page::System,"USBBindings","USBPort1Binding3",L"USB 1 binding",L"USB 1 controle",Ps2Value::UsbBinding,0,0,1},
+    Ps2Row{Ps2Page::System,"USBBindings","USBPort1Binding4",L"USB 1 binding",L"USB 1 controle",Ps2Value::UsbBinding,0,0,1},
+    Ps2Row{Ps2Page::System,"USBBindings","USBPort1Binding5",L"USB 1 binding",L"USB 1 controle",Ps2Value::UsbBinding,0,0,1},
+    Ps2Row{Ps2Page::System,"USBBindings","USBPort1Binding6",L"USB 1 binding",L"USB 1 controle",Ps2Value::UsbBinding,0,0,1},
+    Ps2Row{Ps2Page::System,"USBBindings","USBPort1Binding7",L"USB 1 binding",L"USB 1 controle",Ps2Value::UsbBinding,0,0,1},
+    Ps2Row{Ps2Page::System,"USBBindings","USBPort1Binding8",L"USB 1 binding",L"USB 1 controle",Ps2Value::UsbBinding,0,0,1},
+    Ps2Row{Ps2Page::System,"USBBindings","USBPort1Binding9",L"USB 1 binding",L"USB 1 controle",Ps2Value::UsbBinding,0,0,1},
+    Ps2Row{Ps2Page::System,"USBBindings","USBPort1Binding10",L"USB 1 binding",L"USB 1 controle",Ps2Value::UsbBinding,0,0,1},
+    Ps2Row{Ps2Page::System,"USBBindings","USBPort1Binding11",L"USB 1 binding",L"USB 1 controle",Ps2Value::UsbBinding,0,0,1},
+    Ps2Row{Ps2Page::System,"USBBindings","USBPort1Binding12",L"USB 1 binding",L"USB 1 controle",Ps2Value::UsbBinding,0,0,1},
+    Ps2Row{Ps2Page::System,"USBBindings","USBPort1Binding13",L"USB 1 binding",L"USB 1 controle",Ps2Value::UsbBinding,0,0,1},
+    Ps2Row{Ps2Page::System,"USBBindings","USBPort1Binding14",L"USB 1 binding",L"USB 1 controle",Ps2Value::UsbBinding,0,0,1},
+    Ps2Row{Ps2Page::System,"USBBindings","USBPort1Binding15",L"USB 1 binding",L"USB 1 controle",Ps2Value::UsbBinding,0,0,1},
+    Ps2Row{Ps2Page::System,"USBBindings","USBPort1Binding16",L"USB 1 binding",L"USB 1 controle",Ps2Value::UsbBinding,0,0,1},
+    Ps2Row{Ps2Page::System,"USBBindings","USBPort1Binding17",L"USB 1 binding",L"USB 1 controle",Ps2Value::UsbBinding,0,0,1},
+    Ps2Row{Ps2Page::System,"USBBindings","USBPort1Binding18",L"USB 1 binding",L"USB 1 controle",Ps2Value::UsbBinding,0,0,1},
+    Ps2Row{Ps2Page::System,"USBBindings","USBPort1Binding19",L"USB 1 binding",L"USB 1 controle",Ps2Value::UsbBinding,0,0,1},
+    Ps2Row{Ps2Page::System,"USBBindings","USBPort1Binding20",L"USB 1 binding",L"USB 1 controle",Ps2Value::UsbBinding,0,0,1},
+    Ps2Row{Ps2Page::System,"USBBindings","USBPort1Binding21",L"USB 1 binding",L"USB 1 controle",Ps2Value::UsbBinding,0,0,1},
+    Ps2Row{Ps2Page::System,"USBBindings","USBPort1Binding22",L"USB 1 binding",L"USB 1 controle",Ps2Value::UsbBinding,0,0,1},
+    Ps2Row{Ps2Page::System,"USBBindings","USBPort1Binding23",L"USB 1 binding",L"USB 1 controle",Ps2Value::UsbBinding,0,0,1},
+    Ps2Row{Ps2Page::System,"USBBindings","USBPort1Binding24",L"USB 1 binding",L"USB 1 controle",Ps2Value::UsbBinding,0,0,1},
+    Ps2Row{Ps2Page::System,"USBBindings","USBPort1Binding25",L"USB 1 binding",L"USB 1 controle",Ps2Value::UsbBinding,0,0,1},
+    Ps2Row{Ps2Page::System,"USBBindings","USBPort1Binding26",L"USB 1 binding",L"USB 1 controle",Ps2Value::UsbBinding,0,0,1},
+    Ps2Row{Ps2Page::System,"USBBindings","USBPort1Binding27",L"USB 1 binding",L"USB 1 controle",Ps2Value::UsbBinding,0,0,1},
+    Ps2Row{Ps2Page::System,"USBBindings","USBPort1Binding28",L"USB 1 binding",L"USB 1 controle",Ps2Value::UsbBinding,0,0,1},
+    Ps2Row{Ps2Page::System,"USBBindings","USBPort1Binding29",L"USB 1 binding",L"USB 1 controle",Ps2Value::UsbBinding,0,0,1},
+    Ps2Row{Ps2Page::System,"USBBindings","USBPort1Binding30",L"USB 1 binding",L"USB 1 controle",Ps2Value::UsbBinding,0,0,1},
+    Ps2Row{Ps2Page::System,"USBBindings","USBPort1Binding31",L"USB 1 binding",L"USB 1 controle",Ps2Value::UsbBinding,0,0,1},
+    Ps2Row{Ps2Page::System,"USBBindings","USBPort1Binding32",L"USB 1 binding",L"USB 1 controle",Ps2Value::UsbBinding,0,0,1},
+    Ps2Row{Ps2Page::System,"USBBindings","USBPort1Binding33",L"USB 1 binding",L"USB 1 controle",Ps2Value::UsbBinding,0,0,1},
+    Ps2Row{Ps2Page::System,"USBBindings","USBPort1Binding34",L"USB 1 binding",L"USB 1 controle",Ps2Value::UsbBinding,0,0,1},
+    Ps2Row{Ps2Page::System,"USBBindings","USBPort1Binding35",L"USB 1 binding",L"USB 1 controle",Ps2Value::UsbBinding,0,0,1},
+    Ps2Row{Ps2Page::System,"USBBindings","USBPort1Binding36",L"USB 1 binding",L"USB 1 controle",Ps2Value::UsbBinding,0,0,1},
+    Ps2Row{Ps2Page::System,"USBBindings","USBPort1Binding37",L"USB 1 binding",L"USB 1 controle",Ps2Value::UsbBinding,0,0,1},
+    Ps2Row{Ps2Page::System,"USBBindings","USBPort1Binding38",L"USB 1 binding",L"USB 1 controle",Ps2Value::UsbBinding,0,0,1},
+    Ps2Row{Ps2Page::System,"USBBindings","USBPort1Binding39",L"USB 1 binding",L"USB 1 controle",Ps2Value::UsbBinding,0,0,1},
+    Ps2Row{Ps2Page::System,"USBBindings","USBPort1Binding40",L"USB 1 binding",L"USB 1 controle",Ps2Value::UsbBinding,0,0,1},
+    Ps2Row{Ps2Page::System,"USBBindings","USBPort1Binding41",L"USB 1 binding",L"USB 1 controle",Ps2Value::UsbBinding,0,0,1},
+    Ps2Row{Ps2Page::System,"USBBindings","USBPort1Binding42",L"USB 1 binding",L"USB 1 controle",Ps2Value::UsbBinding,0,0,1},
+    Ps2Row{Ps2Page::System,"USBBindings","USBPort1Binding43",L"USB 1 binding",L"USB 1 controle",Ps2Value::UsbBinding,0,0,1},
+    Ps2Row{Ps2Page::System,"USBBindings","USBPort1Binding44",L"USB 1 binding",L"USB 1 controle",Ps2Value::UsbBinding,0,0,1},
+    Ps2Row{Ps2Page::System,"USBBindings","USBPort1Binding45",L"USB 1 binding",L"USB 1 controle",Ps2Value::UsbBinding,0,0,1},
+    Ps2Row{Ps2Page::System,"USBBindings","USBPort1Binding46",L"USB 1 binding",L"USB 1 controle",Ps2Value::UsbBinding,0,0,1},
+    Ps2Row{Ps2Page::System,"USBBindings","USBPort1Binding47",L"USB 1 binding",L"USB 1 controle",Ps2Value::UsbBinding,0,0,1},
+    Ps2Row{Ps2Page::System,"USBBindings","USBPort1Binding48",L"USB 1 binding",L"USB 1 controle",Ps2Value::UsbBinding,0,0,1},
+    Ps2Row{Ps2Page::System,"USBBindings","USBPort1Binding49",L"USB 1 binding",L"USB 1 controle",Ps2Value::UsbBinding,0,0,1},
+    Ps2Row{Ps2Page::System,"USBBindings","USBPort1Binding50",L"USB 1 binding",L"USB 1 controle",Ps2Value::UsbBinding,0,0,1},
+    Ps2Row{Ps2Page::System,"USBBindings","USBPort1Binding51",L"USB 1 binding",L"USB 1 controle",Ps2Value::UsbBinding,0,0,1},
+    Ps2Row{Ps2Page::System,"USBBindings","USBPort1Binding52",L"USB 1 binding",L"USB 1 controle",Ps2Value::UsbBinding,0,0,1},
+    Ps2Row{Ps2Page::System,"USBBindings","USBPort1Binding53",L"USB 1 binding",L"USB 1 controle",Ps2Value::UsbBinding,0,0,1},
+    Ps2Row{Ps2Page::System,"USBBindings","USBPort1Binding54",L"USB 1 binding",L"USB 1 controle",Ps2Value::UsbBinding,0,0,1},
+    Ps2Row{Ps2Page::System,"USBBindings","USBPort1Binding55",L"USB 1 binding",L"USB 1 controle",Ps2Value::UsbBinding,0,0,1},
+    Ps2Row{Ps2Page::System,"USBBindings","USBPort1Binding56",L"USB 1 binding",L"USB 1 controle",Ps2Value::UsbBinding,0,0,1},
+    Ps2Row{Ps2Page::System,"USBBindings","USBPort1Binding57",L"USB 1 binding",L"USB 1 controle",Ps2Value::UsbBinding,0,0,1},
+    Ps2Row{Ps2Page::System,"USBBindings","USBPort1Binding58",L"USB 1 binding",L"USB 1 controle",Ps2Value::UsbBinding,0,0,1},
+    Ps2Row{Ps2Page::System,"USBBindings","USBPort1Binding59",L"USB 1 binding",L"USB 1 controle",Ps2Value::UsbBinding,0,0,1},
+    Ps2Row{Ps2Page::System,"USBBindings","USBPort1Binding60",L"USB 1 binding",L"USB 1 controle",Ps2Value::UsbBinding,0,0,1},
+    Ps2Row{Ps2Page::System,"USBBindings","USBPort1Binding61",L"USB 1 binding",L"USB 1 controle",Ps2Value::UsbBinding,0,0,1},
+    Ps2Row{Ps2Page::System,"USBBindings","USBPort1Binding62",L"USB 1 binding",L"USB 1 controle",Ps2Value::UsbBinding,0,0,1},
+    Ps2Row{Ps2Page::System,"USBBindings","USBPort1Binding63",L"USB 1 binding",L"USB 1 controle",Ps2Value::UsbBinding,0,0,1},
+    Ps2Row{Ps2Page::System,"USBBindings","USBPort2Binding0",L"USB 2 binding",L"USB 2 controle",Ps2Value::UsbBinding,0,0,1},
+    Ps2Row{Ps2Page::System,"USBBindings","USBPort2Binding1",L"USB 2 binding",L"USB 2 controle",Ps2Value::UsbBinding,0,0,1},
+    Ps2Row{Ps2Page::System,"USBBindings","USBPort2Binding2",L"USB 2 binding",L"USB 2 controle",Ps2Value::UsbBinding,0,0,1},
+    Ps2Row{Ps2Page::System,"USBBindings","USBPort2Binding3",L"USB 2 binding",L"USB 2 controle",Ps2Value::UsbBinding,0,0,1},
+    Ps2Row{Ps2Page::System,"USBBindings","USBPort2Binding4",L"USB 2 binding",L"USB 2 controle",Ps2Value::UsbBinding,0,0,1},
+    Ps2Row{Ps2Page::System,"USBBindings","USBPort2Binding5",L"USB 2 binding",L"USB 2 controle",Ps2Value::UsbBinding,0,0,1},
+    Ps2Row{Ps2Page::System,"USBBindings","USBPort2Binding6",L"USB 2 binding",L"USB 2 controle",Ps2Value::UsbBinding,0,0,1},
+    Ps2Row{Ps2Page::System,"USBBindings","USBPort2Binding7",L"USB 2 binding",L"USB 2 controle",Ps2Value::UsbBinding,0,0,1},
+    Ps2Row{Ps2Page::System,"USBBindings","USBPort2Binding8",L"USB 2 binding",L"USB 2 controle",Ps2Value::UsbBinding,0,0,1},
+    Ps2Row{Ps2Page::System,"USBBindings","USBPort2Binding9",L"USB 2 binding",L"USB 2 controle",Ps2Value::UsbBinding,0,0,1},
+    Ps2Row{Ps2Page::System,"USBBindings","USBPort2Binding10",L"USB 2 binding",L"USB 2 controle",Ps2Value::UsbBinding,0,0,1},
+    Ps2Row{Ps2Page::System,"USBBindings","USBPort2Binding11",L"USB 2 binding",L"USB 2 controle",Ps2Value::UsbBinding,0,0,1},
+    Ps2Row{Ps2Page::System,"USBBindings","USBPort2Binding12",L"USB 2 binding",L"USB 2 controle",Ps2Value::UsbBinding,0,0,1},
+    Ps2Row{Ps2Page::System,"USBBindings","USBPort2Binding13",L"USB 2 binding",L"USB 2 controle",Ps2Value::UsbBinding,0,0,1},
+    Ps2Row{Ps2Page::System,"USBBindings","USBPort2Binding14",L"USB 2 binding",L"USB 2 controle",Ps2Value::UsbBinding,0,0,1},
+    Ps2Row{Ps2Page::System,"USBBindings","USBPort2Binding15",L"USB 2 binding",L"USB 2 controle",Ps2Value::UsbBinding,0,0,1},
+    Ps2Row{Ps2Page::System,"USBBindings","USBPort2Binding16",L"USB 2 binding",L"USB 2 controle",Ps2Value::UsbBinding,0,0,1},
+    Ps2Row{Ps2Page::System,"USBBindings","USBPort2Binding17",L"USB 2 binding",L"USB 2 controle",Ps2Value::UsbBinding,0,0,1},
+    Ps2Row{Ps2Page::System,"USBBindings","USBPort2Binding18",L"USB 2 binding",L"USB 2 controle",Ps2Value::UsbBinding,0,0,1},
+    Ps2Row{Ps2Page::System,"USBBindings","USBPort2Binding19",L"USB 2 binding",L"USB 2 controle",Ps2Value::UsbBinding,0,0,1},
+    Ps2Row{Ps2Page::System,"USBBindings","USBPort2Binding20",L"USB 2 binding",L"USB 2 controle",Ps2Value::UsbBinding,0,0,1},
+    Ps2Row{Ps2Page::System,"USBBindings","USBPort2Binding21",L"USB 2 binding",L"USB 2 controle",Ps2Value::UsbBinding,0,0,1},
+    Ps2Row{Ps2Page::System,"USBBindings","USBPort2Binding22",L"USB 2 binding",L"USB 2 controle",Ps2Value::UsbBinding,0,0,1},
+    Ps2Row{Ps2Page::System,"USBBindings","USBPort2Binding23",L"USB 2 binding",L"USB 2 controle",Ps2Value::UsbBinding,0,0,1},
+    Ps2Row{Ps2Page::System,"USBBindings","USBPort2Binding24",L"USB 2 binding",L"USB 2 controle",Ps2Value::UsbBinding,0,0,1},
+    Ps2Row{Ps2Page::System,"USBBindings","USBPort2Binding25",L"USB 2 binding",L"USB 2 controle",Ps2Value::UsbBinding,0,0,1},
+    Ps2Row{Ps2Page::System,"USBBindings","USBPort2Binding26",L"USB 2 binding",L"USB 2 controle",Ps2Value::UsbBinding,0,0,1},
+    Ps2Row{Ps2Page::System,"USBBindings","USBPort2Binding27",L"USB 2 binding",L"USB 2 controle",Ps2Value::UsbBinding,0,0,1},
+    Ps2Row{Ps2Page::System,"USBBindings","USBPort2Binding28",L"USB 2 binding",L"USB 2 controle",Ps2Value::UsbBinding,0,0,1},
+    Ps2Row{Ps2Page::System,"USBBindings","USBPort2Binding29",L"USB 2 binding",L"USB 2 controle",Ps2Value::UsbBinding,0,0,1},
+    Ps2Row{Ps2Page::System,"USBBindings","USBPort2Binding30",L"USB 2 binding",L"USB 2 controle",Ps2Value::UsbBinding,0,0,1},
+    Ps2Row{Ps2Page::System,"USBBindings","USBPort2Binding31",L"USB 2 binding",L"USB 2 controle",Ps2Value::UsbBinding,0,0,1},
+    Ps2Row{Ps2Page::System,"USBBindings","USBPort2Binding32",L"USB 2 binding",L"USB 2 controle",Ps2Value::UsbBinding,0,0,1},
+    Ps2Row{Ps2Page::System,"USBBindings","USBPort2Binding33",L"USB 2 binding",L"USB 2 controle",Ps2Value::UsbBinding,0,0,1},
+    Ps2Row{Ps2Page::System,"USBBindings","USBPort2Binding34",L"USB 2 binding",L"USB 2 controle",Ps2Value::UsbBinding,0,0,1},
+    Ps2Row{Ps2Page::System,"USBBindings","USBPort2Binding35",L"USB 2 binding",L"USB 2 controle",Ps2Value::UsbBinding,0,0,1},
+    Ps2Row{Ps2Page::System,"USBBindings","USBPort2Binding36",L"USB 2 binding",L"USB 2 controle",Ps2Value::UsbBinding,0,0,1},
+    Ps2Row{Ps2Page::System,"USBBindings","USBPort2Binding37",L"USB 2 binding",L"USB 2 controle",Ps2Value::UsbBinding,0,0,1},
+    Ps2Row{Ps2Page::System,"USBBindings","USBPort2Binding38",L"USB 2 binding",L"USB 2 controle",Ps2Value::UsbBinding,0,0,1},
+    Ps2Row{Ps2Page::System,"USBBindings","USBPort2Binding39",L"USB 2 binding",L"USB 2 controle",Ps2Value::UsbBinding,0,0,1},
+    Ps2Row{Ps2Page::System,"USBBindings","USBPort2Binding40",L"USB 2 binding",L"USB 2 controle",Ps2Value::UsbBinding,0,0,1},
+    Ps2Row{Ps2Page::System,"USBBindings","USBPort2Binding41",L"USB 2 binding",L"USB 2 controle",Ps2Value::UsbBinding,0,0,1},
+    Ps2Row{Ps2Page::System,"USBBindings","USBPort2Binding42",L"USB 2 binding",L"USB 2 controle",Ps2Value::UsbBinding,0,0,1},
+    Ps2Row{Ps2Page::System,"USBBindings","USBPort2Binding43",L"USB 2 binding",L"USB 2 controle",Ps2Value::UsbBinding,0,0,1},
+    Ps2Row{Ps2Page::System,"USBBindings","USBPort2Binding44",L"USB 2 binding",L"USB 2 controle",Ps2Value::UsbBinding,0,0,1},
+    Ps2Row{Ps2Page::System,"USBBindings","USBPort2Binding45",L"USB 2 binding",L"USB 2 controle",Ps2Value::UsbBinding,0,0,1},
+    Ps2Row{Ps2Page::System,"USBBindings","USBPort2Binding46",L"USB 2 binding",L"USB 2 controle",Ps2Value::UsbBinding,0,0,1},
+    Ps2Row{Ps2Page::System,"USBBindings","USBPort2Binding47",L"USB 2 binding",L"USB 2 controle",Ps2Value::UsbBinding,0,0,1},
+    Ps2Row{Ps2Page::System,"USBBindings","USBPort2Binding48",L"USB 2 binding",L"USB 2 controle",Ps2Value::UsbBinding,0,0,1},
+    Ps2Row{Ps2Page::System,"USBBindings","USBPort2Binding49",L"USB 2 binding",L"USB 2 controle",Ps2Value::UsbBinding,0,0,1},
+    Ps2Row{Ps2Page::System,"USBBindings","USBPort2Binding50",L"USB 2 binding",L"USB 2 controle",Ps2Value::UsbBinding,0,0,1},
+    Ps2Row{Ps2Page::System,"USBBindings","USBPort2Binding51",L"USB 2 binding",L"USB 2 controle",Ps2Value::UsbBinding,0,0,1},
+    Ps2Row{Ps2Page::System,"USBBindings","USBPort2Binding52",L"USB 2 binding",L"USB 2 controle",Ps2Value::UsbBinding,0,0,1},
+    Ps2Row{Ps2Page::System,"USBBindings","USBPort2Binding53",L"USB 2 binding",L"USB 2 controle",Ps2Value::UsbBinding,0,0,1},
+    Ps2Row{Ps2Page::System,"USBBindings","USBPort2Binding54",L"USB 2 binding",L"USB 2 controle",Ps2Value::UsbBinding,0,0,1},
+    Ps2Row{Ps2Page::System,"USBBindings","USBPort2Binding55",L"USB 2 binding",L"USB 2 controle",Ps2Value::UsbBinding,0,0,1},
+    Ps2Row{Ps2Page::System,"USBBindings","USBPort2Binding56",L"USB 2 binding",L"USB 2 controle",Ps2Value::UsbBinding,0,0,1},
+    Ps2Row{Ps2Page::System,"USBBindings","USBPort2Binding57",L"USB 2 binding",L"USB 2 controle",Ps2Value::UsbBinding,0,0,1},
+    Ps2Row{Ps2Page::System,"USBBindings","USBPort2Binding58",L"USB 2 binding",L"USB 2 controle",Ps2Value::UsbBinding,0,0,1},
+    Ps2Row{Ps2Page::System,"USBBindings","USBPort2Binding59",L"USB 2 binding",L"USB 2 controle",Ps2Value::UsbBinding,0,0,1},
+    Ps2Row{Ps2Page::System,"USBBindings","USBPort2Binding60",L"USB 2 binding",L"USB 2 controle",Ps2Value::UsbBinding,0,0,1},
+    Ps2Row{Ps2Page::System,"USBBindings","USBPort2Binding61",L"USB 2 binding",L"USB 2 controle",Ps2Value::UsbBinding,0,0,1},
+    Ps2Row{Ps2Page::System,"USBBindings","USBPort2Binding62",L"USB 2 binding",L"USB 2 controle",Ps2Value::UsbBinding,0,0,1},
+    Ps2Row{Ps2Page::System,"USBBindings","USBPort2Binding63",L"USB 2 binding",L"USB 2 controle",Ps2Value::UsbBinding,0,0,1},
     Ps2Row{Ps2Page::System,"Achievements","Enabled",L"Enable achievements",L"Ativar conquistas",Ps2Value::Toggle,0,1,1},
     Ps2Row{Ps2Page::System,"Achievements","ChallengeMode",L"Hardcore (blocks state loading)",L"Hardcore (bloqueia carregar estados)",Ps2Value::Toggle,0,1,1},
     Ps2Row{Ps2Page::System,"Achievements","SpectatorMode",L"Spectator mode",L"Modo espectador",Ps2Value::Toggle,0,1,1},
@@ -1518,18 +1646,30 @@ inline constexpr std::array<Ps2Row, 1488> Ps2Rows{
     Ps2Row{Ps2Page::Saves,"Saves","CompressionLevel",L"Compression level",L"Nível de compressão",Ps2Value::CompressionLevel,0,3,1},
     Ps2Row{Ps2Page::Saves,"Saves","FolderCardFilter",L"Folder card filtering",L"Filtro de memory card em pasta",Ps2Value::Toggle,0,1,1},
 };
-inline constexpr std::array<std::string_view,5> Ps2SystemBanks{"System","Network","USB","Hotkeys","Achievements"};
+struct Ps2UsbBindingInfo {
+    std::string identity;
+    std::wstring label;
+    int kind=0;
+};
+using Ps2UsbBindings=std::map<std::size_t,Ps2UsbBindingInfo>;
+inline constexpr std::array<std::string_view,6> Ps2SystemBanks{"System","Network","USB","Hotkeys","Achievements","USBBindings"};
 inline bool Ps2RowVisible(const Ps2Row& row, Ps2Page page, unsigned pad, unsigned macro, unsigned system_bank = 0) {
     return row.page == page && (row.pad == 0 || row.pad == pad) &&
         (page != Ps2Page::Controls || row.type == Ps2Value::MacroBank || row.macro == macro) &&
         (page != Ps2Page::System || (system_bank < Ps2SystemBanks.size() && row.section == Ps2SystemBanks[system_bank]));
 }
-inline std::size_t Ps2RowCount(Ps2Page page, unsigned pad = 1, unsigned macro = 0, unsigned system_bank = 0) {
-    std::size_t n = 0; for (const auto& row : Ps2Rows) if (Ps2RowVisible(row, page, pad, macro, system_bank)) ++n; return n;
+inline bool Ps2RowAvailable(std::size_t index,const Ps2UsbBindings* bindings) {
+    return Ps2Rows[index].type!=Ps2Value::UsbBinding || (bindings && bindings->contains(index));
 }
-inline std::size_t Ps2RowIndex(Ps2Page page, std::size_t row, unsigned pad = 1, unsigned macro = 0, unsigned system_bank = 0) {
+inline std::size_t Ps2RowCount(Ps2Page page, unsigned pad = 1, unsigned macro = 0, unsigned system_bank = 0,const Ps2UsbBindings* bindings=nullptr) {
+    std::size_t n=0;
+    for(std::size_t k=0;k<Ps2Rows.size();++k)
+        if(Ps2RowVisible(Ps2Rows[k],page,pad,macro,system_bank) && Ps2RowAvailable(k,bindings)) ++n;
+    return n;
+}
+inline std::size_t Ps2RowIndex(Ps2Page page, std::size_t row, unsigned pad = 1, unsigned macro = 0, unsigned system_bank = 0,const Ps2UsbBindings* bindings=nullptr) {
     for (std::size_t n = 0; n < Ps2Rows.size(); ++n)
-        if (Ps2RowVisible(Ps2Rows[n], page, pad, macro, system_bank) && row-- == 0) return n;
+        if (Ps2RowVisible(Ps2Rows[n], page, pad, macro, system_bank) && Ps2RowAvailable(n,bindings) && row-- == 0) return n;
     return Ps2Rows.size();
 }
 inline bool SafePs2Filename(std::string_view name) {
@@ -1546,6 +1686,10 @@ inline bool SafePs2AudioToken(std::string_view token) {
     return token=="default" || (!token.empty() && token.size()<=4096 && token.size()%2==0 &&
         std::all_of(token.begin(),token.end(),[](char c){return (c>='0'&&c<='9')||(c>='a'&&c<='f');}));
 }
+inline bool SafePs2UsbBinding(std::string_view token) {
+    return !token.empty() && token.size()<=256 &&
+        std::all_of(token.begin(),token.end(),[](unsigned char c){return (c>='0'&&c<='9')||(c>='A'&&c<='Z')||(c>='a'&&c<='z')||c==':'||c=='_'||c=='-'||c=='.'||c==' ';});
+}
 inline Ps2GraphicsSettings ParsePs2Graphics(std::string_view text) {
     Ps2GraphicsSettings result;
     std::string_view section;
@@ -1559,14 +1703,14 @@ inline Ps2GraphicsSettings ParsePs2Graphics(std::string_view text) {
         if (eq == std::string_view::npos) continue;
         const auto key = line.substr(0, eq), val = line.substr(eq + 1);
         for (std::size_t k = 0; k < Ps2Rows.size(); ++k)
-            if (section == Ps2Rows[k].section && key == Ps2Rows[k].key && ((Ps2Rows[k].type == Ps2Value::File && SafePs2Filename(val)) || ((Ps2Rows[k].type == Ps2Value::AudioEndpoint || Ps2Rows[k].type == Ps2Value::UsbEndpoint) && SafePs2AudioToken(val))))
+            if (section == Ps2Rows[k].section && key == Ps2Rows[k].key && ((Ps2Rows[k].type == Ps2Value::File && SafePs2Filename(val)) || ((Ps2Rows[k].type == Ps2Value::AudioEndpoint || Ps2Rows[k].type == Ps2Value::UsbEndpoint) && SafePs2AudioToken(val)) || (Ps2Rows[k].type == Ps2Value::UsbBinding && SafePs2UsbBinding(val))))
                 result.files[k] = val;
         int n = 0;
         const auto parsed = std::from_chars(val.data(), val.data() + val.size(), n);
         if (parsed.ec != std::errc{} || parsed.ptr != val.data() + val.size()) continue;
         for (std::size_t k = 0; k < Ps2Rows.size(); ++k) {
             const auto& row = Ps2Rows[k];
-            if (section != row.section || key != row.key || (row.type == Ps2Value::File || row.type == Ps2Value::AudioEndpoint || row.type == Ps2Value::UsbEndpoint || row.type == Ps2Value::MacroBank || row.type == Ps2Value::CreateCard || row.type == Ps2Value::CreateHdd || row.type == Ps2Value::BackupCard)) continue;
+            if (section != row.section || key != row.key || (row.type == Ps2Value::File || row.type == Ps2Value::AudioEndpoint || row.type == Ps2Value::UsbEndpoint || row.type == Ps2Value::UsbBinding || row.type == Ps2Value::MacroBank || row.type == Ps2Value::CreateCard || row.type == Ps2Value::CreateHdd || row.type == Ps2Value::BackupCard)) continue;
             if (n == -1 || (row.type == Ps2Value::Resolution && n == 0)) result.values[k] = -1;
             else if (n >= row.min && n <= row.max) result.values[k] = n;
         }
@@ -1587,6 +1731,8 @@ inline std::string SerializePs2Graphics(const Ps2GraphicsSettings& s) {
             if (SafePs2Filename(s.files[k])) out += s.files[k];
         } else if(row.type==Ps2Value::AudioEndpoint || row.type==Ps2Value::UsbEndpoint) {
             if(SafePs2AudioToken(s.files[k])) out+=s.files[k];
+        } else if(row.type==Ps2Value::UsbBinding) {
+            if(SafePs2UsbBinding(s.files[k])) out+=s.files[k];
         } else out += std::to_string(s.values[k]);
         out += '\n';
     }
@@ -1676,7 +1822,7 @@ inline bool Ps2UsbSamePort(std::size_t a,std::size_t b) {
 }
 inline void ClearPs2UsbEndpoints(Ps2GraphicsSettings& settings,std::size_t index) {
     for(std::size_t k=0;k<Ps2Rows.size();++k)
-        if(Ps2Rows[k].type==Ps2Value::UsbEndpoint && Ps2UsbSamePort(k,index)) settings.files[k].clear();
+        if((Ps2Rows[k].type==Ps2Value::UsbEndpoint || Ps2Rows[k].type==Ps2Value::UsbBinding) && Ps2UsbSamePort(k,index)) settings.files[k].clear();
 }
 inline std::string Ps2EffectiveUsbEndpoint(const Ps2GraphicsSettings& current,const Ps2GraphicsSettings& global,bool per_game,std::size_t k) {
     if(!current.files[k].empty() || !per_game) return current.files[k];
@@ -1706,6 +1852,45 @@ inline std::wstring Ps2UsbEndpointLabel(const Ps2GraphicsSettings& current,const
     const auto& entries=it->second.entries;
     const auto found=std::find_if(entries.begin(),entries.end(),[&](const auto& item){return item.first==value;});
     return found==entries.end()?(pt?L"Indisponível":L"Unavailable"):found->second;
+}
+inline std::vector<int> Ps2UsbBindingChoices(int kind) {
+    std::vector<int> choices{-1,24};
+    if(kind==1) for(int i=0;i<24;++i) choices.push_back(i);
+    else if(kind==2) {choices.push_back(6);choices.push_back(7);for(int i=25;i<=28;++i) choices.push_back(i);}
+    else if(kind==3) {choices.push_back(29);choices.push_back(30);}
+    return choices;
+}
+inline int Ps2UsbBindingChoice(std::string_view token,const Ps2UsbBindingInfo& info) {
+    if(!token.starts_with(info.identity)) return -1;
+    token.remove_prefix(info.identity.size());
+    int n=-1;const auto parsed=std::from_chars(token.data(),token.data()+token.size(),n);
+    if(parsed.ec!=std::errc{}||parsed.ptr!=token.data()+token.size()) return -1;
+    const auto choices=Ps2UsbBindingChoices(info.kind);
+    return std::find(choices.begin(),choices.end(),n)!=choices.end()?n:-1;
+}
+inline bool CyclePs2UsbBinding(Ps2GraphicsSettings& settings,const Ps2UsbBindings& catalogue,std::size_t k,bool previous) {
+    const auto it=catalogue.find(k);
+    if(it==catalogue.end() || it->second.kind==4) return false;
+    const auto& info=it->second;
+    const auto choices=Ps2UsbBindingChoices(info.kind);
+    const auto found=std::find(choices.begin(),choices.end(),Ps2UsbBindingChoice(settings.files[k],info));
+    const auto current=static_cast<std::size_t>(found-choices.begin());
+    const auto choice=choices[(current+(previous?choices.size()-1:1))%choices.size()];
+    settings.files[k]=choice<0?std::string{}:info.identity+std::to_string(choice);
+    return true;
+}
+inline std::wstring Ps2UsbBindingLabel(const Ps2GraphicsSettings& current,const Ps2GraphicsSettings& global,bool per_game,const Ps2UsbBindings& catalogue,std::size_t k,bool pt) {
+    const auto it=catalogue.find(k);
+    if(it==catalogue.end()) return L"—";
+    const auto& info=it->second;
+    if(info.kind==4) return pt?L"Mapeamento nativo":L"Native mapping";
+    int choice=Ps2UsbBindingChoice(current.files[k],info);
+    if(choice<0 && per_game) choice=Ps2UsbBindingChoice(global.files[k],info);
+    if(choice<0) return pt?L"Automático / atual":L"Automatic / current";
+    if(choice==24) return pt?L"Desativado":L"Disabled";
+    constexpr std::array names{L"A",L"B",L"X",L"Y",L"LB",L"RB",L"LT",L"RT",L"LS",L"RS",L"View",L"Menu",L"D-pad ↑",L"D-pad ↓",L"D-pad ←",L"D-pad →",L"LS ↑",L"LS ↓",L"LS ←",L"LS →",L"RS ↑",L"RS ↓",L"RS ←",L"RS →"};
+    constexpr std::array other{L"LS X",L"LS Y",L"RS X",L"RS Y",L"Large motor",L"Small motor"};
+    return choice<24?names[choice]:other[choice-25];
 }
 inline bool CyclePs2UsbSubtype(Ps2GraphicsSettings& current, const Ps2GraphicsSettings& global,
                                bool per_game, const Ps2UsbCatalogue& catalogue, std::size_t index, bool previous) {
@@ -1751,7 +1936,7 @@ inline Ps2GraphicsSettings MergePs2Settings(Ps2GraphicsSettings base, const Ps2G
     }
     // Endpoints belong to the native device/subtype, not just a USB port.
     for(std::size_t k=0;k<Ps2Rows.size();++k) {
-        if(Ps2Rows[k].type!=Ps2Value::UsbEndpoint) continue;
+        if(Ps2Rows[k].type!=Ps2Value::UsbEndpoint && Ps2Rows[k].type!=Ps2Value::UsbBinding) continue;
         if(Ps2EffectiveUsbType(game,base,true,k)!=Ps2EffectiveUsbType(base,base,false,k) ||
            Ps2EffectiveUsbSubtype(game,base,true,k)!=Ps2EffectiveUsbSubtype(base,base,false,k)) base.files[k].clear();
     }
@@ -1770,7 +1955,7 @@ inline Ps2GraphicsSettings MergePs2Settings(Ps2GraphicsSettings base, const Ps2G
 inline void CyclePs2Setting(Ps2GraphicsSettings& settings, std::size_t index, bool previous) {
     if (index >= Ps2Rows.size()) return;
     const auto& row = Ps2Rows[index];
-    if (row.type == Ps2Value::File || row.type == Ps2Value::AudioEndpoint || row.type == Ps2Value::UsbEndpoint || row.type == Ps2Value::MacroBank || row.type == Ps2Value::CreateCard || row.type == Ps2Value::CreateHdd || row.type == Ps2Value::BackupCard) return;
+    if (row.type == Ps2Value::File || row.type == Ps2Value::AudioEndpoint || row.type == Ps2Value::UsbEndpoint || row.type == Ps2Value::UsbBinding || row.type == Ps2Value::MacroBank || row.type == Ps2Value::CreateCard || row.type == Ps2Value::CreateHdd || row.type == Ps2Value::BackupCard) return;
     auto& value = settings.values[index];
     if (value < row.min || value > row.max) value = previous ? row.max : row.min;
     else if (previous) value = value == row.min ? -1 : (value - row.step < row.min ? row.min : value-row.step);
@@ -1794,7 +1979,7 @@ inline std::wstring Ps2SettingLabel(std::size_t index, int value, bool pt) {
     case Ps2Value::Percent: return std::to_wstring(value) + L"%";
     case Ps2Value::TenthsPercent: return std::to_wstring(value/10)+(pt?L",":L".")+std::to_wstring(value%10)+L"%";
     case Ps2Value::Milliseconds: return std::to_wstring(value) + L" ms";
-    case Ps2Value::File: case Ps2Value::AudioEndpoint: case Ps2Value::UsbEndpoint: return {};
+    case Ps2Value::File: case Ps2Value::AudioEndpoint: case Ps2Value::UsbEndpoint: case Ps2Value::UsbBinding: return {};
     case Ps2Value::BackupCard: return {};
     case Ps2Value::ShotSize: { constexpr std::array a{L"Display corrected",L"Internal corrected",L"Internal uncorrected"}; constexpr std::array b{L"Tela corrigida",L"Interna corrigida",L"Interna sem correção"}; return (pt ? b : a)[static_cast<std::size_t>(value)]; }
     case Ps2Value::ShotFormat: { constexpr std::array a{L"PNG",L"JPEG",L"WebP"}; constexpr std::array b{L"PNG",L"JPEG",L"WebP"}; return (pt ? b : a)[static_cast<std::size_t>(value)]; }

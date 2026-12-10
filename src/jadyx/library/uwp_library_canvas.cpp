@@ -3105,7 +3105,7 @@ private:
                 Type(pt ? pt_titles[n] : en_titles[n], TypeRole::HeadlineMedium, 132, 232, 1056, Palette::Text);
                 const auto scope = view.page.ps2_per_game ? (pt ? L"PS2 · este jogo · Y/R: global" : L"PS2 · this game · Y/R: global") :
                     (pt ? L"PS2 · global · Y/R: este jogo" : L"PS2 · global · Y/R: this game");
-                const auto count = Ps2RowCount(*page, view.page.ps2_pad_port, view.page.ps2_macro_bank, view.page.ps2_system_bank);
+                const auto count = Ps2RowCount(*page, view.page.ps2_pad_port, view.page.ps2_macro_bank, view.page.ps2_system_bank,&view.page.ps2_usb_bindings);
                 std::wstring scope_label = view.page.ps2_settings_loaded ?
                     std::wstring{scope} + L"  ·  " + std::to_wstring(view.page.ps2_graphics_row + 1) + L"/" + std::to_wstring(count) :
                     (pt ? L"Falha ao ler perfil · Y/R: tentar novamente" : L"Profile read failed · Y/R: retry");
@@ -3115,22 +3115,26 @@ private:
                     scope_label += ports[view.page.ps2_pad_port-1];
                 }
                 if (*page == Ps2Page::System) {
-                    constexpr std::array en{L"Emulation",L"Network and HDD",L"USB",L"Hotkeys",L"RetroAchievements"};
-                    constexpr std::array br{L"Emulação",L"Rede e HDD",L"USB",L"Atalhos",L"RetroAchievements"};
+                    constexpr std::array en{L"Emulation",L"Network and HDD",L"USB",L"Hotkeys",L"RetroAchievements",L"USB bindings"};
+                    constexpr std::array br{L"Emulação",L"Rede e HDD",L"USB",L"Atalhos",L"RetroAchievements",L"Controles USB"};
                     scope_label += L"  ·  LT/RT: ";
                     scope_label += (pt ? br : en)[view.page.ps2_system_bank];
                 }
                 if (view.page.ps2_storage_busy) scope_label = pt ? L"Criando armazenamento..." : L"Creating storage...";
                 Type(scope_label, TypeRole::Label, 80, 272, 1120, Palette::TextHint);
+                if(count==0 && *page==Ps2Page::System && view.page.ps2_system_bank==5)
+                    Type(pt?L"Selecione um periférico USB com controles configuráveis":L"Select a USB peripheral with configurable controls",TypeRole::BodyLarge,100,330,1080,Palette::TextHint);
                 constexpr std::size_t visible = 5;
                 const auto first = view.page.ps2_graphics_row >= visible ? view.page.ps2_graphics_row-visible+1 : 0;
                 for (std::size_t index = first; index < count && index < first+visible; ++index) {
-                    const auto k = Ps2RowIndex(*page, index, view.page.ps2_pad_port, view.page.ps2_macro_bank, view.page.ps2_system_bank);
+                    const auto k = Ps2RowIndex(*page, index, view.page.ps2_pad_port, view.page.ps2_macro_bank, view.page.ps2_system_bank,&view.page.ps2_usb_bindings);
                     const auto& row = Ps2Rows[k];
                     const float y = 300 + static_cast<float>(index-first) * 56;
                     const bool active = index == view.page.ps2_graphics_row;
                     Round(80, y, 1120, 48, 12, active ? Palette::RowActive : Palette::Surface);
-                    Type(pt ? row.pt : row.en, TypeRole::BodyLarge, 100, y + 10, 720, Palette::Text);
+                    if(row.type==Ps2Value::UsbBinding)
+                        Type(view.page.ps2_usb_bindings.at(k).label,TypeRole::BodyLarge,100,y+10,720,Palette::Text);
+                    else Type(pt ? row.pt : row.en, TypeRole::BodyLarge, 100, y + 10, 720, Palette::Text);
                     auto value = Ps2SettingLabel(k, settings.values[k], pt);
                     if (view.page.ps2_per_game && settings.values[k] == -1 && row.type != Ps2Value::File)
                         value = pt ? L"Seguir global" : L"Follow global";
@@ -3148,6 +3152,8 @@ private:
                     }
                     if(row.type==Ps2Value::AudioEndpoint)
                         value=Ps2AudioEndpointLabel(settings,view.page.ps2_global_graphics,view.page.ps2_per_game,view.page.ps2_audio_catalogue,k,pt);
+                    if(row.type==Ps2Value::UsbBinding)
+                        value=Ps2UsbBindingLabel(settings,view.page.ps2_global_graphics,view.page.ps2_per_game,view.page.ps2_usb_bindings,k,pt);
                     if(row.type==Ps2Value::UsbEndpoint)
                         value=Ps2UsbEndpointLabel(settings,view.page.ps2_global_graphics,view.page.ps2_per_game,view.page.ps2_usb_endpoints,k,pt);
                     if (row.type == Ps2Value::UsbSubtype)
