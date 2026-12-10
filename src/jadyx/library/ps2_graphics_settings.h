@@ -1855,9 +1855,11 @@ inline std::wstring Ps2UsbEndpointLabel(const Ps2GraphicsSettings& current,const
 }
 inline std::vector<int> Ps2UsbBindingChoices(int kind) {
     std::vector<int> choices{-1,24};
-    if(kind==1) for(int i=0;i<24;++i) choices.push_back(i);
+    if(kind==1) {for(int i=0;i<24;++i) choices.push_back(i);for(int i=33;i<=35;++i) choices.push_back(i);}
     else if(kind==2) {choices.push_back(6);choices.push_back(7);for(int i=25;i<=28;++i) choices.push_back(i);}
     else if(kind==3) {choices.push_back(29);choices.push_back(30);}
+    else if(kind==4) choices.push_back(31);
+    else if(kind==5) choices.push_back(32);
     return choices;
 }
 inline int Ps2UsbBindingChoice(std::string_view token,const Ps2UsbBindingInfo& info) {
@@ -1870,7 +1872,7 @@ inline int Ps2UsbBindingChoice(std::string_view token,const Ps2UsbBindingInfo& i
 }
 inline bool CyclePs2UsbBinding(Ps2GraphicsSettings& settings,const Ps2UsbBindings& catalogue,std::size_t k,bool previous) {
     const auto it=catalogue.find(k);
-    if(it==catalogue.end() || it->second.kind==4) return false;
+    if(it==catalogue.end() || it->second.kind==6) return false;
     const auto& info=it->second;
     const auto choices=Ps2UsbBindingChoices(info.kind);
     const auto found=std::find(choices.begin(),choices.end(),Ps2UsbBindingChoice(settings.files[k],info));
@@ -1883,12 +1885,19 @@ inline std::wstring Ps2UsbBindingLabel(const Ps2GraphicsSettings& current,const 
     const auto it=catalogue.find(k);
     if(it==catalogue.end()) return L"—";
     const auto& info=it->second;
-    if(info.kind==4) return pt?L"Mapeamento nativo":L"Native mapping";
+    if(info.kind==6) return pt?L"Não suportado pelo backend":L"Unsupported by backend";
     int choice=Ps2UsbBindingChoice(current.files[k],info);
     if(choice<0 && per_game) choice=Ps2UsbBindingChoice(global.files[k],info);
     if(choice<0) return pt?L"Automático / atual":L"Automatic / current";
     if(choice==24) return pt?L"Desativado":L"Disabled";
     constexpr std::array names{L"A",L"B",L"X",L"Y",L"LB",L"RB",L"LT",L"RT",L"LS",L"RS",L"View",L"Menu",L"D-pad ↑",L"D-pad ↓",L"D-pad ←",L"D-pad →",L"LS ↑",L"LS ↓",L"LS ←",L"LS →",L"RS ↑",L"RS ↓",L"RS ←",L"RS →"};
+    if(choice==31) return pt?L"Mouse (movimento)":L"Mouse (movement)";
+    if(choice==32) return pt?L"Teclado físico":L"Physical keyboard";
+    if(choice>=33 && choice<=35) {
+        constexpr std::array br{L"Mouse esquerdo",L"Mouse direito",L"Mouse central"};
+        constexpr std::array en{L"Left mouse",L"Right mouse",L"Middle mouse"};
+        return (pt?br:en)[choice-33];
+    }
     constexpr std::array other{L"LS X",L"LS Y",L"RS X",L"RS Y",L"Large motor",L"Small motor"};
     return choice<24?names[choice]:other[choice-25];
 }

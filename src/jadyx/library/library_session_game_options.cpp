@@ -125,7 +125,7 @@ Ps2UsbBindings ReadNativePs2UsbBindings(const Ps2GraphicsSettings& current,const
             for(int i=0;i<count && i<64;++i) {
                 char identity[256]{};wchar_t label[512]{};
                 const int kind=query(type,sub,i,identity,256,label,512);
-                if(kind<1||kind>4||!SafePs2UsbBinding(identity)) continue;
+                if(kind<1||kind>6||!SafePs2UsbBinding(identity)) continue;
                 result.emplace(base+i,Ps2UsbBindingInfo{identity,std::wstring(L"USB ")+std::to_wstring(port)+L" · "+label,kind});
             }
         }

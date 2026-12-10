@@ -107,7 +107,8 @@ UAIBRAIN_PS2_CORE_ENTRY int uaibrain_ps2_core_audio_options_v2(int backend, int 
 // Each entry returns a stable encoded id and UTF-16 display label.
 UAIBRAIN_PS2_CORE_ENTRY int uaibrain_ps2_core_usb_options_v2(int type, int subtype, const char* setting_name, int index, char* token, uint32_t token_capacity, wchar_t* label, uint32_t label_capacity);
 // Native USB binding catalogue. index -1 returns count; entries return
-// 1 button/half-axis, 2 axis, 3 motor, 4 special binding, or -1 failure.
+// 1 button/half-axis, 2 axis, 3 motor, 4 pointer, 5 keyboard,
+// 6 unsupported/special binding, or -1 failure.
 // Identity includes device type, subtype and native binding name.
 UAIBRAIN_PS2_CORE_ENTRY int uaibrain_ps2_core_usb_binding_v2(int type, int subtype, int index, char* identity, uint32_t identity_capacity, wchar_t* label, uint32_t label_capacity);
 // Library-only native card creation: kinds 0..5 (8/16/32/64MB, PS1, folder).
