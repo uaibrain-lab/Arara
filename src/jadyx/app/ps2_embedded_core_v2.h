@@ -84,7 +84,9 @@ UAIBRAIN_PS2_CORE_ENTRY int uaibrain_ps2_core_menu_paused_v2(void);
 // Packed overlay snapshot: bit 0 visible; bits 1..3 row; 4..7 slot;
 // 8..10 notice (0 none,1 working,2 success,3 failure,4 confirm,5 pausing,6 hardcore restriction);
 // 11..12 language (0 English,1 Portuguese,2 Spanish); bit 13 is the high row bit.
-// Bit 14 selects session quick settings. Main rows 0..15; quick rows 0..11.
+// Bit 14 selects session quick settings. Main rows 0..15.
+// Quick settings: bits 17..18 select bank 0 general (12 rows), 1 graphics (14), 2 OSD (12).
+// ADJUST_SETTING argument = (bank * 16 + row) * 2 + direction.
 // Bits 15..16 select detail page (1 properties, 2 achievements, 3 leaderboards).
 // Bits 17..31 are the detail list offset, except leaderboard entry mode:
 // bit 31 opens entries, bit 30 selects top scores, bits 17..24 board index,
