@@ -15,6 +15,11 @@ on:
       - 'src/**/CMakeLists.txt'
       - '.github/workflows/build.yml'
   workflow_dispatch:
+    inputs:
+      package:
+        description: 'Explicitly authorized APPX packaging'
+        type: boolean
+        default: false
 permissions:
   contents: read
 concurrency:
@@ -80,6 +85,7 @@ jobs:
           if-no-files-found: error
           retention-days: 7
   package:
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.package == true }}
     name: Single-package integration
     needs: [host, ps2]
     runs-on: windows-2025
