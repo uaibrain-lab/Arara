@@ -1633,6 +1633,23 @@ async function ps2NormalizeSave(input){
  return p;
 }
 
+// The caller owns an isolated editor. No card is uploaded unless every selected save succeeds.
+async function ps2ImportBatch(editor,files,onProgress=()=>{}){
+ if(!files.length||files.length>16||files.some(f=>!Number.isSafeInteger(f.size)||f.size<=0)||files.reduce((n,f)=>n+f.size,0)>72*1024*1024)throw Error('ps2_save_format');
+ const names=[];let result;
+ for(let i=0;i<files.length;i++){
+  onProgress(i,files.length);
+  const input=new Uint8Array(await files[i].arrayBuffer());
+  if(input.length!==files[i].size)throw Error('ps2_save_format');
+  result=editor.importPsu(await ps2NormalizeSave(input));names.push(result.name);
+ }
+ const reopened=ps2CardEditor(result.bytes);
+ for(const name of names){
+  if(!reopened.list().includes(name))throw Error('ps2_card_fat');
+  reopened.exportPsu(name);
+ }
+ return {bytes:result.bytes,names};
+}
 let ps2ExportBusy=false;
 const ps2EditError=error=>{
  const labels={
@@ -1715,34 +1732,36 @@ $('ps2-cards-list').addEventListener('click',async()=>{
       });row.append(title,exportSave);saves.append(row);
      }
      const input=document.createElement('input'),add=document.createElement('button'),hint=document.createElement('p'),drop=document.createElement('label'),pick=document.createElement('strong'),formats=document.createElement('span'),pickedName=document.createElement('span'),buttons=document.createElement('div');
-     input.type='file';input.accept='.psu,.sps,.xps,.max,.cbs';add.textContent=pt?'Importar save':es?'Importar partida':'Import save';add.className='primary';add.disabled=true;
-     drop.className='drop';pick.textContent=pt?'Selecionar save':es?'Seleccionar partida':'Choose save';formats.textContent='PSU, MAX, CBS, SPS, XPS';pickedName.className='picked';buttons.className='actions';
-     input.addEventListener('change',()=>{const selected=input.files[0];pickedName.textContent=selected?selected.name:'';add.disabled=!selected;});
+     input.type='file';input.multiple=true;input.accept='.psu,.sps,.xps,.max,.cbs';add.textContent=pt?'Importar saves':es?'Importar partidas':'Import saves';add.className='primary';add.disabled=true;
+     drop.className='drop';pick.textContent=pt?'Selecionar saves':es?'Seleccionar partidas':'Choose saves';formats.textContent='PSU, MAX, CBS, SPS, XPS';pickedName.className='picked';buttons.className='actions';
+     input.addEventListener('change',()=>{const selected=Array.from(input.files);pickedName.textContent=selected.length===1?selected[0].name:selected.length?selected.length+(pt?' arquivos selecionados':es?' archivos seleccionados':' files selected'):'';add.disabled=!selected.length;});
      drop.append(input,pick,formats,pickedName);buttons.append(add);
      hint.textContent=pt?'O cartão original será preservado.':es?'Se conservará la tarjeta original.':'The original card will be preserved.';
      add.addEventListener('click',async()=>{
-      const save=input.files[0],pending=state.content||{};
-      if(!save||ps2ExportBusy||running||contentRunning||systemRunning||state.system?.busy||state.transfer?.busy)return;
+      const selected=Array.from(input.files),pending=state.content||{};
+      if(!selected.length||ps2ExportBusy||running||contentRunning||systemRunning||state.system?.busy||state.transfer?.busy)return;
       if(pending.id&&pending.phase!=='complete'&&pending.tag!=='ps2card'){note.textContent=libraryReason(Error('busy'));return;}
-      if(save.size>72*1024*1024){note.textContent=ps2EditError(Error('ps2_save_format'));return;}
+      if(selected.length>16||selected.reduce((n,f)=>n+f.size,0)>72*1024*1024){note.textContent=pt?'Selecione até 16 saves, com no máximo 72 MiB no total.':es?'Selecciona hasta 16 partidas, con un máximo de 72 MiB en total.':'Select up to 16 saves, no more than 72 MiB in total.';return;}
       ps2ExportBusy=true;contentRunning=true;stopped=false;rates=[];add.disabled=true;note.textContent='';render();
       try{
-       const current=await ps2ReadCard(card),source=new Uint8Array(await save.arrayBuffer()),result=current.importPsu(await ps2NormalizeSave(source));
-       const reopened=ps2CardEditor(result.bytes);
-       if(!reopened.list().includes(result.name))throw Error('ps2_card_fat');
-       reopened.exportPsu(result.name); // Verify the newly written data and ECC before upload.
+       const current=await ps2ReadCard(card);
+       const result=await ps2ImportBatch(current,selected,(index,total)=>{
+        if(stopped)throw Error('paused');
+        note.textContent=(pt?'Preparando saves':es?'Preparando partidas':'Preparing saves')+' '+(index+1)+'/'+total;
+       });
        const safe=card.name.replace(/\.[^.]+$/,'').replace(/[^a-zA-Z0-9_-]/g,'_').slice(0,24);
-       const tag=result.name.replace(/[^a-zA-Z0-9_-]/g,'_').slice(0,24);
+       const tag=result.names.length===1?result.names[0].replace(/[^a-zA-Z0-9_-]/g,'_').slice(0,24):result.names.length+'-saves';
        // Include the complete resulting card, not only the imported save, in the identity.
        const checksum=sha256(result.bytes).slice(0,16);
        const filename=safe+'-'+tag+'-'+checksum+'.ps2';
        const output=new File([result.bytes],filename,{lastModified:0,type:'application/octet-stream'});
        const target={key:'content',base:'/api/v1/content/uploads',tag:'ps2card',metadata:{kind:'ps2card'},rate:'ps2-import-rate',eta:'ps2-import-eta'};
        $('ps2-import-kind').value='ps2card';
+       note.textContent=pt?'Enviando cartão…':es?'Enviando tarjeta…':'Uploading card…';
        await sendFile(output,filename,target);
        if(!stopped){note.textContent=(pt?'Cartão criado. Selecione no perfil do jogo: ':es?'Tarjeta creada. Selecciona en el perfil del juego: ':'Card created. Select it in the game profile: ')+filename;input.value='';pickedName.textContent='';}
       }catch(error){note.textContent=ps2EditError(error);}
-      finally{ps2ExportBusy=false;contentRunning=false;currentXHR=null;add.disabled=!input.files[0];try{await refresh();}catch{}render();}
+      finally{ps2ExportBusy=false;contentRunning=false;currentXHR=null;add.disabled=!input.files.length;try{await refresh();}catch{}render();}
      });
      panel.append(drop,buttons,hint);
     }catch(error){panel.hidden=true;manage.setAttribute('aria-expanded','false');note.textContent=ps2EditError(error);}
