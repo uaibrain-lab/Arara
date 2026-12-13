@@ -1626,13 +1626,15 @@ function ps2PartsToPsu(parts){
  const b=new Uint8Array(length),v=new DataView(b.buffer);
  // MAX has no timestamps; use a stable valid date so retries produce identical cards.
  const fallback=new Uint8Array([0,0,0,0,1,1,0xd0,0x07]);
- function entry(at,name,mode,count,created,modified){
+ function entry(at,name,mode,count,created,modified,original){
+  if(original)b.set(original.subarray(0,512),at);
   v.setUint16(at,mode,true);v.setUint32(at+4,count,true);
+  v.setUint32(at+16,0,true);v.setUint32(at+20,0,true);b.fill(0,at+64,at+96);
   b.set(created||fallback,at+8);b.set(modified||fallback,at+24);b.set(name,at+64);
  }
- entry(0,parts.name,parts.mode,parts.files.length+2,parts.created,parts.modified);
+ entry(0,parts.name,parts.mode,parts.files.length+2,parts.created,parts.modified,parts.entry);
  entry(512,[46],0x8427,0);entry(1024,[46,46],0x8427,0);
- let at=1536;for(const f of parts.files){entry(at,f.name,f.mode,f.data.length,f.created,f.modified);at+=512;b.set(f.data,at);at+=Math.ceil(f.data.length/1024)*1024;}
+ let at=1536;for(const f of parts.files){entry(at,f.name,f.mode,f.data.length,f.created,f.modified,f.entry);at+=512;b.set(f.data,at);at+=Math.ceil(f.data.length/1024)*1024;}
  return b;
 }
 async function ps2NormalizeSave(input){
@@ -1681,7 +1683,7 @@ function ps2FolderEditor(input){
  for(const path of entries.keys()){const parts=path.replace(/\/$/,'').split('/');for(let i=1;i<parts.length;i++){const parent=parts.slice(0,i).join('/');if(entries.has(parent)||folded.has(parent.toLowerCase())&&!entries.has(parent+'/'))bad();}}
  const reserved=n=>n.toLowerCase().startsWith('_pcsx2_');
  const roots=()=>[...new Set([...entries.keys()].filter(p=>p.includes('/')).map(p=>p.split('/')[0]).filter(n=>!reserved(n)))].sort();
- const toBytes=n=>{if(!/^[\x20-\x7e]{1,32}$/.test(n)||!pathSafe(n)||reserved(n))bad();return Uint8Array.from(n,c=>c.charCodeAt(0));};
+ const toBytes=n=>{if(!/^[\x20-\x7e]{1,32}$/.test(n)||!pathSafe(n)||reserved(n)||n.includes('/')||n.includes('%')||n.toLowerCase().endsWith('.part'))bad();return Uint8Array.from(n,c=>c.charCodeAt(0));};
  function meta(path,n,directory){
   const raw=entries.get(path)?.data;
   if(raw&&raw.length>=96){const e=new Uint8Array(512);e.set(raw.subarray(0,512));if((mode(e)&0x8030)!==(directory?0x8020:0x8010))bad();return e;}
@@ -1697,9 +1699,9 @@ function ps2FolderEditor(input){
    if(reserved(relative.split('/')[0]))continue;
    if(relative.includes('/'))bad(); // PSU cannot represent nested subdirectories.
    const e=meta(n+'/_pcsx2_meta/'+relative,relative,false);
-   files.push({name:rawName(e),mode:mode(e),created:e.slice(8,16),modified:e.slice(24,32),data:item.data});
+   files.push({name:rawName(e),mode:mode(e),created:e.slice(8,16),modified:e.slice(24,32),entry:e,data:item.data});
   }
-  return {name:rawName(d),mode:mode(d),created:d.slice(8,16),modified:d.slice(24,32),files};
+  return {name:rawName(d),mode:mode(d),created:d.slice(8,16),modified:d.slice(24,32),entry:d,files};
  }
  function details(){
   return roots().map(id=>{
@@ -1741,7 +1743,7 @@ function ps2FolderEditor(input){
    planned.push([n+'/'+name,f.data],[n+'/_pcsx2_meta/'+name,f.e]);
   }
   // Newly created folder cards need a formatted superblock before the engine indexes files.
-  if(!marker.length){const blank=ps2PrepareBlankCard(new Uint8Array(8192*1024).fill(255));entries.get('_pcsx2_superblock').data=blank.slice(0,8192);}
+  if(!entries.get('_pcsx2_superblock').data.length){const blank=ps2PrepareBlankCard(new Uint8Array(8192*1024).fill(255));entries.get('_pcsx2_superblock').data=blank.slice(0,8192);}
   for(const [path,data] of planned)add(path,data.slice());
   return {bytes:snapshot(),name:n};
  }
@@ -1868,13 +1870,13 @@ $('ps2-cards-list').addEventListener('click',async()=>{
        const tag=result.names.length===1?result.names[0].replace(/[^a-zA-Z0-9_-]/g,'_').slice(0,24):result.names.length+'-saves';
        // Include the complete resulting card, not only the imported save, in the identity.
        const checksum=sha256(result.bytes).slice(0,16);
-       const filename=safe+'-'+tag+'-'+checksum+(card.folder?'.ps2.zip':'.ps2');
+       const cardName=safe+'-'+tag+'-'+checksum+'.ps2',filename=cardName+(card.folder?'.zip':'');
        const output=new File([result.bytes],filename,{lastModified:0,type:'application/octet-stream'});
        const target={key:'content',base:'/api/v1/content/uploads',tag:'ps2card',metadata:{kind:'ps2card'},rate:'ps2-import-rate',eta:'ps2-import-eta'};
        $('ps2-import-kind').value='ps2card';
        note.textContent=pt?'Enviando cartão…':es?'Enviando tarjeta…':'Uploading card…';
        await sendFile(output,filename,target);
-       if(!stopped){note.textContent=(pt?'Cartão criado. Selecione no perfil do jogo: ':es?'Tarjeta creada. Selecciona en el perfil del juego: ':'Card created. Select it in the game profile: ')+filename;input.value='';pickedName.textContent='';}
+       if(!stopped){note.textContent=(pt?'Cartão criado. Selecione no perfil do jogo: ':es?'Tarjeta creada. Selecciona en el perfil del juego: ':'Card created. Select it in the game profile: ')+cardName;input.value='';pickedName.textContent='';}
       }catch(error){note.textContent=ps2EditError(error);}
       finally{ps2ExportBusy=false;contentRunning=false;currentXHR=null;add.disabled=!input.files.length;try{await refresh();}catch{}render();}
      });
