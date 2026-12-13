@@ -6,7 +6,9 @@ param(
     [Parameter(Mandatory)][string]$DozenDll,
     [Parameter(Mandatory)][string]$MesaLicense,
     [Parameter(Mandatory)][string]$DxcRoot,
-    [string]$ExpectedRevision = '123f0fcdeeb4bcadfd322d7606ad4028c94ea7ed',
+    [string]$ExpectedRevision = '1e48616ff4dead466edb68e3c45de7f164056ee9',
+    # Only for an explicitly selected engineering build; normal packaging retains the default.
+    [switch]$ExperimentalNxStop,
     [string]$Python = 'python',
     [ValidateRange(1,64)][int]$Jobs = 4
 )
@@ -36,7 +38,8 @@ $vs = & $vswhere -latest -property installationPath
 if (!$vs) { throw 'Visual Studio C++ tools missing' }
 & "$vs/Common7/Tools/Launch-VsDevShell.ps1" -Arch amd64 -HostArch amd64 -SkipAutomaticLocation | Out-Null
 $env:PATH = "$vs/VC/Tools/Llvm/x64/bin;$vs/Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/bin;C:/Program Files/CMake/bin;C:/Program Files/Ninja;$env:PATH"
-& cmake -S $root -B $build -G Ninja -DCMAKE_C_COMPILER=clang-cl -DCMAKE_CXX_COMPILER=clang-cl -DCMAKE_BUILD_TYPE=RelWithDebInfo -DGOW3_BUILD_GRAPHICS=ON -DGOW3_LINK_RENDERER=ON -DGOW3_EMBEDDED_HOST=ON -DGOW3_EMBEDDED_DLL=ON "-DGOW3_DOZEN_DLL=$dozen" "-DGOW3_MESA_LICENSE=$mesa" "-DGOW3_DXC_ROOT=$dxc"
+$nx = if ($ExperimentalNxStop) { 'ON' } else { 'OFF' }
+& cmake -S $root -B $build -G Ninja -DCMAKE_C_COMPILER=clang-cl -DCMAKE_CXX_COMPILER=clang-cl -DCMAKE_BUILD_TYPE=RelWithDebInfo -DGOW3_BUILD_GRAPHICS=ON -DGOW3_LINK_RENDERER=ON -DGOW3_EMBEDDED_HOST=ON -DGOW3_EMBEDDED_DLL=ON "-DGOW3_EXPERIMENTAL_NX_STOP=$nx" "-DGOW3_DOZEN_DLL=$dozen" "-DGOW3_MESA_LICENSE=$mesa" "-DGOW3_DXC_ROOT=$dxc"
 if ($LASTEXITCODE) { throw 'Embedded GoW III configure failed' }
 & cmake --build $build --target gow3_uwp --parallel $Jobs *> (Join-Path $local 'arara-embedded-build.log')
 if ($LASTEXITCODE) {
