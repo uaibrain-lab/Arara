@@ -51,6 +51,24 @@ inline bool ScreenPs2Card(const std::filesystem::path& path, std::uintmax_t size
     std::array<char, magic.size()> prefix{};
     return bool(in.read(prefix.data(), prefix.size())) && std::string_view(prefix.data(),prefix.size()) == magic;
 }
+// A lost acknowledgement after publication must be safe to retry, without
+// treating a different card with the same name as the same save.
+inline bool SamePs2ImportFile(const std::filesystem::path& a,const std::filesystem::path& b,
+        std::uintmax_t length,std::stop_token stop) {
+    std::error_code ec;
+    if(!std::filesystem::is_regular_file(b,ec)||ec||std::filesystem::file_size(b,ec)!=length||ec) return false;
+    std::ifstream left(a,std::ios::binary),right(b,std::ios::binary);
+    if(!left||!right) return false;
+    std::array<char,16384> x{},y{};
+    while(length) {
+        if(stop.stop_requested()) return false;
+        const auto take=static_cast<std::streamsize>(std::min<std::uintmax_t>(length,x.size()));
+        if(!left.read(x.data(),take)||!right.read(y.data(),take)||
+           !std::equal(x.begin(),x.begin()+take,y.begin())) return false;
+        length-=static_cast<std::uintmax_t>(take);
+    }
+    return !stop.stop_requested();
+}
 inline std::string ImportPs2File(const std::filesystem::path& source, const std::filesystem::path& local,
         const std::string& filename, std::string_view kind, std::stop_token stop) {
     namespace fs = std::filesystem;
@@ -70,14 +88,19 @@ inline std::string ImportPs2File(const std::filesystem::path& source, const std:
     fs::create_directories(folder,ec);
     if (ec) return "disk";
     const auto target=folder/path;
-    if (fs::exists(target,ec)) return "exists";
+    if (fs::exists(target,ec)) {
+        if(SamePs2ImportFile(source,target,size,stop)) return {};
+        return stop.stop_requested()?"interrupted":"exists";
+    }
     if (ec) return "disk";
     auto temporary=target; temporary+=L".jadyx-import";
     // A leftover temporary or existing card is never overwritten.
     if (!fs::copy_file(source,temporary,fs::copy_options::none,ec)) return "disk";
     if (stop.stop_requested() || !MoveFileFromAppW(temporary.c_str(),target.c_str())) {
         std::error_code ignored; fs::remove(temporary,ignored);
-        return stop.stop_requested()?"interrupted":"disk";
+        if(stop.stop_requested()) return "interrupted";
+        if(fs::exists(target,ignored)) return SamePs2ImportFile(source,target,size,stop)?std::string{}:stop.stop_requested()?"interrupted":"exists";
+        return "disk";
     }
     return {};
 }

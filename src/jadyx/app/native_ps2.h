@@ -242,6 +242,10 @@ inline int RunNativePs2(const winrt::Windows::UI::Core::CoreWindow& window,
                     // Keep genuine startup timeouts and unsolicited failures visible.
                     if (exit_requested && user_exit_requested)
                         result = RETURN_TO_LIBRARY;
+                    // Idle after a previously running game is a normal return,
+                    // but Failed (3) still surfaces an unexpected engine failure.
+                    else if (current==0 && saw_active && !window_closed)
+                        result = RETURN_TO_LIBRARY;
                     break;
                 }
                 if (current == 4) {
