@@ -128,18 +128,52 @@ inline int RunNativeGow3(const winrt::Windows::UI::Core::CoreWindow& window,
     // After successful binding, unexpected failures are terminal for this
     // host session; do not restore the library's GPU ownership speculatively.
     try {
-        auto guest = std::async(std::launch::async, [&] {
-            winrt::init_apartment(winrt::apartment_type::multi_threaded);
-            struct Apartment { ~Apartment() { winrt::uninit_apartment(); } } apartment;
+        // The original standalone loader needs a fully committed 16 MiB
+        // stack (guest code does not use Win32 stack probes). std::async may
+        // run on a default-sized pool thread and does not expose its OS join.
+        // Limit this change to GoW III; other engines retain their threads.
+        struct GuestWorker {
+            Gow3HostApi api;
+            Plan* plan;
+            int accepted = 0;
             int status = -1;
-            const int accepted = api.run(plan.get(), &status);
-            return std::pair{accepted, status};
-        });
+            static DWORD WINAPI Run(void* context) noexcept {
+                auto& self = *static_cast<GuestWorker*>(context);
+                try {
+                    winrt::init_apartment(winrt::apartment_type::multi_threaded);
+                    struct Apartment { ~Apartment() { winrt::uninit_apartment(); } } apartment;
+                    self.accepted = self.api.run(self.plan, &self.status);
+                } catch (...) {
+                    self.accepted = 0;
+                }
+                return 0;
+            }
+        } worker{api, plan.get()};
+        HANDLE native = CreateThread(nullptr, 16u * 1024u * 1024u,
+                                     &GuestWorker::Run, &worker, 0, nullptr);
+        if (!native) {
+            WriteDiag("GoW3: dedicated loader thread creation failed");
+            return NativeGow3ReleaseFailed;
+        }
+        // The context and plan remain alive through OS thread exit even
+        // on an exception. Never detach a running native guest.
+        struct JoinOnExit {
+            HANDLE handle;
+            Gow3HostApi api;
+            ~JoinOnExit() {
+                if (WaitForSingleObject(handle, 0) != WAIT_OBJECT_0) {
+                    do {
+                        api.stop();
+                    } while (WaitForSingleObject(handle, 20) != WAIT_OBJECT_0);
+                }
+                CloseHandle(handle);
+            }
+        } guest{native, api};
         struct Pad { Gamepad pad; bool armed; };
         std::vector<Pad> pads;
         const auto chord = GamepadButtons::Menu | GamepadButtons::View;
         bool stop_requested = false, stop_accepted = false;
-        while (guest.wait_for(0ms) != std::future_status::ready) {
+        while (WaitForSingleObject(native, 0) != WAIT_OBJECT_0) {
             pump();
             if (closed) stop_requested = true;
             if (!focused) pads.clear();
@@ -168,7 +202,8 @@ inline int RunNativeGow3(const winrt::Windows::UI::Core::CoreWindow& window,
             // Retry if the UI requested stop before the worker entered Starting.
             if (stop_requested && !stop_accepted) stop_accepted = api.stop() != 0;
         }
-        const auto [accepted, status] = guest.get(); // main loader joined
+        // The OS handle is signaled only after the native worker exits.
+        const int accepted = worker.accepted, status = worker.status;
         WriteDiag("GoW3: worker returned " + std::to_string(status) +
                   ", accepted=" + std::to_string(accepted));
         auto teardown = std::async(std::launch::async, [&] {
