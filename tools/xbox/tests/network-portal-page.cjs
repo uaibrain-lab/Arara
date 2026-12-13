@@ -490,8 +490,8 @@ assert.ok(header.includes('id="ps2-cards-list"'));
 assert.ok(header.includes("api('/api/v1/ps2/cards')"));
 assert.ok(header.includes("api('/api/v1/ps2/card?name='+encodeURIComponent(card.name))"));
 assert.ok(header.includes('blob.size!==card.bytes'));
-assert.ok(header.includes('link.download=card.name'));
-assert.ok(header.includes("'.ps2,.mcd,.mc2,.mcr,.bin'"));
+assert.ok(header.includes("link.download=card.folder?card.name+'.zip':card.name"));
+assert.ok(header.includes("'.ps2,.mcd,.mc2,.mcr,.bin,.zip'"));
 
 // Synthetic card filesystem regression: no real save data or native build required.
 function testPs2CardEditor(editor){
@@ -645,3 +645,6 @@ async function testPs2Batch(editor,batch){
 }
 const ps2Batch=vm.runInNewContext(ps2EditorSource+'\nps2ImportBatch');
 testPs2Batch(ps2Editor,ps2Batch).then(n=>assert.equal(n,9)).catch(error=>{console.error(error);process.exitCode=1;});
+
+assert.ok(script.includes('if(!card.folder)actions.append(manage)'));
+assert.ok(script.includes("blob.type.includes('zip')"));
