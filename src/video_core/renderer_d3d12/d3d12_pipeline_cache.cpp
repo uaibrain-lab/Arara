@@ -1123,7 +1123,10 @@ void PipelineCache::TickResidency(const CacheMemorySnapshot& snapshot, Scheduler
 }
 
 void PipelineCache::TickPrewarm(const CacheMemorySnapshot& snapshot) {
-    if (prewarm_cursor >= prewarm_order.size() || (prewarm_last && !prewarm_last->IsBuilt()) ||
+    // A failed prewarm can return to Dormant after running out of memory. It is no
+    // longer in flight; do not block the whole queue waiting for a Ready state.
+    if (prewarm_cursor >= prewarm_order.size() ||
+        (prewarm_last && !prewarm_last->IsBuilt() && !prewarm_last->IsDormant()) ||
         !pipeline_prewarm.load(std::memory_order_relaxed) ||
         !PipelineResidencyPolicy::MayPrewarm(snapshot.app_used, snapshot.app_limit)) {
         return;
@@ -1692,6 +1695,11 @@ GraphicsPipeline* PipelineCache::CurrentGraphicsPipelineSlowPath() {
 }
 
 GraphicsPipeline* PipelineCache::BuiltPipeline(GraphicsPipeline* pipeline) {
+    if (!pipeline) {
+        current_pipeline = nullptr;
+        key_reuse.Forget();
+        return nullptr;
+    }
     // Cached transitions and already recorded GPU work can still reference the failed
     // object. Never erase or replace that object in-place. Recover only from the current
     // guest environments, and only once per damaged pipeline in this session.
@@ -1700,7 +1708,13 @@ GraphicsPipeline* PipelineCache::BuiltPipeline(GraphicsPipeline* pipeline) {
     } else if (pipeline->IsBuilt() && pipeline->NeedsDxilRecovery() &&
                pipeline->Key().unique_hashes == graphics_key.unique_hashes &&
                pipeline->BeginDxilRecovery()) {
-        if (auto rebuilt = CreateGraphicsPipeline(pipeline->Key())) {
+        // This guest pipeline was already serialized on first use. Reuse the current
+        // environments without appending a duplicate entry to the disk pipeline catalog.
+        GraphicsEnvironments environments;
+        GetGraphicsEnvironments(environments, pipeline->Key().unique_hashes);
+        main_pools.ReleaseContents();
+        if (auto rebuilt = CreateGraphicsPipeline(main_pools, pipeline->Key(),
+                                                  environments.Span(), true)) {
             pipeline->SetRecoveryReplacement(std::move(rebuilt));
             pipeline = pipeline->RecoveryReplacement();
             residency_sweep.push_back(pipeline);

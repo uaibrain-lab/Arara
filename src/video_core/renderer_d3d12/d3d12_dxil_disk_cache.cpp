@@ -217,7 +217,8 @@ void DxilDiskCache::Store(const Key& key, std::span<const u8> payload,
 }
 
 void DxilDiskCache::LogStats(std::string_view when) const {
-    if (!IsOpen()) {
+    std::scoped_lock lock{mutex};
+    if (!open.load(std::memory_order_relaxed)) {
         return;
     }
     LOG_INFO(Render, "D3D12 DXIL cache ({}): {} loaded, {} compiled, {} stored, {} on disk", when,

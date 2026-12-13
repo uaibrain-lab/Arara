@@ -365,7 +365,7 @@ public:
         // A repaired pipeline keeps its bytecode if the backing cache is unreliable.
         // No recursive replacement chain or per-draw retry storm.
         replacement->recovery_attempted = true;
-        replacement->keep_recovered_dxil = true;
+        replacement->keep_recovered_dxil.store(true, std::memory_order_release);
         recovery_replacement = std::move(replacement);
     }
 
@@ -693,7 +693,7 @@ private:
     u8 released_stage_mask{};
     std::atomic_bool dxil_reload_failed_for_pipeline{};
     bool recovery_attempted{}; ///< GPU thread only.
-    bool keep_recovered_dxil{}; ///< Set on the GPU thread before the replacement is exposed.
+    std::atomic_bool keep_recovered_dxil{}; ///< Recovery policy published across build workers.
     std::unique_ptr<GraphicsPipeline> recovery_replacement; ///< GPU thread, one per damaged pipeline.
     bool prewarmed{};      ///< GPU thread only.
     /// What each stage resolved its views and samplers to in the last draw (stage_view_cache=1),

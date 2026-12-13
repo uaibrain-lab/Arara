@@ -964,7 +964,8 @@ bool GraphicsPipeline::Evict(Scheduler& scheduler) {
 void GraphicsPipeline::ReleaseDxil() {
     // Pipelines sharing the linked entry, the linked shader cache and live PSO cache entries may
     // still hold the bytes; they are freed with the last one.
-    if (keep_recovered_dxil || !dxil || !dxil->disk_key || !dxil->stream_output.empty()) {
+    if (keep_recovered_dxil.load(std::memory_order_acquire) || !dxil || !dxil->disk_key ||
+        !dxil->stream_output.empty()) {
         return;
     }
     u64 bytes = 0;
