@@ -2992,14 +2992,16 @@ private:
             Text(label,x,y,13,lit?Palette::OnAccent:Palette::Text,w,h,true,false,true);
         };
         pill(158,304,98,23,L"L2","L2"); pill(404,304,98,23,L"R2","R2");
-        const D2D1_GRADIENT_STOP stops[]={
-            {0,D2D1::ColorF(0x626872)},{.24f,D2D1::ColorF(0x393e47)},
-            {.62f,D2D1::ColorF(0x262a31)},{1,D2D1::ColorF(0x171a20)}};
-        ComPtr<ID2D1GradientStopCollection> collection;
-        ComPtr<ID2D1LinearGradientBrush> body;
-        if (SUCCEEDED(target->CreateGradientStopCollection(stops,4,&collection)) &&
-            SUCCEEDED(target->CreateLinearGradientBrush(D2D1::LinearGradientBrushProperties({180,340},{310,510}),collection.Get(),&body)))
-            target->FillGeometry(ps2_pad_outline.Get(),body.Get());
+        if (!ps2_pad_shading) {
+            const D2D1_GRADIENT_STOP stops[]={
+                {0,D2D1::ColorF(0x626872)},{.24f,D2D1::ColorF(0x393e47)},
+                {.62f,D2D1::ColorF(0x262a31)},{1,D2D1::ColorF(0x171a20)}};
+            ComPtr<ID2D1GradientStopCollection> collection;
+            if (SUCCEEDED(target->CreateGradientStopCollection(stops,4,&collection)))
+                target->CreateLinearGradientBrush(D2D1::LinearGradientBrushProperties({180,340},{310,510}),collection.Get(),&ps2_pad_shading);
+        }
+        if (ps2_pad_shading)
+            target->FillGeometry(ps2_pad_outline.Get(),ps2_pad_shading.Get());
         else {
             brush->SetColor(D2D1::ColorF(0x343943)); target->FillGeometry(ps2_pad_outline.Get(),brush.Get());
         }
@@ -3208,31 +3210,33 @@ private:
                 constexpr std::array pt_titles{L"Gráficos", L"Áudio", L"Controles", L"Sistema", L"Saves"};
                 const auto n = static_cast<std::size_t>(*page);
                 Type(pt ? pt_titles[n] : en_titles[n], TypeRole::HeadlineMedium, 132, 232, 1056, Palette::Text);
-                const auto scope = view.page.ps2_per_game ? (pt ? L"PS2 · este jogo · Y/R: global" : L"PS2 · this game · Y/R: global") :
-                    (pt ? L"PS2 · global · Y/R: este jogo" : L"PS2 · global · Y/R: this game");
+                const auto scope = view.page.ps2_per_game ? (pt ? L"Este jogo" : L"This game") :
+                    (pt ? L"Global" : L"Global");
                 const auto count = Ps2RowCount(*page, view.page.ps2_pad_port, view.page.ps2_macro_bank, view.page.ps2_system_bank,&view.page.ps2_usb_bindings,view.page.ps2_graphics_bank);
                 std::wstring scope_label = view.page.ps2_settings_loaded ?
-                    std::wstring{scope} + L"  ·  " + std::to_wstring(view.page.ps2_graphics_row + 1) + L"/" + std::to_wstring(count) :
-                    (pt ? L"Falha ao ler perfil · Y/R: tentar novamente" : L"Profile read failed · Y/R: retry");
+                    std::wstring{scope} :
+                    (pt ? L"Falha ao ler perfil" : L"Profile read failed");
+                std::wstring subgroup;
                 if (*page == Ps2Page::Graphics) {
                     constexpr std::array en{L"Display",L"Image quality",L"Performance",L"On-screen display",L"Textures and captures",L"Advanced"};
                     constexpr std::array br{L"Tela e resolução",L"Qualidade de imagem",L"Desempenho",L"Indicadores na tela",L"Texturas e capturas",L"Avançado"};
-                    scope_label += L"  ·  LT/RT: ";
-                    scope_label += (pt ? br : en)[view.page.ps2_graphics_bank];
+                    subgroup=(pt ? br : en)[view.page.ps2_graphics_bank];
                 }
                 if (*page == Ps2Page::Controls) {
                     constexpr std::array ports{L"1A",L"2A",L"1B",L"1C",L"1D",L"2B",L"2C",L"2D"};
-                    scope_label += L"  ·  LT/RT: ";
-                    scope_label += ports[view.page.ps2_pad_port-1];
+                    subgroup=std::wstring(pt?L"Controle ":L"Controller ")+ports[view.page.ps2_pad_port-1];
+                    if(view.page.ps2_macro_bank) subgroup+=L" · Macro "+std::to_wstring(view.page.ps2_macro_bank);
                 }
                 if (*page == Ps2Page::System) {
                     constexpr std::array en{L"Emulation",L"Network and HDD",L"USB",L"Hotkeys",L"RetroAchievements",L"USB bindings"};
                     constexpr std::array br{L"Emulação",L"Rede e HDD",L"USB",L"Atalhos",L"RetroAchievements",L"Controles USB"};
-                    scope_label += L"  ·  LT/RT: ";
-                    scope_label += (pt ? br : en)[view.page.ps2_system_bank];
+                    subgroup=(pt ? br : en)[view.page.ps2_system_bank];
                 }
                 if (view.page.ps2_storage_busy) scope_label = pt ? L"Criando armazenamento..." : L"Creating storage...";
-                Type(scope_label, TypeRole::Label, 80, 272, 1120, Palette::TextHint);
+                Type(scope_label,TypeRole::Label,80,272,260,Palette::TextHint);
+                if(!subgroup.empty()) Type(subgroup,TypeRole::LabelLarge,350,268,600,Palette::Text,1,TextAlign::Center);
+                const std::wstring position=std::to_wstring(count?std::min(view.page.ps2_graphics_row+1,count):0)+L" / "+std::to_wstring(count);
+                Type(position,TypeRole::Label,960,272,240,Palette::TextHint,1,TextAlign::Trailing);
                 if(count==0 && *page==Ps2Page::System && view.page.ps2_system_bank==5)
                     Type(pt?L"Selecione um periférico USB com controles configuráveis":L"Select a USB peripheral with configurable controls",TypeRole::BodyLarge,100,330,1080,Palette::TextHint);
                 const bool diagram=*page==Ps2Page::Controls && view.page.ps2_macro_bank==0;
@@ -3254,12 +3258,13 @@ private:
                 const float rx=diagram?600.0f:80.0f, rw=diagram?600.0f:1120.0f;
                 const float label_width=diagram?330.0f:720.0f, value_x=diagram?958.0f:840.0f, value_width=diagram?220.0f:336.0f;
                 constexpr std::size_t visible = 5;
-                const auto first = view.page.ps2_graphics_row >= visible ? view.page.ps2_graphics_row-visible+1 : 0;
+                const auto focus=count?std::min(view.page.ps2_graphics_row,count-1):0;
+                const auto first=std::min(focus>visible/2?focus-visible/2:0,count>visible?count-visible:0);
                 for (std::size_t index = first; index < count && index < first+visible; ++index) {
                     const auto k = Ps2RowIndex(*page, index, view.page.ps2_pad_port, view.page.ps2_macro_bank, view.page.ps2_system_bank,&view.page.ps2_usb_bindings,view.page.ps2_graphics_bank);
                     const auto& row = Ps2Rows[k];
                     const float y = 300 + static_cast<float>(index-first) * 56;
-                    const bool active = index == view.page.ps2_graphics_row;
+                    const bool active = index == focus;
                     if(active) FocusGlow(rx,y,rw,48,12,1);
                     Round(rx,y,rw,48,12,active?Palette::RowActive:Palette::Canvas,active?0.95f:0.48f);
                     Outline(rx+.5f,y+.5f,rw-1,47,11.5f,0xffffff,active?0.15f:0.04f);
@@ -3309,7 +3314,7 @@ private:
                     AddHit(rx,y,rw,48,LibraryHit::ManagerRow,index);
                 }
                 if(count>visible) ScrollIndicator(1208,300,272,first,visible,count);
-                Prompt(PromptKey(Navigation::Play).letters, Palette::Text, Tr(T::Change), 80, 590);
+                // Keep action hints in the shared footer, not inside the settings card.
             } else if (option == GameOption::Favorite) {
                 const auto& source = game.source_name;
                 const std::wstring body = game.developer + (source.empty() ? L"" : L" · " + source);
@@ -3430,7 +3435,18 @@ private:
                  1168, Palette::Warning);
         // The panes that act in place have no prompts of their own; on the manager's tabs (a
         // pointer put the focus there), the bar's prompts speak over the pane's.
-        if (view.page.focus != GameOptionsFocus::Content || !view.page.page) {
+        if(view.page.focus==GameOptionsFocus::Content && view.page.ps2 && Ps2OptionPage(options[view.page.selected])) {
+            const bool pt=I18n::CurrentUiLanguage().tag.starts_with(L"pt");
+            const auto current_page=*Ps2OptionPage(options[view.page.selected]);
+            Round(0,G::FooterLine+1,1280,720-G::FooterLine-1,0,Palette::Canvas);
+            float next=56;
+            next+=ControlPrompt(Navigation::Play,Tr(T::Change),next,footer);
+            next+=Prompt(L"←/→",Palette::Text,pt?L"Ajustar":L"Adjust",next,footer);
+            if(current_page==Ps2Page::Graphics || current_page==Ps2Page::Controls || current_page==Ps2Page::System)
+                next+=internal_prompt(pt?L"Seção":L"Section",next);
+            ControlPrompt(Navigation::Refresh,view.page.ps2_settings_loaded?(pt?L"Perfil":L"Profile"):(pt?L"Tentar novamente":L"Retry"),next,footer);
+            back_prompt(Tr(T::Back));
+        } else if (view.page.focus != GameOptionsFocus::Content || !view.page.page) {
             Round(0, G::FooterLine + 1, 1280, 720 - G::FooterLine - 1, 0, Palette::Canvas);
             float next = 56;
             next += view.page.focus == GameOptionsFocus::ManagerTabs ? internal_prompt(Tr(T::Category), next) :
@@ -3775,6 +3791,7 @@ private:
     ComPtr<IWICImagingFactory> wic;
     ComPtr<ID2D1PathGeometry> controller_outline;
     ComPtr<ID2D1PathGeometry> ps2_pad_outline;
+    ComPtr<ID2D1LinearGradientBrush> ps2_pad_shading;
     /// L, R, ZL, ZR.
     std::array<ComPtr<ID2D1PathGeometry>, 4> controller_shoulders;
     ComPtr<ID2D1PathGeometry> pad_outline; ///< The header's controller (DrawPadGlyph).
