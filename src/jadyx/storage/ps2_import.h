@@ -127,8 +127,64 @@ inline bool IsPs2FolderMarker(const std::filesystem::path& root){
     if(size==0)return true; // native newly-created folder card
     if(size!=8192)return false;
     std::ifstream in(marker,std::ios::binary);
-    std::array<char,28> magic{};
-    return bool(in.read(magic.data(),magic.size()))&&std::string_view(magic.data(),magic.size())=="Sony PS2 Memory Card Format ";
+    std::array<unsigned char,8192> data{};
+    if(!in.read(reinterpret_cast<char*>(data.data()),data.size())||
+       std::string_view(reinterpret_cast<const char*>(data.data()),28)!="Sony PS2 Memory Card Format ")return false;
+    const auto word=[&](unsigned i){return std::uint32_t(data[i])|(std::uint32_t(data[i+1])<<8);};
+    const auto dword=[&](unsigned i){return word(i)|(word(i+2)<<16);};
+    const auto clusters=dword(48),offset=dword(52),end=dword(56);
+    if(word(40)!=512||word(42)!=2||word(44)!=16||
+       (clusters!=8192&&clusters!=16384&&clusters!=32768&&clusters!=65536)||
+       offset!=clusters/256+9||end!=clusters-16-offset||dword(60)!=0||
+       dword(64)!=clusters/8-1||dword(68)!=clusters/8-2||dword(80)!=8)return false;
+    return data[336]==2;
+
+}
+// Native folder metadata contains an original on-card name. Verify it maps
+// back to the exact extracted host entry before the emulator can consume it.
+inline bool ValidatePs2FolderMetadata(const std::filesystem::path& root){
+    namespace fs=std::filesystem;
+    std::error_code ec;
+    const auto utf8=[](const fs::path& p){const auto s=p.generic_u8string();return std::string(s.begin(),s.end());};
+    const auto is_internal=[](std::string_view n){return n.starts_with("_pcsx2_");};
+    const auto check=[&](const fs::path& meta,const fs::path& expected,bool directory){
+        const auto size=fs::file_size(meta,ec);
+        if(ec||size<96||size>512)return false;
+        std::array<unsigned char,512> entry{};
+        std::ifstream in(meta,std::ios::binary);
+        if(!in.read(reinterpret_cast<char*>(entry.data()),static_cast<std::streamsize>(size)))return false;
+        const auto mode=unsigned(entry[0])|(unsigned(entry[1])<<8);
+        if((mode&0x8030)!=(directory?0x8020:0x8010)||entry[2]||entry[3])return false;
+        const auto begin=entry.begin()+64,end=begin+32,zero=std::find(begin,end,0);
+        if(zero==begin||zero==end)return false; // native code uses strlen
+        std::string raw(begin,zero);
+        if(raw=="."||raw==".."||raw.find_first_of("/?*")!=std::string::npos||
+           std::any_of(raw.begin(),raw.end(),[](unsigned char c){return c<32||c==127;}))return false;
+        if(!MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,raw.data(),static_cast<int>(raw.size()),nullptr,0))return false;
+        for(char& ch:raw)if(std::string_view("\\%:|\"<>").find(ch)!=std::string_view::npos)ch='_';
+        for(std::size_t i=raw.size();i>0&&(raw[i-1]=='.'||raw[i-1]==' ');--i)raw[i-1]='_';
+        return raw==utf8(expected.filename())&&Ps2FolderPath(raw)&&!is_internal(raw)&&
+               (directory?fs::is_directory(expected,ec):fs::is_regular_file(expected,ec))&&!ec;
+    };
+    const auto marker_size=fs::file_size(root/L"_pcsx2_superblock",ec);
+    if(ec)return false;
+    for(fs::recursive_directory_iterator it(root,ec),end;!ec&&it!=end;it.increment(ec)){
+        const auto p=it->path(),n=utf8(p.filename());
+        const auto attr=GetFileAttributesFromAppW(p.c_str());
+        if(attr==INVALID_FILE_ATTRIBUTES||(attr&FILE_ATTRIBUTE_REPARSE_POINT))return false;
+        if(n=="_pcsx2_superblock"){if(p.parent_path()!=root)return false;continue;}
+        if(marker_size==0)return false; // unformatted cards must not contain saves
+        if(attr&FILE_ATTRIBUTE_DIRECTORY){
+            if(!is_internal(n)&&n.size()>31)return false;
+            continue;
+        }
+        if(n=="_pcsx2_meta_directory"){
+            if(p.parent_path()==root||!check(p,p.parent_path(),true))return false;
+        }else if(utf8(p.parent_path().filename())=="_pcsx2_meta"){
+            if(!check(p,p.parent_path().parent_path()/p.filename(),false))return false;
+        }else if(!is_internal(n)&&n.size()>31)return false;
+    }
+    return !ec;
 }
 inline std::string ImportPs2FolderBackup(const std::filesystem::path& source,const std::filesystem::path& local,
         std::string filename,std::stop_token stop){
@@ -180,7 +236,7 @@ inline std::string ImportPs2FolderBackup(const std::filesystem::path& source,con
     struct Cleanup{fs::path path;~Cleanup(){if(path.empty())return;std::error_code ignored;fs::remove_all(path,ignored);}} cleanup{stage};
     const auto error=Mods::ExtractArchive(volumes,files,stage,Ps2FolderBackupLimit,stop);
     if(stop.stop_requested())return "interrupted";
-    if(error!=Mods::ArchiveError::None||!IsPs2FolderMarker(stage))return "file";
+    if(error!=Mods::ArchiveError::None||!IsPs2FolderMarker(stage)||!ValidatePs2FolderMetadata(stage))return "file";
     for(const auto& file:files){
         const auto p=stage/fs::path(std::u8string(file.to.begin(),file.to.end()));
         if(!fs::is_regular_file(p,ec)||ec||fs::file_size(p,ec)!=file.size||ec)return "disk";
