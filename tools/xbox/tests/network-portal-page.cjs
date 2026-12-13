@@ -625,3 +625,23 @@ function testCardDetails(editor){
 }
 const ps2DetailsEditor=vm.runInNewContext(ps2EditorSource+'\nps2CardEditor',{TextDecoder});
 assert.equal(testCardDetails(ps2DetailsEditor),10);
+
+async function testPs2Batch(editor,batch){
+ let count=0;const ok=(v,m)=>{if(!v)throw Error(m);count++;};
+ const blank=new Uint8Array(8192*1056).fill(255);
+ function psu(n,byte){const b=new Uint8Array(3072),v=new DataView(b.buffer);for(const [i,name,mode,len] of [[0,n,0x8427,3],[1,'.',0x8427,0],[2,'..',0x8427,0],[3,'DATA',0x8497,1]]){v.setUint16(i*512,mode,true);v.setUint32(i*512+4,len,true);b.set(Array.from(name,c=>c.charCodeAt(0)),i*512+64);}b[2048]=byte;return {size:b.length,arrayBuffer:async()=>b.buffer};}
+ const a=psu("BASLUS-11111",19),b=psu("BASLUS-22222",37),progress=[];
+ const r=await batch(editor(blank),[a,b],(i,n)=>progress.push([i,n].join('/'))),check=editor(r.bytes);
+ ok(r.names.join()==="BASLUS-11111,BASLUS-22222","batch names");
+ ok(check.list().length===2,"single card");
+ ok(check.exportPsu(r.names[0])[2048]===19&&check.exportPsu(r.names[1])[2048]===37,"both payloads");
+ ok(progress.join()==="0/2,1/2","progress");
+ ok(blank.every(n=>n===255),"original unchanged");
+ let err;try{await batch(editor(blank),[a,a]);}catch(e){err=e.message;}ok(err==="ps2_save_exists","duplicate batch rejected");
+ err='';try{await batch(editor(blank),Array(17).fill(a));}catch(e){err=e.message;}ok(err==="ps2_save_format","limit");
+ err='';try{await batch(editor(blank),[a,{size:2,arrayBuffer:async()=>new Uint8Array([1,2]).buffer}]);}catch(e){err=e.message;}ok(err==="ps2_save_format","bad second save rejected");
+ ok(blank.every(n=>n===255),"failed batch preserved original");
+ return count;
+}
+const ps2Batch=vm.runInNewContext(ps2EditorSource+'\nps2ImportBatch');
+testPs2Batch(ps2Editor,ps2Batch).then(n=>assert.equal(n,9)).catch(error=>{console.error(error);process.exitCode=1;});
