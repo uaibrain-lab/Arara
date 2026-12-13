@@ -1224,6 +1224,58 @@ $('ps2-cards-list').textContent=pt?'Gerenciar memory cards':es?'Gestionar tarjet
 // https://github.com/ps2dev/mymc (ps2mc.py, ps2mc_dir.py, ps2mc_ecc.py, ps2save.py).
 // Deliberately runs in the paired browser; no Python, native executable or external service.
 // Format only an entirely erased PS2 image. Geometry follows mymc's formatter.
+// Shared save parser for both image-backed and directory-backed cards.
+function ps2ParseSaveEntries(input){
+ const fail=code=>{throw Error(code);},view=b=>new DataView(b.buffer,b.byteOffset,b.byteLength);
+ const u16=(b,o)=>view(b).getUint16(o,true),u32=(b,o)=>view(b).getUint32(o,true),put16=(b,o,v)=>view(b).setUint16(o,v,true),put32=(b,o,v)=>view(b).setUint32(o,v,true);
+ const name=e=>{const n=e.subarray(64,96),z=n.indexOf(0);return String.fromCharCode(...(z<0?n:n.subarray(0,z)));};
+ const safe=n=>n.length>0&&n.length<=32&&n!=='.'&&n!=='..'&&!/[\x00-\x1f\x7f/\\]/.test(n);
+ const dir=e=>(u16(e,0)&0x8030)===0x8020,file=e=>(u16(e,0)&0x8030)===0x8010,ceil=(n,d)=>Math.ceil(n/d);
+ const setName=(e,n)=>{e.fill(0,64,512);for(let i=0;i<n.length;i++)e[64+i]=n.charCodeAt(i);};
+ function parsePsu(input){
+  const p=new Uint8Array(input);
+  if(p.length<1536||p.length>72*1024*1024)fail('ps2_save_format');
+  const d=p.slice(0,512),dot=p.subarray(512,1024),dotdot=p.subarray(1024,1536),count=u32(d,4);
+  if(!dir(d)||!safe(name(d))||!dir(dot)||name(dot)!=='.'||!dir(dotdot)||name(dotdot)!=='..'||count<3||count>4096)fail('ps2_save_format');
+  let at=1536;const files=[],names=new Set();
+  for(let i=2;i<count;i++){
+   if(at+512>p.length)fail('ps2_save_format');
+   const e=p.slice(at,at+512),n=name(e),len=u32(e,4);at+=512;
+   if(!file(e)||!safe(n)||names.has(n)||len>p.length-at||ceil(len,1024)*1024>p.length-at)fail('ps2_save_format');
+   names.add(n);files.push({e,data:p.subarray(at,at+len)});at+=ceil(len,1024)*1024;
+  }
+  if(at!==p.length)fail('ps2_save_format');return {d,files};
+ }
+ function parseSps(input){
+  const p=new Uint8Array(input);let at=17;
+  if(p.length<17||p.length>72*1024*1024||String.fromCharCode(...p.subarray(0,17))!=='\x0d\0\0\0SharkPortSave')fail('ps2_save_format');
+  const take=n=>{if(!Number.isSafeInteger(n)||n<0||n>p.length-at)fail('ps2_save_format');const b=p.subarray(at,at+n);at+=n;return b;};
+  const word=()=>u32(take(4),0);
+  word(); // SharkPort save type.
+  for(let i=0;i<3;i++){const len=word();if(len>65536)fail('ps2_save_format');take(len);}
+  word(); // Stored length varies between SharkPort/X-Port revisions; bound every read independently.
+  function readEntry(){
+   const h=take(98),hlen=u16(h,0);if(hlen<98||hlen>4096)fail('ps2_save_format');take(hlen-98);
+   const nbytes=h.subarray(2,66),zero=nbytes.indexOf(0),n=String.fromCharCode(...(zero<0?nbytes:nbytes.subarray(0,zero)));
+   if(!safe(n))fail('ps2_save_format');
+   const mode=(u16(h,78)>>8)|((u16(h,78)&255)<<8),e=new Uint8Array(512);
+   put16(e,0,mode);put32(e,4,u32(h,66));e.set(h.subarray(82,90),8);e.set(h.subarray(90,98),24);setName(e,n);
+   return e;
+  }
+  const d=readEntry(),count=u32(d,4);if(!dir(d)||count<3||count>4096)fail('ps2_save_format');
+  const files=[],names=new Set();
+  for(let i=2;i<count;i++){
+   const e=readEntry(),n=name(e);if(!file(e)||names.has(n))fail('ps2_save_format');
+   names.add(n);files.push({e,data:take(u32(e,4))});
+  }
+  // mymc ignores the trailing 4-byte SharkPort checksum; do not claim verification.
+  if(p.length-at!==4)fail('ps2_save_format');take(4);
+  return {d,files};
+ }
+ const data=new Uint8Array(input);
+ return data.length>=17&&String.fromCharCode(...data.subarray(0,17))==='\x0d\0\0\0SharkPortSave'?parseSps(data):parsePsu(data);
+}
+
 function ps2PrepareBlankCard(input){
  const original=new Uint8Array(input);
  const choices=[8192,16384,32768,65536];
@@ -1366,46 +1418,6 @@ function ps2CardEditor(input) {
   }
  }
  claim(rootChain);inspectDirectory(rootData,rootCount,0,0);
- function parsePsu(input){
-  const p=new Uint8Array(input);
-  if(p.length<1536||p.length>72*1024*1024)fail('ps2_save_format');
-  const d=p.slice(0,512),dot=p.subarray(512,1024),dotdot=p.subarray(1024,1536),count=u32(d,4);
-  if(!dir(d)||!safe(name(d))||!dir(dot)||name(dot)!=='.'||!dir(dotdot)||name(dotdot)!=='..'||count<3||count>4096)fail('ps2_save_format');
-  let at=1536;const files=[],names=new Set();
-  for(let i=2;i<count;i++){
-   if(at+512>p.length)fail('ps2_save_format');
-   const e=p.slice(at,at+512),n=name(e),len=u32(e,4);at+=512;
-   if(!file(e)||!safe(n)||names.has(n)||len>p.length-at||ceil(len,1024)*1024>p.length-at)fail('ps2_save_format');
-   names.add(n);files.push({e,data:p.subarray(at,at+len)});at+=ceil(len,1024)*1024;
-  }
-  if(at!==p.length)fail('ps2_save_format');return {d,files};
- }
- function parseSps(input){
-  const p=new Uint8Array(input);let at=17;
-  if(p.length<17||p.length>72*1024*1024||String.fromCharCode(...p.subarray(0,17))!=='\x0d\0\0\0SharkPortSave')fail('ps2_save_format');
-  const take=n=>{if(!Number.isSafeInteger(n)||n<0||n>p.length-at)fail('ps2_save_format');const b=p.subarray(at,at+n);at+=n;return b;};
-  const word=()=>u32(take(4),0);
-  word(); // SharkPort save type.
-  for(let i=0;i<3;i++){const len=word();if(len>65536)fail('ps2_save_format');take(len);}
-  word(); // Stored length varies between SharkPort/X-Port revisions; bound every read independently.
-  function readEntry(){
-   const h=take(98),hlen=u16(h,0);if(hlen<98||hlen>4096)fail('ps2_save_format');take(hlen-98);
-   const nbytes=h.subarray(2,66),zero=nbytes.indexOf(0),n=String.fromCharCode(...(zero<0?nbytes:nbytes.subarray(0,zero)));
-   if(!safe(n))fail('ps2_save_format');
-   const mode=(u16(h,78)>>8)|((u16(h,78)&255)<<8),e=new Uint8Array(512);
-   put16(e,0,mode);put32(e,4,u32(h,66));e.set(h.subarray(82,90),8);e.set(h.subarray(90,98),24);setName(e,n);
-   return e;
-  }
-  const d=readEntry(),count=u32(d,4);if(!dir(d)||count<3||count>4096)fail('ps2_save_format');
-  const files=[],names=new Set();
-  for(let i=2;i<count;i++){
-   const e=readEntry(),n=name(e);if(!file(e)||names.has(n))fail('ps2_save_format');
-   names.add(n);files.push({e,data:take(u32(e,4))});
-  }
-  // mymc ignores the trailing 4-byte SharkPort checksum; do not claim verification.
-  if(p.length-at!==4)fail('ps2_save_format');take(4);
-  return {d,files};
- }
  function allocate(n){
   const list=[];for(let i=1;i<usable&&list.length<n;i++)if(get(i)===free&&!owners.has(i))list.push(i);
   if(list.length!==n)fail('ps2_card_full');
@@ -1468,9 +1480,7 @@ function ps2CardEditor(input) {
   put32(d,4,files+2);const result=new Uint8Array(total);let at=0;for(const p of parts){result.set(p,at);at+=p.length;}return result;
  }
  function importPsu(input){
-  const data=new Uint8Array(input);
-  const isSps=data.length>=17&&String.fromCharCode(...data.subarray(0,17))==='\x0d\0\0\0SharkPortSave';
-  const {d,files}=isSps?parseSps(data):parsePsu(data),n=name(d);
+  const {d,files}=ps2ParseSaveEntries(input),n=name(d);
   let slot=-1;
   for(let i=2;i<rootCount;i++){
    const e=entry(rootData,i);
@@ -1634,7 +1644,111 @@ async function ps2NormalizeSave(input){
 }
 
 // The caller owns an isolated editor. No card is uploaded unless every selected save succeeds.
-async function ps2ImportBatch(editor,files,onProgress=()=>{}){
+// Folder backups produced by the portal are uncompressed, UTF-8 ZIP32.
+// Parse the central directory and local headers, preserving every source entry.
+function ps2FolderEditor(input){
+ const bad=()=>{throw Error('ps2_save_format');},bytes=new Uint8Array(input),v=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
+ const u16=(o)=>v.getUint16(o,true),u32=(o)=>v.getUint32(o,true);
+ const limit=70*1024*1024,entries=new Map(),folded=new Set();
+ const decoder=new TextDecoder('utf-8',{fatal:true}),encoder=new TextEncoder();
+ const pathSafe=n=>n.length<=512&&!n.startsWith('/')&&!n.includes('\\')&&n.replace(/\/$/,'').split('/').every(p=>p&&p!=='.'&&p!=='..'&&p.length<=200&&!/[\x00-\x1f\x7f:<>\"|?*]/.test(p)&&!/[. ]$/.test(p)&&!/^(CON|PRN|AUX|NUL|COM[0-9]|LPT[0-9])(?:\.|$)/i.test(p));
+ const rawName=e=>{const a=e.subarray(64,96),z=a.indexOf(0);return a.slice(0,z<0?a.length:z);};
+ const mode=e=>new DataView(e.buffer,e.byteOffset,e.byteLength).getUint16(0,true);
+ function add(path,data,directory=false){
+  const key=path.replace(/\/$/,'').toLowerCase();
+  if(!pathSafe(path)||folded.has(key)||entries.size>=4096)bad();
+  folded.add(key);entries.set(path,{data,directory});
+ }
+ if(bytes.length<22||bytes.length>72*1024*1024)bad();
+ const eocd=bytes.length-22;
+ if(u32(eocd)!==0x06054b50||u16(eocd+4)||u16(eocd+6)||u16(eocd+20)||u16(eocd+8)!==u16(eocd+10))bad();
+ const count=u16(eocd+10),central=u32(eocd+16);if(!count||count>4096||central+u32(eocd+12)!==eocd)bad();
+ let at=central,total=0;
+ for(let i=0;i<count;i++){
+  if(at+46>eocd||u32(at)!==0x02014b50||u16(at+8)!==0x800||u16(at+10)||u16(at+34))bad();
+  const crc=u32(at+16),size=u32(at+24),nl=u16(at+28),extra=u16(at+30),comment=u16(at+32),offset=u32(at+42);
+  if(size!==u32(at+20)||at+46+nl+extra+comment>eocd||offset+30>central||u32(offset)!==0x04034b50||u16(offset+6)!==0x800||u16(offset+8)||u32(offset+14)!==crc||u32(offset+18)!==size||u32(offset+22)!==size||u16(offset+26)!==nl)bad();
+  const name=decoder.decode(bytes.subarray(at+46,at+46+nl)),local=decoder.decode(bytes.subarray(offset+30,offset+30+nl));
+  const dataAt=offset+30+nl+u16(offset+28),directory=name.endsWith('/');
+  if(name!==local||dataAt+size>central||(directory&&size)||size>limit-total)bad();
+  const data=bytes.slice(dataAt,dataAt+size);if(ps2SaveCrc32(data)!==crc)bad();
+  add(name,data,directory);total+=size;at+=46+nl+extra+comment;
+ }
+ if(at!==eocd||!entries.has('_pcsx2_superblock'))bad();
+ const marker=entries.get('_pcsx2_superblock').data;
+ if(marker.length!==0&&(marker.length!==8192||String.fromCharCode(...marker.subarray(0,28))!=='Sony PS2 Memory Card Format '))bad();
+ // Refuse file/directory aliases even when the ZIP omitted explicit parent entries.
+ for(const path of entries.keys()){const parts=path.replace(/\/$/,'').split('/');for(let i=1;i<parts.length;i++){const parent=parts.slice(0,i).join('/');if(entries.has(parent)||folded.has(parent.toLowerCase())&&!entries.has(parent+'/'))bad();}}
+ const reserved=n=>n.toLowerCase().startsWith('_pcsx2_');
+ const roots=()=>[...new Set([...entries.keys()].filter(p=>p.includes('/')).map(p=>p.split('/')[0]).filter(n=>!reserved(n)))].sort();
+ const toBytes=n=>{if(!/^[\x20-\x7e]{1,32}$/.test(n)||!pathSafe(n)||reserved(n))bad();return Uint8Array.from(n,c=>c.charCodeAt(0));};
+ function meta(path,n,directory){
+  const raw=entries.get(path)?.data;
+  if(raw&&raw.length>=96){const e=new Uint8Array(512);e.set(raw.subarray(0,512));if((mode(e)&0x8030)!==(directory?0x8020:0x8010))bad();return e;}
+  const e=new Uint8Array(512),dv=new DataView(e.buffer);dv.setUint16(0,directory?0x8427:0x8497,true);e.set(toBytes(n),64);
+  const date=[0,0,0,0,1,1,0xd0,7];e.set(date,8);e.set(date,24);return e;
+ }
+ function parts(n){
+  if(!roots().includes(n))bad();
+  const d=meta(n+'/_pcsx2_meta_directory',n,true),files=[];
+  for(const [path,item] of entries){
+   if(!path.startsWith(n+'/')||item.directory)continue;
+   const relative=path.slice(n.length+1);
+   if(reserved(relative.split('/')[0]))continue;
+   if(relative.includes('/'))bad(); // PSU cannot represent nested subdirectories.
+   const e=meta(n+'/_pcsx2_meta/'+relative,relative,false);
+   files.push({name:rawName(e),mode:mode(e),created:e.slice(8,16),modified:e.slice(24,32),data:item.data});
+  }
+  return {name:rawName(d),mode:mode(d),created:d.slice(8,16),modified:d.slice(24,32),files};
+ }
+ function details(){
+  return roots().map(id=>{
+   let title=id,size=0,files=0;
+   for(const [path,item] of entries){
+    if(!path.startsWith(id+'/')||item.directory||reserved(path.slice(id.length+1).split('/')[0]))continue;
+    size+=item.data.length;files++;
+    if(path.toLowerCase()===(id+'/icon.sys').toLowerCase()&&item.data.length>=260&&String.fromCharCode(...item.data.subarray(0,4))==='PS2D'){
+     const raw=item.data.subarray(192,260),z=raw.indexOf(0);
+     try{title=new TextDecoder('shift_jis',{fatal:true}).decode(raw.subarray(0,z<0?raw.length:z)).replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g,' ').trim()||id;}catch{}
+    }
+   }
+   return {id,title,bytes:size,files,modified:''};
+  }).sort((a,b)=>a.title.localeCompare(b.title)||a.id.localeCompare(b.id));
+ }
+ function snapshot(){
+  let length=22,centralSize=0;
+  const all=[...entries].map(([name,item])=>({name:encoder.encode(name),...item}));let content=0;
+  for(const item of all){content+=item.data.length;length+=30+item.name.length+item.data.length;centralSize+=46+item.name.length;}
+  if(content>limit||length+centralSize>72*1024*1024)throw Error('ps2_card_full');
+  const zip=new Uint8Array(length+centralSize),dv=new DataView(zip.buffer),p16=(p,n)=>dv.setUint16(p,n,true),p32=(p,n)=>dv.setUint32(p,n,true);
+  let off=0,dirAt=length-22;
+  for(const item of all){
+   const crc=ps2SaveCrc32(item.data),n=item.name.length,s=item.data.length;
+   p32(off,0x04034b50);p16(off+4,20);p16(off+6,0x800);p16(off+12,0x2821);p32(off+14,crc);p32(off+18,s);p32(off+22,s);p16(off+26,n);zip.set(item.name,off+30);zip.set(item.data,off+30+n);
+   p32(dirAt,0x02014b50);p16(dirAt+4,20);p16(dirAt+6,20);p16(dirAt+8,0x800);p16(dirAt+14,0x2821);p32(dirAt+16,crc);p32(dirAt+20,s);p32(dirAt+24,s);p16(dirAt+28,n);p32(dirAt+38,item.directory?16:0);p32(dirAt+42,off);zip.set(item.name,dirAt+46);
+   off+=30+n+s;dirAt+=46+n;
+  }
+  p32(dirAt,0x06054b50);p16(dirAt+8,all.length);p16(dirAt+10,all.length);p32(dirAt+12,centralSize);p32(dirAt+16,off);
+  return zip;
+ }
+ function importPsu(input){
+  const {d,files}=ps2ParseSaveEntries(input),n=String.fromCharCode(...rawName(d));toBytes(n);
+  if([...entries.keys()].some(p=>p.replace(/\/$/,'').split('/')[0].toLowerCase()===n.toLowerCase()))throw Error('ps2_save_exists');
+  const names=new Set(),planned=[[n+'/_pcsx2_meta_directory',d]];
+  for(const f of files){
+   const name=String.fromCharCode(...rawName(f.e));toBytes(name);
+   if(names.has(name.toLowerCase()))bad();names.add(name.toLowerCase());
+   planned.push([n+'/'+name,f.data],[n+'/_pcsx2_meta/'+name,f.e]);
+  }
+  // Newly created folder cards need a formatted superblock before the engine indexes files.
+  if(!marker.length){const blank=ps2PrepareBlankCard(new Uint8Array(8192*1024).fill(255));entries.get('_pcsx2_superblock').data=blank.slice(0,8192);}
+  for(const [path,data] of planned)add(path,data.slice());
+  return {bytes:snapshot(),name:n};
+ }
+ return {list:roots,details,space:()=>null,exportPsu:n=>ps2PartsToPsu(parts(n)),importPsu};
+}
+
+async function ps2ImportBatch(editor,files,onProgress=()=>{},folder=false){
  if(!files.length||files.length>16||files.some(f=>!Number.isSafeInteger(f.size)||f.size<=0)||files.reduce((n,f)=>n+f.size,0)>72*1024*1024)throw Error('ps2_save_format');
  const names=[];let result;
  for(let i=0;i<files.length;i++){
@@ -1643,7 +1757,7 @@ async function ps2ImportBatch(editor,files,onProgress=()=>{}){
   if(input.length!==files[i].size)throw Error('ps2_save_format');
   result=editor.importPsu(await ps2NormalizeSave(input));names.push(result.name);
  }
- const reopened=ps2CardEditor(result.bytes);
+ const reopened=folder?ps2FolderEditor(result.bytes):ps2CardEditor(result.bytes);
  for(const name of names){
   if(!reopened.list().includes(name))throw Error('ps2_card_fat');
   reopened.exportPsu(name);
@@ -1666,6 +1780,7 @@ const ps2EditError=error=>{
 async function ps2ReadCard(card){
  const response=await api('/api/v1/ps2/card?name='+encodeURIComponent(card.name));
  const data=await response.arrayBuffer();
+ if(card.folder){if(data.byteLength>72*1024*1024)throw Error('disk');return ps2FolderEditor(data);}
  if(data.byteLength!==card.bytes)throw Error('disk');
  return ps2CardEditor(data);
 }
@@ -1715,9 +1830,9 @@ $('ps2-cards-list').addEventListener('click',async()=>{
      const editor=await ps2ReadCard(card);panel.replaceChildren();panel.hidden=false;manage.setAttribute('aria-expanded','true');
      const records=editor.details(),heading=document.createElement('h3'),saves=document.createElement('ul'),capacity=document.createElement('p'),meter=document.createElement('progress');
      heading.textContent=pt?'Saves ('+records.length+')':es?'Partidas ('+records.length+')':'Saves ('+records.length+')';
-     const space=editor.space();capacity.textContent=size(space.free)+(pt?' livres de ':es?' libres de ':' free of ')+size(space.total);
-     meter.max=space.total;meter.value=space.total-space.free;meter.setAttribute('aria-label',capacity.textContent);meter.className='ps2-card-capacity';
-     saves.className='items';panel.append(heading,capacity,meter,saves);
+     const space=editor.space();panel.append(heading);
+     if(space){capacity.textContent=size(space.free)+(pt?' livres de ':es?' libres de ':' free of ')+size(space.total);meter.max=space.total;meter.value=space.total-space.free;meter.setAttribute('aria-label',capacity.textContent);meter.className='ps2-card-capacity';panel.append(capacity,meter);}
+     saves.className='items';panel.append(saves);
      if(!records.length){const empty=document.createElement('li');empty.className='empty';empty.textContent=pt?'Nenhum save.':es?'Sin partidas.':'No saves.';saves.append(empty);}
      for(const record of records){
       const name=record.id,row=document.createElement('li'),title=document.createElement('span'),exportSave=document.createElement('button');
@@ -1748,12 +1863,12 @@ $('ps2-cards-list').addEventListener('click',async()=>{
        const result=await ps2ImportBatch(current,selected,(index,total)=>{
         if(stopped)throw Error('paused');
         note.textContent=(pt?'Preparando saves':es?'Preparando partidas':'Preparing saves')+' '+(index+1)+'/'+total;
-       });
+       },card.folder);
        const safe=card.name.replace(/\.[^.]+$/,'').replace(/[^a-zA-Z0-9_-]/g,'_').slice(0,24);
        const tag=result.names.length===1?result.names[0].replace(/[^a-zA-Z0-9_-]/g,'_').slice(0,24):result.names.length+'-saves';
        // Include the complete resulting card, not only the imported save, in the identity.
        const checksum=sha256(result.bytes).slice(0,16);
-       const filename=safe+'-'+tag+'-'+checksum+'.ps2';
+       const filename=safe+'-'+tag+'-'+checksum+(card.folder?'.ps2.zip':'.ps2');
        const output=new File([result.bytes],filename,{lastModified:0,type:'application/octet-stream'});
        const target={key:'content',base:'/api/v1/content/uploads',tag:'ps2card',metadata:{kind:'ps2card'},rate:'ps2-import-rate',eta:'ps2-import-eta'};
        $('ps2-import-kind').value='ps2card';
@@ -1767,7 +1882,7 @@ $('ps2-cards-list').addEventListener('click',async()=>{
     }catch(error){panel.hidden=true;manage.setAttribute('aria-expanded','false');note.textContent=ps2EditError(error);}
     finally{ps2ExportBusy=false;manage.disabled=false;}
    });
-   actions.append(button);if(!card.folder)actions.append(manage);item.append(label,actions,panel);list.append(item);
+   actions.append(button,manage);item.append(label,actions,panel);list.append(item);
   }
  }catch(error){note.textContent=libraryReason(error);}
 });
