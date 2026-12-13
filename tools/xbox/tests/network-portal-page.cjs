@@ -684,3 +684,26 @@ async function testFolderCards(api){
 }
 const ps2FolderApi=vm.runInNewContext(ps2EditorSource+'\n({ps2FolderEditor,ps2PartsToPsu,ps2ImportBatch,ps2SaveCrc32,ps2ParseSaveEntries})',{TextEncoder,TextDecoder});
 testFolderCards(ps2FolderApi).then(n=>assert.equal(n,13)).catch(error=>{console.error(error);process.exitCode=1;});
+
+function testNestedExport(api){
+ const {ps2FolderEditor,ps2BuildStoredZip,ps2CardEditor,ps2PrepareBlankCard,ps2PartsToPsu}=api;
+ let count=0;const ok=(x,m)=>{if(!x)throw Error(m);count++;};
+ const b=new Uint8Array(8192*1024).fill(255),marker=ps2PrepareBlankCard(b).slice(0,8192),id='BASLUS-NESTED';
+ const tree=new Map([['_pcsx2_superblock',{data:marker}], [id+'/SUB/',{data:new Uint8Array(0),directory:true}], [id+'/SUB/DATA',{data:new Uint8Array([9,7])}], ['BASLUS-OTHER/DATA',{data:new Uint8Array([1])}]]);
+ const folder=ps2FolderEditor(ps2BuildStoredZip(tree)),result=folder.exportSave(id),copy=ps2FolderEditor(result.bytes);
+ ok(result.extension==='.ps2.zip','nested ZIP');ok(copy.list().join()===id,'single save only');ok(copy.details()[0].bytes===2,'nested contents retained');ok(folder.list().length===2,'original preserved');
+ const simple=folder.exportSave('BASLUS-OTHER');ok(simple.extension==='.psu'&&simple.bytes[2048]===1,'flat PSU unchanged');
+ const ascii=s=>Uint8Array.from(s,c=>c.charCodeAt(0)),psu=ps2PartsToPsu({name:ascii(id),mode:0x8427,files:[{name:ascii('SUB'),mode:0x8497,data:new Uint8Array(1536)},{name:ascii('DATA'),mode:0x8497,data:new Uint8Array([42])}]});
+ const raw=ps2CardEditor(b).importPsu(psu).bytes,v=new DataView(raw.buffer),u32=o=>v.getUint32(o,true),p32=(o,x)=>v.setUint32(o,x,true),p16=(o,x)=>v.setUint16(o,x,true);
+ const offset=u32(52),fat=u32(u32(80)*1024)*1024,rootNext=u32(fat)&0x7fffffff,rootEntry=(offset+rootNext)*1024;
+ const saveCluster=u32(rootEntry+16),saveNext=u32(fat+saveCluster*4)&0x7fffffff,first=(offset+saveNext)*1024,second=first+512;
+ const subCluster=u32(first+16),subNext=u32(fat+subCluster*4)&0x7fffffff,sub=(offset+subCluster)*1024,sub2=(offset+subNext)*1024;
+ const child=raw.slice(second,second+512);p16(first,0x8427);p32(first+4,3);p16(second,0);
+ for(const [at,name] of [[sub,'.'],[sub+512,'..']]){p16(at,0x8427);raw.set(ascii(name),at+64);}
+ raw.set(child,sub2);
+ const rawEditor=ps2CardEditor(raw),rawResult=rawEditor.exportSave(id),rawFolder=ps2FolderEditor(rawResult.bytes);
+ ok(rawResult.extension==='.ps2.zip','raw nested ZIP');ok(rawFolder.list().join()===id,'raw single save');ok(rawFolder.details()[0].bytes===1,'raw nested data');ok(rawFolder.exportSave(id).bytes.length===rawResult.bytes.length,'roundtrip ZIP size');
+ return count;
+}
+const ps2NestedApi=vm.runInNewContext(ps2EditorSource+'\n({ps2FolderEditor,ps2BuildStoredZip,ps2CardEditor,ps2PrepareBlankCard,ps2PartsToPsu})',{TextEncoder,TextDecoder});
+assert.equal(testNestedExport(ps2NestedApi),9);
