@@ -288,7 +288,16 @@ void LibrarySession::HandleGameOptions(TimePoint now) {
         const auto index=*game_options.ps2_binding_picker;
         if(index>=Ps2Rows.size() || Ps2Rows[index].type!=Ps2Value::Binding || !game_options.ps2_settings_loaded ||
            (actions & Quit)) {
-            game_options.ps2_binding_picker.reset();actions=0;requested_game_option.reset();dirty=true;return;
+            game_options.ps2_binding_picker.reset();game_options.ps2_binding_capture=0;actions=0;requested_game_option.reset();dirty=true;return;
+        }
+        if(game_options.ps2_binding_capture) {
+            if(now>=game_options.ps2_capture_deadline) {game_options.ps2_binding_capture=0;dirty=true;}
+            actions=0;requested_game_option.reset();return;
+        }
+        if(actions & AddFolder) {
+            game_options.ps2_binding_capture=1;
+            game_options.ps2_capture_deadline=now+std::chrono::seconds(10);
+            actions=0;requested_game_option.reset();dirty=true;return;
         }
         // 26 entries: inherited, the 24 inputs, and explicitly disabled.
         auto& choice=game_options.ps2_binding_choice;
@@ -879,6 +888,7 @@ void LibrarySession::HandlePlainOption(TimePoint now) {
             if(index>=Ps2Rows.size()) return;
             if(Ps2Rows[index].type==Ps2Value::Binding && (actions & Play) && !(actions & (Left | Right))) {
                 game_options.ps2_binding_picker=index;
+                game_options.ps2_binding_capture=0;
                 game_options.ps2_binding_choice=std::clamp(next.values[index],-1,24);
                 dirty=true;return;
             }

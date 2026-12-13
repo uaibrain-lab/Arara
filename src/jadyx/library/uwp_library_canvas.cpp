@@ -3464,7 +3464,12 @@ private:
             Round(0,0,1280,720,0,Palette::Canvas,.92f);
             Card(210,42,860,636,24);
             Type(pt?L"Escolher botão do Xbox":L"Choose Xbox button",TypeRole::HeadlineLarge,250,66,780,Palette::Text);
-            Type(pt?setting.pt:setting.en,TypeRole::BodyLarge,250,116,780,Palette::TextSecondary);
+            const auto phase=view.page.ps2_binding_capture;
+            const wchar_t* capture_hint=phase==1?(pt?L"Solte todos os botões":L"Release all buttons"):
+                phase==2?(pt?L"Pressione o botão desejado":L"Press the desired input"):
+                phase==3?(pt?L"Solte o botão para confirmar":L"Release the input to confirm"):nullptr;
+            Type(capture_hint?capture_hint:(pt?setting.pt:setting.en),TypeRole::BodyLarge,250,116,780,
+                phase?Palette::Accent:Palette::TextSecondary);
             constexpr float cell_w=183,cell_h=54,gap=10;
             for(int cell=0;cell<26;++cell) {
                 const int value=cell-1;
@@ -3482,8 +3487,13 @@ private:
             }
             if(!view.notice.empty()) Type(I18n::Format(view.notice,{PromptKey(Navigation::Play).letters}),
                 TypeRole::Label,250,606,780,Palette::Warning);
-            ControlPrompt(Navigation::Play,Tr(T::Select),250,638);
-            ControlPrompt(Navigation::Back,Tr(T::Back),850,638);
+            if(phase) Type(pt?L"A captura termina automaticamente em até 10 segundos":L"Capture automatically ends within 10 seconds",
+                TypeRole::LabelLarge,250,638,780,Palette::TextHint,1,TextAlign::Center);
+            else {
+                ControlPrompt(Navigation::Play,Tr(T::Select),250,638);
+                ControlPrompt(Navigation::AddFolder,pt?L"Capturar botão":L"Capture input",470,638);
+                ControlPrompt(Navigation::Back,Tr(T::Back),850,638);
+            }
         }
     }
     /// A picture file in memory (PNG, JPEG...) decoded to side x side; null when it is not one.

@@ -817,6 +817,40 @@ void LibrarySession::ReadPad(TimePoint now) {
                 SwapControllerFaceButtons(*pad, options.swap_face_buttons));
             previous = buttons;
             auto hit = [&](GamepadButtons b) { return (edges & b) == b; };
+            if(game_options.open && game_options.ps2_binding_picker && game_options.ps2_binding_capture) {
+                // The native PS2 setting stores Xbox positions, not the launcher face-button swap.
+                // Accept exactly one input, after all previous navigation inputs are released.
+                constexpr std::array physical{GamepadButtons::A,GamepadButtons::B,GamepadButtons::X,GamepadButtons::Y,
+                    GamepadButtons::LeftShoulder,GamepadButtons::RightShoulder,GamepadButtons::None,GamepadButtons::None,
+                    GamepadButtons::LeftThumbstick,GamepadButtons::RightThumbstick,GamepadButtons::View,GamepadButtons::Menu,
+                    GamepadButtons::DPadUp,GamepadButtons::DPadDown,GamepadButtons::DPadLeft,GamepadButtons::DPadRight};
+                std::array<double,24> values{};
+                for(std::size_t k=0;k<physical.size();++k)
+                    if(physical[k]!=GamepadButtons::None) values[k]=(buttons&physical[k])!=GamepadButtons::None?1.0:0.0;
+                values[6]=reading.LeftTrigger; values[7]=reading.RightTrigger;
+                values[16]=reading.LeftThumbstickY; values[17]=-reading.LeftThumbstickY;
+                values[18]=-reading.LeftThumbstickX; values[19]=reading.LeftThumbstickX;
+                values[20]=reading.RightThumbstickY; values[21]=-reading.RightThumbstickY;
+                values[22]=-reading.RightThumbstickX; values[23]=reading.RightThumbstickX;
+                const bool neutral=std::none_of(values.begin(),values.end(),[](double v){return v>.25;});
+                auto& phase=game_options.ps2_binding_capture;
+                if(now>=game_options.ps2_capture_deadline) {phase=0;dirty=true;}
+                else if(phase==1 && neutral) {phase=2;dirty=true;}
+                else if(phase==2) {
+                    int candidate=-1;
+                    for(std::size_t k=0;k<values.size();++k) if(values[k]>.75) {
+                        if(candidate>=0) {candidate=-2;break;}
+                        candidate=static_cast<int>(k);
+                    }
+                    if(candidate>=0) {
+                        game_options.ps2_binding_choice=candidate;
+                        phase=3;dirty=true;
+                    }
+                } else if(phase==3 && neutral) {phase=0;dirty=true;}
+                actions=0;
+                manager_dpad.Reset();stick_navigation.Reset();trigger_tabs.Reset();
+                return;
+            }
             // The d-pad takes precedence; do not combine opposite directions.
             constexpr auto dpad = GamepadButtons::DPadUp | GamepadButtons::DPadDown |
                                   GamepadButtons::DPadLeft | GamepadButtons::DPadRight;
