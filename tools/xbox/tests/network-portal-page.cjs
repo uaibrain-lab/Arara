@@ -238,7 +238,10 @@ async function libraryScenario(language,ps2=false){
  assert.equal(element('game-content-tools').hidden,false);
  assert.equal(element('items').children.length,1);
  // One press arms the deletion; only the second sends it.
- let remove=()=>element('items').children[0].children[1];
+ // The actions container now also holds storage move/copy buttons.
+ let remove=()=>{const actions=element('items').children[0].children[1];
+  const button=actions.children.find(child=>child.tag==='button'&&child.className==='danger');
+  assert.ok(button,'content deletion button is present');return button;};
  await click(remove());assert.ok(!requests.some(r=>r.startsWith('DELETE')),'first press never deletes');
  await click(remove());assert.ok(requests.includes('DELETE /api/v1/library/'+app+'/content/'+item));
  await delay();assert.equal(element('items').children[0].tag,'li');assert.equal(element('items').children[0].className,'empty');
