@@ -317,6 +317,12 @@ private:
     bool loading_screen{};
     u64 loading_screens{};
 
+    // Construct before workers and destroy after them. The process-wide disk caches
+    // must never retain a previous game's files across an Arara engine/session switch.
+    struct DiskCacheLifetime {
+        DiskCacheLifetime();
+        ~DiskCacheLifetime();
+    } disk_cache_lifetime;
     // Last, so they are joined before the pipelines they build are destroyed.
     Common::ThreadWorker workers;
     Common::ThreadWorker serialization_thread;

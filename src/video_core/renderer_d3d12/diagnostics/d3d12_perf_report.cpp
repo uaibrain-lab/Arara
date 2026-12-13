@@ -70,6 +70,13 @@ void RendererD3D12::RecordPacing(double wait_ms, double present_ms) {
                          "p99 {:.2f} ms ({} presented intervals)",
                  1000.0 * pacing.frames / pacing.total_ms, percentile(50), percentile(95),
                  percentile(99), pacing.frames);
+        // Reuse the sorted window; no extra allocation, clock or per-frame work.
+        const auto at_least = [&](double ms) {
+            return static_cast<size_t>(sorted.end() - std::lower_bound(sorted.begin(), sorted.end(), ms));
+        };
+        LOG_INFO(Render, "D3D12 long frame intervals: >=50 ms {}, >=66 ms {}, >=100 ms {}, "
+                         ">=1000 ms {} (includes possible suspension)",
+                 at_least(50.0), at_least(66.0), at_least(100.0), at_least(1000.0));
         ReportPerfWindow(pacing.frames, pacing.total_ms);
         ReportHitchWindow(pacing.frames);
         pacing = PacingStats{.last_composite = now};

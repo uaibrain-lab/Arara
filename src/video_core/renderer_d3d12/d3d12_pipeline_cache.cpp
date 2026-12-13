@@ -960,6 +960,16 @@ PipelineCache::PipelineCache(Tegra::MaxwellDeviceMemoryManager& device_memory_,
              host_info.support_texture_remap);
 }
 
+PipelineCache::DiskCacheLifetime::DiskCacheLifetime() {
+    GetDxilDiskCache().Close();
+    GetPsoBlobCache().Open({});
+}
+
+PipelineCache::DiskCacheLifetime::~DiskCacheLifetime() {
+    GetDxilDiskCache().Close();
+    GetPsoBlobCache().Open({});
+}
+
 PipelineCache::~PipelineCache() {
     if (hot_pipelines_dirty) {
         SaveHotPipelines();
