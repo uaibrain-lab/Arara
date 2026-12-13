@@ -93,11 +93,29 @@ inline std::string ImportPs2File(const std::filesystem::path& source, const std:
         return stop.stop_requested()?"interrupted":"exists";
     }
     if (ec) return "disk";
-    auto temporary=target; temporary+=L".jadyx-import";
-    // A leftover temporary or existing card is never overwritten.
+    // Reserve a private staging directory atomically. A crash may leave an old
+    // directory behind, but it cannot block a later retry or replace another card.
+    fs::path stage;
+    for(unsigned attempt=0;attempt<256;++attempt) {
+        if(stop.stop_requested()) return "interrupted";
+        const auto candidate=folder/(L".jadyx-import-"+std::to_wstring(attempt));
+        ec.clear();
+        if(fs::create_directory(candidate,ec)) {stage=candidate;break;}
+        if(ec && ec!=std::errc::file_exists) return "disk";
+    }
+    if(stage.empty()) return "disk";
+    const auto temporary=stage/path;
+    struct StageCleanup {
+        fs::path file, directory;
+        ~StageCleanup() {
+            std::error_code ignored;
+            fs::remove(file,ignored);
+            fs::remove(directory,ignored);
+        }
+    } cleanup{temporary,stage};
     if (!fs::copy_file(source,temporary,fs::copy_options::none,ec)) return "disk";
     if (stop.stop_requested() || !MoveFileFromAppW(temporary.c_str(),target.c_str())) {
-        std::error_code ignored; fs::remove(temporary,ignored);
+        std::error_code ignored;
         if(stop.stop_requested()) return "interrupted";
         if(fs::exists(target,ignored)) return SamePs2ImportFile(source,target,size,stop)?std::string{}:stop.stop_requested()?"interrupted":"exists";
         return "disk";

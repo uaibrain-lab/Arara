@@ -961,8 +961,15 @@ struct NetworkPortal::Impl {
     void RequestRemoval(const std::string& game, std::string id, httplib::Response& response,
                         std::string destination = {}) {
         std::uint64_t application{};
-        if (!ParseHex16(game, application) || !KnownGame(application,id.empty()&&destination.empty())) { Reply(response, 404, {{"error", "game"}}); return; }
-        const bool ps2=!KnownGame(application);
+        if (!ParseHex16(game, application)) { Reply(response, 404, {{"error", "game"}}); return; }
+        const auto target_game=FindPortalGame(application);
+        if(!target_game || (target_game->ps2 && (!id.empty()||!destination.empty()))) {
+            Reply(response,404,{{"error","game"}});return;
+        }
+        if(target_game->ps2 && !target_game->removable) {
+            Reply(response,409,{{"error","external"}});return;
+        }
+        const bool ps2=target_game->ps2;
         if (destination == "developer" && !DeveloperStorageAvailable()) {
             Reply(response, 409, {{"error", "destination"}}); return;
         }
@@ -977,12 +984,18 @@ struct NetworkPortal::Impl {
         Reply(response, 202, {{"removal", RemovalJson(status.removal)}});
     }
 
-    bool KnownGame(std::uint64_t id,bool allow_ps2=false) const {
-        if (!library.games) return false;
+    std::optional<PortalGame> FindPortalGame(std::uint64_t id) const {
+        if(!library.games) return std::nullopt;
         try {
-            const auto games = library.games().second;
-            return std::any_of(games.begin(), games.end(), [id,allow_ps2](const auto& game) { return game.program_id == id && (!game.ps2||allow_ps2); });
-        } catch (...) { return false; }
+            const auto games=library.games().second;
+            const auto found=std::find_if(games.begin(),games.end(),[id](const auto& game){return game.program_id==id;});
+            if(found!=games.end()) return *found;
+        } catch(...) {}
+        return std::nullopt;
+    }
+    bool KnownGame(std::uint64_t id) const {
+        const auto game=FindPortalGame(id);
+        return game && !game->ps2;
     }
 
     /// tus routes for one upload record. `other` is the sibling upload: one file at a time.

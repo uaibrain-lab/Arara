@@ -232,7 +232,8 @@ std::string PortalLibrarySource::Install(const std::filesystem::path& package, c
 std::string PortalLibrarySource::Remove(const PortalRemoval& removal, std::stop_token stop,
                                         const Content::Progress& progress) {
     const auto game = Find(removal.application);
-    if (!game) return "game";
+    // Refuse if a rescan replaced the portal identity with a different platform.
+    if (!game||game->info.ps2!=removal.ps2) return "game";
     if(game->info.ps2) {
         if(!removal.content.empty()||!removal.destination.empty()) return "game";
         if(!game->info.removable) return "external";
