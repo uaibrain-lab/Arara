@@ -53,7 +53,7 @@ inline bool SafePs2CardName(std::string_view name) {
        std::any_of(name.begin(),name.end(),[](unsigned char c){return c<32||c==127;}))return false;
     std::string extension(name.substr(name.size()-4));
     for(char& ch:extension)if(ch>='A'&&ch<='Z')ch+=32;
-    return extension==".ps2";
+    return extension==".ps2"||extension==".mcd"||extension==".mcr"||extension==".mc2"||extension==".bin";
 }
 inline bool ScreenPs2Card(const std::filesystem::path& path, std::uintmax_t size) {
     if(!Ps2CardSize(size))return false;
