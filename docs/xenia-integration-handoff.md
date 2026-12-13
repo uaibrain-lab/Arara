@@ -2,7 +2,7 @@
 
 Development only. Do not package, publish or start CI from this handoff.
 
-- Engine candidate: uaibrain-lab/xenia-canarytest@0ca548d5d0a2dcf8f5f32f5696fe90d1f274e1a1 (branch handoff/xenia-20261213).
+- Engine candidate: uaibrain-lab/xenia-canarytest@69f3fc3f229099b8638866c018979ef130f815a8 (branch handoff/xenia-20261213).
 - Host candidate before this handoff note: e8e2b40d932c3fbda2ae8d754f29b64dd982e61b.
 - Last successful motor build: https://github.com/uaibrain-lab/xenia-canarytest/actions/runs/49164290078 (older revision; 12 ABI exports and staging passed).
 - Last host build: https://github.com/uaibrain-lab/jadyxtest/actions/runs/49164774021 (C4458 in library_session_game_options.cpp; fixed in 5a86aea29e40a2a37c4c088033771d532a0cfcdb, not rebuilt).
@@ -26,3 +26,5 @@ Serialization foundation: ByteStream now validates ranges and string lengths bef
 Pulse storage foundation: version 1 envelope (128-byte canonical header), title ID, caller-provided content digest, exact engine revision, payload length (maximum 2 GiB) and XXH3 checksum. Writes stage in a unique same-filesystem directory, check all writes and flush before rename; failed publication never removes the previous snapshot. Validation returns an owning read-only mapping, not a reopened path. Checksum detects accidental corruption, not tampering. Regression tests cover replacement, wrong media/revision, corruption and truncation; not executed. The media digest producer, complete safe-point capture, fresh-runtime restoration and UI integration remain missing. No claim of crash-proof filesystem durability or working Pulse.
 
 Media identity and strict kernel serialization: Windows SHA-256 streams a single file in 1 MiB chunks, denying concurrent writes/deletes during hashing. Test vectors added, not run. Full mounted media/patch/DLC identity is not implemented. Strict KernelState::Save rejects running guest threads until coordinated safe-point capture exists, propagates object and thread serialization failures, and uses bounded stream writes for count backpatches. This is a fail-closed foundation, not a functioning snapshot of a running title. Pulse remains disabled.
+
+CPU capture foundation: opt-in volatile HIR capture barriers at PPC synchronizing instructions, exact x64 machine-code marker offsets, and a read-only probe of a caller-suspended native thread. No debugger stepping or native resume in the probe. Marker instrumentation defaults off and is not activated by the runtime. ARM64 has no marker consumer. ThreadSavedState is value-initialized to avoid serializing uninitialized fields. A marker match is only a candidate, not proof of restorable execution: whole-title rendezvous, outstanding native calls/APCs, GPU/audio/dispatch quiescence, full register coverage and restore semantics remain unsolved. No tests/build run.
