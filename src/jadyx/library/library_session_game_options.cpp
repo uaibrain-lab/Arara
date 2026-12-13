@@ -291,7 +291,9 @@ void LibrarySession::HandleGameOptions(TimePoint now) {
             game_options.ps2_binding_picker.reset();game_options.ps2_binding_capture=0;actions=0;requested_game_option.reset();dirty=true;return;
         }
         if(game_options.ps2_binding_capture) {
-            if(now>=game_options.ps2_capture_deadline) {game_options.ps2_binding_capture=0;dirty=true;}
+            // ReadPad owns release gating while the controller is present.
+            // If it disconnects, allow the picker to recover without getting stuck.
+            if(!pad && now>=game_options.ps2_capture_deadline) {game_options.ps2_binding_capture=0;dirty=true;}
             actions=0;requested_game_option.reset();return;
         }
         if(actions & AddFolder) {

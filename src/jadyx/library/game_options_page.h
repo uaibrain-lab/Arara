@@ -150,7 +150,7 @@ struct GameOptionsPage {
     unsigned ps2_graphics_bank{};
     std::optional<std::size_t> ps2_binding_picker;
     int ps2_binding_choice{-1};
-    // 0: chooser, 1: wait neutral, 2: capture, 3: wait for captured input release.
+    // 0: chooser, 1: wait neutral, 2: capture, 3: release after capture, 4: release after timeout.
     unsigned ps2_binding_capture{};
     std::chrono::steady_clock::time_point ps2_capture_deadline{};
     unsigned ps2_card_create_type{};

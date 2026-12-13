@@ -834,7 +834,10 @@ void LibrarySession::ReadPad(TimePoint now) {
                 values[22]=-reading.RightThumbstickX; values[23]=reading.RightThumbstickX;
                 const bool neutral=std::none_of(values.begin(),values.end(),[](double v){return v>.25;});
                 auto& phase=game_options.ps2_binding_capture;
-                if(now>=game_options.ps2_capture_deadline) {phase=0;dirty=true;}
+                // A timeout cancels detection, but held inputs must never leak into the picker.
+                if((phase==1 || phase==2) && now>=game_options.ps2_capture_deadline) {
+                    phase=neutral?0u:4u;dirty=true;
+                }
                 else if(phase==1 && neutral) {phase=2;dirty=true;}
                 else if(phase==2) {
                     int candidate=-1;
@@ -846,7 +849,7 @@ void LibrarySession::ReadPad(TimePoint now) {
                         game_options.ps2_binding_choice=candidate;
                         phase=3;dirty=true;
                     }
-                } else if(phase==3 && neutral) {phase=0;dirty=true;}
+                } else if((phase==3 || phase==4) && neutral) {phase=0;dirty=true;}
                 actions=0;
                 manager_dpad.Reset();stick_navigation.Reset();trigger_tabs.Reset();
                 return;

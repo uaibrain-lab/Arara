@@ -3500,7 +3500,8 @@ private:
             const auto phase=view.page.ps2_binding_capture;
             const wchar_t* capture_hint=phase==1?(pt?L"Solte todos os botões":L"Release all buttons"):
                 phase==2?(pt?L"Pressione o botão desejado":L"Press the desired input"):
-                phase==3?(pt?L"Solte o botão para confirmar":L"Release the input to confirm"):nullptr;
+                phase==3?(pt?L"Solte o botão":L"Release the input"):
+                phase==4?(pt?L"Solte os botões":L"Release the inputs"):nullptr;
             Type(capture_hint?capture_hint:(pt?setting.pt:setting.en),TypeRole::BodyLarge,250,116,780,
                 phase?Palette::Accent:Palette::TextSecondary);
             constexpr float cell_w=183,cell_h=54,gap=10;
@@ -3520,9 +3521,7 @@ private:
             }
             if(!view.notice.empty()) Type(I18n::Format(view.notice,{PromptKey(Navigation::Play).letters}),
                 TypeRole::Label,250,606,780,Palette::Warning);
-            if(phase) Type(pt?L"A captura termina automaticamente em até 10 segundos":L"Capture automatically ends within 10 seconds",
-                TypeRole::LabelLarge,250,638,780,Palette::TextHint,1,TextAlign::Center);
-            else {
+            if(!phase) {
                 ControlPrompt(Navigation::Play,Tr(T::Select),250,638);
                 ControlPrompt(Navigation::AddFolder,pt?L"Capturar botão":L"Capture input",470,638);
                 ControlPrompt(Navigation::Back,Tr(T::Back),850,638);
