@@ -450,7 +450,8 @@ std::vector<ShaderCompiler::CompiledStage> ShaderCompiler::CompilePipeline(
     DxilDiskCache::Key disk_key{};
     if (use_disk_cache) {
         disk_key = DiskCacheKey(stages, options, flags);
-        if (const auto payload = disk_cache.Find(disk_key, cache_session)) {
+        u64 record_offset{};
+        if (const auto payload = disk_cache.Find(disk_key, cache_session, &record_offset)) {
             if (auto cached = DecodeStages(*payload, stages.size(), options.stream_output)) {
                 if (disk_record) {
                     *disk_record = disk_key;
@@ -458,7 +459,7 @@ std::vector<ShaderCompiler::CompiledStage> ShaderCompiler::CompilePipeline(
                 return std::move(*cached);
             }
             // Valid checksum does not imply a valid stage payload. Allow its replacement.
-            disk_cache.Invalidate(disk_key, cache_session);
+            disk_cache.Invalidate(disk_key, cache_session, record_offset);
         }
     }
 

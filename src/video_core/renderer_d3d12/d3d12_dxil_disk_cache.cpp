@@ -141,16 +141,24 @@ bool DxilDiskCache::Contains(const Key& key, u64 expected_session) {
            (expected_session == 0 || session == expected_session) && index.contains(key);
 }
 
-void DxilDiskCache::Invalidate(const Key& key, u64 expected_session) {
+void DxilDiskCache::Invalidate(const Key& key, u64 expected_session, u64 record_offset) {
     std::scoped_lock lock{mutex};
-    if (expected_session != 0 && session == expected_session &&
-        open.load(std::memory_order_relaxed) && file.is_open()) {
-        index.erase(key);
+    if (expected_session == 0 || session != expected_session || record_offset == 0 ||
+        !open.load(std::memory_order_relaxed) || !file.is_open()) {
+        return;
+    }
+    const auto it = index.find(key);
+    if (it != index.end() && it->second.offset == record_offset) {
+        index.erase(it);
     }
 }
 
-std::optional<std::vector<u8>> DxilDiskCache::Find(const Key& key, u64 expected_session) {
+std::optional<std::vector<u8>> DxilDiskCache::Find(const Key& key, u64 expected_session,
+                                                 u64* record_offset) {
     std::scoped_lock lock{mutex};
+    if (record_offset) {
+        *record_offset = 0;
+    }
     const auto it = index.find(key);
     if (!open.load(std::memory_order_relaxed) || !file.is_open() || it == index.end() ||
         (expected_session != 0 && expected_session != session)) {
@@ -171,6 +179,9 @@ std::optional<std::vector<u8>> DxilDiskCache::Find(const Key& key, u64 expected_
         index.erase(it);
         misses.fetch_add(1, std::memory_order_relaxed);
         return std::nullopt;
+    }
+    if (record_offset) {
+        *record_offset = it->second.offset;
     }
     hits.fetch_add(1, std::memory_order_relaxed);
     return payload;

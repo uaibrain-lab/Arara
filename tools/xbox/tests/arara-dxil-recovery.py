@@ -62,10 +62,17 @@ int main(int argc, char** argv) {
     const auto first = c.ActiveSession();
     check(first != 0);
     c.Store(key, old, first);
-    check(c.Find(key, first) == old);
-    c.Invalidate(key, first);
+    u64 old_record{};
+    u64 other_reader{};
+    check(c.Find(key, first, &old_record) == old && old_record != 0);
+    check(c.Find(key, first, &other_reader) == old && other_reader == old_record);
+    c.Invalidate(key, first, old_record);
     check(!c.Contains(key, first));
     c.Store(key, good, first);
+    u64 new_record{};
+    check(c.Find(key, first, &new_record) == good && new_record != old_record);
+    // A delayed reader of the old payload cannot evict the repaired record.
+    c.Invalidate(key, first, other_reader);
     check(c.Find(key, first) == good);
     c.Close();
     check(c.ActiveSession() == 0);
@@ -80,7 +87,9 @@ int main(int argc, char** argv) {
     c.Store(key, old, 0);
     check(!c.Contains(key, third));
     c.Store(key, good, third);
-    c.Invalidate(key, second);
+    c.Invalidate(key, second, old_record);
+    u64 missing_record = 123;
+    check(!c.Find(key, second, &missing_record) && missing_record == 0);
     check(c.Find(key, third) == good);
     check(!c.Find(key, second));
     c.Close();

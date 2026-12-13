@@ -39,8 +39,10 @@ public:
 
     // A nonzero token identifies one successful Open, even when reopening the same title.
     u64 ActiveSession();
-    std::optional<std::vector<u8>> Find(const Key& key, u64 expected_session = 0);
-    void Invalidate(const Key& key, u64 expected_session);
+    // record_offset identifies the exact append-only record returned, not just its key.
+    std::optional<std::vector<u8>> Find(const Key& key, u64 expected_session = 0,
+                                        u64* record_offset = nullptr);
+    void Invalidate(const Key& key, u64 expected_session, u64 record_offset);
     /// Whether a record for key was read or written this session, so Find can return it.
     bool Contains(const Key& key, u64 expected_session = 0);
     void Store(const Key& key, std::span<const u8> payload, u64 expected_session);
