@@ -442,11 +442,11 @@ void LibrarySession::HandlePlainOption(TimePoint now) {
         if (actions & (Up | Down)) game_options.ps2_graphics_row = 1 - game_options.ps2_graphics_row;
         if (actions & (Play | Left | Right)) {
             auto next = game_options.ps2_graphics;
-            const bool previous = (actions & Left) != 0;
+            const bool step_backward = (actions & Left) != 0;
             if (game_options.ps2_graphics_row == 0)
-                next.resolution = (next.resolution + (previous ? 3 : 1)) % 4;
+                next.resolution = (next.resolution + (step_backward ? 3 : 1)) % 4;
             else
-                next.vsync = (next.vsync + 1 + (previous ? 2 : 1)) % 3 - 1;
+                next.vsync = (next.vsync + 1 + (step_backward ? 2 : 1)) % 3 - 1;
             bool saved = false;
             try { saved = WriteFileAtomically(Ps2GraphicsPath(), SerializePs2Graphics(next)); } catch (...) {}
             if (saved) game_options.ps2_graphics = next;
