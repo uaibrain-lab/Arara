@@ -257,6 +257,9 @@ inline int RunNativeGow3(const winrt::Windows::UI::Core::CoreWindow& window,
         }
         WriteDiag("GoW3: release and rearm succeeded");
         if (closed) return 0;
+        // Negative runtime status denotes a contained native failure, not
+        // a successful user-confirmed exit. The library owns failure UI.
+        if (status < 0) return 2;
         return (accepted && (stop_requested || status == 0)) ? RETURN_TO_LIBRARY : 2;
     } catch (...) {
         WriteDiag("GoW3: post-bind lifecycle failure; refusing library restoration");
