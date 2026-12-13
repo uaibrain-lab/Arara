@@ -308,7 +308,7 @@ public:
         animating = scroll.Running(now) || focus_in.Running(now) || focus_out.Running(now) ||
                     hero.Running(now) || backdrop_fade.Running(now) || tab_slide.Running(now) ||
                     filter_slide.Running(now) || management_collapse.Running(now) ||
-                    list_scroll.Running(now) || grid_scroll.Running(now);
+                    list_scroll.Running(now) || grid_scroll.Running(now) || ps2_focus_in.Running(now);
     }
     /// Only this, over the whole screen, while Jadyx runs as an App: games do not fit its memory.
     void DrawAppMode(std::uint64_t memory_mib) {
@@ -3260,12 +3260,22 @@ private:
                 constexpr std::size_t visible = 5;
                 const auto focus=count?std::min(view.page.ps2_graphics_row,count-1):0;
                 const auto first=std::min(focus>visible/2?focus-visible/2:0,count>visible?count-visible:0);
+                if(count) {
+                    const auto selected_key=Ps2RowIndex(*page,focus,view.page.ps2_pad_port,view.page.ps2_macro_bank,view.page.ps2_system_bank,&view.page.ps2_usb_bindings,view.page.ps2_graphics_bank);
+                    if(selected_key!=ps2_focus_key) {
+                        ps2_focus_key=selected_key;
+                        ps2_focus_in.Snap(.65f);
+                        ps2_focus_in.Set(1,now);
+                    }
+                }
+                const float focus_alpha=ps2_focus_in.Value(now);
                 for (std::size_t index = first; index < count && index < first+visible; ++index) {
                     const auto k = Ps2RowIndex(*page, index, view.page.ps2_pad_port, view.page.ps2_macro_bank, view.page.ps2_system_bank,&view.page.ps2_usb_bindings,view.page.ps2_graphics_bank);
+                    if(k>=Ps2Rows.size()) continue;
                     const auto& row = Ps2Rows[k];
                     const float y = 300 + static_cast<float>(index-first) * 56;
                     const bool active = index == focus;
-                    if(active) FocusGlow(rx,y,rw,48,12,1);
+                    if(active) FocusGlow(rx,y,rw,48,12,focus_alpha);
                     Round(rx,y,rw,48,12,active?Palette::RowActive:Palette::Canvas,active?0.95f:0.48f);
                     Outline(rx+.5f,y+.5f,rw-1,47,11.5f,0xffffff,active?0.15f:0.04f);
                     if(active) Round(rx+3,y+10,3,28,1.5f,Palette::Accent);
@@ -3317,9 +3327,7 @@ private:
                 if(*page==Ps2Page::Graphics && count) {
                     const auto selected_row=Ps2RowIndex(*page,focus,view.page.ps2_pad_port,view.page.ps2_macro_bank,view.page.ps2_system_bank,&view.page.ps2_usb_bindings,view.page.ps2_graphics_bank);
                     if(selected_row<Ps2Rows.size()) {
-                        auto hint=Ps2GraphicsHint(Ps2Rows[selected_row].key,pt);
-                        if(hint.empty() && view.page.ps2_graphics_bank==5)
-                            hint=pt?L"Opção avançada. Mantenha o padrão se o jogo funciona bem.":L"Advanced setting. Keep the default if the game works well.";
+                        const auto hint=Ps2GraphicsHint(Ps2Rows[selected_row].key,pt);
                         if(!hint.empty()) Type(hint,TypeRole::Label,100,580,1080,Palette::TextHint);
                     }
                 }
@@ -3871,6 +3879,9 @@ private:
     Tween management_collapse{0, std::chrono::milliseconds{180}, EaseFocus};
     /// The first row of a manager's list and of the store's grid, gliding between rows.
     Tween list_scroll{0, std::chrono::milliseconds{160}, EaseFocus};
+    // A brief highlight transition, never a moving hit target or a continuous animation.
+    Tween ps2_focus_in{1, std::chrono::milliseconds{120}, EaseFocus};
+    std::size_t ps2_focus_key=static_cast<std::size_t>(-1);
     Tween grid_scroll{0, std::chrono::milliseconds{220}, EaseFocus};
     Tween scroll{0, std::chrono::milliseconds{320}, EaseFocus};
     Tween focus_in{1, std::chrono::milliseconds{220}, EaseFocus};
