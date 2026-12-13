@@ -2949,6 +2949,110 @@ private:
         return tween.Value(now);
     }
     /// The game's options, and the option page open over them.
+    // Original controller artwork: native Direct2D geometry, no external images.
+    // A stable Bind_ suffix identifies a physical part regardless of port or profile.
+    void DrawPs2BindingDiagram(const Ps2Row* selected, std::wstring_view assigned, bool pt) {
+        Round(80,300,500,274,16,Palette::Row);
+        std::string_view key=selected ? selected->key : "";
+        const auto prefix=key.find("Bind_");
+        key=selected && selected->type==Ps2Value::Binding && prefix!=std::string_view::npos ?
+            key.substr(prefix+5) : std::string_view{};
+        const auto active=[&](std::string_view part){return key==part;};
+        if (!ps2_pad_outline) {
+            ComPtr<ID2D1PathGeometry> geometry;
+            ComPtr<ID2D1GeometrySink> sink;
+            winrt::check_hresult(factory->CreatePathGeometry(&geometry));
+            winrt::check_hresult(geometry->Open(&sink));
+            sink->BeginFigure(D2D1::Point2F(330,345),D2D1_FIGURE_BEGIN_FILLED);
+            const auto curve=[&](float x1,float y1,float x2,float y2,float x3,float y3) {
+                sink->AddBezier(D2D1::BezierSegment(D2D1::Point2F(x1,y1),D2D1::Point2F(x2,y2),D2D1::Point2F(x3,y3)));
+            };
+            curve(290,345,275,338,250,338);
+            curve(208,330,177,330,156,350);
+            curve(136,372,126,437,128,475);
+            curve(129,507,151,519,169,500);
+            curve(192,474,202,450,222,451);
+            curve(239,483,280,484,297,455);
+            curve(305,441,355,441,363,455);
+            curve(380,484,421,483,438,451);
+            curve(458,450,468,474,491,500);
+            curve(509,519,531,507,532,475);
+            curve(534,437,524,372,504,350);
+            curve(483,330,452,330,410,338);
+            curve(385,338,370,345,330,345);
+            sink->EndFigure(D2D1_FIGURE_END_CLOSED);
+            winrt::check_hresult(sink->Close());
+            ps2_pad_outline=std::move(geometry);
+        }
+        const auto pill=[&](float x,float y,float w,float h,const wchar_t* label,std::string_view id) {
+            const bool lit=active(id);
+            Round(x,y+3,w,h,7,0x101218);
+            Round(x,y,w,h,7,lit?Palette::Accent:0x454951);
+            Outline(x+.5f,y+.5f,w-1,h-1,6.5f,lit?Palette::Text:0x777e89,lit?.9f:.45f);
+            Text(label,x,y,13,lit?Palette::OnAccent:Palette::Text,w,h,true,false,true);
+        };
+        pill(158,310,98,25,L"L2","L2"); pill(404,310,98,25,L"R2","R2");
+        pill(148,339,112,21,L"L1","L1"); pill(400,339,112,21,L"R1","R1");
+        const D2D1_GRADIENT_STOP stops[]={
+            {0,D2D1::ColorF(0x626872)},{.24f,D2D1::ColorF(0x393e47)},
+            {.62f,D2D1::ColorF(0x262a31)},{1,D2D1::ColorF(0x171a20)}};
+        ComPtr<ID2D1GradientStopCollection> collection;
+        ComPtr<ID2D1LinearGradientBrush> body;
+        if (SUCCEEDED(target->CreateGradientStopCollection(stops,4,&collection)) &&
+            SUCCEEDED(target->CreateLinearGradientBrush(D2D1::LinearGradientBrushProperties({180,340},{310,510}),collection.Get(),&body)))
+            target->FillGeometry(ps2_pad_outline.Get(),body.Get());
+        else {
+            brush->SetColor(D2D1::ColorF(0x343943)); target->FillGeometry(ps2_pad_outline.Get(),brush.Get());
+        }
+        brush->SetColor(D2D1::ColorF(0x79808a,.7f));
+        target->DrawGeometry(ps2_pad_outline.Get(),brush.Get(),1.5f);
+        const auto disc=[&](float x,float y,float r,unsigned fill,unsigned edge) {
+            const auto shape=D2D1::Ellipse(D2D1::Point2F(x,y),r,r);
+            brush->SetColor(D2D1::ColorF(fill)); target->FillEllipse(shape,brush.Get());
+            brush->SetColor(D2D1::ColorF(edge)); target->DrawEllipse(shape,brush.Get(),1.1f);
+        };
+        const auto button=[&](float x,float y,const wchar_t* label,std::string_view id,unsigned ink) {
+            const bool lit=active(id);
+            if(lit) disc(x,y,15,Palette::Accent,Palette::Text);
+            disc(x,y,12,lit?Palette::Accent:0x181b21,lit?Palette::Text:0x5a616c);
+            Text(label,x-12,y-12,17,lit?Palette::OnAccent:ink,24,24,true,false,true);
+        };
+        button(440,409,L"×","Cross",0x8ca5f1); button(466,383,L"○","Circle",0xe49499);
+        button(414,383,L"□","Square",0xd3a2d9); button(440,357,L"△","Triangle",0x9bd1bd);
+        // Individual D-pad arms, not a single highlighted cross.
+        const auto arm=[&](float x,float y,float w,float h,const wchar_t* label,std::string_view id) {
+            const bool lit=active(id);
+            Round(x,y,w,h,4,lit?Palette::Accent:0x181b21);
+            Text(label,x,y,13,lit?Palette::OnAccent:Palette::TextHint,w,h,true,false,true);
+        };
+        Round(206,346,24,64,5,0x171a20); Round(186,366,64,24,5,0x171a20);
+        arm(207,347,22,20,L"↑","Up"); arm(207,389,22,20,L"↓","Down");
+        arm(187,367,20,22,L"←","Left"); arm(229,367,20,22,L"→","Right");
+        pill(287,376,37,19,L"−","Select"); pill(336,376,37,19,L"+","Start");
+        const auto stick=[&](float x,float y,bool left) {
+            const auto press=left?"L3":"R3";
+            const bool lit=active(press);
+            disc(x,y,34,0x13161c,0x565d67);
+            disc(x,y,27,lit?Palette::Accent:0x393e47,lit?Palette::Text:0x727987);
+            disc(x,y,21,lit?Palette::Accent:0x22262d,lit?Palette::Text:0x4c535e);
+            Text(left?L"L3":L"R3",x-18,y-10,12,lit?Palette::OnAccent:Palette::TextHint,36,20,true,false,true);
+            constexpr std::array<std::string_view,4> left_ids{"LUp","LDown","LLeft","LRight"},right_ids{"RUp","RDown","RLeft","RRight"};
+            constexpr std::array<const wchar_t*,4> arrows{L"↑",L"↓",L"←",L"→"};
+            constexpr std::array<D2D1_POINT_2F,4> offsets{{{0,-34},{0,34},{-34,0},{34,0}}};
+            for(std::size_t i=0;i<4;++i) if(active((left?left_ids:right_ids)[i])) {
+                const float ax=x+offsets[i].x,ay=y+offsets[i].y;
+                disc(ax,ay,12,Palette::Accent,Palette::Text);
+                Text(arrows[i],ax-12,ay-12,16,Palette::OnAccent,24,24,true,false,true);
+            }
+        };
+        stick(264,432,true); stick(396,432,false);
+        Round(94,521,472,43,10,Palette::Canvas);
+        if(!key.empty() && selected) {
+            Type(pt?selected->pt:selected->en,TypeRole::LabelLarge,106,530,228,Palette::Text);
+            Type(assigned,TypeRole::LabelLarge,342,530,210,Palette::Accent,1,TextAlign::Trailing);
+        } else Type(pt?L"Selecione um botão para configurar":L"Select a button to configure",
+                    TypeRole::LabelLarge,106,530,446,Palette::TextSecondary);
+    }
     void DrawGameOptions(const GameOptionsView& view) {
         hits.clear();
         manager_targets = (view.page.page == GameOption::Cheats && view.cheats) ||
@@ -3130,6 +3234,22 @@ private:
                 Type(scope_label, TypeRole::Label, 80, 272, 1120, Palette::TextHint);
                 if(count==0 && *page==Ps2Page::System && view.page.ps2_system_bank==5)
                     Type(pt?L"Selecione um periférico USB com controles configuráveis":L"Select a USB peripheral with configurable controls",TypeRole::BodyLarge,100,330,1080,Palette::TextHint);
+                const bool diagram=*page==Ps2Page::Controls && view.page.ps2_macro_bank==0;
+                if(diagram) {
+                    const Ps2Row* selected=nullptr;
+                    std::wstring binding;
+                    if(view.page.ps2_graphics_row<count) {
+                        const auto k=Ps2RowIndex(*page,view.page.ps2_graphics_row,view.page.ps2_pad_port,view.page.ps2_macro_bank,view.page.ps2_system_bank,&view.page.ps2_usb_bindings,view.page.ps2_graphics_bank);
+                        if(k<Ps2Rows.size()) {
+                            selected=&Ps2Rows[k];
+                            const int v=settings.values[k];
+                            binding=!view.page.ps2_settings_loaded?L"—":v<0?(pt?L"Seguir padrão":L"Follow default"):Ps2SettingLabel(k,v,pt);
+                        }
+                    }
+                    DrawPs2BindingDiagram(selected,binding,pt);
+                }
+                const float rx=diagram?600.0f:80.0f, rw=diagram?600.0f:1120.0f;
+                const float label_width=diagram?330.0f:720.0f, value_x=diagram?958.0f:840.0f, value_width=diagram?220.0f:336.0f;
                 constexpr std::size_t visible = 5;
                 const auto first = view.page.ps2_graphics_row >= visible ? view.page.ps2_graphics_row-visible+1 : 0;
                 for (std::size_t index = first; index < count && index < first+visible; ++index) {
@@ -3137,13 +3257,13 @@ private:
                     const auto& row = Ps2Rows[k];
                     const float y = 300 + static_cast<float>(index-first) * 56;
                     const bool active = index == view.page.ps2_graphics_row;
-                    if(active) FocusGlow(80,y,1120,48,12,1);
-                    Round(80, y, 1120, 48, 12, active ? Palette::RowActive : Palette::Canvas,active?0.95f:0.48f);
-                    Outline(80.5f,y+0.5f,1119,47,11.5f,0xffffff,active?0.15f:0.04f);
-                    if(active) Round(83,y+10,3,28,1.5f,Palette::Accent);
+                    if(active) FocusGlow(rx,y,rw,48,12,1);
+                    Round(rx,y,rw,48,12,active?Palette::RowActive:Palette::Canvas,active?0.95f:0.48f);
+                    Outline(rx+.5f,y+.5f,rw-1,47,11.5f,0xffffff,active?0.15f:0.04f);
+                    if(active) Round(rx+3,y+10,3,28,1.5f,Palette::Accent);
                     if(row.type==Ps2Value::UsbBinding)
-                        Type(view.page.ps2_usb_bindings.at(k).label,TypeRole::BodyLarge,100,y+10,720,Palette::Text);
-                    else Type(pt ? row.pt : row.en, TypeRole::BodyLarge, 100, y + 10, 720, Palette::Text);
+                        Type(view.page.ps2_usb_bindings.at(k).label,TypeRole::BodyLarge,rx+20,y+10,label_width,Palette::Text);
+                    else Type(pt ? row.pt : row.en,TypeRole::BodyLarge,rx+20,y+10,label_width,Palette::Text);
                     auto value = Ps2SettingLabel(k, settings.values[k], pt);
                     if (view.page.ps2_per_game && settings.values[k] == -1 && row.type != Ps2Value::File)
                         value = pt ? L"Seguir global" : L"Follow global";
@@ -3179,11 +3299,11 @@ private:
                     }
                     else if (!view.page.ps2_settings_loaded) value = L"—";
                     if(row.type==Ps2Value::Toggle && view.page.ps2_settings_loaded && settings.values[k]>=0) {
-                        Type(value,TypeRole::LabelLarge,840,y+13,262,Palette::TextSecondary,1,TextAlign::Trailing);
+                        Type(value,TypeRole::LabelLarge,value_x,y+13,value_width-74,Palette::TextSecondary,1,TextAlign::Trailing);
                         Switch(1124,y+10,settings.values[k]!=0,active);
-                    } else Type(value, TypeRole::BodyLarge, 840, y + 10, 336,
-                         Palette::Text, 1, TextAlign::Trailing);
-                    AddHit(80, y, 1120, 48, LibraryHit::ManagerRow, index);
+                    } else Type(value,TypeRole::BodyLarge,value_x,y+10,value_width,
+                         Palette::Text,1,TextAlign::Trailing);
+                    AddHit(rx,y,rw,48,LibraryHit::ManagerRow,index);
                 }
                 if(count>visible) ScrollIndicator(1208,300,272,first,visible,count);
                 Prompt(PromptKey(Navigation::Play).letters, Palette::Text, Tr(T::Change), 80, 590);
@@ -3651,6 +3771,7 @@ private:
     ComPtr<ID2D1DeviceContext> target;
     ComPtr<IWICImagingFactory> wic;
     ComPtr<ID2D1PathGeometry> controller_outline;
+    ComPtr<ID2D1PathGeometry> ps2_pad_outline;
     /// L, R, ZL, ZR.
     std::array<ComPtr<ID2D1PathGeometry>, 4> controller_shoulders;
     ComPtr<ID2D1PathGeometry> pad_outline; ///< The header's controller (DrawPadGlyph).
