@@ -2,7 +2,7 @@
 
 Development only. Do not package, publish or start CI from this handoff.
 
-- Engine candidate: uaibrain-lab/xenia-canarytest@3a92e4f8fc571edd0f7eacd5df832a7978b4ea9f (branch handoff/xenia-20261213).
+- Engine candidate: uaibrain-lab/xenia-canarytest@146a4ba2a1dd1a6a4c27324a23031f4ec74f8e36 (branch handoff/xenia-20261213).
 - Host candidate before this handoff note: e8e2b40d932c3fbda2ae8d754f29b64dd982e61b.
 - Last successful motor build: https://github.com/uaibrain-lab/xenia-canarytest/actions/runs/49164290078 (older revision; 12 ABI exports and staging passed).
 - Last host build: https://github.com/uaibrain-lab/jadyxtest/actions/runs/49164774021 (C4458 in library_session_game_options.cpp; fixed in 5a86aea29e40a2a37c4c088033771d532a0cfcdb, not rebuilt).
@@ -22,3 +22,5 @@ The engine flushes dirty files at explicit NtFlushBuffersFile, native guest clos
 Pulse remains disabled. The desktop SaveToFile path ignores serializer failures, uses a fixed 2 GiB map, unconditionally resumes the guest and uses debugger stepping. RestoreFromFile terminates the title before validating identity and attempts to restore into the same kernel; embedded termination now joins the audio, GPU and dispatch workers. Both desktop paths are deliberately rejected for embedded sessions. Before exposing a save-state ABI, implement bounded serialization with atomic publication, a versioned title/revision identity, strict validation before mutation, and fresh-runtime restore with worker and device reconstruction. Validate same-title resume, failure recovery, and the effect on conventional saves before enabling Pulse.
 
 Serialization foundation: ByteStream now validates ranges and string lengths before copying or allocating, including release builds; guest heap save checks the output range before altering page protection and propagates protection failures. Added regression tests (not run). These changes do not enable embedded SaveToFile or RestoreFromFile; safe-point capture, complete kernel serialization and fresh-runtime restoration remain unresolved.
+
+Pulse storage foundation: version 1 envelope (128-byte canonical header), title ID, caller-provided content digest, exact engine revision, payload length (maximum 2 GiB) and XXH3 checksum. Writes stage in a unique same-filesystem directory, check all writes and flush before rename; failed publication never removes the previous snapshot. Validation returns an owning read-only mapping, not a reopened path. Checksum detects accidental corruption, not tampering. Regression tests cover replacement, wrong media/revision, corruption and truncation; not executed. The media digest producer, complete safe-point capture, fresh-runtime restoration and UI integration remain missing. No claim of crash-proof filesystem durability or working Pulse.
