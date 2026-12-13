@@ -41,15 +41,39 @@ inline bool ScreenPs2Bios(const std::filesystem::path& path, std::uintmax_t size
     }
     return false;
 }
+inline bool Ps2CardSize(std::uintmax_t size) {
+    if(size==131072) return true;
+    for(const auto mb:{8,16,32,64})
+        if(size==std::uintmax_t(mb)*1024*1024 || size==std::uintmax_t(mb)*1024*528*2) return true;
+    return false;
+}
+inline bool SafePs2CardName(std::string_view name) {
+    if(name.size()<5||name.size()>200||name.find("..")!=std::string_view::npos||
+       name.find_first_of("/\\:<>\"|?*")!=std::string_view::npos||
+       std::any_of(name.begin(),name.end(),[](unsigned char c){return c<32||c==127;}))return false;
+    std::string extension(name.substr(name.size()-4));
+    for(char& ch:extension)if(ch>='A'&&ch<='Z')ch+=32;
+    return extension==".ps2";
+}
 inline bool ScreenPs2Card(const std::filesystem::path& path, std::uintmax_t size) {
-    bool supported = false;
-    for (const auto mb : {8,16,32,64})
-        if (size == std::uintmax_t(mb)*1024*1024 || size == std::uintmax_t(mb)*1024*528*2) supported = true;
-    if (!supported) return false;
-    std::ifstream in(path, std::ios::binary);
-    constexpr std::string_view magic = "Sony PS2 Memory Card Format";
-    std::array<char, magic.size()> prefix{};
-    return bool(in.read(prefix.data(), prefix.size())) && std::string_view(prefix.data(),prefix.size()) == magic;
+    if(!Ps2CardSize(size))return false;
+    std::ifstream in(path,std::ios::binary);
+    constexpr std::string_view magic="Sony PS2 Memory Card Format";
+    std::array<unsigned char,magic.size()> prefix{};
+    if(!in.read(reinterpret_cast<char*>(prefix.data()),prefix.size()))return false;
+    if(size==131072 && prefix[0]=='M' && prefix[1]=='C')return true;
+    if(size!=131072 && std::equal(magic.begin(),magic.end(),prefix.begin()))return true;
+    // Fresh native cards are erased (0xff), not formatted. Verify the ENTIRE image
+    // before accepting a blank card, rather than treating a random prefix as valid.
+    if(!std::all_of(prefix.begin(),prefix.end(),[](unsigned char c){return c==0xff;}))return false;
+    std::array<unsigned char,65536> block{};
+    for(auto left=size-prefix.size();left;){
+        const auto take=static_cast<std::size_t>(std::min<std::uintmax_t>(left,block.size()));
+        if(!in.read(reinterpret_cast<char*>(block.data()),take)||
+           !std::all_of(block.begin(),block.begin()+take,[](unsigned char c){return c==0xff;}))return false;
+        left-=take;
+    }
+    return true;
 }
 // A lost acknowledgement after publication must be safe to retry, without
 // treating a different card with the same name as the same save.
@@ -82,6 +106,7 @@ inline std::string ImportPs2File(const std::filesystem::path& source, const std:
     const auto size=fs::file_size(source,ec);
     if (ec) return "disk";
     const bool bios=kind=="ps2bios";
+    if(!bios && !SafePs2CardName(filename))return "file";
     if ((!bios && kind!="ps2card") || !(bios ? ScreenPs2Bios(source,size) : ScreenPs2Card(source,size))) return "file";
     if (stop.stop_requested()) return "interrupted";
     const auto folder=local/(bios ? L"bios" : L"memcards");
@@ -114,6 +139,7 @@ inline std::string ImportPs2File(const std::filesystem::path& source, const std:
         }
     } cleanup{temporary,stage};
     if (!fs::copy_file(source,temporary,fs::copy_options::none,ec)) return "disk";
+    if(!SamePs2ImportFile(source,temporary,size,stop))return stop.stop_requested()?"interrupted":"disk";
     if (stop.stop_requested() || !MoveFileFromAppW(temporary.c_str(),target.c_str())) {
         std::error_code ignored;
         if(stop.stop_requested()) return "interrupted";
