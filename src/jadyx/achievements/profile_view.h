@@ -1,15 +1,19 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 #include "jadyx/achievements/achievement_view.h"
+#include "jadyx/achievements/profile_avatars.h"
 #include <utility>
 namespace Jadyx::AchievementView {
 enum class ProfileAction { none,select,create,rename,avatar,backup,restore,back };
+enum class AvatarAction { preset,portal,back };
+struct AvatarChoice { AvatarAction action; std::string profile; std::size_t preset{}; };
 struct ProfileLabels {
     std::wstring_view title,active,create,rename,avatar,backup,restore,back,choose;
+    std::wstring_view avatar_title,avatar_hint,portal,portal_hint;
 };
-inline constexpr ProfileLabels ProfilesPt{L"Perfis",L"Em uso",L"Novo perfil",L"Renomear",L"Avatar",L"Exportar perfil",L"Importar perfil",L"Voltar",L"Selecionar"};
-inline constexpr ProfileLabels ProfilesEn{L"Profiles",L"Active",L"New profile",L"Rename",L"Avatar",L"Export profile",L"Import profile",L"Back",L"Select"};
-inline constexpr ProfileLabels ProfilesEs{L"Perfiles",L"Activo",L"Nuevo perfil",L"Renombrar",L"Avatar",L"Exportar perfil",L"Importar perfil",L"Volver",L"Seleccionar"};
+inline constexpr ProfileLabels ProfilesPt{L"Perfis",L"Em uso",L"Novo perfil",L"Renomear",L"Avatar",L"Exportar perfil",L"Importar perfil",L"Voltar",L"Selecionar",L"Escolha seu avatar",L"Uma imagem para todo o Arara.",L"Importar foto",L"Envie uma imagem pelo portal no celular ou PC."};
+inline constexpr ProfileLabels ProfilesEn{L"Profiles",L"Active",L"New profile",L"Rename",L"Avatar",L"Export profile",L"Import profile",L"Back",L"Select",L"Choose your avatar",L"One image across Arara.",L"Import photo",L"Send an image through the portal on your phone or PC."};
+inline constexpr ProfileLabels ProfilesEs{L"Perfiles",L"Activo",L"Nuevo perfil",L"Renombrar",L"Avatar",L"Exportar perfil",L"Importar perfil",L"Volver",L"Seleccionar",L"Elige tu avatar",L"Una imagen para todo Arara.",L"Importar foto",L"Envía una imagen desde el portal en tu móvil o PC."};
 // Controller-first state. Effects are handled by the actual host worker;
 // profile changes must be rejected during an active game/session.
 class ProfilePage {
@@ -24,6 +28,7 @@ public:
             if(profiles_[i].id==current_){focus_=i;break;}
         first_=focus_>=Visible?focus_-Visible+1:0;
         if(profiles_.empty())action_=0;
+        if(!avatar_profile_.empty()&&std::none_of(profiles_.begin(),profiles_.end(),[&](const auto& p){return p.id==avatar_profile_;}))CloseAvatar();
     }
     void Move(int direction){
         if(direction<0&&focus_)--focus_;
@@ -46,6 +51,30 @@ public:
         return all[action_];
     }
     std::string Selected()const{return focus_<profiles_.size()?profiles_[focus_].id:std::string{};}
+    bool OpenAvatar(){
+        avatar_profile_=Selected();avatar_focus_=0;return !avatar_profile_.empty();
+    }
+    void CloseAvatar(){avatar_profile_.clear();avatar_focus_=0;}
+    bool AvatarOpen()const{return !avatar_profile_.empty();}
+    std::size_t AvatarFocus()const{return avatar_focus_;}
+    const std::string& AvatarProfile()const{return avatar_profile_;}
+    void MoveAvatar(int dx,int dy){
+        if(!AvatarOpen())return;
+        constexpr std::size_t cols=4,portal=AvatarPresets.size();
+        if(avatar_focus_==portal){if(dy<0)avatar_focus_=last_avatar_;return;}
+        auto row=avatar_focus_/cols,col=avatar_focus_%cols;
+        if(dx<0&&col) --col;
+        if(dx>0&&col+1<cols)++col;
+        if(dy>0&&row==1){last_avatar_=row*cols+col;avatar_focus_=portal;return;}
+        if(dy<0&&row) --row;
+        if(dy>0&&row==0)++row;
+        avatar_focus_=row*cols+col;
+    }
+    AvatarChoice ConfirmAvatar()const{
+        if(!AvatarOpen())return {AvatarAction::back,{}};
+        return {avatar_focus_==AvatarPresets.size()?AvatarAction::portal:AvatarAction::preset,
+                avatar_profile_,avatar_focus_};
+    }
     const auto& Profiles()const{return profiles_;}
     const auto& Current()const{return current_;}
     std::size_t Focus()const{return focus_;}
@@ -58,9 +87,42 @@ private:
     std::size_t focus_=0,first_=0;
     unsigned action_=0;
     bool actions_=false;
+    std::string avatar_profile_;
+    std::size_t avatar_focus_=0,last_avatar_=4;
 };
+inline void DrawPresetAvatar(UiPainter& p,const AvatarPreset& avatar,float x,float y,float size){
+    p.Round(x,y,size,size,10,avatar.background);
+    p.PushClip(x,y,size,size);
+    const float k=size/100.f;
+    for(const auto& s:avatar.shapes)if(s.w>0&&s.h>0)
+        p.Round(x+s.x*k,y+s.y*k,s.w*k,s.h*k,s.r*k,s.rgb);
+    p.PopClip();
+}
+inline void DrawAvatarPicker(UiPainter& p,const ProfilePage& page,const ProfileLabels& l){
+    p.Round(0,0,1280,720,0,Palette::Canvas);
+    p.Type(l.avatar_title,TypeRole::HeadlineLarge,64,32,1152,Palette::Text);
+    p.Type(l.avatar_hint,TypeRole::BodyLarge,64,86,1152,Palette::TextHint);
+    for(std::size_t i=0;i<AvatarPresets.size();++i){
+        const float x=64+float(i%4)*290,y=142+float(i/4)*184;
+        const bool focus=page.AvatarFocus()==i;
+        p.SelectionCard(x,y,266,166,focus,14);
+        if(focus)p.FocusGlow(x,y,266,166,14,1);
+        DrawPresetAvatar(p,AvatarPresets[i],x+77,y+12,112);
+        const auto& a=AvatarPresets[i];
+        const auto name=&l==&ProfilesPt?a.pt:(&l==&ProfilesEs?a.es:a.en);
+        p.Type(name,TypeRole::BodyLarge,x+8,y+132,250,Palette::Text,1,TextAlign::Center);
+    }
+    const bool portal=page.AvatarFocus()==AvatarPresets.size();
+    p.SelectionCard(64,520,1136,100,portal,14);
+    if(portal)p.FocusGlow(64,520,1136,100,14,1);
+    p.Type(l.portal,TypeRole::HeadlineSmall,92,535,1032,Palette::Text);
+    p.Type(l.portal_hint,TypeRole::BodyLarge,92,572,1032,Palette::TextHint);
+    p.Prompt(L"A",ButtonColor::A,l.choose,64,670);
+    p.Prompt(L"B",ButtonColor::B,l.back,1040,670);
+}
 inline void DrawProfiles(UiPainter& p,const ProfilePage& page,const ProfileLabels& l,
                          const PaintAsset& asset={}){
+    if(page.AvatarOpen()){DrawAvatarPicker(p,page,l);return;}
     p.Round(0,0,1280,720,0,Palette::Canvas);
     p.Type(l.title,TypeRole::HeadlineLarge,64,36,1152,Palette::Text);
     const auto& rows=page.Profiles();
