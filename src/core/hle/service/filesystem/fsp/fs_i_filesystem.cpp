@@ -5,6 +5,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "common/string_util.h"
+#include "core/file_sys/arara_save_observer.h"
 #include "core/file_sys/fssrv/fssrv_sf_path.h"
 #include "core/hle/service/cmif_serialization.h"
 #include "core/hle/service/filesystem/fsp/fs_i_directory.h"
@@ -150,8 +151,16 @@ Result IFileSystem::GetEntryType(
     R_SUCCEED();
 }
 
+void IFileSystem::BindAraraSaveObserver(uint64_t ticket, FileSys::VirtualDir dir) {
+    arara_save_ticket=ticket;
+    arara_save_dir=std::move(dir);
+    if(ticket) FileSys::AraraSaveObserver::Observe(ticket,arara_save_dir,1);
+}
+
 Result IFileSystem::Commit() {
     LOG_WARNING(Service_FS, "(STUBBED) called");
+    if(arara_save_ticket)
+        FileSys::AraraSaveObserver::Observe(arara_save_ticket,arara_save_dir,2);
 
     R_SUCCEED();
 }

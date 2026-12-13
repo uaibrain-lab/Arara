@@ -75,6 +75,7 @@
 #include "jadyx/app/boot_diag.h"
 #include "jadyx/app/boot_renderer_decls.h"
 #include "jadyx/app/boot_session.h"
+#include "core/file_sys/arara_save_observer.h"
 #include "jadyx/app/boot_settings.h"
 #include "jadyx/app/boot_state.h"
 #include "jadyx/app/freeze_watch.h"
@@ -258,6 +259,7 @@ void GameSession::Shutdown() {
         if (config.gpu_failure_probe) WriteDiag("GPU recovery shutdown: ShutdownMainProcess");
         system.ShutdownMainProcess();
     }
+    FileSys::AraraSaveObserver::Clear();
     if (config.gpu_failure_probe) WriteDiag("GPU recovery shutdown: HID unload");
     system.HIDCore().UnloadInputDevices();
     Common::BugTracker::RequestFlush(); // this game's summary, before the next one starts

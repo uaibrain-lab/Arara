@@ -38,6 +38,7 @@
 #include "core/hle/service/filesystem/fsp/fs_i_save_data_info_reader.h"
 #include "core/hle/service/filesystem/fsp/fs_i_storage.h"
 #include "core/hle/service/filesystem/fsp/fsp_srv.h"
+#include "core/file_sys/arara_save_observer.h"
 #include "core/hle/service/filesystem/fsp/save_data_transfer_prohibiter.h"
 #include "core/hle/service/filesystem/romfs_controller.h"
 #include "core/hle/service/filesystem/save_data_controller.h"
@@ -418,8 +419,17 @@ Result FSP_SRV::OpenSaveDataFileSystem(OutInterface<IFileSystem> out_interface,
         break;
     }
 
+    uint64_t arara_ticket=0;
+    const auto save_title=attribute.program_id?attribute.program_id:program_id;
+    if(space_id==FileSys::SaveDataSpaceId::User &&
+       attribute.type==FileSys::SaveDataType::Account &&
+       attribute.rank==FileSys::SaveDataRank::Primary && attribute.index==0 &&
+       save_title==program_id)
+        arara_ticket=FileSys::AraraSaveObserver::Match(save_title,attribute.user_id[0],attribute.user_id[1]);
+    auto observed_dir=arara_ticket?dir:FileSys::VirtualDir{};
     *out_interface =
         std::make_shared<IFileSystem>(system, std::move(dir), SizeGetter::FromStorageId(fsc, id));
+    if(arara_ticket)(*out_interface)->BindAraraSaveObserver(arara_ticket,std::move(observed_dir));
     Pulse::StateWriter pulse_args;
     pulse_args.Raw(space_id);
     pulse_args.Raw(attribute);

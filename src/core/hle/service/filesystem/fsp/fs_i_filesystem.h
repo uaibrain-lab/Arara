@@ -49,6 +49,7 @@ public:
     Result GetEntryType(Out<u32> out_type,
                         const InLargeData<FileSys::Sf::Path, BufferAttr_HipcPointer> path);
     Result Commit();
+    void BindAraraSaveObserver(uint64_t ticket, FileSys::VirtualDir dir);
     Result GetFreeSpaceSize(Out<s64> out_size,
                             const InLargeData<FileSys::Sf::Path, BufferAttr_HipcPointer> path);
     Result GetTotalSpaceSize(Out<s64> out_size,
@@ -70,6 +71,8 @@ public:
     Result PulseOpenFile(std::shared_ptr<IFile>* out_file, const std::string& path, u32 mode);
 
 private:
+    uint64_t arara_save_ticket{};
+    FileSys::VirtualDir arara_save_dir;
     PulseOrigin pulse_origin{};
     std::vector<u8> pulse_args;
     std::unique_ptr<FileSys::Fsa::IFileSystem> backend;
