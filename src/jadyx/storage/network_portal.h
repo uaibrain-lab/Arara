@@ -120,6 +120,20 @@ struct PortalAmiibo {
 /// no browser that can sign in, so the player opens the page there and pastes back the address it
 /// ends on. Callbacks run on a portal worker and must be thread safe. The page's address carries
 /// no secret: the code is only worth something with the verifier, which stays in the console.
+// Optional profile transfer bridge. The coordinator owns it; callbacks run on
+// portal workers and must not reenter NetworkPortal. No remote approval.
+struct PortalProfileStatus {
+    std::string phase,error;
+    std::uint64_t received{},total{};
+};
+struct PortalProfiles {
+    std::function<std::string()> export_active;
+    std::function<bool(std::string_view,std::uint64_t)> begin;
+    std::function<bool(std::string_view,std::uint64_t,std::string_view)> append;
+    std::function<bool(std::string_view)> cancel;
+    std::function<PortalProfileStatus()> status;
+    std::function<void()> disconnect;
+};
 struct PortalNextendo {
     std::function<std::string()> sign_in_url;                     ///< "" when no sign-in waits
     std::function<std::string(const std::string& pasted)> finish; ///< error word, "" on success
@@ -160,6 +174,7 @@ public:
     void SetAmiibo(PortalAmiibo amiibo);
     // Configure the Nextendo sign-in before Start; without it its routes answer 503.
     void SetNextendo(PortalNextendo nextendo);
+    void SetProfiles(PortalProfiles profiles);
     bool BlockForLocalOperation();
     std::string FinalizeGame(const GameValidator& validate);
     /// Only the library coordinator calls this, after its metadata worker has joined.

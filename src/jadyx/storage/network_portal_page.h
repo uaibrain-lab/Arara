@@ -139,7 +139,7 @@ button.link{height:auto;padding:0;border:0;background:none;color:var(--cyan);tex
 #save-help{margin:0 0 20px;padding:14px 16px;border-radius:12px;background:var(--row);border:1px solid var(--line)}#save-help.flash{border-color:var(--cyan)}
 #save-help pre{margin:0 0 10px;font:13px/1.5 ui-monospace,Consolas,monospace;overflow-x:auto;color:var(--text)}#save-help p{font-size:13px;margin-top:6px}
 footer{display:flex;align-items:center;justify-content:center;gap:8px;padding:24px 16px 32px;font-size:13px;color:var(--muted)}footer .ico{width:16px;height:16px}
-body.updating .tabs{visibility:hidden}body.updating #view-content,body.updating #view-amiibo,body.updating #view-system{display:none!important}
+body.updating .tabs{visibility:hidden}body.updating #view-content,body.updating #view-amiibo,body.updating #view-system,body.updating #view-profiles{display:none!important}
 #view-update{display:none;max-width:760px;margin:0 auto}body.updating #view-update{display:block}
 .update-top{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;margin-bottom:32px}.update-top h1{margin-top:8px}.update-top p{margin-top:6px}
 .badge{display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 12px;border-radius:999px;font-size:12px;font-weight:600;white-space:nowrap;
@@ -172,7 +172,7 @@ a.pill#nx-open{color:var(--canvas);background:var(--text);border-color:transpare
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 <body><header class="bar"><div class="brand"><img src="/logo.png" alt="Arara" width="44" height="44"><span class="word">ARARA</span><span class="caps">Portal</span></div>
-<nav class="tabs" role="tablist"><button id="tab-games" role="tab" aria-selected="true">Games</button><button id="tab-amiibo" role="tab" aria-selected="false" hidden>Amiibo</button><button id="tab-nextendo" role="tab" aria-selected="false" hidden>Nextendo</button><button id="tab-system" role="tab" aria-selected="false">System</button></nav>
+<nav class="tabs" role="tablist"><button id="tab-games" role="tab" aria-selected="true">Games</button><button id="tab-amiibo" role="tab" aria-selected="false" hidden>Amiibo</button><button id="tab-nextendo" role="tab" aria-selected="false" hidden>Nextendo</button><button id="tab-profiles" role="tab" aria-selected="false" hidden>Profiles</button><button id="tab-system" role="tab" aria-selected="false">System</button></nav>
 <span class="link" role="status"><i></i><span class="status-off" id="status-off">Not connected</span><span class="status-on" id="status-on">Connected</span></span></header>
 <div class="shell"><p id="message" role="alert"></p>
 <main class="gate"><img src="/logo.png" alt="" width="132" height="132"><p class="kicker" id="kicker">Local network portal</p><h1 id="title">Connect to your console</h1>
@@ -254,6 +254,11 @@ a.pill#nx-open{color:var(--canvas);background:var(--text);border-color:transpare
 <div class="field"><label id="nx-label" for="nx-url"></label><input id="nx-url" maxlength="2048" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" inputmode="url" placeholder="http://127.0.0.1/callback?code=…"></div>
 <div class="actions"><button class="primary" id="nx-send"></button></div></div></li>
 </ol><p id="nx-note" role="status" aria-live="polite"></p></section></div>
+<div class="view" id="view-profiles" hidden><section class="card"><h1 id="profile-title">Profiles</h1><p id="profile-intro"></p>
+<div class="actions"><button class="primary" id="profile-export">Export active profile</button></div>
+<label class="drop"><input type="file" accept=".araraprofile" id="profile-file"><strong id="profile-pick">Choose profile backup</strong></label>
+<div class="actions"><button class="primary" id="profile-import">Send backup</button><button id="profile-cancel">Cancel</button></div>
+<progress id="profile-progress" max="1" value="0"></progress><p id="profile-note" role="status" aria-live="polite"></p></section></div>
 <div class="view" id="view-system" hidden><nav class="seg" role="tablist"><button id="cat-keys" role="tab" aria-selected="true">Keys</button><button id="cat-firmware" role="tab" aria-selected="false">Firmware</button><button id="cat-logs" role="tab" aria-selected="false" hidden>Logs</button></nav>
 <section id="system-upload" class="card" hidden><div class="head"><h2 id="system-title">Keys and firmware</h2><p id="system-intro">Everything is checked before installing. Your current files stay until you confirm.</p></div>
 <article class="sub" id="keys-pane"><h3 id="keys-title">Import keys</h3><p id="keys-help">ZIP or prod.keys / title.keys.</p>
@@ -329,11 +334,12 @@ const nav=pt?{add:'Adicionar jogos',uploading:'Envio em andamento'}:es?{add:'Añ
 for(const [id,text]of Object.entries(labels))$(id).textContent=text;
 if(es||pt)document.title='Portal Arara';
 // The header's tabs, one view each; one is shown.
-const tabs=[['tab-games','view-content'],['tab-amiibo','view-amiibo'],['tab-nextendo','view-nextendo'],['tab-system','view-system']];
+const tabs=[['tab-games','view-content'],['tab-amiibo','view-amiibo'],['tab-nextendo','view-nextendo'],['tab-system','view-system'],['tab-profiles','view-profiles']];
 function choose(group,chosen){for(const [button,view]of group){$(button).ariaSelected=String(button===chosen);$(view).hidden=button!==chosen;}}
 for(const [button]of tabs)$(button).addEventListener('click',()=>{
  const again=$(button).ariaSelected==='true';choose(tabs,button);$('message').textContent='';
  if(button==='tab-amiibo')loadAmiibo();
+ if(button==='tab-profiles')refreshProfiles();
  // A finished sign-in's answer stays until the player moves on.
  if(button!=='tab-nextendo'&&nxDone){nxDone=false;renderNextendo();}
  // Games pressed again, from a game or from importing, is the way back to the library.
@@ -364,6 +370,54 @@ async function api(path,options={}){
  if(!response.ok){let error='interrupted';try{error=(await response.json()).error||error;}catch{}throw Error(error);}
  return response;
 }
+const profileWords=pt?{title:'Perfis',intro:'Exporte conquistas, imagens e histórico. Saves e Pulse são separados.',download:'Exportar perfil ativo',pick:'Selecionar backup',send:'Enviar backup',cancel:'Cancelar',review:'Confirme a restauração no console.',complete:'Perfil restaurado.',failed:'Backup recusado. Confira o arquivo.',receiving:'Enviando…',applying:'Restaurando…',idle:'',choose:'Selecione um backup de até 64 MiB.'}:
+es?{title:'Perfiles',intro:'Exporta logros, imágenes e historial. Las partidas y Pulse son independientes.',download:'Exportar perfil activo',pick:'Seleccionar copia',send:'Enviar copia',cancel:'Cancelar',review:'Confirma la restauración en la consola.',complete:'Perfil restaurado.',failed:'Copia rechazada. Comprueba el archivo.',receiving:'Enviando…',applying:'Restaurando…',idle:'',choose:'Selecciona una copia de hasta 64 MiB.'}:
+{title:'Profiles',intro:'Export achievements, images and history. Saves and Pulse are separate.',download:'Export active profile',pick:'Choose backup',send:'Send backup',cancel:'Cancel',review:'Confirm the restore on your console.',complete:'Profile restored.',failed:'Backup refused. Check the file.',receiving:'Sending…',applying:'Restoring…',idle:'',choose:'Choose a backup up to 64 MiB.'};
+for(const [id,key] of [['tab-profiles','title'],['profile-title','title'],['profile-intro','intro'],['profile-export','download'],['profile-pick','pick'],['profile-import','send'],['profile-cancel','cancel']])$(id).textContent=profileWords[key];
+let profileBusy=false,profileState={};
+function renderProfiles(){
+ $('tab-profiles').hidden=!session||!state.profiles;
+ if($('tab-profiles').hidden&&!$('view-profiles').hidden)choose(tabs,'tab-games');
+ const pending=['receiving','review','applying'].includes(profileState.phase);
+ $('profile-import').disabled=profileBusy||pending;
+ $('profile-export').disabled=profileBusy||pending;
+ $('profile-cancel').disabled=profileBusy||!['receiving','review','failed'].includes(profileState.phase);
+ $('profile-progress').value=profileState.total?Math.min(1,profileState.received/profileState.total):0;
+ $('profile-note').textContent=profileWords[profileState.phase]||'';
+}
+async function refreshProfiles(){
+ if(!session||!state.profiles)return;
+ try{profileState=await(await api('/api/v1/profiles/status')).json();renderProfiles();}catch{}
+}
+$('profile-export').addEventListener('click',async()=>{
+ if(profileBusy)return;profileBusy=true;renderProfiles();
+ try{
+  const blob=await(await api('/api/v1/profiles/export')).blob();
+  const url=URL.createObjectURL(blob),link=document.createElement('a');
+  link.href=url;link.download='arara-profile.araraprofile';document.body.append(link);link.click();link.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),60000);
+ }catch{ $('message').textContent=profileWords.failed; }
+ finally{profileBusy=false;renderProfiles();}
+});
+$('profile-import').addEventListener('click',async()=>{
+ if(profileBusy)return;const file=$('profile-file').files[0];
+ if(!file||!file.size||file.size>64*1048576){$('message').textContent=profileWords.choose;return;}
+ profileBusy=true;renderProfiles();
+ try{
+  await api('/api/v1/profiles/import',{method:'POST',headers:{'Upload-Length':String(file.size)}});
+  for(let offset=0;offset<file.size;){
+   const part=file.slice(offset,Math.min(file.size,offset+262144));
+   await api('/api/v1/profiles/import',{method:'PATCH',headers:{'Upload-Offset':String(offset),'Content-Type':'application/octet-stream'},body:part});
+   offset+=part.size;profileState={phase:'receiving',received:offset,total:file.size};renderProfiles();
+  }
+ }catch{ $('message').textContent=profileWords.failed; }
+ finally{profileBusy=false;await refreshProfiles();renderProfiles();}
+});
+$('profile-cancel').addEventListener('click',async()=>{
+ if(profileBusy)return;
+ try{await api('/api/v1/profiles/import',{method:'DELETE'});}catch{ $('message').textContent=profileWords.failed; }
+ await refreshProfiles();
+});
 function render(){
  const ps2Transfer=state.content||{}, ps2Own=["ps2bios","ps2card","ps2hdd","ps2usb"].includes(ps2Transfer.tag);
  $('ps2-import').hidden=!session || !state.uploads;
@@ -401,6 +455,7 @@ function render(){
  renderLibrary();
  renderAmiibo();
  renderNextendo();
+ renderProfiles();if(!$('view-profiles').hidden&&!profileBusy)refreshProfiles();
 }
 // This page's version, filled in by the console when it serves it. A tab left open across a
 // Arara update keeps running the old page; the console names the page it serves now in the
