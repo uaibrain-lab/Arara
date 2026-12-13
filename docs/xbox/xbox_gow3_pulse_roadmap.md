@@ -53,7 +53,7 @@ tests, DLL linking and hardware gameplay are separate evidence levels.
 
 ## 2026-12-13 consolidated lifecycle candidate
 
-Motor revision: `9e573cdbf06c96d26293d1f0bcf8d668994b6abd`. This candidate contains the successive G0
+Motor revision: `901936ea123f38363f4657c101a9b62c9779a7db`. This candidate contains the successive G0
 changes through checked synchronous exception recovery, swap failure handling,
 cooperative save admission, thread admission, HLE native startup, per-descriptor
 I/O serialization, and pager lock ownership. It is **not a validated G0.1 gate**.
@@ -77,6 +77,10 @@ journal for arbitrary guest save transactions. SaveDataMemory range writes now
 stage a full copy in bounded 64 KiB blocks and replace only after successful
 flush. This costs an additional file-sized disk allocation per write and requires
 Xbox timing, capacity and interruption tests.
+Swap eviction now retains authoritative resident frames and tracks partial view
+removal on failure; private-page release failure restores protection; alias
+promotion read/integrity failures propagate an error before publishing a section.
+Remaining mapping ownership failures and hardware validation still block G0.1.
 No complete current-revision compilation or console run has been performed.
 Do not enable the experimental NX path by default or claim a successful second boot
 on the basis of source review. The historical Windows checks above remain historical.
