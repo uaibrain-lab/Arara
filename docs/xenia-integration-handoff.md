@@ -2,7 +2,7 @@
 
 Development only. Do not package, publish or start CI from this handoff.
 
-- Engine candidate: uaibrain-lab/xenia-canarytest@a44c10bf0290baedd6ee4d51ca46f83194ac409f (branch handoff/xenia-20261213).
+- Engine candidate: uaibrain-lab/xenia-canarytest@3a92e4f8fc571edd0f7eacd5df832a7978b4ea9f (branch handoff/xenia-20261213).
 - Host candidate before this handoff note: e8e2b40d932c3fbda2ae8d754f29b64dd982e61b.
 - Last successful motor build: https://github.com/uaibrain-lab/xenia-canarytest/actions/runs/49164290078 (older revision; 12 ABI exports and staging passed).
 - Last host build: https://github.com/uaibrain-lab/jadyxtest/actions/runs/49164774021 (C4458 in library_session_game_options.cpp; fixed in 5a86aea29e40a2a37c4c088033771d532a0cfcdb, not rebuilt).
@@ -20,3 +20,5 @@ Development only. Do not package, publish or start CI from this handoff.
 The engine flushes dirty files at explicit NtFlushBuffersFile, native guest close, indirect file destruction and final kernel shutdown. These paths still need execution tests and are not a guarantee of durability for every storage device.
 
 Pulse remains disabled. The desktop SaveToFile path ignores serializer failures, uses a fixed 2 GiB map, unconditionally resumes the guest and uses debugger stepping. RestoreFromFile terminates the title before validating identity and attempts to restore into the same kernel; embedded termination now joins the audio, GPU and dispatch workers. Both desktop paths are deliberately rejected for embedded sessions. Before exposing a save-state ABI, implement bounded serialization with atomic publication, a versioned title/revision identity, strict validation before mutation, and fresh-runtime restore with worker and device reconstruction. Validate same-title resume, failure recovery, and the effect on conventional saves before enabling Pulse.
+
+Serialization foundation: ByteStream now validates ranges and string lengths before copying or allocating, including release builds; guest heap save checks the output range before altering page protection and propagates protection failures. Added regression tests (not run). These changes do not enable embedded SaveToFile or RestoreFromFile; safe-point capture, complete kernel serialization and fresh-runtime restoration remain unresolved.
