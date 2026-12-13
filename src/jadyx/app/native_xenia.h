@@ -17,6 +17,8 @@
 #include <winrt/Windows.Graphics.Display.h>
 #include "jadyx/app/boot_session.h"
 #include "jadyx/app/boot_diag.h"
+#include "jadyx/game/game_menu.h"
+#include "jadyx/game/game_menu_surface.h"
 #include "jadyx/library/game_library.h"
 #include "jadyx/library/play_history.h"
 #include "jadyx/storage/storage_path.h"
@@ -90,6 +92,8 @@ inline int RunNativeXenia(const winrt::Windows::UI::Core::CoreWindow& window,
     using SetFrameLimit = int (*)(void*, uint32_t);
     using Tick = int (*)(void*, uint32_t, uint32_t, int);
     using SetPaused = int (*)(void*, int);
+    using SetMenuImage = int (*)(void*, const uint8_t*, uint32_t, uint32_t);
+    using CaptureBackdrop = int (*)(void*, uint8_t*, size_t, uint32_t*, uint32_t*);
     using Release = int (*)(void*);
     const auto version = reinterpret_cast<Version>(GetProcAddress(module, "uaibrain_xenia_core_abi_v1"));
     const auto create = reinterpret_cast<Create>(GetProcAddress(module, "uaibrain_xenia_core_create_v1"));
@@ -97,8 +101,10 @@ inline int RunNativeXenia(const winrt::Windows::UI::Core::CoreWindow& window,
     const auto set_frame_limit = reinterpret_cast<SetFrameLimit>(GetProcAddress(module, "uaibrain_xenia_core_set_frame_limit_v1"));
     const auto tick = reinterpret_cast<Tick>(GetProcAddress(module, "uaibrain_xenia_core_tick_v1"));
     const auto set_paused = reinterpret_cast<SetPaused>(GetProcAddress(module, "uaibrain_xenia_core_set_paused_v1"));
+    const auto set_menu_image = reinterpret_cast<SetMenuImage>(GetProcAddress(module, "uaibrain_xenia_core_set_menu_image_v1"));
+    const auto capture_backdrop = reinterpret_cast<CaptureBackdrop>(GetProcAddress(module, "uaibrain_xenia_core_capture_menu_backdrop_v1"));
     const auto release = reinterpret_cast<Release>(GetProcAddress(module, "uaibrain_xenia_core_release_v1"));
-    if (!version || !create || !boot || !tick || !release || !set_paused) {
+    if (!version || !create || !boot || !tick || !release || !set_paused || !set_menu_image || !capture_backdrop) {
         WriteDiag("Xenia: required ABI export missing");
         return NativeXeniaUnavailable;
     }
@@ -155,9 +161,37 @@ inline int RunNativeXenia(const winrt::Windows::UI::Core::CoreWindow& window,
         }
         if (boot_result == 1) {
             bool saw_running = false;
-            bool guest_focus_paused = false;
+            bool guest_paused = false;
+            std::optional<GameMenu> menu;
+            std::optional<GameMenuSurface> menu_surface;
+            std::pair<uint32_t, uint32_t> last_menu_size{};
+            const std::wstring menu_title = std::filesystem::path(native_game).stem().wstring();
             std::vector<Gamepad> released_pads;
+            Gamepad chord_pad{nullptr}, menu_pad{nullptr};
+            auto chord_since = std::chrono::steady_clock::now();
+            bool menu_ready = false, resume_gate = false;
+            auto previous_buttons = GamepadButtons::None;
             const auto chord = GamepadButtons::Menu | GamepadButtons::View;
+            const auto menu_buttons = chord | GamepadButtons::A | GamepadButtons::B |
+                GamepadButtons::DPadUp | GamepadButtons::DPadDown |
+                GamepadButtons::DPadLeft | GamepadButtons::DPadRight;
+            const auto draw_menu = [&](uint32_t width, uint32_t height) {
+                // A 4K texture is the largest menu the ABI accepts. Preserve aspect.
+                const auto limit = std::max(width, height);
+                if (limit > 4096) {
+                    width = std::max(1u, static_cast<uint32_t>(uint64_t(width) * 4096 / limit));
+                    height = std::max(1u, static_cast<uint32_t>(uint64_t(height) * 4096 / limit));
+                }
+                const GameMenuScene scene{menu_title, L"Xbox 360", L"", L"", false, false};
+                auto image = menu_surface->DrawMenu(*menu, scene, {width, height});
+                if (!image.width || !image.height ||
+                    image.pixels.size() != size_t(image.width) * image.height * 4)
+                    return false;
+                if (set_menu_image(handle, image.pixels.data(), image.width, image.height) != 1)
+                    return false;
+                last_menu_size = {width, height};
+                return true;
+            };
             auto dispatcher = window.Dispatcher();
             const auto deadline = std::chrono::steady_clock::now() + std::chrono::minutes(2);
             for (;;) {
@@ -178,7 +212,7 @@ inline int RunNativeXenia(const winrt::Windows::UI::Core::CoreWindow& window,
                 // input or record play time after a close delivered by that pump.
                 if (closed) { result = 0; break; }
                 if (history) {
-                    try { history->Tick(state == 1 && focused && !guest_focus_paused); }
+                    try { history->Tick(state == 1 && focused && !guest_paused); }
                     catch (...) { history.reset(); }
                 }
                 if (state < 0 || state > 2) {
@@ -191,44 +225,129 @@ inline int RunNativeXenia(const winrt::Windows::UI::Core::CoreWindow& window,
                     WriteDiag("Xenia: guest running (not first-frame proof)");
                     try { history.emplace(path, 0); } catch (...) {}
                 }
-                // Keep the actual guest CPU/audio/GPU paused while the host loses
-                // activation. A failed transition must not be reported as success.
-                if (state == 1 && guest_focus_paused != !focused) {
-                    const bool target_pause = !focused;
-                    if (set_paused(handle, target_pause ? 1 : 0) != 1) {
-                        WriteDiag("Xenia: guest focus pause/resume failed");
+                // Keep both focus loss and the shared menu as independent pause
+                // reasons. Resume only after the triggering buttons are released.
+                const bool want_pause = !focused || menu.has_value() || resume_gate;
+                if (state == 1 && guest_paused != want_pause) {
+                    if (set_paused(handle, want_pause ? 1 : 0) != 1) {
+                        WriteDiag("Xenia: guest pause/resume failed");
                         break;
                     }
-                    guest_focus_paused = target_pause;
+                    guest_paused = want_pause;
                     if (closed) { result = 0; break; }
                 }
-                // A disconnected controller must not terminate the guest.
-                // Require a fresh, focused release before accepting the exit chord.
-                if (input_focus_lost) {
+                if (input_focus_lost || !focused) {
                     released_pads.clear();
+                    chord_pad = nullptr;
+                    menu_ready = false;
+                    previous_buttons = GamepadButtons::None;
                     input_focus_lost = false;
                 }
-                if (!focused) {
-                    released_pads.clear();
-                } else {
-                    try {
+                if (focused && state == 1) {
+                    const auto pads = Gamepad::Gamepads();
+                    if (menu) {
+                        // Only the selected connected pad can navigate the menu.
+                        // A replacement pad must first release every menu button.
+                        Gamepad selected_pad{nullptr};
+                        for (const auto& pad : pads) if (pad == menu_pad) selected_pad = pad;
+                        if (!selected_pad) {
+                            menu_pad = nullptr;
+                            menu_ready = false;
+                            for (const auto& pad : pads) {
+                                if ((pad.GetCurrentReading().Buttons & menu_buttons) == GamepadButtons::None) {
+                                    menu_pad = selected_pad = pad;
+                                    break;
+                                }
+                            }
+                        }
+                        bool redraw = last_menu_size != std::pair{width, height};
+                        if (selected_pad) {
+                            const auto buttons = selected_pad.GetCurrentReading().Buttons;
+                            if ((buttons & menu_buttons) == GamepadButtons::None) menu_ready = true;
+                            if (menu_ready) {
+                                const auto pressed = buttons & ~previous_buttons;
+                                std::optional<MenuAction> action;
+                                if ((pressed & GamepadButtons::B) != GamepadButtons::None) action = MenuAction::Back;
+                                else if ((pressed & GamepadButtons::A) != GamepadButtons::None) action = MenuAction::Confirm;
+                                else if ((pressed & GamepadButtons::DPadUp) != GamepadButtons::None) action = MenuAction::Up;
+                                else if ((pressed & GamepadButtons::DPadDown) != GamepadButtons::None) action = MenuAction::Down;
+                                if (action) {
+                                    const auto choice = menu->Apply(*action);
+                                    if (choice == GameMenuResult::Library || choice == GameMenuResult::LibraryWithoutSession) {
+                                        result = RETURN_TO_LIBRARY;
+                                        break;
+                                    }
+                                    if (choice == GameMenuResult::Resume) {
+                                        if (set_menu_image(handle, nullptr, 0, 0) != 1) {
+                                            WriteDiag("Xenia: menu detach failed");
+                                            break;
+                                        }
+                                        menu.reset();
+                                        menu_surface.reset();
+                                        resume_gate = true;
+                                        released_pads.clear();
+                                        chord_pad = nullptr;
+                                    } else {
+                                        redraw = true;
+                                    }
+                                }
+                            }
+                            previous_buttons = buttons;
+                        }
+                        if (menu && redraw && !draw_menu(width, height)) {
+                            WriteDiag("Xenia: shared menu redraw failed");
+                            break;
+                        }
+                    } else if (resume_gate) {
+                        // Do not pass the menu's final A/B/chord into guest input.
+                        bool neutral = true;
+                        for (const auto& pad : pads)
+                            if ((pad.GetCurrentReading().Buttons & menu_buttons) != GamepadButtons::None)
+                                neutral = false;
+                        if (neutral) resume_gate = false;
+                    } else {
                         std::vector<Gamepad> next_released;
-                        bool exit_requested = false;
-                        for (const auto& pad : Gamepad::Gamepads()) {
+                        Gamepad held{nullptr};
+                        for (const auto& pad : pads) {
                             const auto buttons = pad.GetCurrentReading().Buttons;
                             const bool armed = std::find(released_pads.begin(), released_pads.end(), pad) != released_pads.end();
                             if ((buttons & chord) == chord) {
-                                if (armed) exit_requested = true;
+                                if (armed && (!held || pad == chord_pad)) held = pad;
+                                if (armed) next_released.push_back(pad);
                             } else if ((buttons & chord) == GamepadButtons::None || armed) {
                                 next_released.push_back(pad);
                             }
                         }
-                        // Only the same continuously observed controller can arm
-                        // and trigger exit. Disconnects and focus loss disarm it.
                         released_pads.swap(next_released);
-                        if (exit_requested) { result = RETURN_TO_LIBRARY; break; }
-                    } catch (...) {
-                        released_pads.clear();
+                        const auto now = std::chrono::steady_clock::now();
+                        if (held != chord_pad) {
+                            chord_pad = held;
+                            chord_since = now;
+                        }
+                        if (held && now - chord_since >= std::chrono::seconds(1)) {
+                            if (!guest_paused && set_paused(handle, 1) != 1) {
+                                WriteDiag("Xenia: menu pause failed");
+                                break;
+                            }
+                            guest_paused = true;
+                            menu.emplace(GameMenuSettings{}, false, true);
+                            menu_surface.emplace();
+                            D3D12::MenuImage backdrop;
+                            if (capture_backdrop(handle, nullptr, 0, &backdrop.width, &backdrop.height) == 1 &&
+                                backdrop.width && backdrop.height && backdrop.width <= 4096 && backdrop.height <= 4096) {
+                                backdrop.pixels.resize(size_t(backdrop.width) * backdrop.height * 4);
+                                if (capture_backdrop(handle, backdrop.pixels.data(), backdrop.pixels.size(),
+                                                     &backdrop.width, &backdrop.height) == 1)
+                                    menu_surface->SetBackdrop(backdrop);
+                            }
+                            menu_pad = held;
+                            menu_ready = false;
+                            previous_buttons = GamepadButtons::None;
+                            if (!draw_menu(width, height)) {
+                                WriteDiag("Xenia: shared menu attach failed");
+                                break;
+                            }
+                        }
                     }
                 }
                 if (!saw_running && std::chrono::steady_clock::now() >= deadline) {

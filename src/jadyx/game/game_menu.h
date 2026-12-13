@@ -268,7 +268,15 @@ public:
 
     /// `cheats`: the game has a title id, so the menu offers its cheats, its own offline mode and
     /// its graphics that can change while it runs. The rest wait for a boot: the library has them.
-    explicit GameMenu(GameMenuSettings settings_, bool cheats = false) : settings{settings_} {
+    explicit GameMenu(GameMenuSettings settings_, bool cheats = false,
+                      bool foreign_runtime = false) : settings{settings_} {
+        // Foreign engines use the same page and canvas, but must not expose
+        // Eden-only controls that have no binding to the active guest.
+        if (foreign_runtime) {
+            settings.pulse_sessions = false;
+            quick = {Continue, Library};
+            return;
+        }
         quick = {Continue};
         if (settings.screenshot) quick.push_back(Screenshot);
         if (cheats) quick.push_back(Cheats);
