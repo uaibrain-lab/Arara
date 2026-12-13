@@ -19,6 +19,8 @@
 #include "jadyx/library/game_library.h"
 #include "jadyx/library/gow3_graphics_settings.h"
 #include "jadyx/storage/uwp_rom_storage.h"
+#include "jadyx/settings/uwp_system_settings.h"
+#include "jadyx/settings/gow3_hud_preferences.h"
 
 namespace Jadyx {
 inline constexpr int NativeGow3ReleaseFailed = 10003;
@@ -40,6 +42,7 @@ struct Gow3HostApi {
     int (*rearm)(unsigned*);
     int (*toggle_exit_menu)();
     int (*exit_menu_state)();
+    int (*set_hud_defaults)(Plan*, int, unsigned); // optional ABI v1 extension
     explicit operator bool() const {
         return version && prepare && destroy && bind && run && stop && release &&
                rearm && toggle_exit_menu && exit_menu_state && version() == 1;
@@ -58,7 +61,8 @@ struct Gow3HostApi {
             reinterpret_cast<decltype(release)>(GetProcAddress(dll, "gow3_uwp_release_session_quiescent")),
             reinterpret_cast<decltype(rearm)>(GetProcAddress(dll, "gow3_uwp_rearm_session_quiescent")),
             reinterpret_cast<decltype(toggle_exit_menu)>(GetProcAddress(dll, "gow3_uwp_toggle_host_exit_menu")),
-            reinterpret_cast<decltype(exit_menu_state)>(GetProcAddress(dll, "gow3_uwp_host_exit_menu_state"))
+            reinterpret_cast<decltype(exit_menu_state)>(GetProcAddress(dll, "gow3_uwp_host_exit_menu_state")),
+            reinterpret_cast<decltype(set_hud_defaults)>(GetProcAddress(dll, "gow3_uwp_boot_plan_set_hud_defaults"))
         };
     }
 };
@@ -121,6 +125,15 @@ inline int RunNativeGow3(const winrt::Windows::UI::Core::CoreWindow& window,
     }
     if (closed) return 0;
     if (!plan) return 16;
+    // The plan is exclusively owned here, before the loader or graphics threads.
+    const auto preferences = LoadSystemSettings();
+    const auto hud = Gow3HudDefaults(preferences.show_performance_stats, OverlayMask(preferences.stats));
+    if (api.set_hud_defaults) {
+        if (!api.set_hud_defaults(plan.get(), hud.shown, hud.items))
+            WriteDiag("GoW3: inherited performance preference rejected");
+    } else if (hud.shown) {
+        WriteDiag("GoW3: packaged engine lacks the optional performance control");
+    }
     if (!api.bind(surface.core_window)) {
         WriteDiag("GoW3: host window binding failed");
         return 2;
