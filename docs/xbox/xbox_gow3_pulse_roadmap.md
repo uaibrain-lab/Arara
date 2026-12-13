@@ -53,7 +53,7 @@ tests, DLL linking and hardware gameplay are separate evidence levels.
 
 ## 2026-12-13 consolidated lifecycle candidate
 
-Motor revision: `444a489ff478bc34ad08ccf5b3369fefd1afcf61`. This candidate contains the successive G0
+Motor revision: `1b101b25b96b0352b3ebe0092e27debab2e13780`. This candidate contains the successive G0
 changes through checked synchronous exception recovery, swap failure handling,
 cooperative save admission, thread admission, HLE native startup, per-descriptor
 I/O serialization, and pager lock ownership. It is **not a validated G0.1 gate**.
@@ -62,7 +62,10 @@ The build script in this revision pins this exact motor.
 Remaining concrete blockers: required pager operations that can leave host mapping
 ownership inconsistent still fail closed; arbitrary guest stack/host-memory
 corruption cannot safely recover in the same address space; terminal drain while
-a guest retains a writable save lease needs a proven non-destructive policy.
+a guest retains a dirty save transaction needs a proven non-destructive policy.
+Clean existing save mounts no longer retain mutation leases; first write-intent
+or creation holds a separate lease until unmount. This conservative policy is
+unvalidated and does not assume a pause in writes means a save is complete.
 No complete current-revision compilation or console run has been performed.
 Do not enable the experimental NX path by default or claim a successful second boot
 on the basis of source review. The historical Windows checks above remain historical.
