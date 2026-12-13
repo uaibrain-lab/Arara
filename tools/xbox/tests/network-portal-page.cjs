@@ -545,7 +545,7 @@ function testPs2CardEditor(editor){
  reject(()=>editor(card()).importPsu(second.slice(0,-1)),'ps2_save_format');
  return count;
 }
-const ps2EditorSource=script.slice(script.indexOf('function ps2PrepareBlankCard('),script.indexOf('let ps2ExportBusy=false;'));
+const ps2EditorSource=script.slice(script.indexOf('function ps2ParseSaveEntries('),script.indexOf('let ps2ExportBusy=false;'));
 const ps2Editor=vm.runInNewContext(ps2EditorSource+'\nps2CardEditor');
 assert.equal(testPs2CardEditor(ps2Editor),22);
 
@@ -646,5 +646,34 @@ async function testPs2Batch(editor,batch){
 const ps2Batch=vm.runInNewContext(ps2EditorSource+'\nps2ImportBatch');
 testPs2Batch(ps2Editor,ps2Batch).then(n=>assert.equal(n,9)).catch(error=>{console.error(error);process.exitCode=1;});
 
-assert.ok(script.includes('if(!card.folder)actions.append(manage)'));
+assert.ok(script.includes('actions.append(button,manage)'));
 assert.ok(script.includes("blob.type.includes('zip')"));
+
+async function testFolderCards(api){
+ const {ps2FolderEditor,ps2PartsToPsu,ps2ImportBatch,ps2SaveCrc32,ps2ParseSaveEntries}=api;let count=0;const ok=(v,m)=>{if(!v)throw Error(m);count++;};
+ // Independent minimal ZIP fixture with one zero-byte marker.
+ const name="_pcsx2_superblock",n=name.length,zip=new Uint8Array(30+n+46+n+22),v=new DataView(zip.buffer),w16=(o,x)=>v.setUint16(o,x,true),w32=(o,x)=>v.setUint32(o,x,true),str=(o,s)=>zip.set(Array.from(s,c=>c.charCodeAt(0)),o);
+ w32(0,0x04034b50);w16(4,20);w16(6,0x800);w16(26,n);str(30,name);
+ const c=30+n;w32(c,0x02014b50);w16(c+4,20);w16(c+6,20);w16(c+8,0x800);w16(c+28,n);str(c+46,name);
+ const e=c+46+n;w32(e,0x06054b50);w16(e+8,1);w16(e+10,1);w32(e+12,46+n);w32(e+16,c);
+ const original=zip.slice(),ed=ps2FolderEditor(zip);ok(ed.list().length===0&&ed.space()===null,"empty folder");
+ function save(id,value){
+  const data=ps2PartsToPsu({name:Uint8Array.from(id,c=>c.charCodeAt(0)),mode:0x8427,files:[{name:Uint8Array.from([68,65,84,65]),mode:0x8497,data:new Uint8Array([value])}]});
+  new DataView(data.buffer).setUint32(1536+32,0x12345678,true);
+  return {size:data.length,arrayBuffer:async()=>data.buffer};
+ }
+ const a=save("BASLUS-12345",9),b=save("BASLUS-12346",8);
+ const r=await ps2ImportBatch(ed,[a,b],()=>{},true),reopen=ps2FolderEditor(r.bytes);
+ ok(reopen.list().length===2,"two saves");
+ ok(reopen.exportPsu("BASLUS-12345")[2048]===9,"first data");
+ ok(reopen.exportPsu("BASLUS-12346")[2048]===8,"second data");
+ ok(new DataView(reopen.exportPsu("BASLUS-12345").buffer).getUint32(1536+32,true)===0x12345678,"raw attributes");
+ ok(reopen.details().every(x=>x.files===1),"metadata hidden");
+ ok(zip.every((x,i)=>x===original[i]),"original preserved");
+ let error;try{reopen.importPsu(await a.arrayBuffer())}catch(e){error=e.message}ok(error==="ps2_save_exists","duplicate");
+ const corrupt=r.bytes.slice();corrupt[50]^=1;error='';try{ps2FolderEditor(corrupt)}catch(e){error=e.message}ok(error==="ps2_save_format","CRC rejects");
+ const unsafe=save("CON",7);error='';try{reopen.importPsu(await unsafe.arrayBuffer())}catch(e){error=e.message}ok(error==="ps2_save_format","reserved name rejects");
+ return count;
+}
+const ps2FolderApi=vm.runInNewContext(ps2EditorSource+'\n({ps2FolderEditor,ps2PartsToPsu,ps2ImportBatch,ps2SaveCrc32,ps2ParseSaveEntries})',{TextEncoder,TextDecoder});
+testFolderCards(ps2FolderApi).then(n=>assert.equal(n,10)).catch(error=>{console.error(error);process.exitCode=1;});
