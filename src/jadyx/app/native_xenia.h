@@ -54,8 +54,13 @@ inline int RunNativeXenia(const winrt::Windows::UI::Core::CoreWindow& window,
     std::wstring native_game;
     // Keep the close subscription alive across media resolution, boot and release.
     CoreWindow::Closed_revoker close;
+    CoreWindow::Activated_revoker activation;
     try {
         close = window.Closed(winrt::auto_revoke, [&](auto&&, auto&&) { closed = true; });
+        activation = window.Activated(winrt::auto_revoke, [&](auto&&, const WindowActivatedEventArgs& args) {
+            focused = args.WindowActivationState() != CoreWindowActivationState::Deactivated;
+            if (!focused) input_focus_lost = true;
+        });
         if (IsStoragePath(path)) {
             auto task = std::async(std::launch::async, [path] { return ResolveDirectExternalGame(path); });
             while (task.wait_for(std::chrono::milliseconds(0)) != std::future_status::ready) {
@@ -84,14 +89,16 @@ inline int RunNativeXenia(const winrt::Windows::UI::Core::CoreWindow& window,
     using Boot = int (*)(void*, const wchar_t*);
     using SetFrameLimit = int (*)(void*, uint32_t);
     using Tick = int (*)(void*, uint32_t, uint32_t, int);
+    using SetPaused = int (*)(void*, int);
     using Release = int (*)(void*);
     const auto version = reinterpret_cast<Version>(GetProcAddress(module, "uaibrain_xenia_core_abi_v1"));
     const auto create = reinterpret_cast<Create>(GetProcAddress(module, "uaibrain_xenia_core_create_v1"));
     const auto boot = reinterpret_cast<Boot>(GetProcAddress(module, "uaibrain_xenia_core_boot_v1"));
     const auto set_frame_limit = reinterpret_cast<SetFrameLimit>(GetProcAddress(module, "uaibrain_xenia_core_set_frame_limit_v1"));
     const auto tick = reinterpret_cast<Tick>(GetProcAddress(module, "uaibrain_xenia_core_tick_v1"));
+    const auto set_paused = reinterpret_cast<SetPaused>(GetProcAddress(module, "uaibrain_xenia_core_set_paused_v1"));
     const auto release = reinterpret_cast<Release>(GetProcAddress(module, "uaibrain_xenia_core_release_v1"));
-    if (!version || !create || !boot || !tick || !release) {
+    if (!version || !create || !boot || !tick || !release || !set_paused) {
         WriteDiag("Xenia: required ABI export missing");
         return NativeXeniaUnavailable;
     }
@@ -103,13 +110,7 @@ inline int RunNativeXenia(const winrt::Windows::UI::Core::CoreWindow& window,
     void* handle = nullptr;
     int result = 2;
     std::optional<PlaySession> history;
-    CoreWindow::Activated_revoker activation;
     try {
-        activation = window.Activated(winrt::auto_revoke, [&](auto&&, const WindowActivatedEventArgs& args) {
-            focused = args.WindowActivationState() != CoreWindowActivationState::Deactivated;
-            // Remember even a deactivate/reactivate pair delivered in one event pump.
-            if (!focused) input_focus_lost = true;
-        });
         const std::filesystem::path local{
             winrt::Windows::Storage::ApplicationData::Current().LocalFolder().Path().c_str()};
         const auto root = local / L"xenia";
@@ -154,6 +155,7 @@ inline int RunNativeXenia(const winrt::Windows::UI::Core::CoreWindow& window,
         }
         if (boot_result == 1) {
             bool saw_running = false;
+            bool guest_focus_paused = false;
             std::vector<Gamepad> released_pads;
             const auto chord = GamepadButtons::Menu | GamepadButtons::View;
             auto dispatcher = window.Dispatcher();
@@ -176,7 +178,7 @@ inline int RunNativeXenia(const winrt::Windows::UI::Core::CoreWindow& window,
                 // input or record play time after a close delivered by that pump.
                 if (closed) { result = 0; break; }
                 if (history) {
-                    try { history->Tick(state == 1 && focused); }
+                    try { history->Tick(state == 1 && focused && !guest_focus_paused); }
                     catch (...) { history.reset(); }
                 }
                 if (state < 0 || state > 2) {
@@ -188,6 +190,17 @@ inline int RunNativeXenia(const winrt::Windows::UI::Core::CoreWindow& window,
                     saw_running = true;
                     WriteDiag("Xenia: guest running (not first-frame proof)");
                     try { history.emplace(path, 0); } catch (...) {}
+                }
+                // Keep the actual guest CPU/audio/GPU paused while the host loses
+                // activation. A failed transition must not be reported as success.
+                if (state == 1 && guest_focus_paused != !focused) {
+                    const bool target_pause = !focused;
+                    if (set_paused(handle, target_pause ? 1 : 0) != 1) {
+                        WriteDiag("Xenia: guest focus pause/resume failed");
+                        break;
+                    }
+                    guest_focus_paused = target_pause;
+                    if (closed) { result = 0; break; }
                 }
                 // A disconnected controller must not terminate the guest.
                 // Require a fresh, focused release before accepting the exit chord.
