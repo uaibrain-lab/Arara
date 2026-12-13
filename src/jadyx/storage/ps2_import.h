@@ -10,6 +10,9 @@
 #include <string_view>
 #include <vector>
 #include <fileapifromapp.h>
+#include <set>
+#include <memory>
+#include "jadyx/mods/mod_archive.h"
 
 namespace Jadyx {
 // Structural screening only. The XBSX2 BIOS loader still performs its own
@@ -93,6 +96,99 @@ inline bool SamePs2ImportFile(const std::filesystem::path& a,const std::filesyst
     }
     return !stop.stop_requested();
 }
+// Folder-card backups use the existing archive engine. Limit the tree independently
+// of the compressed upload and never merge into a live card.
+inline constexpr std::uint64_t Ps2FolderBackupLimit=70ull*1024*1024;
+inline bool Ps2FolderPath(std::string_view path) {
+    if(path.size()>512||!Mods::SafeRelativePath(path))return false;
+    unsigned depth=0;
+    while(!path.empty()){
+        const auto slash=path.find('/');
+        const auto part=path.substr(0,slash);
+        if(++depth>12||part.empty()||part.size()>200||part.back()=='.'||part.back()==' '||
+           part.find_first_of("<>\"|?*")!=std::string_view::npos||
+           std::any_of(part.begin(),part.end(),[](unsigned char c){return c<32||c==127;}))return false;
+        std::string stem(part.substr(0,part.find('.')));
+        for(char& c:stem)if(c>='a'&&c<='z')c-=32;
+        if(stem=="CON"||stem=="PRN"||stem=="AUX"||stem=="NUL"||
+           (stem.size()==4&&(stem.starts_with("COM")||stem.starts_with("LPT"))&&stem[3]>='0'&&stem[3]<='9'))return false;
+        if(slash==std::string_view::npos)break;
+        path.remove_prefix(slash+1);
+    }
+    return true;
+}
+inline bool IsPs2FolderMarker(const std::filesystem::path& root){
+    std::error_code ec;
+    const auto marker=root/L"_pcsx2_superblock";
+    if(!std::filesystem::is_regular_file(marker,ec)||ec)return false;
+    const auto size=std::filesystem::file_size(marker,ec);
+    if(ec)return false;
+    if(size==0)return true; // native newly-created folder card
+    if(size!=8192)return false;
+    std::ifstream in(marker,std::ios::binary);
+    std::array<char,28> magic{};
+    return bool(in.read(magic.data(),magic.size()))&&std::string_view(magic.data(),magic.size())=="Sony PS2 Memory Card Format ";
+}
+inline std::string ImportPs2FolderBackup(const std::filesystem::path& source,const std::filesystem::path& local,
+        std::string filename,std::stop_token stop){
+    namespace fs=std::filesystem;
+    if(stop.stop_requested())return "interrupted";
+    if(filename.size()<5)return "file";
+    std::string lower=filename;for(char& c:lower)if(c>='A'&&c<='Z')c+=32;
+    if(!lower.ends_with(".zip"))return "file";
+    filename.resize(filename.size()-4);
+    if(!SafePs2CardName(filename))filename+=".ps2";
+    if(!SafePs2CardName(filename)||!Ps2FolderPath(filename))return "file";
+    std::vector<std::unique_ptr<Mods::ArchiveSource>> volumes;
+    auto archive=Mods::OpenFileSource(source);if(!archive)return "disk";
+    volumes.push_back(std::move(archive));
+    const auto listing=Mods::ListArchive(volumes,stop);
+    if(stop.stop_requested())return "interrupted";
+    if(listing.error!=Mods::ArchiveError::None||!listing.format.starts_with("ZIP")||
+       listing.items.empty()||listing.items.size()>4096)return "file";
+    std::vector<Mods::LayoutFile> files;
+    // Windows name comparisons are case-insensitive even for non-ASCII names.
+    const auto compare=[](const std::wstring& a,const std::wstring& b){
+        return CompareStringOrdinal(a.data(),static_cast<int>(a.size()),b.data(),static_cast<int>(b.size()),TRUE)==CSTR_LESS_THAN;
+    };
+    std::set<std::wstring,decltype(compare)> seen(compare),directories(compare);
+    bool marker=false;std::uint64_t total=0;
+    for(const auto& item:listing.items){
+        if(!Ps2FolderPath(item.path)||item.size>Ps2FolderBackupLimit-total)return "file";
+        const auto p=fs::path(std::u8string(item.path.begin(),item.path.end()));
+        auto key=p.generic_wstring();
+        std::wstring folded=key;for(auto& ch:folded)if(ch>=L'A'&&ch<=L'Z')ch+=32;
+        if(folded.ends_with(L".part")||!seen.insert(key).second||directories.contains(key))return "file";
+        for(auto parent=p.parent_path();!parent.empty();parent=parent.parent_path()){
+            auto dir=parent.generic_wstring();if(seen.contains(dir))return "file";directories.insert(std::move(dir));
+        }
+        if(item.path=="_pcsx2_superblock"){if(item.size!=0&&item.size!=8192)return "file";marker=true;}
+        total+=item.size;files.push_back({item.path,item.path,item.size});
+    }
+    if(!marker)return "file";
+    std::error_code ec;const auto root=local/L"memcards";
+    fs::create_directories(root,ec);if(ec)return "disk";
+    const auto target=root/fs::path(std::u8string(filename.begin(),filename.end()));
+    if(fs::exists(target,ec))return "exists";if(ec)return "disk";
+    fs::path stage;
+    for(unsigned n=0;n<256;++n){
+        const auto candidate=root/(L".jadyx-folder-import-"+std::to_wstring(n));
+        ec.clear();if(fs::create_directory(candidate,ec)){stage=candidate;break;}
+        if(ec&&ec!=std::errc::file_exists)return "disk";
+    }
+    if(stage.empty())return "disk";
+    struct Cleanup{fs::path path;~Cleanup(){std::error_code ignored;fs::remove_all(path,ignored);}} cleanup{stage};
+    const auto error=Mods::ExtractArchive(volumes,files,stage,Ps2FolderBackupLimit,stop);
+    if(stop.stop_requested())return "interrupted";
+    if(error!=Mods::ArchiveError::None||!IsPs2FolderMarker(stage))return "file";
+    for(const auto& file:files){
+        const auto p=stage/fs::path(std::u8string(file.to.begin(),file.to.end()));
+        if(!fs::is_regular_file(p,ec)||ec||fs::file_size(p,ec)!=file.size||ec)return "disk";
+    }
+    if(!MoveFileFromAppW(stage.c_str(),target.c_str()))return fs::exists(target,ec)?"exists":"disk";
+    return {};
+}
+
 inline std::string ImportPs2File(const std::filesystem::path& source, const std::filesystem::path& local,
         const std::string& filename, std::string_view kind, std::stop_token stop) {
     namespace fs = std::filesystem;
@@ -106,6 +202,10 @@ inline std::string ImportPs2File(const std::filesystem::path& source, const std:
     const auto size=fs::file_size(source,ec);
     if (ec) return "disk";
     const bool bios=kind=="ps2bios";
+    if(kind=="ps2card"){
+        auto lower=filename;for(char& ch:lower)if(ch>='A'&&ch<='Z')ch+=32;
+        if(lower.ends_with(".zip"))return ImportPs2FolderBackup(source,local,filename,stop);
+    }
     if(!bios && !SafePs2CardName(filename))return "file";
     if ((!bios && kind!="ps2card") || !(bios ? ScreenPs2Bios(source,size) : ScreenPs2Card(source,size))) return "file";
     if (stop.stop_requested()) return "interrupted";
