@@ -170,6 +170,18 @@ a.pill#nx-open{color:var(--canvas);background:var(--text);border-color:transpare
 @media(max-width:600px){.update-top{flex-direction:column}.steps li{gap:14px}.steps .actions>*{flex:1 1 100%;justify-content:center}}
 @media(max-width:420px){.brand img{width:36px;height:36px}.word{font-size:16px;letter-spacing:.3em}.caps,.link span{display:none}.link{padding:0 11px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+/* PS2 uses the same row, panel, action, drop-zone and typography tokens as the library. */
+.ps2-card-manager{margin-top:20px}
+.ps2-card-manager .items{margin:0}
+.ps2-card-manager .items>li{flex-wrap:wrap}
+.ps2-card-manager .ps2-save-detail{flex:1 0 100%;min-width:0;border-top:1px solid var(--line);padding-top:16px;margin-top:2px}
+.ps2-card-manager .ps2-save-detail .items{margin:12px 0 16px}
+.ps2-card-manager .ps2-save-detail .items li{background:var(--surface)}
+.ps2-card-manager .ps2-save-detail .drop{padding:24px 16px}
+.ps2-card-manager .ps2-save-detail .actions{margin-top:12px}
+.ps2-card-manager .ps2-save-detail .actions button{height:44px}
+#ps2-card-note:not(:empty){margin-top:12px;overflow-wrap:anywhere}
+@media(max-width:600px){.ps2-card-manager>.items>li>span{flex-basis:100%}.ps2-card-manager .row-actions{width:100%;flex-wrap:wrap}.ps2-card-manager .row-actions button{flex:1}}
 </style>
 <body><header class="bar"><div class="brand"><img src="/logo.png" alt="Jadyx" width="44" height="44"><span class="word">JADYX</span><span class="caps">Portal</span></div>
 <nav class="tabs" role="tablist"><button id="tab-games" role="tab" aria-selected="true">Games</button><button id="tab-amiibo" role="tab" aria-selected="false" hidden>Amiibo</button><button id="tab-nextendo" role="tab" aria-selected="false" hidden>Nextendo</button><button id="tab-system" role="tab" aria-selected="false">System</button></nav>
@@ -208,7 +220,7 @@ a.pill#nx-open{color:var(--canvas);background:var(--text);border-color:transpare
 <div class="panel" id="upload-panel" hidden><div class="panel-top"><p id="job" role="status" aria-live="polite"></p><span class="pct" id="percent"></span></div>
 <progress id="progress" max="1" value="0"></progress><div class="stats"><p id="confirmed"></p><p id="rate"></p><p id="eta"></p><p id="queue"></p></div></div></section>
 <section class="card" id="ps2-import" hidden><div class="head"><h2 id="ps2-import-title">PlayStation 2</h2><p id="ps2-import-hint">Set up your PS2 and add games without choosing folders.</p></div>
-<div class="panel"><h3 id="ps2-step-one">1. System setup</h3><p id="ps2-bios-status" role="status"></p><p id="ps2-cards-status"></p><div class="actions"><button id="ps2-choose-bios">Import BIOS</button><button id="ps2-choose-card">Import memory card</button><button id="ps2-cards-list">Export memory cards</button></div><div id="ps2-card-export" hidden><ul id="ps2-card-items"></ul><p id="ps2-card-note" role="status"></p></div></div>
+<div class="panel"><h3 id="ps2-step-one">1. System setup</h3><p id="ps2-bios-status" role="status"></p><p id="ps2-cards-status"></p><div class="actions"><button id="ps2-choose-bios">Import BIOS</button><button id="ps2-choose-card">Import memory card</button><button id="ps2-cards-list">Export memory cards</button></div><div id="ps2-card-export" class="ps2-card-manager" hidden><ul id="ps2-card-items" class="items"></ul><p id="ps2-card-note" role="status" aria-live="polite"></p></div></div>
 <div class="panel"><h3 id="ps2-step-two">2. Add your games</h3><p id="ps2-digital-hint">ISO and CHD files. No physical discs or folder selection.</p><div class="actions"><button id="ps2-add-games" class="primary">Add PS2 games</button></div></div>
 <div class="field"><label for="ps2-import-kind" id="ps2-kind-label">Type</label><select id="ps2-import-kind"><option value="ps2bios">BIOS</option><option value="ps2card">Memory card</option></select></div>
 <label class="drop"><input id="ps2-import-file" type="file" accept=".bin,.rom"><strong id="ps2-import-pick">Choose file</strong><span class="picked" id="ps2-picked"></span></label><div class="actions"><button class="primary" id="ps2-import-send">Import</button><button id="ps2-import-pause">Pause</button><button class="danger" id="ps2-import-discard">Discard partial</button></div><p id="ps2-import-note" role="status" aria-live="polite"></p><p id="ps2-import-rate"></p><p id="ps2-import-eta"></p></section>
@@ -1562,7 +1574,7 @@ function ps2SaveDownload(data,filename){
  setTimeout(()=>URL.revokeObjectURL(url),60000);
 }
 $('ps2-cards-list').addEventListener('click',async()=>{
- if(ps2ExportBusy)return;
+ if(ps2ExportBusy||contentRunning||running||systemRunning)return;
  const panel=$('ps2-card-export'),list=$('ps2-card-items'),note=$('ps2-card-note');
  if(!panel.hidden){panel.hidden=true;return;}
  panel.hidden=false;list.replaceChildren();note.textContent='';
@@ -1571,8 +1583,10 @@ $('ps2-cards-list').addEventListener('click',async()=>{
   if(!data.cards.length){note.textContent=pt?'Nenhum cartão em arquivo disponível.':es?'No hay tarjetas en archivo.':'No file-based cards available.';return;}
   for(const card of data.cards){
    const item=document.createElement('li'),label=document.createElement('span'),button=document.createElement('button');
-   label.textContent=card.name+' · '+size(card.bytes);
-   button.textContent=pt?'Baixar':es?'Descargar':'Download';
+   const title=document.createElement('b'),meta=document.createElement('small'),actions=document.createElement('div');
+   title.textContent=card.name;meta.textContent=size(card.bytes);label.append(title,meta);
+   actions.className='row-actions';
+   button.textContent=pt?'Exportar cartão':es?'Exportar tarjeta':'Export card';
    button.addEventListener('click',async()=>{
     if(ps2ExportBusy)return;
     ps2ExportBusy=true;button.disabled=true;note.textContent='';
@@ -1588,29 +1602,37 @@ $('ps2-cards-list').addEventListener('click',async()=>{
     finally{ps2ExportBusy=false;button.disabled=false;}
    });
    const manage=document.createElement('button'),panel=document.createElement('div');
-   manage.textContent=pt?'Saves':es?'Partidas':'Saves';panel.hidden=true;
+   manage.textContent=pt?'Gerenciar saves':es?'Gestionar partidas':'Manage saves';manage.setAttribute('aria-expanded','false');panel.className='ps2-save-detail';panel.hidden=true;
    manage.addEventListener('click',async()=>{
     if(ps2ExportBusy||contentRunning)return;
-    if(!panel.hidden){panel.hidden=true;return;}
+    if(!panel.hidden){panel.hidden=true;manage.setAttribute('aria-expanded','false');return;}
+    // Keep only one expanded card, just like the rest of the portal's detail views.
+    for(const detail of list.querySelectorAll('.ps2-save-detail'))detail.hidden=true;
+    for(const control of list.querySelectorAll('[aria-expanded]'))control.setAttribute('aria-expanded','false');
     ps2ExportBusy=true;manage.disabled=true;note.textContent='';
     try{
-     const editor=await ps2ReadCard(card);panel.replaceChildren();panel.hidden=false;
-     const names=editor.list();
-     if(!names.length){const empty=document.createElement('p');empty.textContent=pt?'Nenhum save.':es?'Sin partidas.':'No saves.';panel.append(empty);}
+     const editor=await ps2ReadCard(card);panel.replaceChildren();panel.hidden=false;manage.setAttribute('aria-expanded','true');
+     const names=editor.list(),heading=document.createElement('h3'),saves=document.createElement('ul');
+     heading.textContent=pt?'Saves ('+names.length+')':es?'Partidas ('+names.length+')':'Saves ('+names.length+')';
+     saves.className='items';panel.append(heading,saves);
+     if(!names.length){const empty=document.createElement('li');empty.className='empty';empty.textContent=pt?'Nenhum save.':es?'Sin partidas.':'No saves.';saves.append(empty);}
      for(const name of names){
-      const row=document.createElement('div'),title=document.createElement('span'),exportSave=document.createElement('button');
-      title.textContent=name;exportSave.textContent=pt?'Exportar .psu':es?'Exportar .psu':'Export .psu';
+      const row=document.createElement('li'),title=document.createElement('span'),exportSave=document.createElement('button');
+      const saveName=document.createElement('b');saveName.textContent=name;title.append(saveName);exportSave.textContent=pt?'Exportar':es?'Exportar':'Export';
       exportSave.addEventListener('click',async()=>{
        if(ps2ExportBusy||contentRunning)return;
        ps2ExportBusy=true;exportSave.disabled=true;
        try{const current=await ps2ReadCard(card);ps2SaveDownload(current.exportPsu(name),name.replace(/[^a-zA-Z0-9._-]/g,'_')+'.psu');}
        catch(error){note.textContent=ps2EditError(error);}
        finally{ps2ExportBusy=false;exportSave.disabled=false;}
-      });row.append(title,exportSave);panel.append(row);
+      });row.append(title,exportSave);saves.append(row);
      }
-     const input=document.createElement('input'),add=document.createElement('button'),hint=document.createElement('p');
-     input.type='file';input.accept='.psu,.sps,.xps,.max,.cbs';add.textContent=pt?'Importar save':es?'Importar partida':'Import save';
-     hint.textContent=pt?'Cria uma cópia do cartão com o novo save. O original permanece intacto.':es?'Crea una copia de la tarjeta con la partida nueva. El original no cambia.':'Creates a copy of the card with the new save. The original stays intact.';
+     const input=document.createElement('input'),add=document.createElement('button'),hint=document.createElement('p'),drop=document.createElement('label'),pick=document.createElement('strong'),formats=document.createElement('span'),pickedName=document.createElement('span'),buttons=document.createElement('div');
+     input.type='file';input.accept='.psu,.sps,.xps,.max,.cbs';add.textContent=pt?'Importar save':es?'Importar partida':'Import save';add.className='primary';add.disabled=true;
+     drop.className='drop';pick.textContent=pt?'Selecionar save':es?'Seleccionar partida':'Choose save';formats.textContent='PSU, MAX, CBS, SPS, XPS';pickedName.className='picked';buttons.className='actions';
+     input.addEventListener('change',()=>{const selected=input.files[0];pickedName.textContent=selected?selected.name:'';add.disabled=!selected;});
+     drop.append(input,pick,formats,pickedName);buttons.append(add);
+     hint.textContent=pt?'O cartão original será preservado.':es?'Se conservará la tarjeta original.':'The original card will be preserved.';
      add.addEventListener('click',async()=>{
       const save=input.files[0],pending=state.content||{};
       if(!save||ps2ExportBusy||running||contentRunning||systemRunning||state.system?.busy||state.transfer?.busy)return;
@@ -1630,15 +1652,15 @@ $('ps2-cards-list').addEventListener('click',async()=>{
        const target={key:'content',base:'/api/v1/content/uploads',tag:'ps2card',metadata:{kind:'ps2card'},rate:'ps2-import-rate',eta:'ps2-import-eta'};
        $('ps2-import-kind').value='ps2card';
        await sendFile(output,filename,target);
-       if(!stopped){note.textContent=(pt?'Cartão criado. Selecione no perfil do jogo: ':es?'Tarjeta creada. Selecciona en el perfil del juego: ':'Card created. Select it in the game profile: ')+filename;input.value='';}
+       if(!stopped){note.textContent=(pt?'Cartão criado. Selecione no perfil do jogo: ':es?'Tarjeta creada. Selecciona en el perfil del juego: ':'Card created. Select it in the game profile: ')+filename;input.value='';pickedName.textContent='';}
       }catch(error){note.textContent=ps2EditError(error);}
-      finally{ps2ExportBusy=false;contentRunning=false;currentXHR=null;add.disabled=false;try{await refresh();}catch{}render();}
+      finally{ps2ExportBusy=false;contentRunning=false;currentXHR=null;add.disabled=!input.files[0];try{await refresh();}catch{}render();}
      });
-     panel.append(hint,input,add);
-    }catch(error){panel.hidden=true;note.textContent=ps2EditError(error);}
+     panel.append(drop,buttons,hint);
+    }catch(error){panel.hidden=true;manage.setAttribute('aria-expanded','false');note.textContent=ps2EditError(error);}
     finally{ps2ExportBusy=false;manage.disabled=false;}
    });
-   item.append(label,button,manage,panel);list.append(item);
+   actions.append(button,manage);item.append(label,actions,panel);list.append(item);
   }
  }catch(error){note.textContent=libraryReason(error);}
 });
