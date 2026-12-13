@@ -1,0 +1,7 @@
+# Arara profile avatar selection
+
+Eight original, deterministic 256x256 presets use the same shape data in the TV picker and persisted RGBA asset. The profile ID is pinned while browsing. Controller D-pad moves through the grid; A selects, B cancels; bottom tile opens the existing paired portal. No duplicate profile database.
+
+The portal accepts JPG/PNG/WebP locally in the browser, offers a circular preview and zoom/horizontal/vertical crop. It sends only opaque RGBA 256x256 bytes over the existing paired session. The server stages exactly one avatar for the active profile; no browser approval route. The host must show ReviewAvatar() image and target name, confirm serial locally while idle, then call ApproveAvatar or RejectAvatar on its serial worker. SelectPresetAvatar uses the existing Store image and avatar APIs. Disconnect cancels pending upload; profile change invalidates approval. Import/export uses existing backup asset storage.
+
+Remaining host integration: wire ProfilePage actions and D-pad to the actual library route, register ProfilePortal via SetProfiles, open paired portal from AvatarAction::portal (require the selected profile active), draw staged review and handle A/B with serial, refresh snapshots and preloaded assets after commit, preserve identity on engine launch. No game session may start before pending review is cancelled and portal workers joined. No app build or console validation performed.

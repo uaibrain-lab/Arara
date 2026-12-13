@@ -133,6 +133,10 @@ struct PortalProfiles {
     std::function<bool(std::string_view)> cancel;
     std::function<PortalProfileStatus()> status;
     std::function<void()> disconnect;
+    // Only a fixed 256x256 RGBA image crosses HTTP; no encoded file or path.
+    std::function<bool(std::string_view,std::string_view)> stage_avatar;
+    std::function<bool(std::string_view)> cancel_avatar;
+    std::function<std::string()> avatar_phase;
 };
 struct PortalNextendo {
     std::function<std::string()> sign_in_url;                     ///< "" when no sign-in waits

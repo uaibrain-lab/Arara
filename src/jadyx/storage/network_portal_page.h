@@ -255,6 +255,16 @@ a.pill#nx-open{color:var(--canvas);background:var(--text);border-color:transpare
 <div class="actions"><button class="primary" id="nx-send"></button></div></div></li>
 </ol><p id="nx-note" role="status" aria-live="polite"></p></section></div>
 <div class="view" id="view-profiles" hidden><section class="card"><h1 id="profile-title">Profiles</h1><p id="profile-intro"></p>
+<article class="sub" id="profile-avatar-pane" hidden>
+<h2 id="avatar-title">Profile photo</h2><p id="avatar-intro"></p>
+<div style="display:flex;gap:24px;flex-wrap:wrap;align-items:center">
+<canvas id="avatar-preview" width="256" height="256" style="width:160px;height:160px;border-radius:50%;background:#25282c;max-width:100%"></canvas>
+<div style="flex:1;min-width:180px"><label class="drop"><input type="file" id="avatar-file" accept="image/jpeg,image/png,image/webp"><strong id="avatar-pick">Choose photo</strong></label>
+<label for="avatar-zoom" id="avatar-zoom-label">Zoom</label><input id="avatar-zoom" type="range" min="1" max="3" step="0.05" value="1" style="width:100%">
+<label for="avatar-x" id="avatar-x-label">Horizontal</label><input id="avatar-x" type="range" min="0" max="100" value="50" style="width:100%">
+<label for="avatar-y" id="avatar-y-label">Vertical</label><input id="avatar-y" type="range" min="0" max="100" value="50" style="width:100%"></div></div>
+<div class="actions"><button class="primary" id="avatar-send" disabled>Send photo</button><button id="avatar-cancel" disabled>Cancel</button></div>
+<p id="avatar-note" role="status" aria-live="polite"></p></article>
 <div class="actions"><button class="primary" id="profile-export">Export active profile</button></div>
 <label class="drop"><input type="file" accept=".araraprofile" id="profile-file"><strong id="profile-pick">Choose profile backup</strong></label>
 <div class="actions"><button class="primary" id="profile-import">Send backup</button><button id="profile-cancel">Cancel</button></div>
@@ -374,6 +384,62 @@ const profileWords=pt?{title:'Perfis',intro:'Exporte conquistas, imagens e hist�
 es?{title:'Perfiles',intro:'Exporta logros, imágenes e historial. Las partidas y Pulse son independientes.',download:'Exportar perfil activo',pick:'Seleccionar copia',send:'Enviar copia',cancel:'Cancelar',review:'Confirma la restauración en la consola.',complete:'Perfil restaurado.',failed:'Copia rechazada. Comprueba el archivo.',receiving:'Enviando…',applying:'Restaurando…',idle:'',choose:'Selecciona una copia de hasta 64 MiB.'}:
 {title:'Profiles',intro:'Export achievements, images and history. Saves and Pulse are separate.',download:'Export active profile',pick:'Choose backup',send:'Send backup',cancel:'Cancel',review:'Confirm the restore on your console.',complete:'Profile restored.',failed:'Backup refused. Check the file.',receiving:'Sending…',applying:'Restoring…',idle:'',choose:'Choose a backup up to 64 MiB.'};
 for(const [id,key] of [['tab-profiles','title'],['profile-title','title'],['profile-intro','intro'],['profile-export','download'],['profile-pick','pick'],['profile-import','send'],['profile-cancel','cancel']])$(id).textContent=profileWords[key];
+const avatarWords=pt?{title:'Foto de perfil',intro:'Escolha e ajuste a foto. Confirme no Arara para aplicar ao perfil ativo.',pick:'Escolher foto',zoom:'Zoom',x:'Horizontal',y:'Vertical',send:'Enviar foto',cancel:'Cancelar',review:'Confirme a foto no console.',complete:'Foto atualizada.',failed:'Não foi possível enviar a foto.',invalid:'Escolha JPG, PNG ou WebP de até 10 MB.'}:es?{title:'Foto de perfil',intro:'Ajusta la foto y confirma en Arara para aplicarla al perfil activo.',pick:'Elegir foto',zoom:'Zoom',x:'Horizontal',y:'Vertical',send:'Enviar foto',cancel:'Cancelar',review:'Confirma la foto en la consola.',complete:'Foto actualizada.',failed:'No se pudo enviar la foto.',invalid:'Elige JPG, PNG o WebP de hasta 10 MB.'}:{title:'Profile photo',intro:'Choose and crop a photo. Confirm on Arara to apply to the active profile.',pick:'Choose photo',zoom:'Zoom',x:'Horizontal',y:'Vertical',send:'Send photo',cancel:'Cancel',review:'Confirm the photo on your console.',complete:'Photo updated.',failed:'Could not send photo.',invalid:'Choose a JPG, PNG or WebP up to 10 MB.'};
+for(const [id,key] of [['avatar-title','title'],['avatar-intro','intro'],['avatar-pick','pick'],['avatar-zoom-label','zoom'],['avatar-x-label','x'],['avatar-y-label','y'],['avatar-send','send'],['avatar-cancel','cancel']])$(id).textContent=avatarWords[key];
+let avatarBitmap=null,avatarBusy=false,avatarPhase='idle',avatarGeneration=0;
+function drawAvatar(){
+ const ctx=$('avatar-preview').getContext('2d',{willReadFrequently:true});
+ ctx.fillStyle='#25282c';ctx.fillRect(0,0,256,256);
+ if(!avatarBitmap)return;
+ const z=Number($('avatar-zoom').value),side=Math.min(avatarBitmap.width,avatarBitmap.height)/z;
+ const x=(avatarBitmap.width-side)*Number($('avatar-x').value)/100;
+ const y=(avatarBitmap.height-side)*Number($('avatar-y').value)/100;
+ ctx.drawImage(avatarBitmap,x,y,side,side,0,0,256,256);
+}
+function renderAvatar(){
+ $('profile-avatar-pane').hidden=!state.profile_avatar||!session;
+ $('avatar-send').disabled=avatarBusy||!avatarBitmap||avatarPhase==='review';
+ $('avatar-cancel').disabled=avatarBusy||avatarPhase!=='review';
+}
+$('avatar-file').addEventListener('change',async()=>{
+ const gen=++avatarGeneration;const file=$('avatar-file').files[0];
+ if(avatarBitmap){avatarBitmap.close();avatarBitmap=null;}drawAvatar();renderAvatar();
+ if(!file)return;
+ if(file.size>10*1048576||!['image/jpeg','image/png','image/webp'].includes(file.type)){$('avatar-note').textContent=avatarWords.invalid;return;}
+ try{
+  const image=await createImageBitmap(file,{imageOrientation:'from-image'});
+  if(gen!==avatarGeneration){image.close();return;}
+  if(!image.width||!image.height||image.width*image.height>40000000){image.close();throw Error('dimensions');}
+  avatarBitmap=image;$('avatar-zoom').value=1;$('avatar-x').value=50;$('avatar-y').value=50;
+  $('avatar-note').textContent='';drawAvatar();
+ }catch{if(gen===avatarGeneration)$('avatar-note').textContent=avatarWords.invalid;}
+ renderAvatar();
+});
+for(const id of ['avatar-zoom','avatar-x','avatar-y'])$(id).addEventListener('input',drawAvatar);
+$('avatar-send').addEventListener('click',async()=>{
+ if(avatarBusy||!avatarBitmap||avatarPhase==='review')return;
+ avatarBusy=true;renderAvatar();
+ try{
+  drawAvatar();const data=$('avatar-preview').getContext('2d').getImageData(0,0,256,256).data;
+  await api('/api/v1/profiles/avatar',{method:'POST',headers:{'Content-Type':'application/octet-stream'},body:data});
+  avatarPhase='review';$('avatar-note').textContent=avatarWords.review;
+ }catch{$('avatar-note').textContent=avatarWords.failed;}
+ finally{avatarBusy=false;renderAvatar();}
+});
+$('avatar-cancel').addEventListener('click',async()=>{
+ if(avatarBusy)return;avatarBusy=true;renderAvatar();
+ try{await api('/api/v1/profiles/avatar',{method:'DELETE'});avatarPhase='idle';$('avatar-note').textContent='';}
+ catch{$('avatar-note').textContent=avatarWords.failed;}
+ finally{avatarBusy=false;renderAvatar();}
+});
+async function refreshAvatar(){
+ if(!session||!state.profile_avatar||avatarBusy)return;
+ try{
+  const next=(await(await api('/api/v1/profiles/avatar')).json()).phase;
+  if(next!==avatarPhase){avatarPhase=next;$('avatar-note').textContent=avatarWords[next]||'';}
+  renderAvatar();
+ }catch{}
+}
 let profileBusy=false,profileState={};
 function renderProfiles(){
  $('tab-profiles').hidden=!session||!state.profiles;
@@ -384,10 +450,11 @@ function renderProfiles(){
  $('profile-cancel').disabled=profileBusy||!['receiving','review','failed'].includes(profileState.phase);
  $('profile-progress').value=profileState.total?Math.min(1,profileState.received/profileState.total):0;
  $('profile-note').textContent=profileWords[profileState.phase]||'';
+ renderAvatar();
 }
 async function refreshProfiles(){
  if(!session||!state.profiles)return;
- try{profileState=await(await api('/api/v1/profiles/status')).json();renderProfiles();}catch{}
+ try{profileState=await(await api('/api/v1/profiles/status')).json();renderProfiles();await refreshAvatar();}catch{}
 }
 $('profile-export').addEventListener('click',async()=>{
  if(profileBusy)return;profileBusy=true;renderProfiles();

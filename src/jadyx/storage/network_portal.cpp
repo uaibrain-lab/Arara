@@ -609,6 +609,7 @@ struct NetworkPortal::Impl {
                 {"uploads", bool(upload)}, {"transfer", upload ? UploadJson(upload->Snapshot()) : Json::object()},
                 {"library", bool(library.games)}, {"amiibo", bool(amiibo.list)},
                 {"profiles", bool(profiles.export_active)&&bool(profiles.status)},
+                {"profile_avatar", bool(profiles.stage_avatar)&&bool(profiles.avatar_phase)},
                 {"nextendo", nextendo.sign_in_url ? !nextendo.sign_in_url().empty() : false},
                 {"content", content ? UploadJson(content->Snapshot()) : Json::object()},
                 {"install", InstallJson()},
@@ -813,6 +814,26 @@ struct NetworkPortal::Impl {
         server->Get("/api/v1/profiles/status",[this,auth](const auto& req,auto& res){
             std::lock_guard lock{mutex};if(!auth(req,res))return;
             try{auto s=profiles.status();Reply(res,200,{{"phase",s.phase},{"received",s.received},{"total",s.total},{"error",s.error}});}
+            catch(...){Reply(res,500,{{"error","profile"}});}
+        });
+        server->Get("/api/v1/profiles/avatar",[this,auth](const auto& req,auto& res){
+            std::lock_guard lock{mutex};if(!auth(req,res))return;
+            if(!profiles.avatar_phase){Reply(res,503,{{"error","unavailable"}});return;}
+            try{Reply(res,200,{{"phase",profiles.avatar_phase()}});}
+            catch(...){Reply(res,500,{{"error","profile"}});}
+        });
+        server->Post("/api/v1/profiles/avatar",[this,auth](const auto& req,auto& res){
+            std::lock_guard admission_lock{admission};
+            std::lock_guard lock{mutex};if(!auth(req,res))return;
+            if(!profiles.stage_avatar){Reply(res,503,{{"error","unavailable"}});return;}
+            if(req.body.size()!=256u*256u*4u){Reply(res,400,{{"error","length"}});return;}
+            try{if(!profiles.stage_avatar(session,req.body)){Reply(res,409,{{"error","busy"}});return;}res.status=204;}
+            catch(...){Reply(res,500,{{"error","profile"}});}
+        });
+        server->Delete("/api/v1/profiles/avatar",[this,auth](const auto& req,auto& res){
+            std::lock_guard lock{mutex};if(!auth(req,res))return;
+            if(!profiles.cancel_avatar){Reply(res,503,{{"error","unavailable"}});return;}
+            try{if(!profiles.cancel_avatar(session)){Reply(res,409,{{"error","busy"}});return;}res.status=204;}
             catch(...){Reply(res,500,{{"error","profile"}});}
         });
         server->Get("/api/v1/profiles/export",[this,auth](const auto& req,auto& res){
