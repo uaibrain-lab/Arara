@@ -1653,23 +1653,111 @@ struct Ps2UsbBindingInfo {
 };
 using Ps2UsbBindings=std::map<std::size_t,Ps2UsbBindingInfo>;
 inline constexpr std::array<std::string_view,6> Ps2SystemBanks{"System","Network","USB","Hotkeys","Achievements","USBBindings"};
-inline bool Ps2RowVisible(const Ps2Row& row, Ps2Page page, unsigned pad, unsigned macro, unsigned system_bank = 0) {
+// Presentation-only groups. Preserve every Ps2Rows index and persisted key.
+inline constexpr unsigned Ps2GraphicsBankCount=6;
+inline constexpr unsigned Ps2GraphicsBank(std::string_view key) {
+    if (key=="Resolution" ||
+        key=="Aspect" ||
+        key=="FMVAspectRatioSwitch" ||
+        key=="Vsync" ||
+        key=="UseVSyncForTiming" ||
+        key=="SyncToHostRefreshRate" ||
+        key=="Widescreen" ||
+        key=="NoInterlace" ||
+        key=="IntegerScale" ||
+        key=="ScreenOffsets" ||
+        key=="Overscan" ||
+        key=="StretchY" ||
+        key=="CropLeft" ||
+        key=="CropTop" ||
+        key=="CropRight" ||
+        key=="CropBottom") return 0;
+    if (key=="TextureFilter" ||
+        key=="PresentFilter" ||
+        key=="Deinterlace" ||
+        key=="Dither" ||
+        key=="BlendAccuracy" ||
+        key=="CAS" ||
+        key=="CASSharpness" ||
+        key=="Anisotropy" ||
+        key=="FXAA" ||
+        key=="AA1" ||
+        key=="AccurateAlpha" ||
+        key=="pcrtc_antiblur" ||
+        key=="ShadeBoost" ||
+        key=="ShadeBoost_Brightness" ||
+        key=="ShadeBoost_Contrast" ||
+        key=="ShadeBoost_Gamma" ||
+        key=="ShadeBoost_Saturation" ||
+        key=="TVShader" ||
+        key=="TriFilterIndex") return 1;
+    if (key=="SoftwareMipmaps" ||
+        key=="HardwareMipmaps" ||
+        key=="TexturePreload" ||
+        key=="SkipDuplicate" ||
+        key=="VsyncQueueSize" ||
+        key=="extrathreads" ||
+        key=="HWROV" ||
+        key=="HWDownloadMode" ||
+        key=="DisableShaderCache" ||
+        key=="DisableVertexShaderExpand" ||
+        key=="DisableFramebufferFetch") return 2;
+    if (key=="ShowFPS" ||
+        key=="ShowSpeed" ||
+        key=="ShowVPS" ||
+        key=="ShowResolution" ||
+        key=="ShowCPU" ||
+        key=="ShowGPU" ||
+        key=="ShowIndicators" ||
+        key=="OsdBoldText" ||
+        key=="OsdShowVersion" ||
+        key=="OsdShowHardwareInfo" ||
+        key=="OsdShowGSStats" ||
+        key=="OsdShowGPUDebug" ||
+        key=="OsdShowGPUStats" ||
+        key=="OsdShowFrameTimes" ||
+        key=="OsdShowSettings" ||
+        key=="OsdshowPatches" ||
+        key=="OsdShowInputs" ||
+        key=="OsdShowVideoCapture" ||
+        key=="OsdShowInputRec" ||
+        key=="OsdShowTextureReplacements" ||
+        key=="OsdMessagesPos" ||
+        key=="OsdPerformancePos" ||
+        key=="OsdScale" ||
+        key=="OsdMargin") return 3;
+    if (key=="OrganizeScreenshotsByGame" ||
+        key=="OrganizeVideoCaptureByGame" ||
+        key=="LoadTextureReplacements" ||
+        key=="LoadTextureReplacementsAsync" ||
+        key=="PrecacheTextureReplacements" ||
+        key=="DumpReplaceableTextures" ||
+        key=="DumpReplaceableMipmaps" ||
+        key=="DumpTexturesWithFMVActive" ||
+        key=="ScreenshotSize" ||
+        key=="ScreenshotFormat" ||
+        key=="ScreenshotQuality" ||
+        key=="GSDumpCompression") return 4;
+    return 5; // Advanced / compatibility: every other native graphics setting.
+}
+inline bool Ps2RowVisible(const Ps2Row& row, Ps2Page page, unsigned pad, unsigned macro, unsigned system_bank = 0, unsigned graphics_bank = Ps2GraphicsBankCount) {
     return row.page == page && (row.pad == 0 || row.pad == pad) &&
+        (page != Ps2Page::Graphics || graphics_bank >= Ps2GraphicsBankCount || Ps2GraphicsBank(row.key)==graphics_bank) &&
         (page != Ps2Page::Controls || row.type == Ps2Value::MacroBank || row.macro == macro) &&
         (page != Ps2Page::System || (system_bank < Ps2SystemBanks.size() && row.section == Ps2SystemBanks[system_bank]));
 }
 inline bool Ps2RowAvailable(std::size_t index,const Ps2UsbBindings* bindings) {
     return Ps2Rows[index].type!=Ps2Value::UsbBinding || (bindings && bindings->contains(index));
 }
-inline std::size_t Ps2RowCount(Ps2Page page, unsigned pad = 1, unsigned macro = 0, unsigned system_bank = 0,const Ps2UsbBindings* bindings=nullptr) {
+inline std::size_t Ps2RowCount(Ps2Page page, unsigned pad = 1, unsigned macro = 0, unsigned system_bank = 0,const Ps2UsbBindings* bindings=nullptr, unsigned graphics_bank=Ps2GraphicsBankCount) {
     std::size_t n=0;
     for(std::size_t k=0;k<Ps2Rows.size();++k)
-        if(Ps2RowVisible(Ps2Rows[k],page,pad,macro,system_bank) && Ps2RowAvailable(k,bindings)) ++n;
+        if(Ps2RowVisible(Ps2Rows[k],page,pad,macro,system_bank,graphics_bank) && Ps2RowAvailable(k,bindings)) ++n;
     return n;
 }
-inline std::size_t Ps2RowIndex(Ps2Page page, std::size_t row, unsigned pad = 1, unsigned macro = 0, unsigned system_bank = 0,const Ps2UsbBindings* bindings=nullptr) {
+inline std::size_t Ps2RowIndex(Ps2Page page, std::size_t row, unsigned pad = 1, unsigned macro = 0, unsigned system_bank = 0,const Ps2UsbBindings* bindings=nullptr, unsigned graphics_bank=Ps2GraphicsBankCount) {
     for (std::size_t n = 0; n < Ps2Rows.size(); ++n)
-        if (Ps2RowVisible(Ps2Rows[n], page, pad, macro, system_bank) && Ps2RowAvailable(n,bindings) && row-- == 0) return n;
+        if (Ps2RowVisible(Ps2Rows[n], page, pad, macro, system_bank, graphics_bank) && Ps2RowAvailable(n,bindings) && row-- == 0) return n;
     return Ps2Rows.size();
 }
 inline bool SafePs2Filename(std::string_view name) {

@@ -343,7 +343,7 @@ bool LibrarySession::PressGameOptions(float x, float y) {
             if (game_options.gow3 && GameOptions(game_options.foreign, game_options.ps2, game_options.gow3)[game_options.selected] == GameOption::Gow3Graphics && target.index < 4) {
                 game_options.gow3_graphics_row = target.index; actions |= Play;
             } else if (const auto page = Ps2OptionPage(GameOptions(game_options.foreign, game_options.ps2, game_options.gow3)[game_options.selected]);
-                page && target.index < Ps2RowCount(*page, game_options.ps2_pad_port, game_options.ps2_macro_bank, game_options.ps2_system_bank)) {
+                page && target.index < Ps2RowCount(*page, game_options.ps2_pad_port, game_options.ps2_macro_bank, game_options.ps2_system_bank,&game_options.ps2_usb_bindings,game_options.ps2_graphics_bank)) {
                 game_options.ps2_graphics_row = target.index; actions |= Play;
             } else if (game_options.page == GameOption::Mods && mod_session) {
                 const auto count = mods_page.tab == Mods::ModsTab::Installed ?

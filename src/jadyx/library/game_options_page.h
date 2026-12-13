@@ -146,6 +146,7 @@ struct GameOptionsPage {
     unsigned ps2_pad_port{1};
     unsigned ps2_macro_bank{};
     unsigned ps2_system_bank{};
+    unsigned ps2_graphics_bank{};
     unsigned ps2_card_create_type{};
     unsigned ps2_hdd_create_type{};
     std::size_t ps2_backup_card_index{};

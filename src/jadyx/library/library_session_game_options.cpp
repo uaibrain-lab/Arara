@@ -755,6 +755,13 @@ void LibrarySession::HandlePlainOption(TimePoint now) {
             dirty = true;
             return;
         }
+        if (*page == Ps2Page::Graphics && (actions & (PreviousManagerTab | NextManagerTab))) {
+            game_options.ps2_graphics_bank = (game_options.ps2_graphics_bank +
+                ((actions & PreviousManagerTab) ? Ps2GraphicsBankCount-1 : 1)) % Ps2GraphicsBankCount;
+            game_options.ps2_graphics_row=0;
+            dirty=true;
+            return;
+        }
         if (*page == Ps2Page::System && (actions & (PreviousManagerTab | NextManagerTab))) {
             game_options.ps2_system_bank = (game_options.ps2_system_bank + ((actions & PreviousManagerTab) ? 5 : 1)) % 6;
             game_options.ps2_graphics_row = 0;
@@ -768,14 +775,14 @@ void LibrarySession::HandlePlainOption(TimePoint now) {
             dirty = true;
             return;
         }
-        const auto count = Ps2RowCount(*page, game_options.ps2_pad_port, game_options.ps2_macro_bank, game_options.ps2_system_bank,&game_options.ps2_usb_bindings);
+        const auto count = Ps2RowCount(*page, game_options.ps2_pad_port, game_options.ps2_macro_bank, game_options.ps2_system_bank,&game_options.ps2_usb_bindings,game_options.ps2_graphics_bank);
         if (count == 0) return;
         auto& row = game_options.ps2_graphics_row;
         if (row >= count) row = 0;
         if (actions & Up) row = (row + count - 1) % count;
         else if (actions & Down) row = (row + 1) % count;
         if (actions & (Play | Left | Right)) {
-            const auto type = Ps2Rows[Ps2RowIndex(*page, row, game_options.ps2_pad_port, game_options.ps2_macro_bank, game_options.ps2_system_bank,&game_options.ps2_usb_bindings)].type;
+            const auto type = Ps2Rows[Ps2RowIndex(*page, row, game_options.ps2_pad_port, game_options.ps2_macro_bank, game_options.ps2_system_bank,&game_options.ps2_usb_bindings,game_options.ps2_graphics_bank)].type;
             if (type == Ps2Value::CreateCard) {
                 if (actions & (Left | Right)) {
                     game_options.ps2_card_create_type = (game_options.ps2_card_create_type + ((actions & Left) ? 5 : 1)) % 6;
@@ -837,7 +844,7 @@ void LibrarySession::HandlePlainOption(TimePoint now) {
                 return;
             }
             auto next = game_options.ps2_graphics;
-            const auto index = Ps2RowIndex(*page, row, game_options.ps2_pad_port, game_options.ps2_macro_bank, game_options.ps2_system_bank,&game_options.ps2_usb_bindings);
+            const auto index = Ps2RowIndex(*page, row, game_options.ps2_pad_port, game_options.ps2_macro_bank, game_options.ps2_system_bank,&game_options.ps2_usb_bindings,game_options.ps2_graphics_bank);
             if (Ps2Rows[index].type == Ps2Value::File) {
                 const std::string_view section = Ps2Rows[index].section;
                 const auto& files = section == "Network" ? game_options.ps2_hdd_files :

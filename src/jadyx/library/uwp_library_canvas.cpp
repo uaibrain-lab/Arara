@@ -3105,10 +3105,16 @@ private:
                 Type(pt ? pt_titles[n] : en_titles[n], TypeRole::HeadlineMedium, 132, 232, 1056, Palette::Text);
                 const auto scope = view.page.ps2_per_game ? (pt ? L"PS2 · este jogo · Y/R: global" : L"PS2 · this game · Y/R: global") :
                     (pt ? L"PS2 · global · Y/R: este jogo" : L"PS2 · global · Y/R: this game");
-                const auto count = Ps2RowCount(*page, view.page.ps2_pad_port, view.page.ps2_macro_bank, view.page.ps2_system_bank,&view.page.ps2_usb_bindings);
+                const auto count = Ps2RowCount(*page, view.page.ps2_pad_port, view.page.ps2_macro_bank, view.page.ps2_system_bank,&view.page.ps2_usb_bindings,view.page.ps2_graphics_bank);
                 std::wstring scope_label = view.page.ps2_settings_loaded ?
                     std::wstring{scope} + L"  ·  " + std::to_wstring(view.page.ps2_graphics_row + 1) + L"/" + std::to_wstring(count) :
                     (pt ? L"Falha ao ler perfil · Y/R: tentar novamente" : L"Profile read failed · Y/R: retry");
+                if (*page == Ps2Page::Graphics) {
+                    constexpr std::array en{L"Display",L"Image quality",L"Performance",L"On-screen display",L"Textures and captures",L"Advanced"};
+                    constexpr std::array br{L"Tela e resolução",L"Qualidade de imagem",L"Desempenho",L"Indicadores na tela",L"Texturas e capturas",L"Avançado"};
+                    scope_label += L"  ·  LT/RT: ";
+                    scope_label += (pt ? br : en)[view.page.ps2_graphics_bank];
+                }
                 if (*page == Ps2Page::Controls) {
                     constexpr std::array ports{L"1A",L"2A",L"1B",L"1C",L"1D",L"2B",L"2C",L"2D"};
                     scope_label += L"  ·  LT/RT: ";
@@ -3127,11 +3133,14 @@ private:
                 constexpr std::size_t visible = 5;
                 const auto first = view.page.ps2_graphics_row >= visible ? view.page.ps2_graphics_row-visible+1 : 0;
                 for (std::size_t index = first; index < count && index < first+visible; ++index) {
-                    const auto k = Ps2RowIndex(*page, index, view.page.ps2_pad_port, view.page.ps2_macro_bank, view.page.ps2_system_bank,&view.page.ps2_usb_bindings);
+                    const auto k = Ps2RowIndex(*page, index, view.page.ps2_pad_port, view.page.ps2_macro_bank, view.page.ps2_system_bank,&view.page.ps2_usb_bindings,view.page.ps2_graphics_bank);
                     const auto& row = Ps2Rows[k];
                     const float y = 300 + static_cast<float>(index-first) * 56;
                     const bool active = index == view.page.ps2_graphics_row;
-                    Round(80, y, 1120, 48, 12, active ? Palette::RowActive : Palette::Surface);
+                    if(active) FocusGlow(80,y,1120,48,12,1);
+                    Round(80, y, 1120, 48, 12, active ? Palette::RowActive : Palette::Canvas,active?0.95f:0.48f);
+                    Outline(80.5f,y+0.5f,1119,47,11.5f,0xffffff,active?0.15f:0.04f);
+                    if(active) Round(83,y+10,3,28,1.5f,Palette::Accent);
                     if(row.type==Ps2Value::UsbBinding)
                         Type(view.page.ps2_usb_bindings.at(k).label,TypeRole::BodyLarge,100,y+10,720,Palette::Text);
                     else Type(pt ? row.pt : row.en, TypeRole::BodyLarge, 100, y + 10, 720, Palette::Text);
@@ -3169,10 +3178,14 @@ private:
                         }
                     }
                     else if (!view.page.ps2_settings_loaded) value = L"—";
-                    Type(value, TypeRole::BodyLarge, 840, y + 10, 336,
-                         Palette::Text, 1, TextAlign::Center);
+                    if(row.type==Ps2Value::Toggle && view.page.ps2_settings_loaded && settings.values[k]>=0) {
+                        Type(value,TypeRole::LabelLarge,840,y+13,262,Palette::TextSecondary,1,TextAlign::Trailing);
+                        Switch(1124,y+10,settings.values[k]!=0,active);
+                    } else Type(value, TypeRole::BodyLarge, 840, y + 10, 336,
+                         Palette::Text, 1, TextAlign::Trailing);
                     AddHit(80, y, 1120, 48, LibraryHit::ManagerRow, index);
                 }
+                if(count>visible) ScrollIndicator(1208,300,272,first,visible,count);
                 Prompt(PromptKey(Navigation::Play).letters, Palette::Text, Tr(T::Change), 80, 590);
             } else if (option == GameOption::Favorite) {
                 const auto& source = game.source_name;
