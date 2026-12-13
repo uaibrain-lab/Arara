@@ -484,3 +484,11 @@ async function navigationScenario(language){
 function delay(){return new Promise(resolve=>setImmediate(resolve));}
 // What the page touches on any element beyond its own fields.
 function dom(){return{style:{},dataset:{},classList:{add(){},remove(){},toggle(){},contains:()=>false},setAttribute(){},removeAttribute(){},focus(){},append(){},replaceChildren(){},querySelector:()=>null};}
+
+// PS2 cards are downloaded through the authenticated API, not an unprotected link.
+assert.ok(header.includes('id="ps2-cards-list"'));
+assert.ok(header.includes("api('/api/v1/ps2/cards')"));
+assert.ok(header.includes("api('/api/v1/ps2/card?name='+encodeURIComponent(card.name))"));
+assert.ok(header.includes('blob.size!==card.bytes'));
+assert.ok(header.includes('link.download=card.name'));
+assert.ok(header.includes("'.ps2,.mcd,.mc2,.mcr,.bin'"));
