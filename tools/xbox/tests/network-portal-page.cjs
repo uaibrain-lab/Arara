@@ -548,3 +548,41 @@ function testPs2CardEditor(editor){
 const ps2EditorSource=script.slice(script.indexOf('function ps2CardEditor('),script.indexOf('let ps2ExportBusy=false;'));
 const ps2Editor=vm.runInNewContext(ps2EditorSource+'\nps2CardEditor');
 assert.equal(testPs2CardEditor(ps2Editor),22);
+
+/* MAX and CodeBreaker fixture checks: independent arithmetic encoder and Node zlib. */
+function encodeLzariTokens(tokens){
+ const N=314,Q1=32768,Q2=65536,Q3=98304,Q4=131072;
+ const chars=Array.from({length:N+1},(_,i)=>i-1),freq=Array(N+1).fill(1),cum=Array.from({length:N+1},(_,i)=>N-i),pos=Array(4097).fill(0);freq[0]=0;
+ for(let i=4096;i>0;i--)pos[i-1]=pos[i]+Math.floor(10000/(200+i));
+ let low=0,high=Q4,shifts=0,bits=[];
+ const emit=b=>{bits.push(b);while(shifts>0){bits.push(b^1);shifts--;}};
+ function encode(s,t){const range=high-low;high=low+Math.floor(range*t[s-1]/t[0]);low+=Math.floor(range*t[s]/t[0]);
+ for(;;){if(high<=Q2)emit(0);else if(low>=Q2){emit(1);low-=Q2;high-=Q2;}else if(low>=Q1&&high<=Q3){shifts++;low-=Q1;high-=Q1;}else break;low*=2;high*=2;}}
+ for(const token of tokens){const ch=Array.isArray(token)?253+token[0]:token,s=chars.indexOf(ch);encode(s,cum);
+  if(cum[0]>=Q1-1){cum[N]=0;for(let i=N;i>0;i--){freq[i]=Math.floor((freq[i]+1)/2);cum[i-1]=cum[i]+freq[i];}}
+  let n=s;while(n>1&&freq[n-1]===freq[s])n--;[chars[n],chars[s]]=[chars[s],chars[n]];freq[n]++;for(let i=0;i<n;i++)cum[i]++;
+  if(Array.isArray(token))encode(token[1]+1,pos);
+ }
+ shifts++;emit(low<Q1?0:1);const out=new Uint8Array(Math.ceil(bits.length/8));bits.forEach((b,i)=>out[i>>3]|=b<<(7-i%8));return out;
+}
+const ps2Codecs=vm.runInNewContext(ps2EditorSource+'\n({ps2LzariDecode,ps2MaxToPsuParts,ps2PartsToPsu,ps2SaveCrc32,ps2NormalizeSave,ps2CbsToPsuParts})',{Blob,DecompressionStream});
+assert.equal(Buffer.from(ps2Codecs.ps2LzariDecode(encodeLzariTokens([65,66,67,[6,2]]),9)).toString(),'ABCABCABC');
+assert.equal(Buffer.from(ps2Codecs.ps2LzariDecode(encodeLzariTokens([[60,0]]),60)).toString(),' '.repeat(60));
+assert.equal(ps2Codecs.ps2SaveCrc32(Buffer.from('123456789')),0xcbf43926);
+const maxBody=new Uint8Array(40);new DataView(maxBody.buffer).setUint32(0,4,true);maxBody.set(Buffer.from('data'),4);maxBody.set([1,2,3,4],36);
+const maxCompressed=encodeLzariTokens([...maxBody]),maxSave=new Uint8Array(92+maxCompressed.length),maxView=new DataView(maxSave.buffer);
+maxSave.set(Buffer.from('Ps2PowerSave'));maxSave.set(Buffer.from('BASLUS-12345'),16);maxView.setUint32(80,maxCompressed.length+4,true);maxView.setUint32(84,1,true);maxView.setUint32(88,40,true);maxSave.set(maxCompressed,92);maxView.setUint32(12,ps2Codecs.ps2SaveCrc32(maxSave,12,16),true);
+assert.equal(ps2Codecs.ps2PartsToPsu(ps2Codecs.ps2MaxToPsuParts(maxSave)).slice(2048,2052).join(),'1,2,3,4');
+maxSave[maxSave.length-1]^=1;assert.throws(()=>ps2Codecs.ps2MaxToPsuParts(maxSave),/ps2_save_format/);
+(async()=>{
+ const body=Buffer.alloc(68);body.writeUInt32LE(4,16);body.writeUInt16LE(0x8417,20);body.write('data',32);body.set([5,6,7,8],64);
+ const compressed=require('node:zlib').deflateSync(body);
+ // Same published CodeBreaker permutation as mymc; independent Node fixture producer.
+ const key=Uint8Array.from(script.match(/const state=new Uint8Array\(\[([0-9,]+)\]\),encrypted/)[1].split(',').map(Number));
+ let j=0;for(let k=0;k<compressed.length;k++){const i=(k+1)&255;j=(j+key[i])&255;[key[i],key[j]]=[key[j],key[i]];compressed[k]^=key[(key[i]+key[j])&255];}
+ const save=Buffer.alloc(124+compressed.length);save.write('CFU\0');save.writeUInt32LE(124,8);save.writeUInt32LE(68,12);save.writeUInt32LE(compressed.length,16);save.write('BASLUS-12345',20);save.writeUInt32LE(0x8427,76);compressed.copy(save,124);
+ assert.equal((await ps2Codecs.ps2NormalizeSave(save)).slice(2048,2052).join(),'5,6,7,8');
+ save.writeUInt32LE(67,12);await assert.rejects(()=>ps2Codecs.ps2NormalizeSave(save),/ps2_save_format/);
+})().catch(error=>{console.error(error);process.exitCode=1;});
+assert.ok(header.includes('class="ps2-card-manager"'));
+assert.ok(script.includes("actions.className='row-actions'")&&script.includes("drop.className='drop'")&&script.includes("add.className='primary'"));
