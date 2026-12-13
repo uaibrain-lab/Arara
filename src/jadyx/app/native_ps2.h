@@ -172,6 +172,10 @@ inline int RunNativePs2(const winrt::Windows::UI::Core::CoreWindow& window,
             bool menu_open = false;
             bool quick_settings = false;
             unsigned quick_bank=0;
+            // The command IDs remain stable across the ABI. Only their presentation changes.
+            constexpr int pause_groups[6][6]={{0,1,11,14,3,5},{1,2,10,9},{11,7,8},{14,15,13},{3,4,12},{5,6}};
+            constexpr int pause_lengths[6]={6,4,3,3,3,2};
+            unsigned pause_category=0;
             unsigned detail_page=0, detail_offset=0, rank_offset=0;
             bool rank_entries=false, rank_top=false;
             auto rank_refresh=Clock::now();
@@ -190,7 +194,7 @@ inline int RunNativePs2(const winrt::Windows::UI::Core::CoreWindow& window,
                     (static_cast<uint32_t>(slot) << 4) | (static_cast<uint32_t>(notice) << 8) |
                     (language << 11) | (quick_settings ? (1u << 14) : 0u) |
                     (detail_page << 15) | (quick_settings ? (quick_bank<<17) : rank_entries && detail_page==3 ?
-                        ((1u<<31) | (rank_top?(1u<<30):0u) | ((detail_offset&255u)<<17) | ((rank_offset&31u)<<25)) : (detail_offset << 17))) : 0u;
+                        ((1u<<31) | (rank_top?(1u<<30):0u) | ((detail_offset&255u)<<17) | ((rank_offset&31u)<<25)) : detail_page ? (detail_offset << 17) : (pause_category << 17))) : 0u;
                 if (!menu_overlay(snapshot)) WriteDiag("PS2: menu overlay rejected");
             };
             const auto submit = [&](int command, int argument = -1) {
@@ -340,6 +344,7 @@ inline int RunNativePs2(const winrt::Windows::UI::Core::CoreWindow& window,
                             menu_open = true;
                             quick_settings = false;
                             quick_bank=0;
+                            pause_category=0;
                             detail_page=detail_offset=rank_offset=0;
                             rank_entries=rank_top=false;
                             selected = 0;
@@ -384,6 +389,11 @@ inline int RunNativePs2(const winrt::Windows::UI::Core::CoreWindow& window,
                             quick_settings = false; selected = 11; notice = 0; refresh_menu();
                             continue;
                         }
+                        if (!quick_settings && !detail_page && pause_category && !confirm && !chord_edge && pressed(GamepadButtons::B)) {
+                            selected=pause_groups[0][pause_category];
+                            pause_category=0; notice=0; refresh_menu();
+                            continue;
+                        }
                         if (chord_edge || pressed(GamepadButtons::B)) {
                             if (confirm && !chord_edge) {
                                 confirm = false;
@@ -398,19 +408,31 @@ inline int RunNativePs2(const winrt::Windows::UI::Core::CoreWindow& window,
                             quick_bank=(quick_bank+(pressed(GamepadButtons::LeftShoulder)?2u:1u))%3u;
                             selected=0;confirm=false;notice=0;refresh_menu();
                         } else if (pressed(GamepadButtons::DPadUp) || pressed(GamepadButtons::DPadDown)) {
-                            const int count = quick_settings ? (quick_bank==1?14:12) : 16;
-                            selected = (selected + (pressed(GamepadButtons::DPadUp) ? count - 1 : 1)) % count;
+                            const int count = quick_settings ? (quick_bank==1?14:12) : pause_lengths[pause_category];
+                            const int delta=pressed(GamepadButtons::DPadUp)?count-1:1;
+                            if(quick_settings) selected=(selected+delta)%count;
+                            else {
+                                int index=0;
+                                for(int i=0;i<count;++i) if(pause_groups[pause_category][i]==selected) index=i;
+                                selected=pause_groups[pause_category][(index+delta)%count];
+                            }
                             confirm = false; notice = 0; refresh_menu();
                         } else if (quick_settings && (pressed(GamepadButtons::A) || pressed(GamepadButtons::DPadLeft) || pressed(GamepadButtons::DPadRight))) {
                             if (selected == 0) {
                                 if (pressed(GamepadButtons::A)) { quick_settings = false; selected = 11; notice = 0; refresh_menu(); }
                             } else submit(UAIBRAIN_PS2_MENU_ADJUST_SETTING, (static_cast<int>(quick_bank)*16+selected)*2 + (pressed(GamepadButtons::DPadLeft) ? 0 : 1));
-                        } else if (!quick_settings && (selected == 1 || selected == 2 || selected == 10) &&
+                        } else if (!quick_settings && pause_category==1 && (selected == 1 || selected == 2 || selected == 10) &&
                                    (pressed(GamepadButtons::DPadLeft) || pressed(GamepadButtons::DPadRight))) {
                             slot = 1 + ((slot - 1 + (pressed(GamepadButtons::DPadLeft) ? 9 : 1)) % 10);
                             confirm = false; notice = 0; refresh_menu();
                         } else if (pressed(GamepadButtons::A)) {
                             if (quick_settings) continue;
+                            if (!pause_category && selected!=0) {
+                                for(unsigned i=1;i<6;++i) if(pause_groups[0][i]==selected) {
+                                    pause_category=i;selected=pause_groups[i][0];break;
+                                }
+                                confirm=false;notice=0;refresh_menu();continue;
+                            }
                             if (selected == 0) request_resume();
                             else if (selected == 11) { quick_settings = true; quick_bank=0; selected = 0; notice = 0; refresh_menu(); }
                             else if (selected >= 13 && selected <= 15) { detail_page=static_cast<unsigned>(selected-12); detail_offset=0; notice=0; refresh_menu(); }
