@@ -3,29 +3,21 @@
 name: Native PS2 integration
 on:
   push:
-    branches: [feature/universal-hub]
-    paths:
-      - '.github/workflows/ps2-integration.yml'
-      - 'tools/xbox/package-appx.ps1'
-      - 'tools/xbox/stage-embedded-ps2.py'
-      - 'src/jadyx/app/native_ps2.h'
-      - 'src/jadyx/app/ps2_embedded_core_v2.h'
-      - 'src/jadyx/**'
-      - 'CMakeLists.txt'
-      - 'src/**/CMakeLists.txt'
-      - '.github/workflows/build.yml'
-  workflow_dispatch:
-    inputs:
-      package:
-        description: 'Explicitly authorized APPX packaging'
-        type: boolean
-        default: false
+    branches: [feature/arara-ps2-final-review-20261213]
 permissions:
   contents: read
 concurrency:
   group: native-ps2-${{ github.ref }}
   cancel-in-progress: true
 jobs:
+  browser-tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: node tools/xbox/tests/network-portal-page.cjs
   host:
     uses: ./.github/workflows/build.yml
     with:
@@ -82,101 +74,5 @@ jobs:
         with:
           name: ps2-runtime
           path: ps2-stage/
-          if-no-files-found: error
-          retention-days: 7
-  package:
-    if: ${{ github.event_name == 'workflow_dispatch' && inputs.package == true }}
-    name: Single-package integration
-    needs: [host, ps2]
-    runs-on: windows-2025
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - uses: actions/checkout@v7
-        with:
-          repository: uaibrain-lab/XBSX2test
-          ref: 056cba9f9c7967aacdb5fb23ea24643e9e2de8ea
-          path: _ps2-source
-          persist-credentials: false
-      - uses: actions/download-artifact@v8
-        with:
-          name: jadyx-build
-          path: build-uwp/bin
-      - uses: actions/download-artifact@v8
-        with:
-          name: spirv-to-dxil
-          path: mesa-out
-      - uses: actions/download-artifact@v8
-        with:
-          name: ps2-runtime
-          path: ps2-runtime
-      - name: Pack with the existing Jadyx identity
-        id: pack
-        shell: powershell
-        env:
-          JADYX_PFX_BASE64: ${{ secrets.JADYX_PFX_BASE64 }}
-          JADYX_PFX_PASSWORD: ${{ secrets.JADYX_PFX_PASSWORD }}
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $pfx = Join-Path $env:RUNNER_TEMP 'jadyx-ps2.pfx'
-          $signed = [bool]($env:JADYX_PFX_BASE64 -and $env:JADYX_PFX_PASSWORD)
-          $packArgs = @{
-            Library = $true
-            RequireShaders = $true
-            Ps2RuntimeDir = (Resolve-Path ps2-runtime).Path
-            Ps2ForkSourceDir = (Resolve-Path _ps2-source).Path
-            SpirvToDxil = (Resolve-Path mesa-out/spirv_to_dxil.dll).Path
-          }
-          try {
-            if ($signed) {
-              [IO.File]::WriteAllBytes($pfx,[Convert]::FromBase64String(($env:JADYX_PFX_BASE64 -replace '[^A-Za-z0-9+/=]','')))
-              $packArgs.PfxPath = $pfx
-            } else {
-              Write-Warning 'Original signing credentials unavailable; producing an unsigned development package only.'
-              $packArgs.Unsigned = $true
-            }
-            & tools/xbox/package-appx.ps1 @packArgs
-            if (!(Test-Path build-uwp/package/jadyx.appx -PathType Leaf)) { throw 'APPX missing' }
-            if (!(Test-Path build-uwp/package/layout/uaibrain_ps2_embedded.dll -PathType Leaf)) { throw 'Native PS2 DLL missing from layout' }
-            Add-Type -AssemblyName System.IO.Compression.FileSystem
-            $archive = [IO.Compression.ZipFile]::OpenRead((Resolve-Path build-uwp/package/jadyx.appx).Path)
-            try {
-              foreach ($entry in @('AppxManifest.xml','uaibrain_ps2_embedded.dll','resources.pri')) {
-                if (!$archive.GetEntry($entry)) { throw "APPX entry missing: $entry" }
-              }
-              if ([bool]$archive.GetEntry('AppxSignature.p7x') -ne $signed) {
-                throw 'APPX signature presence does not match the requested packaging mode'
-              }
-            } finally { $archive.Dispose() }
-            if ($signed) {
-              if (!(Test-Path build-uwp/package/jadyx.cer -PathType Leaf)) { throw 'Signer certificate missing' }
-              'signed=true' | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
-              Write-Host 'JADYX_PS2_ONE_APPX_BUILD_OK: Xbox gameplay validation pending'
-            } else {
-              'signed=false' | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
-              Write-Host 'JADYX_PS2_UNSIGNED_APPX_OK: local signing and Xbox validation pending'
-            }
-          } finally {
-            Remove-Item -LiteralPath $pfx -Force -ErrorAction SilentlyContinue
-          }
-      - uses: actions/upload-artifact@v7
-        if: steps.pack.outputs.signed == 'true'
-        with:
-          name: jadyx-ps2-test-appx
-          path: |
-            build-uwp/package/jadyx.appx
-            build-uwp/package/jadyx.cer
-            build-uwp/package/Microsoft.VCLibs.x64.14.00.appx
-          if-no-files-found: error
-          retention-days: 7
-      - uses: actions/upload-artifact@v7
-        if: steps.pack.outputs.signed == 'false'
-        with:
-          name: jadyx-ps2-unsigned-appx
-          path: |
-            build-uwp/package/jadyx.appx
-            build-uwp/package/Microsoft.VCLibs.x64.14.00.appx
           if-no-files-found: error
           retention-days: 7
