@@ -178,6 +178,8 @@ a.pill#nx-open{color:var(--canvas);background:var(--text);border-color:transpare
 .ps2-card-manager .ps2-save-detail .items{margin:12px 0 16px}
 .ps2-card-manager .ps2-save-detail .items li{background:var(--surface)}
 .ps2-card-manager .ps2-save-detail .drop{padding:24px 16px}
+.ps2-card-capacity{display:block;width:100%;height:6px;margin:10px 0 16px;border:0;border-radius:999px;overflow:hidden;background:var(--graphite);accent-color:var(--cyan)}
+.ps2-card-capacity::-webkit-progress-bar{background:var(--graphite)}.ps2-card-capacity::-webkit-progress-value{background:var(--cyan);border-radius:999px}.ps2-card-capacity::-moz-progress-bar{background:var(--cyan)}
 .ps2-card-manager .ps2-save-detail .actions{margin-top:12px}
 .ps2-card-manager .ps2-save-detail .actions button{height:44px}
 #ps2-card-note:not(:empty){margin-top:12px;overflow-wrap:anywhere}
@@ -1419,6 +1421,38 @@ function ps2CardEditor(input) {
  function list(){
   const result=[];for(let i=2;i<rootData.length/512;i++){const e=entry(rootData,i);if(dir(e))result.push(name(e));}return result;
  }
+ function space(){
+  let available=0;for(let i=1;i<usable;i++)if(get(i)===free&&!owners.has(i))available++;
+  return {free:available*1024,total:usable*1024};
+ }
+ function details(){
+  const records=[];
+  for(let i=2;i<rootCount;i++){
+   const d=entry(rootData,i);if(!dir(d))continue;
+   const id=name(d),count=u32(d,4),data=readData(chain(u32(d,16),ceil(count,2)),count*512);
+   let title='',size=ceil(count,2)*1024,files=0;
+   for(let j=2;j<count;j++){
+    const e=entry(data,j);if(!exists(e))continue;
+    if(!file(e))continue;
+    const len=u32(e,4);size+=ceil(len,1024)*1024;files++;
+    if(name(e).toLowerCase()!=='icon.sys'||len<260||len>4096)continue;
+    const icon=readData(chain(u32(e,16),ceil(len,1024)),len);
+    if(String.fromCharCode(...icon.subarray(0,4))!=='PS2D')continue;
+    // icon.sys: 192-byte header, 68-byte Shift-JIS title.
+    const raw=icon.subarray(192,260),zero=raw.indexOf(0),line=raw.subarray(0,zero<0?raw.length:zero);
+    try{title=new TextDecoder('shift_jis',{fatal:true}).decode(line).replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g,' ').replace(/\s+/g,' ').trim();}
+    catch{title='';}
+   }
+   const date=d.subarray(24,32),year=u16(date,6),month=date[5],day=date[4];
+   let modified='';
+   if(year>=1999&&year<=2100&&month>=1&&month<=12&&day>=1&&day<=31&&date[1]<60&&date[2]<60&&date[3]<24){
+    const dt=new Date(Date.UTC(year,month-1,day,date[3],date[2],date[1]));
+    if(dt.getUTCMonth()===month-1&&dt.getUTCDate()===day)modified=dt.toISOString().slice(0,10);
+   }
+   records.push({id,title:title||id,bytes:size,files,modified});
+  }
+  return records.sort((a,b)=>a.title.localeCompare(b.title)||a.id.localeCompare(b.id));
+ }
  function exportPsu(n){
   let d;for(let i=2;i<rootData.length/512;i++){const e=entry(rootData,i);if(dir(e)&&name(e)===n)d=e.slice();}
   if(!d)fail('ps2_save_format');
@@ -1464,7 +1498,7 @@ function ps2CardEditor(input) {
   // Return a snapshot, never the caller's input. Reopen before publication.
   return {bytes:bytes.slice(),name:n};
  }
- return {list,exportPsu,importPsu};
+ return {list,details,space,exportPsu,importPsu};
 }
 // Save codecs based on mymc (Ross Ridge) and Haruhiko Okumura's LZARI.
 // All decoded sizes are bounded by the maximum supported PS2 card.
@@ -1662,13 +1696,16 @@ $('ps2-cards-list').addEventListener('click',async()=>{
     ps2ExportBusy=true;manage.disabled=true;note.textContent='';
     try{
      const editor=await ps2ReadCard(card);panel.replaceChildren();panel.hidden=false;manage.setAttribute('aria-expanded','true');
-     const names=editor.list(),heading=document.createElement('h3'),saves=document.createElement('ul');
-     heading.textContent=pt?'Saves ('+names.length+')':es?'Partidas ('+names.length+')':'Saves ('+names.length+')';
-     saves.className='items';panel.append(heading,saves);
-     if(!names.length){const empty=document.createElement('li');empty.className='empty';empty.textContent=pt?'Nenhum save.':es?'Sin partidas.':'No saves.';saves.append(empty);}
-     for(const name of names){
-      const row=document.createElement('li'),title=document.createElement('span'),exportSave=document.createElement('button');
-      const saveName=document.createElement('b');saveName.textContent=name;title.append(saveName);exportSave.textContent=pt?'Exportar':es?'Exportar':'Export';
+     const records=editor.details(),heading=document.createElement('h3'),saves=document.createElement('ul'),capacity=document.createElement('p'),meter=document.createElement('progress');
+     heading.textContent=pt?'Saves ('+records.length+')':es?'Partidas ('+records.length+')':'Saves ('+records.length+')';
+     const space=editor.space();capacity.textContent=size(space.free)+(pt?' livres de ':es?' libres de ':' free of ')+size(space.total);
+     meter.max=space.total;meter.value=space.total-space.free;meter.setAttribute('aria-label',capacity.textContent);meter.className='ps2-card-capacity';
+     saves.className='items';panel.append(heading,capacity,meter,saves);
+     if(!records.length){const empty=document.createElement('li');empty.className='empty';empty.textContent=pt?'Nenhum save.':es?'Sin partidas.':'No saves.';saves.append(empty);}
+     for(const record of records){
+      const name=record.id,row=document.createElement('li'),title=document.createElement('span'),exportSave=document.createElement('button');
+      const saveName=document.createElement('b'),saveMeta=document.createElement('small');
+      saveName.textContent=record.title;saveMeta.textContent=[record.title===name?'':name,size(record.bytes),record.modified?new Intl.DateTimeFormat(pt?'pt-BR':es?'es':'en',{timeZone:'UTC',dateStyle:'medium'}).format(new Date(record.modified+'T00:00:00Z')):''].filter(Boolean).join(' · ');title.append(saveName,saveMeta);exportSave.textContent=pt?'Exportar':es?'Exportar':'Export';
       exportSave.addEventListener('click',async()=>{
        if(ps2ExportBusy||contentRunning)return;
        ps2ExportBusy=true;exportSave.disabled=true;
