@@ -821,6 +821,79 @@ struct NetworkPortal::Impl {
 
     void LibraryRoutes() {
         // Read-only views. Ids are parsed here; the callbacks never see browser text.
+        server->Get("/api/v1/ps2/cards", [this](const auto&, auto& response) {
+            if(!upload||ps2_local_root.empty()){Reply(response,503,{{"error","unavailable"}});return;}
+            try {
+                namespace fs=std::filesystem;
+                auto files=Json::array();
+                const auto root=ps2_local_root/L"memcards";
+                std::error_code ec;
+                if(fs::exists(root,ec)){
+                    for(fs::directory_iterator it(root,ec),end;!ec&&it!=end;it.increment(ec)){
+                        std::error_code entry_error;
+                        if(!it->is_regular_file(entry_error)||entry_error)continue;
+                        const auto name8=it->path().filename().u8string();
+                        const std::string name(name8.begin(),name8.end());
+                        const auto bytes=it->file_size(entry_error);
+                        if(!entry_error&&SafePs2CardName(name)&&Ps2CardSize(bytes))
+                            files.push_back({{"name",name},{"bytes",bytes}});
+                    }
+                }
+                if(ec){Reply(response,500,{{"error","disk"}});return;}
+                Reply(response,200,{{"cards",std::move(files)}});
+            }catch(...){Reply(response,500,{{"error","disk"}});}
+        });
+        server->Get("/api/v1/ps2/card", [this](const auto& request, auto& response) {
+            if(!upload||ps2_local_root.empty()){Reply(response,503,{{"error","unavailable"}});return;}
+            const auto name=request.get_param_value("name");
+            if(request.get_param_value_count("name")!=1||!SafePs2CardName(name)){
+                Reply(response,400,{{"error","file"}});return;
+            }
+            std::lock_guard admission_lock{admission};
+            if(RemovalActive()||(content&&content->Snapshot().busy)){
+                Reply(response,409,{{"error","busy"}});return;
+            }
+            try {
+                const auto path=ps2_local_root/L"memcards"/std::filesystem::path(std::u8string(name.begin(),name.end()));
+                struct Reader{
+                    HANDLE handle{INVALID_HANDLE_VALUE};
+                    std::mutex mutex;
+                    ~Reader(){if(handle!=INVALID_HANDLE_VALUE)CloseHandle(handle);}
+                    bool Send(std::size_t offset,std::size_t length,httplib::DataSink& sink){
+                        std::lock_guard lock(mutex);
+                        LARGE_INTEGER at{};at.QuadPart=offset;
+                        if(!SetFilePointerEx(handle,at,nullptr,FILE_BEGIN))return false;
+                        std::array<char,65536> buffer{};
+                        while(length){
+                            const auto count=static_cast<DWORD>(std::min(length,buffer.size()));
+                            DWORD received=0;
+                            if(!ReadFile(handle,buffer.data(),count,&received,nullptr)||received!=count||!sink.write(buffer.data(),received))return false;
+                            length-=received;
+                        }
+                        return true;
+                    }
+                };
+                const auto reader=std::make_shared<Reader>();
+                // Refuse an active card: hold a read-only handle denying writes/deletion
+                // for the entire transfer, including any HTTP range requests.
+                reader->handle=CreateFileFromAppW(path.c_str(),GENERIC_READ,FILE_SHARE_READ,nullptr,
+                    OPEN_EXISTING,FILE_FLAG_OPEN_REPARSE_POINT,nullptr);
+                if(reader->handle==INVALID_HANDLE_VALUE){
+                    Reply(response,GetLastError()==ERROR_SHARING_VIOLATION?409:404,{{"error",GetLastError()==ERROR_SHARING_VIOLATION?"busy":"missing"}});return;
+                }
+                FILE_STANDARD_INFO info{};FILE_BASIC_INFO basic{};
+                if(!GetFileInformationByHandleEx(reader->handle,FileStandardInfo,&info,sizeof(info))||
+                   !GetFileInformationByHandleEx(reader->handle,FileBasicInfo,&basic,sizeof(basic))||
+                   info.Directory||(basic.FileAttributes&FILE_ATTRIBUTE_REPARSE_POINT)||info.EndOfFile.QuadPart<0||
+                   !Ps2CardSize(static_cast<std::uintmax_t>(info.EndOfFile.QuadPart))){
+                    Reply(response,400,{{"error","file"}});return;
+                }
+                response.set_header("Cache-Control","no-store");
+                response.set_header("Content-Disposition","attachment; filename=\"memory-card.ps2\"");
+                response.set_content_provider(static_cast<std::size_t>(info.EndOfFile.QuadPart),"application/octet-stream",
+                    [reader](std::size_t offset,std::size_t length,httplib::DataSink& sink){return reader->Send(offset,length,sink);});
+            }catch(...){Reply(response,500,{{"error","disk"}});}
+        });
         server->Get("/api/v1/library", [this](const auto&, auto& response) {
             if (!library.games) { Reply(response, 503, {{"error", "unavailable"}}); return; }
             try {
