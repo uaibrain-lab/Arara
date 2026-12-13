@@ -1221,9 +1221,59 @@ $('ps2-cards-list').textContent=pt?'Gerenciar memory cards':es?'Gestionar tarjet
 // PS2 on-card filesystem and EMS/PSU layout based on Ross Ridge's public-domain mymc:
 // https://github.com/ps2dev/mymc (ps2mc.py, ps2mc_dir.py, ps2mc_ecc.py, ps2save.py).
 // Deliberately runs in the paired browser; no Python, native executable or external service.
+// Format only an entirely erased PS2 image. Geometry follows mymc's formatter.
+function ps2PrepareBlankCard(input){
+ const original=new Uint8Array(input);
+ const choices=[8192,16384,32768,65536];
+ let clusters=choices.find(n=>original.length===n*1024||original.length===n*1056);
+ if(!clusters||!original.every(n=>n===255))return original;
+ const stride=original.length===clusters*1056?528:512;
+ const bytes=new Uint8Array(original.length),view=b=>new DataView(b.buffer,b.byteOffset,b.byteLength);
+ const u16=(b,o,n)=>view(b).setUint16(o,n,true),u32=(b,o,n)=>view(b).setUint32(o,n,true);
+ const fatCount=Math.ceil((clusters-10)/256),ifcCount=Math.ceil(fatCount/256),offset=8+ifcCount+fatCount;
+ const good1=clusters/8-1,good2=good1-1,usable=good2*8-offset;
+ const parity=new Uint8Array(256),column=new Uint8Array(256),masks=[85,51,15,0,170,204,240];
+ for(let i=1;i<256;i++)parity[i]=parity[i>>1]^(i&1);
+ for(let i=0;i<256;i++)for(let j=0;j<7;j++)column[i]|=parity[i&masks[j]]<<j;
+ function pageWrite(index,page){
+  const at=index*stride;bytes.set(page,at);
+  if(stride===528)for(let k=0;k<4;k++){
+   let c=119,l=127,r=127;
+   for(let i=0;i<128;i++){const n=page[k*128+i];c^=column[n];if(parity[n]){l^=~i;r^=i;}}
+   bytes.set([c,l&127,r],at+512+k*3);
+  }
+ }
+ function clusterWrite(index,b){pageWrite(index*2,b.subarray(0,512));pageWrite(index*2+1,b.subarray(512));}
+ if(stride===528){
+  const spare=new Uint8Array(16);for(let i=0;i<4;i++)spare.set([119,127,127],i*3);
+  for(let p=0;p<clusters*2;p++)bytes.set(spare,p*stride+512);
+ }
+ const sb=new Uint8Array(1024);
+ sb.set(Array.from('Sony PS2 Memory Card Format ',c=>c.charCodeAt(0)));sb.set(Array.from('1.2.0.0',c=>c.charCodeAt(0)),28);
+ u16(sb,40,512);u16(sb,42,2);u16(sb,44,16);u16(sb,46,0xff00);u32(sb,48,clusters);u32(sb,52,offset);u32(sb,56,usable);
+ u32(sb,60,0);u32(sb,64,good1);u32(sb,68,good2);
+ for(let i=0;i<ifcCount;i++)u32(sb,80+4*i,8+i);
+ for(let i=0;i<32;i++)u32(sb,208+4*i,0xffffffff);
+ sb[336]=2;sb[337]=0x2b;clusterWrite(0,sb);
+ for(let i=0;i<ifcCount;i++){
+  const b=new Uint8Array(1024);b.fill(255);
+  for(let j=0;j<256&&i*256+j<fatCount;j++)u32(b,j*4,8+ifcCount+i*256+j);
+  clusterWrite(8+i,b);
+ }
+ for(let i=0;i<fatCount;i++){
+  const b=new Uint8Array(1024);
+  for(let j=0;j<256;j++){const n=i*256+j;u32(b,j*4,n===0||n>=usable?0xffffffff:0x7fffffff);}
+  clusterWrite(8+ifcCount+i,b);
+ }
+ const root=new Uint8Array(1024),date=[0,0,0,0,1,1,0xd0,7];
+ u16(root,0,0x8427);u32(root,4,2);root.set(date,8);root.set(date,24);root[64]=46;
+ u16(root,512,0xa426);root.set(date,520);root.set(date,536);root.set([46,46],576);
+ clusterWrite(offset,root);
+ return bytes;
+}
 function ps2CardEditor(input) {
  const fail=code=>{throw Error(code);};
- const bytes=new Uint8Array(input).slice(), view=b=>new DataView(b.buffer,b.byteOffset,b.byteLength);
+ const bytes=ps2PrepareBlankCard(input).slice(), view=b=>new DataView(b.buffer,b.byteOffset,b.byteLength);
  const u16=(b,o)=>view(b).getUint16(o,true),u32=(b,o)=>view(b).getUint32(o,true);
  const put16=(b,o,v)=>view(b).setUint16(o,v,true),put32=(b,o,v)=>view(b).setUint32(o,v,true);
  const end=0xffffffff,free=0x7fffffff,used=0x80000000;
@@ -1552,7 +1602,7 @@ async function ps2NormalizeSave(input){
 let ps2ExportBusy=false;
 const ps2EditError=error=>{
  const labels={
-  ps2_card_format:pt?'Cartão PS2 não formatado ou formato incompatível.':es?'Tarjeta sin formato o incompatible.':'Unformatted or unsupported PS2 card.',
+  ps2_card_format:pt?'Formato de cartão PS2 incompatível ou inválido.':es?'Tarjeta sin formato o incompatible.':'Unsupported PS2 card or invalid filesystem.',
   ps2_card_badblocks:pt?'Cartão com blocos defeituosos; edição recusada.':es?'Tarjeta con bloques dañados.':'Card has bad blocks; editing refused.',
   ps2_card_fat:pt?'Estrutura do cartão inválida.':es?'Estructura de tarjeta inválida.':'Invalid card filesystem.',
   ps2_card_ecc:pt?'Erro de integridade ECC no cartão.':es?'Error de integridad ECC.':'Card ECC integrity error.',
@@ -1644,9 +1694,10 @@ $('ps2-cards-list').addEventListener('click',async()=>{
        const reopened=ps2CardEditor(result.bytes);
        if(!reopened.list().includes(result.name))throw Error('ps2_card_fat');
        reopened.exportPsu(result.name); // Verify the newly written data and ECC before upload.
-       const safe=card.name.replace(/\.[^.]+$/,'').replace(/[^a-zA-Z0-9_-]/g,'_').slice(0,35);
-       const tag=result.name.replace(/[^a-zA-Z0-9_-]/g,'_').slice(0,32);
-       const checksum=sha256(source).slice(0,12);
+       const safe=card.name.replace(/\.[^.]+$/,'').replace(/[^a-zA-Z0-9_-]/g,'_').slice(0,24);
+       const tag=result.name.replace(/[^a-zA-Z0-9_-]/g,'_').slice(0,24);
+       // Include the complete resulting card, not only the imported save, in the identity.
+       const checksum=sha256(result.bytes).slice(0,16);
        const filename=safe+'-'+tag+'-'+checksum+'.ps2';
        const output=new File([result.bytes],filename,{lastModified:0,type:'application/octet-stream'});
        const target={key:'content',base:'/api/v1/content/uploads',tag:'ps2card',metadata:{kind:'ps2card'},rate:'ps2-import-rate',eta:'ps2-import-eta'};
