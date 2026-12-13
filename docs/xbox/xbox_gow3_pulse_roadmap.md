@@ -53,7 +53,7 @@ tests, DLL linking and hardware gameplay are separate evidence levels.
 
 ## 2026-12-13 consolidated lifecycle candidate
 
-Motor revision: `f8b61c0c585bbb9a38ef4e9fdb3cbd0c9daa3305`. This candidate contains the successive G0
+Motor revision: `9e573cdbf06c96d26293d1f0bcf8d668994b6abd`. This candidate contains the successive G0
 changes through checked synchronous exception recovery, swap failure handling,
 cooperative save admission, thread admission, HLE native startup, per-descriptor
 I/O serialization, and pager lock ownership. It is **not a validated G0.1 gate**.
@@ -73,7 +73,10 @@ NX arming remains terminal. Neither path has been validated on hardware.
 Metadata and icon updates now use a flushed temporary file and replacement;
 SaveDataMemory no longer truncates an existing file on open failure, and explicit
 flush errors and path truncation are tracked. These are not a complete rollback
-journal for arbitrary guest save transactions.
+journal for arbitrary guest save transactions. SaveDataMemory range writes now
+stage a full copy in bounded 64 KiB blocks and replace only after successful
+flush. This costs an additional file-sized disk allocation per write and requires
+Xbox timing, capacity and interruption tests.
 No complete current-revision compilation or console run has been performed.
 Do not enable the experimental NX path by default or claim a successful second boot
 on the basis of source review. The historical Windows checks above remain historical.
