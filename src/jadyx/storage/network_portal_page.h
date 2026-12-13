@@ -378,7 +378,7 @@ function render(){
  const ps2Busy=running||contentRunning||systemRunning||!!state.system?.busy||!!state.transfer?.busy||!ps2Transfer.available;
  $('ps2-choose-bios').disabled=ps2Busy||(ps2Transfer.id&&ps2Transfer.phase!=='complete'&&ps2Transfer.tag!=='ps2bios');
  $('ps2-choose-card').disabled=ps2Busy||(ps2Transfer.id&&ps2Transfer.phase!=='complete'&&ps2Transfer.tag!=='ps2card');
- $('ps2-cards-list').disabled=ps2Busy;
+ $('ps2-cards-list').disabled=running||contentRunning||systemRunning||!!state.system?.busy||!!state.transfer?.busy||!!ps2Transfer.busy;
  $('ps2-import-kind').disabled=contentRunning;
  $('ps2-import-file').disabled=contentRunning;
  $('ps2-import-send').disabled=running||contentRunning||systemRunning||state.system?.busy||state.transfer?.busy||!ps2Transfer.available||(ps2Transfer.id&&ps2Transfer.phase!=='complete'&&ps2Transfer.tag!==$('ps2-import-kind').value);
@@ -1248,14 +1248,14 @@ $('ps2-import-pick').textContent=pt?'Selecionar arquivo':'Choose file';
 $('ps2-import-send').textContent=pt?'Importar':'Import';
 $('ps2-import-pause').textContent=pt?'Pausar':'Pause';
 $('ps2-import-discard').textContent=pt?'Descartar parcial':'Discard partial';
-$('ps2-import-kind').addEventListener('change',()=>{$('ps2-import-file').accept=$('ps2-import-kind').value==='ps2bios'?'.bin,.rom':'.ps2,.mcd,.mc2';$('ps2-import-file').value='';$('ps2-picked').textContent='';$('ps2-import-note').textContent='';render();});
+$('ps2-import-kind').addEventListener('change',()=>{$('ps2-import-file').accept=$('ps2-import-kind').value==='ps2bios'?'.bin,.rom':'.ps2,.mcd,.mc2,.mcr,.bin';$('ps2-import-file').value='';$('ps2-picked').textContent='';$('ps2-import-note').textContent='';render();});
 $('ps2-import-file').addEventListener('change',()=>picked('ps2-picked','ps2-import-file'));
 $('ps2-import-send').addEventListener('click',async()=>{
  const s=state.content||{},target=ps2Target(),file=$('ps2-import-file').files[0];
  if(!file||running||contentRunning||systemRunning||state.system?.busy||state.transfer?.busy||(s.id&&s.phase!=='complete'&&s.tag!==target.tag))return;
  contentRunning=true;stopped=false;rates=[];$('ps2-import-note').textContent='';render();
  try{
-  const name=target.tag==='ps2card'?file.name.replace(/\.(mcd|mc2)$/i,'.ps2'):file.name;
+  const name=target.tag==='ps2card'?file.name.replace(/\.(mcd|mc2|mcr|bin)$/i,'.ps2'):file.name;
   await sendFile(file,name,target);
   if(!stopped){$('ps2-import-file').value='';$('ps2-picked').textContent='';$('ps2-import-note').textContent=pt?'Importação concluída. Arquivos disponíveis no Arara.':es?'Importación completada. Archivos disponibles en Arara.':'Import complete. Files available in Arara.';}
  }
