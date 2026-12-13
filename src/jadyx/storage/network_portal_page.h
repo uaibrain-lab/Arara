@@ -1205,7 +1205,7 @@ $('ps2-step-one').textContent=pt?'1. Configurar o PS2':es?'1. Configurar PS2':'1
 $('ps2-step-two').textContent=pt?'2. Adicionar jogos':es?'2. Añadir juegos':'2. Add your games';
 $('ps2-choose-bios').textContent=pt?'Importar BIOS':es?'Importar BIOS':'Import BIOS';
 $('ps2-choose-card').textContent=pt?'Importar memory card':es?'Importar tarjeta de memoria':'Import memory card';
-$('ps2-cards-list').textContent=pt?'Exportar memory cards':es?'Exportar tarjetas de memoria':'Export memory cards';
+$('ps2-cards-list').textContent=pt?'Gerenciar memory cards':es?'Gestionar tarjetas de memoria':'Manage memory cards';
 // PS2 on-card filesystem and EMS/PSU layout based on Ross Ridge's public-domain mymc:
 // https://github.com/ps2dev/mymc (ps2mc.py, ps2mc_dir.py, ps2mc_ecc.py, ps2save.py).
 // Deliberately runs in the paired browser; no Python, native executable or external service.
@@ -1376,6 +1376,28 @@ function ps2CardEditor(input) {
  return {list,exportPsu,importPsu};
 }
 let ps2ExportBusy=false;
+const ps2EditError=error=>{
+ const labels={
+  ps2_card_format:pt?'Cartão PS2 não formatado ou formato incompatível.':es?'Tarjeta sin formato o incompatible.':'Unformatted or unsupported PS2 card.',
+  ps2_card_badblocks:pt?'Cartão com blocos defeituosos; edição recusada.':es?'Tarjeta con bloques dañados.':'Card has bad blocks; editing refused.',
+  ps2_card_fat:pt?'Estrutura do cartão inválida.':es?'Estructura de tarjeta inválida.':'Invalid card filesystem.',
+  ps2_card_ecc:pt?'Erro de integridade ECC no cartão.':es?'Error de integridad ECC.':'Card ECC integrity error.',
+  ps2_save_format:pt?'Save PSU inválido ou incompatível.':es?'Partida PSU inválida o incompatible.':'Invalid or unsupported PSU save.',
+  ps2_save_exists:pt?'Esse save já existe no cartão; nada foi substituído.':es?'La partida ya existe; no se ha reemplazado.':'Save already exists; nothing was replaced.',
+  ps2_card_full:pt?'Espaço insuficiente no cartão.':es?'Espacio insuficiente.':'Not enough card space.'
+ };return labels[error.message]||libraryReason(error);
+};
+async function ps2ReadCard(card){
+ const response=await api('/api/v1/ps2/card?name='+encodeURIComponent(card.name));
+ const data=await response.arrayBuffer();
+ if(data.byteLength!==card.bytes)throw Error('disk');
+ return ps2CardEditor(data);
+}
+function ps2SaveDownload(data,filename){
+ const url=URL.createObjectURL(new Blob([data],{type:'application/octet-stream'})),link=document.createElement('a');
+ link.href=url;link.download=filename;document.body.appendChild(link);link.click();link.remove();
+ setTimeout(()=>URL.revokeObjectURL(url),60000);
+}
 $('ps2-cards-list').addEventListener('click',async()=>{
  if(ps2ExportBusy)return;
  const panel=$('ps2-card-export'),list=$('ps2-card-items'),note=$('ps2-card-note');
@@ -1402,7 +1424,58 @@ $('ps2-cards-list').addEventListener('click',async()=>{
     }catch(error){note.textContent=libraryReason(error);}
     finally{ps2ExportBusy=false;button.disabled=false;}
    });
-   item.append(label,button);list.append(item);
+   const manage=document.createElement('button'),panel=document.createElement('div');
+   manage.textContent=pt?'Saves':es?'Partidas':'Saves';panel.hidden=true;
+   manage.addEventListener('click',async()=>{
+    if(ps2ExportBusy||contentRunning)return;
+    if(!panel.hidden){panel.hidden=true;return;}
+    ps2ExportBusy=true;manage.disabled=true;note.textContent='';
+    try{
+     const editor=await ps2ReadCard(card);panel.replaceChildren();panel.hidden=false;
+     const names=editor.list();
+     if(!names.length){const empty=document.createElement('p');empty.textContent=pt?'Nenhum save.':es?'Sin partidas.':'No saves.';panel.append(empty);}
+     for(const name of names){
+      const row=document.createElement('div'),title=document.createElement('span'),exportSave=document.createElement('button');
+      title.textContent=name;exportSave.textContent=pt?'Exportar .psu':es?'Exportar .psu':'Export .psu';
+      exportSave.addEventListener('click',async()=>{
+       if(ps2ExportBusy||contentRunning)return;
+       ps2ExportBusy=true;exportSave.disabled=true;
+       try{const current=await ps2ReadCard(card);ps2SaveDownload(current.exportPsu(name),name.replace(/[^a-zA-Z0-9._-]/g,'_')+'.psu');}
+       catch(error){note.textContent=ps2EditError(error);}
+       finally{ps2ExportBusy=false;exportSave.disabled=false;}
+      });row.append(title,exportSave);panel.append(row);
+     }
+     const input=document.createElement('input'),add=document.createElement('button'),hint=document.createElement('p');
+     input.type='file';input.accept='.psu';add.textContent=pt?'Importar save (.psu)':es?'Importar partida (.psu)':'Import save (.psu)';
+     hint.textContent=pt?'Cria uma cópia do cartão com o novo save. O original permanece intacto.':es?'Crea una copia de la tarjeta con la partida nueva. El original no cambia.':'Creates a copy of the card with the new save. The original stays intact.';
+     add.addEventListener('click',async()=>{
+      const save=input.files[0],pending=state.content||{};
+      if(!save||ps2ExportBusy||running||contentRunning||systemRunning||state.system?.busy||state.transfer?.busy)return;
+      if(pending.id&&pending.phase!=='complete'&&pending.tag!=='ps2card'){note.textContent=libraryReason(Error('busy'));return;}
+      if(save.size>72*1024*1024){note.textContent=ps2EditError(Error('ps2_save_format'));return;}
+      ps2ExportBusy=true;contentRunning=true;stopped=false;rates=[];add.disabled=true;note.textContent='';render();
+      try{
+       const current=await ps2ReadCard(card),source=new Uint8Array(await save.arrayBuffer()),result=current.importPsu(source);
+       const reopened=ps2CardEditor(result.bytes);
+       if(!reopened.list().includes(result.name))throw Error('ps2_card_fat');
+       reopened.exportPsu(result.name); // Verify the newly written data and ECC before upload.
+       const safe=card.name.replace(/\.[^.]+$/,'').replace(/[^a-zA-Z0-9_-]/g,'_').slice(0,35);
+       const tag=result.name.replace(/[^a-zA-Z0-9_-]/g,'_').slice(0,32);
+       const checksum=sha256(source).slice(0,12);
+       const filename=safe+'-'+tag+'-'+checksum+'.ps2';
+       const output=new File([result.bytes],filename,{lastModified:0,type:'application/octet-stream'});
+       const target={key:'content',base:'/api/v1/content/uploads',tag:'ps2card',metadata:{kind:'ps2card'},rate:'ps2-import-rate',eta:'ps2-import-eta'};
+       $('ps2-import-kind').value='ps2card';
+       await sendFile(output,filename,target);
+       if(!stopped){note.textContent=(pt?'Cartão criado. Selecione no perfil do jogo: ':es?'Tarjeta creada. Selecciona en el perfil del juego: ':'Card created. Select it in the game profile: ')+filename;input.value='';}
+      }catch(error){note.textContent=ps2EditError(error);}
+      finally{ps2ExportBusy=false;contentRunning=false;currentXHR=null;add.disabled=false;try{await refresh();}catch{}render();}
+     });
+     panel.append(hint,input,add);
+    }catch(error){panel.hidden=true;note.textContent=ps2EditError(error);}
+    finally{ps2ExportBusy=false;manage.disabled=false;}
+   });
+   item.append(label,button,manage,panel);list.append(item);
   }
  }catch(error){note.textContent=libraryReason(error);}
 });
