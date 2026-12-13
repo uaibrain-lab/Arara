@@ -37,10 +37,13 @@ public:
         return open.load(std::memory_order_acquire);
     }
 
-    std::optional<std::vector<u8>> Find(const Key& key);
+    // A nonzero token identifies one successful Open, even when reopening the same title.
+    u64 ActiveSession();
+    std::optional<std::vector<u8>> Find(const Key& key, u64 expected_session = 0);
+    void Invalidate(const Key& key, u64 expected_session);
     /// Whether a record for key was read or written this session, so Find can return it.
-    bool Contains(const Key& key);
-    void Store(const Key& key, std::span<const u8> payload);
+    bool Contains(const Key& key, u64 expected_session = 0);
+    void Store(const Key& key, std::span<const u8> payload, u64 expected_session);
 
     void LogStats(std::string_view when) const;
 
@@ -59,6 +62,8 @@ private:
     std::fstream file;
     std::unordered_map<Key, Location, KeyHash> index;
     u64 end{};
+    // Guarded by mutex; zero is reserved for an inactive session.
+    u64 session{};
     /// One stream for reads and appends.
     mutable std::mutex mutex;
     std::atomic<bool> open{};
