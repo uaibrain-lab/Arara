@@ -2,7 +2,7 @@
 
 Development only. Do not package, publish or start CI from this handoff.
 
-- Engine candidate: uaibrain-lab/xenia-canarytest@146a4ba2a1dd1a6a4c27324a23031f4ec74f8e36 (branch handoff/xenia-20261213).
+- Engine candidate: uaibrain-lab/xenia-canarytest@0ca548d5d0a2dcf8f5f32f5696fe90d1f274e1a1 (branch handoff/xenia-20261213).
 - Host candidate before this handoff note: e8e2b40d932c3fbda2ae8d754f29b64dd982e61b.
 - Last successful motor build: https://github.com/uaibrain-lab/xenia-canarytest/actions/runs/49164290078 (older revision; 12 ABI exports and staging passed).
 - Last host build: https://github.com/uaibrain-lab/jadyxtest/actions/runs/49164774021 (C4458 in library_session_game_options.cpp; fixed in 5a86aea29e40a2a37c4c088033771d532a0cfcdb, not rebuilt).
@@ -24,3 +24,5 @@ Pulse remains disabled. The desktop SaveToFile path ignores serializer failures,
 Serialization foundation: ByteStream now validates ranges and string lengths before copying or allocating, including release builds; guest heap save checks the output range before altering page protection and propagates protection failures. Added regression tests (not run). These changes do not enable embedded SaveToFile or RestoreFromFile; safe-point capture, complete kernel serialization and fresh-runtime restoration remain unresolved.
 
 Pulse storage foundation: version 1 envelope (128-byte canonical header), title ID, caller-provided content digest, exact engine revision, payload length (maximum 2 GiB) and XXH3 checksum. Writes stage in a unique same-filesystem directory, check all writes and flush before rename; failed publication never removes the previous snapshot. Validation returns an owning read-only mapping, not a reopened path. Checksum detects accidental corruption, not tampering. Regression tests cover replacement, wrong media/revision, corruption and truncation; not executed. The media digest producer, complete safe-point capture, fresh-runtime restoration and UI integration remain missing. No claim of crash-proof filesystem durability or working Pulse.
+
+Media identity and strict kernel serialization: Windows SHA-256 streams a single file in 1 MiB chunks, denying concurrent writes/deletes during hashing. Test vectors added, not run. Full mounted media/patch/DLC identity is not implemented. Strict KernelState::Save rejects running guest threads until coordinated safe-point capture exists, propagates object and thread serialization failures, and uses bounded stream writes for count backpatches. This is a fail-closed foundation, not a functioning snapshot of a running title. Pulse remains disabled.
