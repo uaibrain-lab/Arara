@@ -3314,6 +3314,15 @@ private:
                     AddHit(rx,y,rw,48,LibraryHit::ManagerRow,index);
                 }
                 if(count>visible) ScrollIndicator(1208,300,272,first,visible,count);
+                if(*page==Ps2Page::Graphics && count) {
+                    const auto selected_row=Ps2RowIndex(*page,focus,view.page.ps2_pad_port,view.page.ps2_macro_bank,view.page.ps2_system_bank,&view.page.ps2_usb_bindings,view.page.ps2_graphics_bank);
+                    if(selected_row<Ps2Rows.size()) {
+                        auto hint=Ps2GraphicsHint(Ps2Rows[selected_row].key,pt);
+                        if(hint.empty() && view.page.ps2_graphics_bank==5)
+                            hint=pt?L"Opção avançada. Mantenha o padrão se o jogo funciona bem.":L"Advanced setting. Keep the default if the game works well.";
+                        if(!hint.empty()) Type(hint,TypeRole::Label,100,580,1080,Palette::TextHint);
+                    }
+                }
                 // Keep action hints in the shared footer, not inside the settings card.
             } else if (option == GameOption::Favorite) {
                 const auto& source = game.source_name;

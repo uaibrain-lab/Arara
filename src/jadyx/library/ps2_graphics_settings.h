@@ -1655,6 +1655,27 @@ using Ps2UsbBindings=std::map<std::size_t,Ps2UsbBindingInfo>;
 inline constexpr std::array<std::string_view,6> Ps2SystemBanks{"System","Network","USB","Hotkeys","Achievements","USBBindings"};
 // Presentation-only groups. Preserve every Ps2Rows index and persisted key.
 inline constexpr unsigned Ps2GraphicsBankCount=6;
+inline std::wstring_view Ps2GraphicsHint(std::string_view key,bool pt) {
+    if(key=="Resolution") return pt?L"Resolução maior melhora a nitidez, mas exige mais da GPU.":L"Higher resolution improves sharpness but increases GPU load.";
+    if(key=="Aspect") return pt?L"Muda a proporção da tela sem alterar o jogo.":L"Changes screen proportions without altering game data.";
+    if(key=="Vsync") return pt?L"Sincroniza os quadros com a tela; pode aumentar a latência.":L"Synchronizes frames to the display; may add input delay.";
+    if(key=="Widescreen") return pt?L"Aplica correções para tela larga em jogos compatíveis.":L"Applies available widescreen patches to supported games.";
+    if(key=="TextureFilter") return pt?L"Define como as texturas são suavizadas ao ampliar.":L"Changes how textures are smoothed when enlarged.";
+    if(key=="PresentFilter") return pt?L"Define a suavização da imagem final na TV.":L"Changes final image scaling on the display.";
+    if(key=="Deinterlace") return pt?L"Reduz artefatos de entrelaçamento em modos de vídeo antigos.":L"Reduces interlacing artifacts in older video modes.";
+    if(key=="BlendAccuracy") return pt?L"Maior precisão pode corrigir efeitos, mas reduzir o desempenho.":L"Higher accuracy may fix effects but reduce performance.";
+    if(key=="TexturePreload") return pt?L"Pré-carregar pode reduzir travamentos e usar mais memória.":L"Preloading may reduce stutter and use more memory.";
+    if(key=="CAS") return pt?L"Aumenta a nitidez sem alterar a resolução.":L"Adaptive sharpening enhances detail without changing resolution.";
+    if(key=="FXAA") return pt?L"Suaviza bordas serrilhadas; pode reduzir um pouco a nitidez.":L"Smooths jagged edges; can slightly blur the image.";
+    if(key=="Anisotropy") return pt?L"Melhora texturas distantes vistas em ângulo.":L"Improves distant textures at oblique viewing angles.";
+    if(key=="HWDownloadMode") return pt?L"Controla leituras da GPU; modos rápidos podem causar falhas.":L"Changes GPU readbacks. Faster modes can break effects.";
+    if(key=="LoadTextureReplacements") return pt?L"Carrega texturas alternativas compatíveis; usa memória extra.":L"Loads compatible replacement textures; uses extra memory.";
+    if(key=="PrecacheTextureReplacements") return pt?L"Pré-carrega texturas alternativas; pode aumentar o uso de RAM.":L"Preloads replacement textures; may increase RAM use.";
+    if(key=="UserHacks") return pt?L"Ativa correções específicas. Mantenha o padrão se não precisar.":L"Enables game-specific workarounds. Leave default unless needed.";
+    if(key.starts_with("UserHacks"))
+        return pt?L"Ajuste de compatibilidade. Altere apenas quando houver necessidade.":L"Compatibility setting. Change only when needed.";
+    return {};
+}
 inline constexpr unsigned Ps2GraphicsBank(std::string_view key) {
     if (key=="Resolution" ||
         key=="Aspect" ||

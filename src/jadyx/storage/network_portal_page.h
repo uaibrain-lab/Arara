@@ -208,7 +208,8 @@ a.pill#nx-open{color:var(--canvas);background:var(--text);border-color:transpare
 <div class="panel" id="upload-panel" hidden><div class="panel-top"><p id="job" role="status" aria-live="polite"></p><span class="pct" id="percent"></span></div>
 <progress id="progress" max="1" value="0"></progress><div class="stats"><p id="confirmed"></p><p id="rate"></p><p id="eta"></p><p id="queue"></p></div></div></section>
 <section class="card" id="ps2-import" hidden><div class="head"><h2 id="ps2-import-title">PlayStation 2</h2><p id="ps2-import-hint">Set up your PS2 and add games without choosing folders.</p></div>
-<div class="panel"><p id="ps2-bios-status"></p><p id="ps2-cards-status"></p><div class="actions"><button id="ps2-add-games" class="primary">Add PS2 games</button></div></div>
+<div class="panel"><h3 id="ps2-step-one">1. System setup</h3><p id="ps2-bios-status" role="status"></p><p id="ps2-cards-status"></p><div class="actions"><button id="ps2-choose-bios">Import BIOS</button><button id="ps2-choose-card">Import memory card (optional)</button></div></div>
+<div class="panel"><h3 id="ps2-step-two">2. Add your games</h3><p id="ps2-digital-hint">ISO and CHD files. No physical discs or folder selection.</p><div class="actions"><button id="ps2-add-games" class="primary">Add PS2 games</button></div></div>
 <div class="field"><label for="ps2-import-kind" id="ps2-kind-label">Type</label><select id="ps2-import-kind"><option value="ps2bios">BIOS</option><option value="ps2card">Memory card</option></select></div>
 <label class="drop"><input id="ps2-import-file" type="file" accept=".bin,.rom"><strong id="ps2-import-pick">Choose file</strong><span class="picked" id="ps2-picked"></span></label><div class="actions"><button class="primary" id="ps2-import-send">Import</button><button id="ps2-import-pause">Pause</button><button class="danger" id="ps2-import-discard">Discard partial</button></div><p id="ps2-import-note" role="status" aria-live="polite"></p><p id="ps2-import-rate"></p><p id="ps2-import-eta"></p></section>
 <section id="library" class="card" hidden><p id="library-note" role="status" aria-live="polite"></p>
@@ -373,6 +374,9 @@ function render(){
  $('ps2-bios-status').textContent=ps2.known?(ps2.bios?(pt?'BIOS: '+ps2.bios+' arquivo(s) presente(s)':es?'BIOS: '+ps2.bios+' archivo(s) presente(s)':'BIOS: '+ps2.bios+' file(s) present'):(pt?'BIOS: importe seu arquivo para jogar':es?'BIOS: importa tu archivo para jugar':'BIOS: import your file to play')):(pt?'BIOS: estado indisponível':'BIOS: status unavailable');
  $('ps2-cards-status').textContent=ps2.known?(pt?'Memory cards: ':es?'Tarjetas de memoria: ':'Memory cards: ')+ps2.cards:'';
  $('ps2-add-games').disabled=running||contentRunning||systemRunning||!!state.system?.busy||!!state.transfer?.busy;
+ const ps2Busy=running||contentRunning||systemRunning||!!state.system?.busy||!!state.transfer?.busy||!ps2Transfer.available;
+ $('ps2-choose-bios').disabled=ps2Busy||(ps2Transfer.id&&ps2Transfer.phase!=='complete'&&ps2Transfer.tag!=='ps2bios');
+ $('ps2-choose-card').disabled=ps2Busy||(ps2Transfer.id&&ps2Transfer.phase!=='complete'&&ps2Transfer.tag!=='ps2card');
  $('ps2-import-kind').disabled=contentRunning;
  $('ps2-import-file').disabled=contentRunning;
  $('ps2-import-send').disabled=running||contentRunning||systemRunning||state.system?.busy||state.transfer?.busy||!ps2Transfer.available||(ps2Transfer.id&&ps2Transfer.phase!=='complete'&&ps2Transfer.tag!==$('ps2-import-kind').value);
@@ -1183,12 +1187,22 @@ $('content-pause').addEventListener('click',()=>control('pause',contentTarget())
 const ps2Target=()=>({key:'content',base:'/api/v1/content/uploads',tag:$('ps2-import-kind').value,metadata:{kind:$('ps2-import-kind').value},rate:'ps2-import-rate',eta:'ps2-import-eta'});
 $('ps2-import-hint').textContent=pt?'Envie sua BIOS e seus memory cards. O Arara coloca tudo no local certo, sem sobrescrever arquivos.':es?'Envía tu BIOS y tarjetas de memoria. Arara las coloca en su sitio sin sobrescribir archivos.':$('ps2-import-hint').textContent;
 $('ps2-add-games').textContent=pt?'Adicionar jogos PS2':es?'Añadir juegos PS2':'Add PS2 games';
+$('ps2-step-one').textContent=pt?'1. Configurar o PS2':es?'1. Configurar PS2':'1. System setup';
+$('ps2-step-two').textContent=pt?'2. Adicionar jogos':es?'2. Añadir juegos':'2. Add your games';
+$('ps2-choose-bios').textContent=pt?'Importar BIOS':es?'Importar BIOS':'Import BIOS';
+$('ps2-choose-card').textContent=pt?'Importar memory card (opcional)':es?'Importar tarjeta de memoria (opcional)':'Import memory card (optional)';
+$('ps2-digital-hint').textContent=pt?'Escolha seus jogos em ISO ou CHD. Não precisa de disco físico nem de escolher pastas.':es?'Selecciona juegos ISO o CHD, sin discos físicos ni carpetas.':'Select ISO or CHD games. No physical discs or folder selection.';
+for(const [id,kind] of [['ps2-choose-bios','ps2bios'],['ps2-choose-card','ps2card']])$(id).addEventListener('click',()=>{
+ const select=$('ps2-import-kind');select.value=kind;
+ select.dispatchEvent(new Event('change'));
+ $('ps2-import-file').click();
+});
 $('ps2-kind-label').textContent=pt?'Tipo':'Type';
 $('ps2-import-pick').textContent=pt?'Selecionar arquivo':'Choose file';
 $('ps2-import-send').textContent=pt?'Importar':'Import';
 $('ps2-import-pause').textContent=pt?'Pausar':'Pause';
 $('ps2-import-discard').textContent=pt?'Descartar parcial':'Discard partial';
-$('ps2-import-kind').addEventListener('change',()=>{$('ps2-import-file').accept=$('ps2-import-kind').value==='ps2bios'?'.bin,.rom':'.ps2';$('ps2-import-file').value='';$('ps2-picked').textContent='';render();});
+$('ps2-import-kind').addEventListener('change',()=>{$('ps2-import-file').accept=$('ps2-import-kind').value==='ps2bios'?'.bin,.rom':'.ps2';$('ps2-import-file').value='';$('ps2-picked').textContent='';$('ps2-import-note').textContent='';render();});
 $('ps2-import-file').addEventListener('change',()=>picked('ps2-picked','ps2-import-file'));
 $('ps2-import-send').addEventListener('click',async()=>{
  const s=state.content||{},target=ps2Target(),file=$('ps2-import-file').files[0];
