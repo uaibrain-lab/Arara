@@ -21,6 +21,7 @@
 #include "jadyx/library/game_library.h"
 #include "jadyx/library/play_history.h"
 #include "jadyx/storage/storage_path.h"
+#include "jadyx/settings/uwp_system_settings.h"
 #include "jadyx/storage/uwp_rom_storage.h"
 
 namespace Jadyx {
@@ -90,12 +91,14 @@ inline int RunNativeXenia(const winrt::Windows::UI::Core::CoreWindow& window,
     using Create = void* (*)(IUnknown*, uint32_t, uint32_t, const wchar_t*);
     using Boot = int (*)(void*, const wchar_t*);
     using SetFrameLimit = int (*)(void*, uint32_t);
+    using SetDisplay = int (*)(void*, uint32_t, uint32_t, uint32_t);
     using Tick = int (*)(void*, uint32_t, uint32_t, int);
     using Release = int (*)(void*);
     const auto version = reinterpret_cast<Version>(GetProcAddress(module, "uaibrain_xenia_core_abi_v1"));
     const auto create = reinterpret_cast<Create>(GetProcAddress(module, "uaibrain_xenia_core_create_v1"));
     const auto boot = reinterpret_cast<Boot>(GetProcAddress(module, "uaibrain_xenia_core_boot_v1"));
     const auto set_frame_limit = reinterpret_cast<SetFrameLimit>(GetProcAddress(module, "uaibrain_xenia_core_set_frame_limit_v1"));
+    const auto set_display = reinterpret_cast<SetDisplay>(GetProcAddress(module, "uaibrain_xenia_core_set_display_v1"));
     const auto tick = reinterpret_cast<Tick>(GetProcAddress(module, "uaibrain_xenia_core_tick_v1"));
     const auto release = reinterpret_cast<Release>(GetProcAddress(module, "uaibrain_xenia_core_release_v1"));
     if (!version || !create || !boot || !tick || !release) {
@@ -142,6 +145,15 @@ inline int RunNativeXenia(const winrt::Windows::UI::Core::CoreWindow& window,
             if ((settings >> value) && !(settings >> trailing) &&
                 (value == 30 || value == 60)) frame_limit = value;
         }
+        // Match the embedded engine's existing display defaults; change only its FPS bit.
+        // Older ABI builds have no host overlay setter and keep their native defaults.
+        const auto preferences = LoadSystemSettings();
+        const bool show_fps = preferences.show_performance_stats &&
+                              (OverlayMask(preferences.stats) & OverlayItem::Fps);
+        if (handle && set_display && !set_display(handle, 0, 50, show_fps ? 4u : 0u))
+            WriteDiag("Xenia: performance overlay preference not applied");
+        else if (handle && !set_display && show_fps)
+            WriteDiag("Xenia: packaged engine lacks the optional FPS control");
         const bool configured = !frame_limit ||
             (handle && set_frame_limit && set_frame_limit(handle, frame_limit) == 1);
         if (handle && !configured) WriteDiag("Xenia: requested frame limit unsupported; boot refused");

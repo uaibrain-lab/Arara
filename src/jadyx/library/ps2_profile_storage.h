@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
-#include "jadyx/library/ps2_graphics_settings.h"
+#include "jadyx/library/ps2_performance_defaults.h"
 #include "jadyx/storage/atomic_file.h"
+#include "jadyx/settings/uwp_system_settings.h"
 #include <openssl/sha.h>
 #include <winrt/Windows.Storage.h>
 #include <filesystem>
@@ -46,7 +47,10 @@ inline Ps2GraphicsSettings ReadPs2Settings(const std::filesystem::path& path) {
 }
 inline std::filesystem::path Ps2SessionSettingsPath() { return Ps2LocalRoot() / L"jadyx-ps2-session.ini"; }
 inline bool PreparePs2SessionSettings(std::string_view path, bool& resume) {
-    const auto effective = MergePs2Settings(ReadPs2Settings(Ps2GlobalSettingsPath()),ReadPs2Settings(Ps2GameSettingsPath(path)));
+    auto effective = MergePs2Settings(ReadPs2Settings(Ps2GlobalSettingsPath()),ReadPs2Settings(Ps2GameSettingsPath(path)));
+    const auto preferences = LoadSystemSettings();
+    ApplyPs2PerformanceDefaults(effective, preferences.show_performance_stats,
+                                OverlayMask(preferences.stats));
     resume = false;
     for (std::size_t k=0; k<Ps2Rows.size(); ++k)
         if (Ps2Rows[k].page == Ps2Page::Saves && std::string_view(Ps2Rows[k].key) == "ResumeOnBoot")
