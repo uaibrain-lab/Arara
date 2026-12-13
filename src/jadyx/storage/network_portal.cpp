@@ -962,6 +962,7 @@ struct NetworkPortal::Impl {
                         std::string destination = {}) {
         std::uint64_t application{};
         if (!ParseHex16(game, application) || !KnownGame(application,id.empty()&&destination.empty())) { Reply(response, 404, {{"error", "game"}}); return; }
+        const bool ps2=!KnownGame(application);
         if (destination == "developer" && !DeveloperStorageAvailable()) {
             Reply(response, 409, {{"error", "destination"}}); return;
         }
@@ -972,7 +973,7 @@ struct NetworkPortal::Impl {
         if (system) system->SetAvailable(false);
         std::lock_guard lock{mutex};
         status.removal = {.serial = status.removal.serial + 1, .application = application,
-                          .content = std::move(id), .destination = std::move(destination), .phase = "pending"};
+                          .content = std::move(id), .destination = std::move(destination), .phase = "pending", .ps2=ps2};
         Reply(response, 202, {{"removal", RemovalJson(status.removal)}});
     }
 

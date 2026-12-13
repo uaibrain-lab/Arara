@@ -185,7 +185,7 @@ void LibrarySession::StartStorageJob(StorageJob next, const PortalStatus& state)
     // Keys and firmware stay as they are: the rescan keeps every other game's titles.
     keep_titles = storage_job == StorageJob::PortalContent ?
         ((state.content.tag == "ps2bios" || state.content.tag == "ps2card") ? std::nullopt : std::optional{ContentTagApplication(state.content.tag)}) :
-        storage_job == StorageJob::PortalRemoval ? std::optional{state.removal.application} :
+        storage_job == StorageJob::PortalRemoval ? std::optional<std::uint64_t>{state.removal.ps2?0:state.removal.application} :
         storage_job == StorageJob::Removal ? std::optional{removal_request->application} :
         storage_job == StorageJob::PortalGame ? std::optional<std::uint64_t>{0} : std::nullopt;
     removal_request.reset();

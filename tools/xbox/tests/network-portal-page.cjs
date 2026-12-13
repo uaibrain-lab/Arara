@@ -36,7 +36,7 @@ for(const size of [0,3,55,56,63,64,65,128,131072]){
  console.log('PASS: browser client mocked 5GiB queue/chunks4-16-64/64-bit resume/lost ACK/different file/collision/pause; no whole-file arrayBuffer');
  for(const language of ['es','en','pt-BR'])for(const kind of ['keys','firmware'])for(const zip of [false,true])await systemScenario(kind,zip,language);
  console.log('PASS: browser keys/firmware, ZIP/loose, review warning checkbox and explicit confirmation (mock HTTP)');
- for(const language of ['es','en','pt-BR'])await libraryScenario(language);
+ for(const language of ['es','en','pt-BR']){await libraryScenario(language);await libraryScenario(language,true);}
  console.log('PASS: browser library, update upload with kind/game metadata, two-press content and game deletion (mock HTTP)');
  for(const language of ['es','en','pt-BR'])await saveScenario(language);
  console.log('PASS: browser save tab: structure guide, file checks before upload, console refusals shown with their detail and discarded, save metadata, zip download (mock HTTP)');
@@ -173,15 +173,15 @@ async function systemScenario(kind,zip,language){
  await callbacks.get('system-confirm:click')();assert.equal(confirmations,1);assert.equal(system.phase,'complete');
 }
 
-async function libraryScenario(language){
+async function libraryScenario(language,ps2=false){
  const elements=new Map(),requests=[];
  const make=tag=>{const n={...dom(),tag,value:'',textContent:'',files:[],hidden:false,disabled:false,style:{},dataset:{},children:[],listeners:{},
   addEventListener:(event,callback)=>{n.listeners[event]=callback;},
   append:(...c)=>n.children.push(...c),replaceChildren:(...c)=>{n.children=c;}};return n;};
  const element=id=>{if(!elements.has(id))elements.set(id,make('#'+id));return elements.get(id);};
  const click=n=>n.listeners.click();
- const app='0100000000010000',item='d'.repeat(64),upload='e'.repeat(32),length=3*1048576+5;
- let games=[{id:app,name:'Game',developer:'Dev',version:'1.0.0',removable:true}],contents=[{id:item,kind:'update',name:'Update',version:'1.0.1',bytes:1048576,internal:true}];
+ const app=ps2?'a200000000000001':'0100000000010000',item='d'.repeat(64),upload='e'.repeat(32),length=3*1048576+5;
+ let games=[{id:app,name:'Game',developer:'Dev',version:'1.0.0',removable:true,...(ps2?{platform:'ps2',location:'developer'}:{})}],contents=[{id:item,kind:'update',name:'Update',version:'1.0.1',bytes:1048576,internal:true}];
  let removal={serial:0,game:'',content:'',phase:'',error:''},content={},revision=1;
  const response=(status,data={},headers={})=>({status,ok:status>=200&&status<300,json:async()=>JSON.parse(JSON.stringify(data)),headers:{get:k=>headers[k]??null}});
  const fetch=async(url,request={})=>{
@@ -225,7 +225,18 @@ async function libraryScenario(language){
  await delay();
  assert.equal(element('upload').hidden,true);assert.equal(element('library').hidden,false);assert.equal(element('games').children.length,1);
  click(element('games').children[0]);await delay();
- assert.equal(element('game').hidden,false);assert.equal(element('game-name').textContent,'Game');assert.equal(element('items').children.length,1);
+ assert.equal(element('game').hidden,false);assert.equal(element('game-name').textContent,'Game');
+ if(ps2){
+  assert.equal(element('game-content-tools').hidden,true);
+  assert.match(element('game-meta').textContent,/PlayStation 2/);
+  assert.ok(!requests.some(r=>r.includes('/content')||r.includes('/save')));
+  await click(element('game-remove'));assert.ok(!requests.includes('DELETE /api/v1/library/'+app));
+  await click(element('game-remove'));assert.ok(requests.includes('DELETE /api/v1/library/'+app));
+  await delay();assert.equal(element('games').children.length,0);
+  return;
+ }
+ assert.equal(element('game-content-tools').hidden,false);
+ assert.equal(element('items').children.length,1);
  // One press arms the deletion; only the second sends it.
  let remove=()=>element('items').children[0].children[1];
  await click(remove());assert.ok(!requests.some(r=>r.startsWith('DELETE')),'first press never deletes');

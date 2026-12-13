@@ -47,6 +47,7 @@ struct PortalRemoval {
     std::string destination;
     std::string phase;           ///< "", "pending", "running", "complete" or "failed".
     std::string error;
+    bool ps2{}; ///< A digital image deletion must not invalidate Switch content.
     bool operator==(const PortalRemoval&) const = default;
 };
 
