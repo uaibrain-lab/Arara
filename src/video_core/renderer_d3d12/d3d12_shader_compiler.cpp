@@ -536,11 +536,16 @@ std::vector<ShaderCompiler::CompiledStage> ShaderCompiler::CompilePipeline(
 
 std::optional<std::vector<ShaderCompiler::CompiledStage>> ShaderCompiler::LoadPipeline(
     const DxilDiskCache::Key& key, size_t num_stages) {
-    const auto payload = GetDxilDiskCache().Find(key);
-    if (!payload) {
-        return std::nullopt;
-    }
-    return DecodeStages(*payload, num_stages, nullptr);
+    auto& cache = GetDxilDiskCache();
+    const u64 session = cache.ActiveSession();
+    if (session == 0) return std::nullopt;
+    u64 record_offset{};
+    const auto payload = cache.Find(key, session, &record_offset);
+    if (!payload) return std::nullopt;
+    // Only plain stage records are requested here (ReleaseDxil excludes stream output).
+    auto decoded = DecodeStages(*payload, num_stages, nullptr);
+    if (!decoded) cache.Invalidate(key, session, record_offset);
+    return decoded;
 }
 
 u64 ShaderCompiler::TranslatorGeneration() const {

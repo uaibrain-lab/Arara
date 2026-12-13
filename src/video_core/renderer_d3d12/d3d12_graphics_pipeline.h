@@ -348,6 +348,27 @@ public:
         return build_state.load(std::memory_order::acquire) == State::Dormant;
     }
 
+    /// A failed disk reload may be repaired on the GPU thread, when the original guest
+    /// shader environments are current. The old object stays alive for transition pointers.
+    [[nodiscard]] bool NeedsDxilRecovery() const noexcept {
+        return dxil_reload_failed_for_pipeline.load(std::memory_order_acquire);
+    }
+    [[nodiscard]] bool BeginDxilRecovery() noexcept {
+        if (recovery_attempted) return false;
+        recovery_attempted = true;
+        return true;
+    }
+    [[nodiscard]] GraphicsPipeline* RecoveryReplacement() const noexcept {
+        return recovery_replacement.get();
+    }
+    void SetRecoveryReplacement(std::unique_ptr<GraphicsPipeline> replacement) noexcept {
+        // A repaired pipeline keeps its bytecode if the backing cache is unreliable.
+        // No recursive replacement chain or per-draw retry storm.
+        replacement->recovery_attempted = true;
+        replacement->keep_recovered_dxil = true;
+        recovery_replacement = std::move(replacement);
+    }
+
     /// GPU thread: the frame before which a pipeline whose PSO ran out of memory is not woken
     /// again; its draws are skipped until then.
     [[nodiscard]] u64 RetryFrame() const noexcept {
@@ -670,6 +691,10 @@ private:
     /// Where the DXIL dropped by ReleaseDxil is read back from, and which stages it holds.
     std::optional<DxilDiskCache::Key> released_dxil;
     u8 released_stage_mask{};
+    std::atomic_bool dxil_reload_failed_for_pipeline{};
+    bool recovery_attempted{}; ///< GPU thread only.
+    bool keep_recovered_dxil{}; ///< Set on the GPU thread before the replacement is exposed.
+    std::unique_ptr<GraphicsPipeline> recovery_replacement; ///< GPU thread, one per damaged pipeline.
     bool prewarmed{};      ///< GPU thread only.
     /// What each stage resolved its views and samplers to in the last draw (stage_view_cache=1),
     /// allocated by the first draw that uses it. GPU thread only.

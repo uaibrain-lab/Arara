@@ -1692,6 +1692,23 @@ GraphicsPipeline* PipelineCache::CurrentGraphicsPipelineSlowPath() {
 }
 
 GraphicsPipeline* PipelineCache::BuiltPipeline(GraphicsPipeline* pipeline) {
+    // Cached transitions and already recorded GPU work can still reference the failed
+    // object. Never erase or replace that object in-place. Recover only from the current
+    // guest environments, and only once per damaged pipeline in this session.
+    if (auto* replacement = pipeline->RecoveryReplacement()) {
+        pipeline = replacement;
+    } else if (pipeline->IsBuilt() && pipeline->NeedsDxilRecovery() &&
+               pipeline->Key().unique_hashes == graphics_key.unique_hashes &&
+               pipeline->BeginDxilRecovery()) {
+        if (auto rebuilt = CreateGraphicsPipeline(pipeline->Key())) {
+            pipeline->SetRecoveryReplacement(std::move(rebuilt));
+            pipeline = pipeline->RecoveryReplacement();
+            residency_sweep.push_back(pipeline);
+            LOG_INFO(Render, "D3D12: recovering pipeline {:016x} from guest shaders",
+                     pipeline->KeyHash());
+        }
+    }
+    current_pipeline = pipeline;
     pipeline->Touch(residency_frame);
     if (pipeline->MarkDrawn()) {
         if (pipeline->Prewarmed()) {
