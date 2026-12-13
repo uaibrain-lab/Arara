@@ -36,6 +36,32 @@ using Clock = std::chrono::steady_clock;
 using Json = nlohmann::json;
 /// The largest save archive a game's Save tab takes (SaveMaxImportBytes in save_transfer.h).
 constexpr std::uint64_t SaveUploadLimit = 1ull << 30;
+// Presence only, not a claim that the native BIOS loader accepts every file.
+// Polling the portal never reads the ROM contents or exports any filenames.
+Json Ps2SetupStatus() {
+    Json result={{"known",false},{"bios",0},{"cards",0}};
+    try {
+        namespace fs=std::filesystem;
+        const auto local=winrt::Windows::Storage::ApplicationData::Current().LocalFolder().Path();
+        const fs::path root{local.c_str()};
+        const auto count=[&](const wchar_t* folder,bool bios) {
+            unsigned total=0;
+            std::error_code ec;
+            const auto dir=root/folder;
+            if(!fs::exists(dir,ec)) { if(ec) throw std::runtime_error("ps2_status"); return total; }
+            for(fs::directory_iterator it{dir,ec},end; !ec && it!=end;it.increment(ec)) {
+                if(!it->is_regular_file(ec)) {if(ec) break;continue;}
+                auto ext=it->path().extension().wstring();
+                for(auto& ch:ext) if(ch>=L'A'&&ch<=L'Z') ch=static_cast<wchar_t>(ch-L'A'+L'a');
+                if(bios?(ext==L".bin"||ext==L".rom"):ext==L".ps2") ++total;
+            }
+            if(ec) throw std::runtime_error("ps2_status");
+            return total;
+        };
+        result={{"known",true},{"bios",count(L"bios",true)},{"cards",count(L"memcards",false)}};
+    } catch(...) {}
+    return result;
+}
 
 // Keep short OS polling intervals for cancellation, but tolerate 30s idle LAN retransmits.
 // Windows WSAPoll may not wake on local shutdown, so a 30s kernel timeout is not suitable.
@@ -607,6 +633,7 @@ struct NetworkPortal::Impl {
                 {"library", bool(library.games)}, {"amiibo", bool(amiibo.list)},
                 {"nextendo", nextendo.sign_in_url ? !nextendo.sign_in_url().empty() : false},
                 {"content", content ? UploadJson(content->Snapshot()) : Json::object()},
+                {"ps2_setup", upload ? Ps2SetupStatus() : Json::object()},
                 {"install", InstallJson()},
                 {"removal", [this] { std::lock_guard lock{mutex}; return RemovalJson(status.removal); }()},
                 {"system_supported",system_supported},{"system",system ? SystemJson(system->Snapshot()) : Json::object()},

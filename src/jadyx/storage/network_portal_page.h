@@ -207,9 +207,10 @@ a.pill#nx-open{color:var(--canvas);background:var(--text);border-color:transpare
 <button class="danger" id="discard">Discard partial file</button></div>
 <div class="panel" id="upload-panel" hidden><div class="panel-top"><p id="job" role="status" aria-live="polite"></p><span class="pct" id="percent"></span></div>
 <progress id="progress" max="1" value="0"></progress><div class="stats"><p id="confirmed"></p><p id="rate"></p><p id="eta"></p><p id="queue"></p></div></div></section>
-<section class="card" id="ps2-import" hidden><div class="head"><h2 id="ps2-import-title">PlayStation 2</h2><p id="ps2-import-hint">Import your own BIOS or memory card. Existing files are never overwritten.</p></div>
+<section class="card" id="ps2-import" hidden><div class="head"><h2 id="ps2-import-title">PlayStation 2</h2><p id="ps2-import-hint">Set up your PS2 and add games without choosing folders.</p></div>
+<div class="panel"><p id="ps2-bios-status"></p><p id="ps2-cards-status"></p><div class="actions"><button id="ps2-add-games" class="primary">Add PS2 games</button></div></div>
 <div class="field"><label for="ps2-import-kind" id="ps2-kind-label">Type</label><select id="ps2-import-kind"><option value="ps2bios">BIOS</option><option value="ps2card">Memory card</option></select></div>
-<label class="drop"><input id="ps2-import-file" type="file" accept=".bin,.rom"><strong id="ps2-import-pick">Choose file</strong><span class="picked" id="ps2-picked"></span></label><div class="actions"><button class="primary" id="ps2-import-send">Import</button><button id="ps2-import-pause">Pause</button><button class="danger" id="ps2-import-discard">Discard partial</button></div><p id="ps2-import-note" role="status" aria-live="polite"></p><p id="ps2-import-rate"></p><p id="ps2-import-eta"></p></section>
+<label class="drop"><input id="ps2-import-file" type="file" accept=".bin,.rom,.ps2" multiple><strong id="ps2-import-pick">Choose file</strong><span class="picked" id="ps2-picked"></span></label><div class="actions"><button class="primary" id="ps2-import-send">Import</button><button id="ps2-import-pause">Pause</button><button class="danger" id="ps2-import-discard">Discard partial</button></div><p id="ps2-import-note" role="status" aria-live="polite"></p><p id="ps2-import-rate"></p><p id="ps2-import-eta"></p></section>
 <section id="library" class="card" hidden><p id="library-note" role="status" aria-live="polite"></p>
 <div id="library-list"><div class="head-row"><div class="head"><h2 id="library-title">Your library</h2><p id="library-intro">Open a game to manage its updates, DLC and save, or to delete it.</p></div><button class="primary" id="library-add" hidden></button></div>
 <div class="grid" id="games"></div><p id="library-empty" hidden>No games yet.</p></div>
@@ -345,6 +346,7 @@ const selectedChunk=Number(new URLSearchParams(location.search).get('chunk'));
 const chunk=(selectedChunk===4||selectedChunk===16||selectedChunk===64?selectedChunk:16)*1048576;
 let session='',timer,state={},running=false,stopped=false,currentXHR=null,currentId='',rates=[],pane='library',contentRunning=false,where='internal';
 let systemPane='keys',systemRunning=false,systemReviewId='',saveDownloading=false;
+let ps2GameMode=false;
 const delay=ms=>new Promise(r=>setTimeout(r,ms)),mib=n=>(n/1048576).toFixed(1),reason=e=>words[e.message]||words.interrupted;
 const size=n=>n>=1073741824?(n/1073741824).toFixed(2)+' GiB':mib(n)+' MiB',percent=(done,total)=>total?Math.floor(100*Math.min(1,done/total))+' %':'';
 // What a drop zone holds: the file's name, or how many and their total size.
@@ -366,7 +368,13 @@ async function api(path,options={}){
 }
 function render(){
  const ps2Transfer=state.content||{}, ps2Own=ps2Transfer.tag=== "ps2bios" || ps2Transfer.tag=== "ps2card";
- $('ps2-import').hidden=!session || !state.uploads;
+ $('ps2-import').hidden=!session || !state.uploads || pane==='games';
+ const ps2=state.ps2_setup||{};
+ $('ps2-bios-status').textContent=ps2.known?(ps2.bios?(pt?'BIOS: '+ps2.bios+' arquivo(s) presente(s)':es?'BIOS: '+ps2.bios+' archivo(s) presente(s)':'BIOS: '+ps2.bios+' file(s) present'):(pt?'BIOS: importe seu arquivo para jogar':es?'BIOS: importa tu archivo para jugar':'BIOS: import your file to play')):(pt?'BIOS: estado indisponível':'BIOS: status unavailable');
+ $('ps2-cards-status').textContent=ps2.known?(pt?'Memory cards: ':es?'Tarjetas de memoria: ':'Memory cards: ')+ps2.cards:'';
+ $('ps2-add-games').disabled=running||contentRunning||systemRunning||!!state.system?.busy||!!state.transfer?.busy;
+ $('ps2-import-kind').disabled=contentRunning;
+ $('ps2-import-file').disabled=contentRunning;
  $('ps2-import-send').disabled=running||contentRunning||systemRunning||state.system?.busy||state.transfer?.busy||!ps2Transfer.available||(ps2Transfer.id&&ps2Transfer.phase!=='complete'&&ps2Transfer.tag!==$('ps2-import-kind').value);
  $('ps2-import-pause').disabled=$('ps2-import-discard').disabled=!ps2Own||ps2Transfer.phase==='complete';
  if(session&&!state.library&&pane==='library')pane='games';
@@ -537,7 +545,7 @@ function isoDestination(name,platform){
 $('files').addEventListener('change',()=>{
  const files=Array.from($('files').files);
  if(files.length)$('name').value=files[0].name;
- isoPlatform.value='';isoField.hidden=!files.some(file=>isoUnassigned(file.name));
+ isoPlatform.value=ps2GameMode?'ps2':'';isoField.hidden=ps2GameMode||!files.some(file=>isoUnassigned(file.name));
  picked('files-picked','files');render();
 });
 // The file inputs cover their drop zones, so a drop lands on the input itself; this only lights the zone.
@@ -549,12 +557,14 @@ $('send').addEventListener('click',async()=>{
  if(running||systemRunning||state.system?.busy)return;const files=Array.from($('files').files);if(!files.length){$('message').textContent=words.choose;return;}
  running=true;stopped=false;rates=[];$('message').textContent='';render();
  try{
- const platform=isoPlatform.value;
+ const platform=ps2GameMode?'ps2':isoPlatform.value;
+ if(ps2GameMode&&files.some(file=>!(/\.(iso|chd)$/i.test(file.name))||/\.x360\.iso$/i.test(file.name)))throw Error('ps2_game_file');
  const names=files.map(file=>isoDestination(files.length===1?$('name').value:file.name,platform));
+ if(ps2GameMode&&names.some(name=>!(/\.(ps2\.iso|chd)$/i.test(name))))throw Error('ps2_game_file');
  for(let i=0;i<files.length;i++){if(stopped)break;$('queue').textContent=words.queue+': '+(files.length-i-1);await sendFile(files[i],names[i]);}
  if(!stopped){$('files').value='';$('name').value='';isoPlatform.value='';isoField.hidden=true;$('message').textContent=words.complete;}
  }
- catch(error){$('message').textContent=error.message==='iso_platform'?(pt?'Escolha a plataforma das ISOs sem identificação. Envie plataformas diferentes em grupos separados.':es?'Elige la plataforma de las ISO sin identificar. Envía plataformas distintas por separado.':'Choose the platform for unlabeled ISOs. Upload different platforms in separate groups.'):reason(error);}finally{running=false;currentXHR=null;for(const id of ['rate','eta','queue'])$(id).textContent='';try{await refresh();}catch{}render();}
+ catch(error){$('message').textContent=error.message==='ps2_game_file'?(pt?'Selecione jogos PS2 em ISO ou CHD.':es?'Selecciona juegos PS2 en ISO o CHD.':'Choose PS2 ISO or CHD games.'):error.message==='iso_platform'?(pt?'Escolha a plataforma das ISOs sem identificação. Envie plataformas diferentes em grupos separados.':es?'Elige la plataforma de las ISO sin identificar. Envía plataformas distintas por separado.':'Choose the platform for unlabeled ISOs. Upload different platforms in separate groups.'):reason(error);}finally{running=false;currentXHR=null;for(const id of ['rate','eta','queue'])$(id).textContent='';try{await refresh();}catch{}render();}
 });
 async function control(action,target=gameTarget){
  stopped=true;if(currentXHR)currentXHR.abort();$('message').textContent='';
@@ -933,7 +943,15 @@ function followLibrary(){
  if(pane==='library'&&Date.now()-libraryAt>10000)loadLibrary();
 }
 function choosePane(next){pane=next;$('message').textContent='';if(next==='library')loadLibrary();render();}
-$('library-add').addEventListener('click',()=>choosePane('games'));$('upload-back').addEventListener('click',()=>choosePane('library'));
+function setPs2GameMode(enabled){
+ ps2GameMode=enabled;
+ $('files').accept=enabled?'.iso,.chd':'.nsp,.xci,.nro,.nsz,.xcz,.nca,.chd,.xex,.iso';
+ $('fileslabel').textContent=enabled?(pt?'Selecionar jogos PS2 (ISO ou CHD)':es?'Seleccionar juegos PS2 (ISO o CHD)':'Choose PS2 games (ISO or CHD)'):(pt?'Selecionar arquivos NSP, NSZ, XCI, XCZ, NCA, NRO, CHD, XEX ou ISO':es?'Seleccionar archivos NSP, NSZ, XCI, XCZ, NCA, NRO, CHD, XEX o ISO':'Choose NSP, NSZ, XCI, XCZ, NCA, NRO, CHD, XEX or ISO files');
+ $('files').value='';$('name').value='';$('files-picked').textContent='';isoPlatform.value=enabled?'ps2':'';isoField.hidden=true;
+}
+$('library-add').addEventListener('click',()=>{if(!running&&!state.transfer?.busy)setPs2GameMode(false);choosePane('games');});
+$('ps2-add-games').addEventListener('click',()=>{setPs2GameMode(true);choosePane('games');});
+$('upload-back').addEventListener('click',()=>{if(!running&&!state.transfer?.busy)setPs2GameMode(false);choosePane('library');});
 // Amiibo: small files, one request each, so one bad file never stops the others. The key can be
 // sent or removed from here, never read back.
 const amiiboWords=pt?{
@@ -1160,7 +1178,8 @@ $('content-send').addEventListener('click',async()=>{
 });
 $('content-pause').addEventListener('click',()=>control('pause',contentTarget()));$('content-discard').addEventListener('click',()=>control('discard',contentTarget()));
 const ps2Target=()=>({key:'content',base:'/api/v1/content/uploads',tag:$('ps2-import-kind').value,metadata:{kind:$('ps2-import-kind').value},rate:'ps2-import-rate',eta:'ps2-import-eta'});
-$('ps2-import-hint').textContent=pt?'Importe sua própria BIOS ou memory card. Arquivos existentes nunca são sobrescritos.':$('ps2-import-hint').textContent;
+$('ps2-import-hint').textContent=pt?'Envie sua BIOS e seus memory cards. O Arara coloca tudo no local certo, sem sobrescrever arquivos.':es?'Envía tu BIOS y tarjetas de memoria. Arara las coloca en su sitio sin sobrescribir archivos.':$('ps2-import-hint').textContent;
+$('ps2-add-games').textContent=pt?'Adicionar jogos PS2':es?'Añadir juegos PS2':'Add PS2 games';
 $('ps2-kind-label').textContent=pt?'Tipo':'Type';
 $('ps2-import-pick').textContent=pt?'Selecionar arquivo':'Choose file';
 $('ps2-import-send').textContent=pt?'Importar':'Import';
@@ -1169,10 +1188,13 @@ $('ps2-import-discard').textContent=pt?'Descartar parcial':'Discard partial';
 $('ps2-import-kind').addEventListener('change',()=>{$('ps2-import-file').accept=$('ps2-import-kind').value==='ps2bios'?'.bin,.rom':'.ps2';$('ps2-import-file').value='';$('ps2-picked').textContent='';render();});
 $('ps2-import-file').addEventListener('change',()=>picked('ps2-picked','ps2-import-file'));
 $('ps2-import-send').addEventListener('click',async()=>{
- const s=state.content||{},target=ps2Target(),file=$('ps2-import-file').files[0];
- if(!file||running||contentRunning||systemRunning||state.system?.busy||state.transfer?.busy||(s.id&&s.phase!=='complete'&&s.tag!==target.tag))return;
+ const s=state.content||{},target=ps2Target(),files=Array.from($('ps2-import-file').files);
+ if(!files.length||running||contentRunning||systemRunning||state.system?.busy||state.transfer?.busy||(s.id&&s.phase!=='complete'&&s.tag!==target.tag))return;
  contentRunning=true;stopped=false;rates=[];$('ps2-import-note').textContent='';render();
- try{await sendFile(file,file.name,target);$('ps2-import-note').textContent=pt?'Importado. Selecione no Jadyx.':'Imported. Select it in Jadyx.';}
+ try{
+  for(let i=0;i<files.length;i++){if(stopped)break;await sendFile(files[i],files[i].name,target);}
+  if(!stopped){$('ps2-import-file').value='';$('ps2-picked').textContent='';$('ps2-import-note').textContent=pt?'Importação concluída. Arquivos disponíveis no Arara.':es?'Importación completada. Archivos disponibles en Arara.':'Import complete. Files available in Arara.';}
+ }
  catch(error){$('ps2-import-note').textContent=libraryReason(error);}
  finally{contentRunning=false;currentXHR=null;try{await refresh();}catch{}render();}
 });
