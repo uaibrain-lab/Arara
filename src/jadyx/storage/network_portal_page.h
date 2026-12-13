@@ -1211,7 +1211,7 @@ $('ps2-cards-list').textContent=pt?'Gerenciar memory cards':es?'Gestionar tarjet
 // Deliberately runs in the paired browser; no Python, native executable or external service.
 function ps2CardEditor(input) {
  const fail=code=>{throw Error(code);};
- const bytes=new Uint8Array(input), view=b=>new DataView(b.buffer,b.byteOffset,b.byteLength);
+ const bytes=new Uint8Array(input).slice(), view=b=>new DataView(b.buffer,b.byteOffset,b.byteLength);
  const u16=(b,o)=>view(b).getUint16(o,true),u32=(b,o)=>view(b).getUint32(o,true);
  const put16=(b,o,v)=>view(b).setUint16(o,v,true),put32=(b,o,v)=>view(b).setUint32(o,v,true);
  const end=0xffffffff,free=0x7fffffff,used=0x80000000;
@@ -1282,7 +1282,7 @@ function ps2CardEditor(input) {
   return out;
  }
  const entry=(data,i)=>data.subarray(i*512,(i+1)*512);
- const rootFirst=readCluster(offset),rootCount=u32(rootFirst,4);
+ const rootFirst=readCluster(offset);let rootCount=u32(rootFirst,4);
  if(rootCount<2||rootCount>4096)fail('ps2_card_fat');
  let rootChain=chain(0,ceil(rootCount,2)),rootData=readData(rootChain,rootCount*512);
  const owners=new Set();
@@ -1316,6 +1316,32 @@ function ps2CardEditor(input) {
   }
   if(at!==p.length)fail('ps2_save_format');return {d,files};
  }
+ function parseSps(input){
+  const p=new Uint8Array(input);let at=17;
+  if(p.length<17||p.length>72*1024*1024||String.fromCharCode(...p.subarray(0,17))!=='\x0d\0\0\0SharkPortSave')fail('ps2_save_format');
+  const take=n=>{if(!Number.isSafeInteger(n)||n<0||n>p.length-at)fail('ps2_save_format');const b=p.subarray(at,at+n);at+=n;return b;};
+  const word=()=>u32(take(4),0);
+  word(); // SharkPort save type.
+  for(let i=0;i<3;i++){const len=word();if(len>65536)fail('ps2_save_format');take(len);}
+  word(); // Stored length varies between SharkPort/X-Port revisions; bound every read independently.
+  function readEntry(){
+   const h=take(98),hlen=u16(h,0);if(hlen<98||hlen>4096)fail('ps2_save_format');take(hlen-98);
+   const nbytes=h.subarray(2,66),zero=nbytes.indexOf(0),n=String.fromCharCode(...(zero<0?nbytes:nbytes.subarray(0,zero)));
+   if(!safe(n))fail('ps2_save_format');
+   const mode=(u16(h,78)>>8)|((u16(h,78)&255)<<8),e=new Uint8Array(512);
+   put16(e,0,mode);put32(e,4,u32(h,66));e.set(h.subarray(82,90),8);e.set(h.subarray(90,98),24);setName(e,n);
+   return e;
+  }
+  const d=readEntry(),count=u32(d,4);if(!dir(d)||count<3||count>4096)fail('ps2_save_format');
+  const files=[],names=new Set();
+  for(let i=2;i<count;i++){
+   const e=readEntry(),n=name(e);if(!file(e)||names.has(n))fail('ps2_save_format');
+   names.add(n);files.push({e,data:take(u32(e,4))});
+  }
+  // mymc ignores the trailing 4-byte SharkPort checksum; do not claim verification.
+  if(p.length-at!==4)fail('ps2_save_format');take(4);
+  return {d,files};
+ }
  function allocate(n){
   const list=[];for(let i=1;i<usable&&list.length<n;i++)if(get(i)===free&&!owners.has(i))list.push(i);
   if(list.length!==n)fail('ps2_card_full');
@@ -1346,7 +1372,9 @@ function ps2CardEditor(input) {
   put32(d,4,files+2);const result=new Uint8Array(total);let at=0;for(const p of parts){result.set(p,at);at+=p.length;}return result;
  }
  function importPsu(input){
-  const {d,files}=parsePsu(input),n=name(d);
+  const data=new Uint8Array(input);
+  const isSps=data.length>=17&&String.fromCharCode(...data.subarray(0,17))==='\x0d\0\0\0SharkPortSave';
+  const {d,files}=isSps?parseSps(data):parsePsu(data),n=name(d);
   let slot=-1;
   for(let i=2;i<rootCount;i++){
    const e=entry(rootData,i);
@@ -1370,8 +1398,9 @@ function ps2CardEditor(input) {
   writeData(newDir,directory);
   const updated=new Uint8Array(newCount*512);updated.set(rootData);updated.set(d,slot*512);put32(updated,4,newCount);writeData(rootChain,updated);
   for(const i of dirty)writeCluster(fatPhysical[i],fat[i]);
-  // Return the copy, never the caller's input. Reopen before publication.
-  return {bytes,name:n};
+  rootData=updated;rootCount=newCount;
+  // Return a snapshot, never the caller's input. Reopen before publication.
+  return {bytes:bytes.slice(),name:n};
  }
  return {list,exportPsu,importPsu};
 }
@@ -1382,7 +1411,7 @@ const ps2EditError=error=>{
   ps2_card_badblocks:pt?'Cartão com blocos defeituosos; edição recusada.':es?'Tarjeta con bloques dañados.':'Card has bad blocks; editing refused.',
   ps2_card_fat:pt?'Estrutura do cartão inválida.':es?'Estructura de tarjeta inválida.':'Invalid card filesystem.',
   ps2_card_ecc:pt?'Erro de integridade ECC no cartão.':es?'Error de integridad ECC.':'Card ECC integrity error.',
-  ps2_save_format:pt?'Save PSU inválido ou incompatível.':es?'Partida PSU inválida o incompatible.':'Invalid or unsupported PSU save.',
+  ps2_save_format:pt?'Save PSU ou SharkPort inválido ou incompatível.':es?'Partida PSU inválida o incompatible.':'Invalid or unsupported PSU or SharkPort save.',
   ps2_save_exists:pt?'Esse save já existe no cartão; nada foi substituído.':es?'La partida ya existe; no se ha reemplazado.':'Save already exists; nothing was replaced.',
   ps2_card_full:pt?'Espaço insuficiente no cartão.':es?'Espacio insuficiente.':'Not enough card space.'
  };return labels[error.message]||libraryReason(error);
@@ -1446,7 +1475,7 @@ $('ps2-cards-list').addEventListener('click',async()=>{
       });row.append(title,exportSave);panel.append(row);
      }
      const input=document.createElement('input'),add=document.createElement('button'),hint=document.createElement('p');
-     input.type='file';input.accept='.psu';add.textContent=pt?'Importar save (.psu)':es?'Importar partida (.psu)':'Import save (.psu)';
+     input.type='file';input.accept='.psu,.sps,.xps';add.textContent=pt?'Importar save':es?'Importar partida':'Import save';
      hint.textContent=pt?'Cria uma cópia do cartão com o novo save. O original permanece intacto.':es?'Crea una copia de la tarjeta con la partida nueva. El original no cambia.':'Creates a copy of the card with the new save. The original stays intact.';
      add.addEventListener('click',async()=>{
       const save=input.files[0],pending=state.content||{};
