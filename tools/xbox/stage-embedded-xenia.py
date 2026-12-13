@@ -21,7 +21,9 @@ def sha(path):
 def verify_core_exports(path):
     """Validate the real PE export names before allowing the host to load it."""
     required = {f"uaibrain_xenia_core_{name}_v1"
-                for name in ("abi", "create", "boot", "tick", "release")}
+                for name in ("abi", "create", "boot", "tick", "release",
+                             "set_frame_limit", "set_paused", "set_menu_image",
+                             "capture_menu_backdrop")}
     data = path.read_bytes()
     def read(fmt, offset):
         if offset < 0 or offset + struct.calcsize(fmt) > len(data):
