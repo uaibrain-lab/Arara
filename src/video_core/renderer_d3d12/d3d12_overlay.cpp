@@ -139,7 +139,11 @@ void RendererD3D12::DrawPerformanceOverlay(CommandStream* cmd,
     const auto now = std::chrono::steady_clock::now();
     const bool first = hud.sample_time == std::chrono::steady_clock::time_point{};
     const double elapsed_ms = std::chrono::duration<double, std::milli>(now - hud.sample_time).count();
-    if (first || elapsed_ms >= 500.0) {
+    const u32 items = VideoCore::performance_overlay_items.load(std::memory_order_relaxed);
+    const int size_step = VideoCore::performance_overlay_size.load(std::memory_order_relaxed);
+    // Apply user changes on the next rendered frame, not after the HUD sampling interval.
+    if (!(items & VideoCore::OverlayItem::FrameTime)) hud.frame_history.Clear();
+    if (first || elapsed_ms >= 500.0 || items != hud.items || size_step != hud.size_step) {
         FILETIME created{}, exited{}, kernel{}, user{};
         const bool cpu_valid = GetProcessTimes(GetCurrentProcess(), &created, &exited, &kernel, &user);
         const auto ticks = [](FILETIME time) {
@@ -192,7 +196,6 @@ void RendererD3D12::DrawPerformanceOverlay(CommandStream* cmd,
         }
         // The lines the player chose (Settings > System > Performance statistics).
         namespace Item = VideoCore::OverlayItem;
-        const u32 items = VideoCore::performance_overlay_items.load(std::memory_order_relaxed);
         std::vector<std::string> lines;
         const std::pair<u32, std::string*> own[]{
             {Item::Fps, &fps_line}, {Item::FrameTime, &frame_line}, {Item::Cpu, &cpu_line},
@@ -212,7 +215,7 @@ void RendererD3D12::DrawPerformanceOverlay(CommandStream* cmd,
         }
         // Normal is one cell per 360 rows (3 px at 1080p); each size step is a third of that.
         const LONG normal = std::max<LONG>(2, static_cast<LONG>(swapchain.Height()) / 360);
-        const int size = std::clamp(VideoCore::performance_overlay_size.load(std::memory_order_relaxed), -1, 2);
+        const int size = std::clamp(size_step, -1, 2);
         const LONG cell = std::max<LONG>(1, normal + size * std::max<LONG>(1, normal / 3));
         const LONG pad = 3 * cell;
         const LONG right = static_cast<LONG>(swapchain.Width()) - 8 * cell;
@@ -235,6 +238,19 @@ void RendererD3D12::DrawPerformanceOverlay(CommandStream* cmd,
             const LONG line_top = top + pad + static_cast<LONG>(row + (gap && row >= own_lines ? 1 : 0)) * 7 * cell;
             AppendText(warning[row] ? hud.warning_text : hud.text, lines[row], left + pad, line_top, cell);
         }
+        hud.chart = {};
+        if ((items & Item::FrameTime) && hud.panel.right > hud.panel.left) {
+            const LONG chart_width = hud.panel.right - hud.panel.left - 2 * pad;
+            const LONG chart_height = 18 * cell;
+            const LONG bottom = hud.panel.bottom + chart_height + pad;
+            if (chart_width >= 2 && bottom <= static_cast<LONG>(swapchain.Height())) {
+                hud.chart = {hud.panel.left + pad, hud.panel.bottom,
+                             hud.panel.right - pad, hud.panel.bottom + chart_height};
+                hud.panel.bottom = bottom;
+            }
+        }
+        hud.items = items;
+        hud.size_step = size_step;
         hud.sample_time = now;
         hud.cpu_ticks = cpu_ticks;
         hud.cpu_valid = cpu_valid;
@@ -246,6 +262,28 @@ void RendererD3D12::DrawPerformanceOverlay(CommandStream* cmd,
     if (hud.panel.right > hud.panel.left) ClearRects(cmd, rtv, OVERLAY_PANEL, {&hud.panel, 1});
     ClearRects(cmd, rtv, OVERLAY_TEXT, hud.text);
     ClearRects(cmd, rtv, OVERLAY_ACCENT, hud.warning_text);
+    if ((items & VideoCore::OverlayItem::FrameTime) && hud.chart.right > hud.chart.left) {
+        hud.chart_counts.fill(0);
+        const LONG width = hud.chart.right - hud.chart.left;
+        const LONG height = hud.chart.bottom - hud.chart.top;
+        for (size_t i = 0; i < hud.frame_history.Size(); ++i) {
+            const double ms = hud.frame_history.At(i);
+            const auto bucket = static_cast<size_t>(FrameTimeHistory::Classify(ms));
+            const LONG slot = static_cast<LONG>(FrameTimeHistory::Capacity - hud.frame_history.Size() + i);
+            const LONG x0 = hud.chart.left + slot * width / static_cast<LONG>(FrameTimeHistory::Capacity);
+            const LONG x1 = hud.chart.left + (slot + 1) * width / static_cast<LONG>(FrameTimeHistory::Capacity);
+            if (x1 <= x0) continue;
+            const LONG bar_height = std::max<LONG>(1, static_cast<LONG>(height * FrameTimeHistory::Fraction(ms)));
+            hud.chart_bars[bucket][hud.chart_counts[bucket]++] =
+                {x0, hud.chart.bottom - bar_height, std::max(x0 + 1, x1 - 1), hud.chart.bottom};
+        }
+        constexpr std::array<std::array<float, 4>, 4> colors{{
+            {0.32f, 0.74f, 0.53f, 1.0f}, OVERLAY_ACCENT,
+            {0.90f, 0.32f, 0.30f, 1.0f}, OVERLAY_TEXT}};
+        for (size_t i = 0; i < colors.size(); ++i) {
+            ClearRects(cmd, rtv, colors[i], {hud.chart_bars[i].data(), hud.chart_counts[i]});
+        }
+    }
     DrawTraceIndicator(cmd, rtv);
 }
 

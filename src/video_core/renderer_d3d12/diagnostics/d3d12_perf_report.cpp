@@ -21,6 +21,7 @@
 #include "dynarmic/interface/jit_profile.h"
 #include "video_core/cpu_write_queue.h"
 #include "video_core/perf_counters.h"
+#include "video_core/performance_overlay.h"
 #include "video_core/renderer_d3d12/d3d12_draw_metrics.h"
 #include "video_core/renderer_d3d12/renderer_d3d12.h"
 
@@ -37,6 +38,14 @@ void RendererD3D12::RecordPacing(double wait_ms, double present_ms) {
         const double interval =
             std::chrono::duration<double, std::milli>(now - pacing.last_composite).count();
         pacing.intervals_ms[pacing.frames++] = interval;
+        // The optional graph is not collected when hidden. The diagnostic pacing log is independent.
+        if (VideoCore::performance_overlay_enabled.load(std::memory_order_relaxed) &&
+            (VideoCore::performance_overlay_items.load(std::memory_order_relaxed) &
+             VideoCore::OverlayItem::FrameTime)) {
+            performance_overlay.frame_history.Push(interval);
+        } else {
+            performance_overlay.frame_history.Clear();
+        }
         ++performance_overlay.frames;
         performance_overlay.last_frame_ms = interval;
         performance_overlay.max_frame_ms = std::max(performance_overlay.max_frame_ms, interval);

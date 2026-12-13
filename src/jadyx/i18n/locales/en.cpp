@@ -680,7 +680,7 @@ const Catalog EnglishCatalog = MakeCatalog({
     {Text::StatsSizeLarge, L"Large"},
     {Text::StatsSizeHuge, L"Very large"},
     {Text::StatsLineFps, L"FPS"},
-    {Text::StatsLineFrameTime, L"Frame time"},
+    {Text::StatsLineFrameTime, L"Frame time (graph)"},
     {Text::StatsLineCpu, L"CPU"},
     {Text::StatsLineGpu, L"GPU"},
     {Text::StatsLineMemory, L"RAM"},

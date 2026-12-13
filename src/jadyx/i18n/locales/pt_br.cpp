@@ -680,7 +680,7 @@ const Catalog PortugueseBrazilCatalog = MakeCatalog({
     {Text::StatsSizeLarge, L"Grande"},
     {Text::StatsSizeHuge, L"Muito grande"},
     {Text::StatsLineFps, L"FPS"},
-    {Text::StatsLineFrameTime, L"Tempo de frame"},
+    {Text::StatsLineFrameTime, L"Tempo de quadro (gráfico)"},
     {Text::StatsLineCpu, L"CPU"},
     {Text::StatsLineGpu, L"GPU"},
     {Text::StatsLineMemory, L"RAM"},
