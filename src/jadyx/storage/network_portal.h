@@ -77,6 +77,8 @@ struct PortalGame {
     std::uint64_t program_id{};
     std::string name, developer, version;
     bool removable{}; ///< Every dump is in internal storage, so the console can delete it.
+    bool ps2{}; ///< This id is a portal-local identity, never a Switch title id.
+    std::string location; ///< internal, developer or external; no filesystem path.
     bool operator==(const PortalGame&) const = default;
 };
 

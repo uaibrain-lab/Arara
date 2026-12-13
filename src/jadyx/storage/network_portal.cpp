@@ -828,7 +828,8 @@ struct NetworkPortal::Impl {
                 auto list = Json::array();
                 for (const auto& game : games)
                     list.push_back({{"id", Hex16(game.program_id)}, {"name", game.name},
-                        {"developer", game.developer}, {"version", game.version}, {"removable", game.removable}});
+                        {"developer", game.developer}, {"version", game.version}, {"removable", game.removable},
+                        {"platform",game.ps2?"ps2":"switch"},{"location",game.location}});
                 Reply(response, 200, {{"revision", revision}, {"games", std::move(list)}});
             } catch (...) { Reply(response, 500, {{"error", "library"}}); }
         });
@@ -843,7 +844,7 @@ struct NetworkPortal::Impl {
         });
         server->Get("/api/v1/library/([0-9a-f]{16})/content", [this](const auto& request, auto& response) {
             std::uint64_t id{};
-            if (!library.contents || !ParseHex16(request.matches[1].str(), id)) { Reply(response, 404, {{"error", "game"}}); return; }
+            if (!library.contents || !ParseHex16(request.matches[1].str(), id) || !KnownGame(id)) { Reply(response, 404, {{"error", "game"}}); return; }
             try {
                 auto list = Json::array();
                 for (const auto& item : library.contents(id))
@@ -960,7 +961,7 @@ struct NetworkPortal::Impl {
     void RequestRemoval(const std::string& game, std::string id, httplib::Response& response,
                         std::string destination = {}) {
         std::uint64_t application{};
-        if (!ParseHex16(game, application) || !KnownGame(application)) { Reply(response, 404, {{"error", "game"}}); return; }
+        if (!ParseHex16(game, application) || !KnownGame(application,id.empty()&&destination.empty())) { Reply(response, 404, {{"error", "game"}}); return; }
         if (destination == "developer" && !DeveloperStorageAvailable()) {
             Reply(response, 409, {{"error", "destination"}}); return;
         }
@@ -975,11 +976,11 @@ struct NetworkPortal::Impl {
         Reply(response, 202, {{"removal", RemovalJson(status.removal)}});
     }
 
-    bool KnownGame(std::uint64_t id) const {
+    bool KnownGame(std::uint64_t id,bool allow_ps2=false) const {
         if (!library.games) return false;
         try {
             const auto games = library.games().second;
-            return std::any_of(games.begin(), games.end(), [id](const auto& game) { return game.program_id == id; });
+            return std::any_of(games.begin(), games.end(), [id,allow_ps2](const auto& game) { return game.program_id == id && (!game.ps2||allow_ps2); });
         } catch (...) { return false; }
     }
 

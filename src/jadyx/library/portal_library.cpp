@@ -6,6 +6,8 @@
 #include <mutex>
 #include <stdexcept>
 #include <fmt/format.h>
+#include <openssl/sha.h>
+#include "jadyx/storage/storage_location.h"
 #include "common/fs/path_util.h"
 #include "common/logging.h"
 #include "common/settings.h"
@@ -63,6 +65,43 @@ std::string ImportSave(const std::filesystem::path& archive, std::uint64_t appli
     return error;
 }
 
+// Stable per-image identity in a reserved portal-only range. Never feed this to a guest engine.
+std::uint64_t Ps2PortalId(std::string_view path) {
+    unsigned char digest[SHA256_DIGEST_LENGTH]{};
+    SHA256(reinterpret_cast<const unsigned char*>(path.data()),path.size(),digest);
+    std::uint64_t id=0xA2;
+    for(unsigned i=0;i<7;++i) id=(id<<8)|digest[i];
+    return id;
+}
+bool SafePs2Relative(const std::filesystem::path& relative) {
+    if(relative.empty()||relative.has_root_path()) return false;
+    for(const auto& part:relative) if(part==L".."||part==L".") return false;
+    return true;
+}
+std::string RemovePs2Image(const std::filesystem::path& root,const std::filesystem::path& path,
+                          std::string_view launch,std::stop_token stop) {
+    namespace fs=std::filesystem;
+    if(IsStoragePath(std::string(launch))) return "external";
+    if(ClassifyMediaPath(launch)!=MediaKind::PS2Disc) return "game";
+    const bool developer=path.is_absolute()&&InDeveloperGames(path);
+    const auto base=developer?DeveloperGames():root;
+    const auto relative=developer?path.lexically_relative(base):path;
+    if(!SafePs2Relative(relative)) return "game";
+    const auto absolute=base/relative;
+    const auto encoded=absolute.u8string();
+    if(std::string_view(reinterpret_cast<const char*>(encoded.data()),encoded.size())!=launch) return "game";
+    // Recheck every component of the scanned path before deleting exactly one regular image.
+    std::error_code ec;
+    auto item=base;
+    for(const auto& part:relative) {
+        item/=part;
+        const auto st=fs::symlink_status(item,ec);
+        if(ec||fs::is_symlink(st)) return "game";
+        if(item==absolute ? !fs::is_regular_file(st) : !fs::is_directory(st)) return "game";
+    }
+    if(stop.stop_requested()) return "interrupted";
+    return fs::remove(absolute,ec)&&!ec?std::string{}:"game";
+}
 } // namespace
 
 std::uint64_t ContentTagApplication(const std::string& tag) {
@@ -110,6 +149,21 @@ void PortalLibrarySource::Publish(const std::vector<LibraryEntry>& entries, std:
                         .launch_path = entry.launch_path, .relative_path = entry.relative_path,
                         .files = std::move(files)});
     }
+    // PS2 does not have a Switch program_id. Publish its images independently.
+    // Do not let an id collision make a deletion select another image.
+    for(const auto& entry:entries) {
+        if(entry.launch_path.empty()||ClassifyMediaPath(entry.launch_path)!=MediaKind::PS2Disc) continue;
+        const auto id=Ps2PortalId(entry.launch_path);
+        if(listed(id)) continue;
+        const bool external=IsStoragePath(entry.launch_path);
+        const bool developer=entry.relative_path.is_absolute()&&InDeveloperGames(entry.relative_path);
+        const bool owned=!external&&(developer||SafePs2Relative(entry.relative_path));
+        auto name=Utf16ToUtf8(entry.name);
+        if(name.empty()) name="PlayStation 2";
+        next.push_back({.info={.program_id=id,.name=std::move(name),.developer="PlayStation 2",
+            .removable=owned,.ps2=true,.location=external?"external":developer?"developer":"internal"},
+            .launch_path=entry.launch_path,.relative_path=entry.relative_path,.files={}});
+    }
     std::lock_guard lock{mutex};
     if (next == games && language_ == language) return;
     games = std::move(next);
@@ -127,7 +181,9 @@ PortalLibrary PortalLibrarySource::View() {
             return std::pair{revision, std::move(list)};
         },
         .cover = [this](std::uint64_t application) { return Cover(application); },
-        .contents = [](std::uint64_t application) {
+        .contents = [this](std::uint64_t application) {
+            const auto game=Find(application);
+            if(!game||game->info.ps2) return std::vector<PortalContent>{};
             Content::Catalog catalog;
             if (Content::DefaultStore().Load(catalog) != Content::Error::None) throw std::runtime_error{"catalog"};
             std::vector<PortalContent> list;
@@ -142,7 +198,8 @@ PortalLibrary PortalLibrarySource::View() {
         },
         .progress = [this] { return std::pair{installed.load() >> 20, install_total.load() >> 20}; },
         .save_export = [this](std::uint64_t application, std::string& zip) -> std::string {
-            if (!Find(application)) return "game";
+            const auto game=Find(application);
+            if(!game||game->info.ps2) return "game";
             return ExportSave(application, zip);
         },
     };
@@ -162,7 +219,7 @@ std::string PortalLibrarySource::Install(const std::filesystem::path& package, c
     const auto application = ContentTagApplication(tag);
     if (!application) return "file";
     const auto game = Find(application);
-    if (!game) return "game";
+    if (!game||game->info.ps2) return "game";
     const auto report = [&](std::uint64_t done, std::uint64_t total) {
         Progress(done, total);
         if (progress) progress(done, total);
@@ -176,6 +233,11 @@ std::string PortalLibrarySource::Remove(const PortalRemoval& removal, std::stop_
                                         const Content::Progress& progress) {
     const auto game = Find(removal.application);
     if (!game) return "game";
+    if(game->info.ps2) {
+        if(!removal.content.empty()||!removal.destination.empty()) return "game";
+        if(!game->info.removable) return "external";
+        return RemovePs2Image(root,game->relative_path,game->launch_path,stop);
+    }
     if (removal.content.empty()) return RemoveGame(root, game->files);
     if (removal.destination.empty()) return Content::RemoveContent(removal.application, removal.content);
     const auto report = [&](std::uint64_t done, std::uint64_t total) {
