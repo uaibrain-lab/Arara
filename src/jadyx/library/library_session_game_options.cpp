@@ -301,7 +301,9 @@ void LibrarySession::HandleGameOptions(TimePoint now) {
         }
         // 26 entries: inherited, the 24 inputs, and explicitly disabled.
         auto& choice=game_options.ps2_binding_choice;
+        const int prior_choice=choice;
         const int cell=choice+1;
+        const bool committing=(actions & Play)!=0 && !(actions & (Left | Right | Up | Down));
         if(actions & Left) {if(cell%4!=0) choice=cell-2;}
         else if(actions & Right) {if(cell%4!=3 && cell<25) choice=cell;}
         else if(actions & Up) {if(cell>=4) choice=cell-5;}
@@ -322,7 +324,9 @@ void LibrarySession::HandleGameOptions(TimePoint now) {
             }
             Notify(now,saved?T::SettingsSaved:T::SystemSaveFailed);
         }
-        actions=0;requested_game_option.reset();dirty=true;return;
+        // Do not wake the renderer while this modal is idle.
+        dirty |= choice!=prior_choice || committing;
+        actions=0;requested_game_option.reset();requested_manager_tab.reset();return;
     }
     if (ps2_storage_task.valid()) {
         actions = 0;
@@ -822,7 +826,9 @@ void LibrarySession::HandlePlainOption(TimePoint now) {
         if (actions & Up) row = (row + count - 1) % count;
         else if (actions & Down) row = (row + 1) % count;
         if (actions & (Play | Left | Right)) {
-            const auto type = Ps2Rows[Ps2RowIndex(*page, row, game_options.ps2_pad_port, game_options.ps2_macro_bank, game_options.ps2_system_bank,&game_options.ps2_usb_bindings,game_options.ps2_graphics_bank)].type;
+            const auto index=Ps2RowIndex(*page,row,game_options.ps2_pad_port,game_options.ps2_macro_bank,game_options.ps2_system_bank,&game_options.ps2_usb_bindings,game_options.ps2_graphics_bank);
+            if(index>=Ps2Rows.size()) return;
+            const auto type=Ps2Rows[index].type;
             if (type == Ps2Value::CreateCard) {
                 if (actions & (Left | Right)) {
                     game_options.ps2_card_create_type = (game_options.ps2_card_create_type + ((actions & Left) ? 5 : 1)) % 6;
@@ -884,8 +890,6 @@ void LibrarySession::HandlePlainOption(TimePoint now) {
                 return;
             }
             auto next = game_options.ps2_graphics;
-            const auto index = Ps2RowIndex(*page, row, game_options.ps2_pad_port, game_options.ps2_macro_bank, game_options.ps2_system_bank,&game_options.ps2_usb_bindings,game_options.ps2_graphics_bank);
-            if(index>=Ps2Rows.size()) return;
             if(Ps2Rows[index].type==Ps2Value::Binding && (actions & Play) && !(actions & (Left | Right))) {
                 game_options.ps2_binding_picker=index;
                 game_options.ps2_binding_capture=0;
