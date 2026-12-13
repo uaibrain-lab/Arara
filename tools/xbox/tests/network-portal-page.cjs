@@ -492,3 +492,59 @@ assert.ok(header.includes("api('/api/v1/ps2/card?name='+encodeURIComponent(card.
 assert.ok(header.includes('blob.size!==card.bytes'));
 assert.ok(header.includes('link.download=card.name'));
 assert.ok(header.includes("'.ps2,.mcd,.mc2,.mcr,.bin'"));
+
+// Synthetic card filesystem regression: no real save data or native build required.
+function testPs2CardEditor(editor){
+ let count=0;const ok=(v,msg)=>{if(!v)throw Error(msg);count++;};const reject=(fn,code)=>{let error;try{fn();}catch(e){error=e.message;}ok(error===code,'expected '+code+', got '+error);};
+ function card(stride=512,full=false){
+  const b=new Uint8Array(8192*stride*2),v=new DataView(b.buffer),put16=(o,n)=>v.setUint16(o,n,true),put32=(o,n)=>v.setUint32(o,n,true);
+  b.set(Array.from('Sony PS2 Memory Card Format ',c=>c.charCodeAt(0)));put16(40,512);put16(42,2);put16(44,16);put32(48,8192);put32(52,41);put32(56,8135);put32(60,0);put32(64,1023);put32(68,1022);put32(80,8);
+  for(let i=0;i<32;i++)put32(208+i*4,0xffffffff);
+  const pos=(c,o)=>c*stride*2+Math.floor(o/512)*stride+o%512;
+  for(let i=0;i<32;i++){put32(pos(8,i*4),9+i);for(let j=0;j<256;j++)put32(pos(9+i,j*4),full||i===0&&j===0?0xffffffff:0x7fffffff);}
+  for(let i=0;i<2;i++){const at=pos(41,i*512);put16(at,0x8427);put32(at+4,i===0?2:0);b.set(i===0?[46]:[46,46],at+64);}
+  if(stride===528){
+   const masks=[85,51,15,0,170,204,240],par=x=>{let p=0;while(x){p^=1;x&=x-1;}return p;};
+   for(const c of [0,8,...Array.from({length:32},(_,i)=>i+9),41])for(let page=0;page<2;page++){
+    const at=(c*2+page)*528;
+    for(let k=0;k<4;k++){let a=119,d=127,e=127;for(let i=0;i<128;i++){const n=b[at+k*128+i];for(let j=0;j<7;j++)a^=par(n&masks[j])<<j;if(par(n)){d^=~i;e^=i;}}b.set([a,d&127,e],at+512+k*3);}
+   }
+  }
+  return b;
+ }
+ function psu(name,data){
+  const b=new Uint8Array(2048+Math.ceil(data.length/1024)*1024),v=new DataView(b.buffer);
+  for(const [i,n,mode,len] of [[0,name,0x8427,3],[1,'.',0x8427,0],[2,'..',0x8427,0],[3,'data.bin',0x8497,data.length]]){v.setUint16(i*512,mode,true);v.setUint32(i*512+4,len,true);b.set(Array.from(n,c=>c.charCodeAt(0)),i*512+64);}
+  b.set(data,2048);return b;
+ }
+ function sps(name,data){
+  const b=new Uint8Array(17+4+12+4+98*2+data.length+4),v=new DataView(b.buffer);
+  b.set([13,0,0,0,...Array.from('SharkPortSave',c=>c.charCodeAt(0))]);
+  for(const [at,n,mode,len] of [[37,name,0x8427,3],[135,'data.bin',0x8497,data.length]]){
+   v.setUint16(at,98,true);b.set(Array.from(n,c=>c.charCodeAt(0)),at+2);v.setUint32(at+66,len,true);v.setUint16(at+78,mode,false);
+  }b.set(data,233);return b;
+ }
+ const first=psu('BASLUS-12345',[1,2,3,4]),second=sps('BASLUS-12346',[7,8,9]);
+ for(const stride of [512,528]){
+  const base=card(stride),original=base.slice(),ed=editor(base.buffer),one=ed.importPsu(first);
+  ok(base.every((n,i)=>n===original[i]),'original mutated');
+  const reopen=editor(one.bytes),out=reopen.exportPsu('BASLUS-12345');
+  ok(reopen.list().join()==='BASLUS-12345','first save missing');ok(out.slice(2048,2052).join()==='1,2,3,4','PSU data');
+  reject(()=>reopen.importPsu(first),'ps2_save_exists');
+  const two=reopen.importPsu(second),again=editor(two.bytes);
+  ok(again.list().join()==='BASLUS-12345,BASLUS-12346','root extension and SPS');
+  ok(again.exportPsu('BASLUS-12346').slice(2048,2051).join()==='7,8,9','SPS payload');
+  ok(again.exportPsu('BASLUS-12345').slice(2048,2052).join()==='1,2,3,4','existing save preserved');
+  ok(editor(one.bytes).list().length===1,'old snapshot mutated');
+ }
+ reject(()=>editor(card()).importPsu(first.slice(0,-1)),'ps2_save_format');
+ reject(()=>editor(card()).importPsu(psu('../bad',[1])),'ps2_save_format');
+ reject(()=>editor(card(512,true)).importPsu(first),'ps2_card_full');
+ const ecc=card(528);ecc[41*1056+512]^=1;reject(()=>editor(ecc),'ps2_card_ecc');
+ const cycle=card();new DataView(cycle.buffer).setUint32(9*1024,0x80000000,true);reject(()=>editor(cycle),'ps2_card_fat');
+ reject(()=>editor(card()).importPsu(second.slice(0,-1)),'ps2_save_format');
+ return count;
+}
+const ps2EditorSource=script.slice(script.indexOf('function ps2CardEditor('),script.indexOf('let ps2ExportBusy=false;'));
+const ps2Editor=vm.runInNewContext(ps2EditorSource+'\nps2CardEditor');
+assert.equal(testPs2CardEditor(ps2Editor),22);
