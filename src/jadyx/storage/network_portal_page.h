@@ -1683,7 +1683,12 @@ function ps2FolderEditor(input){
  for(const path of entries.keys()){const parts=path.replace(/\/$/,'').split('/');for(let i=1;i<parts.length;i++){const parent=parts.slice(0,i).join('/');if(entries.has(parent)||folded.has(parent.toLowerCase())&&!entries.has(parent+'/'))bad();}}
  const reserved=n=>n.toLowerCase().startsWith('_pcsx2_');
  const roots=()=>[...new Set([...entries.keys()].filter(p=>p.includes('/')).map(p=>p.split('/')[0]).filter(n=>!reserved(n)))].sort();
- const toBytes=n=>{if(!/^[\x20-\x7e]{1,32}$/.test(n)||!pathSafe(n)||reserved(n)||n.includes('/')||n.includes('%')||n.toLowerCase().endsWith('.part'))bad();return Uint8Array.from(n,c=>c.charCodeAt(0));};
+ // PCSX2 uses UTF-8 host paths. Keep the original byte sequence in the
+ // native metadata, and never pretend Shift-JIS filename bytes are UTF-8.
+ const validHostName=n=>pathSafe(n)&&!reserved(n)&&!n.includes('/')&&!n.includes('%')&&!n.toLowerCase().endsWith('.part');
+ const toBytes=n=>{const b=encoder.encode(n);if(!b.length||b.length>32||!validHostName(n))bad();return b;};
+ const fromBytes=b=>{let n;try{n=decoder.decode(b);}catch{throw Error('ps2_filename_encoding');}
+  const roundtrip=toBytes(n);if(roundtrip.length!==b.length||roundtrip.some((x,i)=>x!==b[i]))throw Error('ps2_filename_encoding');return n;};
  function meta(path,n,directory){
   const raw=entries.get(path)?.data;
   if(raw&&raw.length>=96){const e=new Uint8Array(512);e.set(raw.subarray(0,512));if((mode(e)&0x8030)!==(directory?0x8020:0x8010))bad();return e;}
@@ -1734,14 +1739,17 @@ function ps2FolderEditor(input){
   return zip;
  }
  function importPsu(input){
-  const {d,files}=ps2ParseSaveEntries(input),n=String.fromCharCode(...rawName(d));toBytes(n);
+  const {d,files}=ps2ParseSaveEntries(input),n=fromBytes(rawName(d));
   if([...entries.keys()].some(p=>p.replace(/\/$/,'').split('/')[0].toLowerCase()===n.toLowerCase()))throw Error('ps2_save_exists');
   const names=new Set(),planned=[[n+'/_pcsx2_meta_directory',d]];
   for(const f of files){
-   const name=String.fromCharCode(...rawName(f.e));toBytes(name);
+   const name=fromBytes(rawName(f.e));
    if(names.has(name.toLowerCase()))bad();names.add(name.toLowerCase());
    planned.push([n+'/'+name,f.data],[n+'/_pcsx2_meta/'+name,f.e]);
   }
+  // Reject path and size problems before mutating the isolated editor.
+  if(entries.size+planned.length>4096)throw Error('ps2_card_full');
+  if([...entries.values()].reduce((sum,e)=>sum+e.data.length,0)+planned.reduce((sum,e)=>sum+e[1].length,0)+8192>limit)throw Error('ps2_card_full');
   // Newly created folder cards need a formatted superblock before the engine indexes files.
   if(!entries.get('_pcsx2_superblock').data.length){const blank=ps2PrepareBlankCard(new Uint8Array(8192*1024).fill(255));entries.get('_pcsx2_superblock').data=blank.slice(0,8192);}
   for(const [path,data] of planned)add(path,data.slice());
@@ -1776,6 +1784,7 @@ const ps2EditError=error=>{
   ps2_save_format:pt?'Save inválido ou incompatível.':es?'Partida PSU inválida o incompatible.':'Invalid or unsupported save.',
   ps2_save_exists:pt?'Esse save já existe no cartão; nada foi substituído.':es?'La partida ya existe; no se ha reemplazado.':'Save already exists; nothing was replaced.',
   ps2_browser_codec:pt?'Atualize o navegador para importar saves CodeBreaker.':es?'Actualiza el navegador para importar CodeBreaker.':'Update your browser to import CodeBreaker saves.',
+  ps2_filename_encoding:pt?'Nome de arquivo incompatível com cartão em pasta. Importe em um cartão convencional.':es?'Nombre incompatible con tarjeta en carpeta. Usa una tarjeta en archivo.':'Filename incompatible with folder cards. Use a file-based card.',
   ps2_card_full:pt?'Espaço insuficiente no cartão.':es?'Espacio insuficiente.':'Not enough card space.'
  };return labels[error.message]||libraryReason(error);
 };
