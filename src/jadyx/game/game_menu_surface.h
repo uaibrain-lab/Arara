@@ -17,6 +17,7 @@
 #include "common/common_types.h"
 #include "video_core/renderer_d3d12/d3d12_menu_image.h"
 #include "jadyx/network/chat_page.h"
+#include "jadyx/achievements/achievement_progress.h"
 
 namespace Jadyx {
 
@@ -65,6 +66,7 @@ struct GameMenuScene {
     /// player for everyone): the menu takes the screen's right side only, and the rest shows the
     /// live game, neither blurred nor dimmed.
     bool live{};
+    AchievementProgress achievements; ///< Optional current game/profile snapshot.
 };
 
 class GameMenuSurface {

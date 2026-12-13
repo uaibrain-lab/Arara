@@ -386,6 +386,18 @@ struct GameMenuSurface::Impl : UiPainter {
             Type(scene.details, TypeRole::BodyLarge, S::Left, S::Title + title + 10, S::TitleWidth - 40,
                  Palette::TextSecondary);
 
+        // One small progress card in the paused game's existing left column.
+        // Never cover a live online game or disturb Pulse capture/restore.
+        if (!scene.live && scene.achievements.Visible()) {
+            const auto& a=scene.achievements;
+            const float y=S::Title+title+(scene.details.empty()?22.f:52.f);
+            Card(S::Left,y,340,68,12);
+            Type(a.label,TypeRole::Body,S::Left+16,y+10,215,Palette::TextHint);
+            Type(a.Count(),TypeRole::LabelLarge,S::Left+232,y+11,92,Palette::Text,1,TextAlign::Trailing);
+            Round(S::Left+16,y+43,308,6,3,Palette::Track);
+            if(a.earned>0)Round(S::Left+16,y+43,308*a.Fraction(),6,3,Palette::Accent);
+        }
+
         // The status pill: the time of day and what draws the game.
         SYSTEMTIME now{};
         GetLocalTime(&now);

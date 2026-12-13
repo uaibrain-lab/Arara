@@ -8,6 +8,7 @@
 #include "jadyx/cheats/cheat_session.h"
 #include "jadyx/cheats/cheats_page.h"
 #include "jadyx/library/game_library.h"
+#include "jadyx/achievements/achievement_progress.h"
 #include "jadyx/library/game_options_page.h"
 #include "jadyx/library/library_layout.h"
 #include "jadyx/mods/mod_session.h"
@@ -67,6 +68,7 @@ struct LibraryView {
     ControllerBattery battery{};
     bool app_mode{};                ///< Running as an App: only the App-mode notice shows.
     std::uint64_t app_memory_mib{}; ///< The app's memory limit, for that notice.
+    const LibraryAchievementProgress* achievement_progress{}; ///< Optional active-profile snapshot.
 };
 /// What the pointer can press on the library screen.
 enum class LibraryHit : unsigned {

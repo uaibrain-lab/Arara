@@ -879,6 +879,13 @@ private:
                 chip(FormatPlayTime(game.play_seconds));
             chip(I18n::Format(T::LastPlayed, {FormatLastPlayed(game.last_played, UnixNow(), LocalUtcOffset())}));
         }
+        if (view.achievement_progress) {
+            const auto it = view.achievement_progress->find(game.launch_path);
+            if (it != view.achievement_progress->end() && it->second.Visible()) {
+                const auto& progress = it->second;
+                chip(progress.label + L" " + progress.Count());
+            }
+        }
         const auto extension = game.relative_path.extension().wstring();
         if (extension.size() > 1) chip(Upper(std::wstring_view{extension}.substr(1)));
         if (!game.source_name.empty()) chip(game.source_name);
