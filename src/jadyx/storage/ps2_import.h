@@ -169,7 +169,8 @@ inline bool ValidatePs2FolderMetadata(const std::filesystem::path& root){
     const auto marker_size=fs::file_size(root/L"_pcsx2_superblock",ec);
     if(ec)return false;
     for(fs::recursive_directory_iterator it(root,ec),end;!ec&&it!=end;it.increment(ec)){
-        const auto p=it->path(),n=utf8(p.filename());
+        const auto p=it->path();
+        const auto n=utf8(p.filename());
         const auto attr=GetFileAttributesFromAppW(p.c_str());
         if(attr==INVALID_FILE_ATTRIBUTES||(attr&FILE_ATTRIBUTE_REPARSE_POINT))return false;
         if(n=="_pcsx2_superblock"){if(p.parent_path()!=root)return false;continue;}
