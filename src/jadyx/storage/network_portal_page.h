@@ -210,7 +210,7 @@ a.pill#nx-open{color:var(--canvas);background:var(--text);border-color:transpare
 <section class="card" id="ps2-import" hidden><div class="head"><h2 id="ps2-import-title">PlayStation 2</h2><p id="ps2-import-hint">Set up your PS2 and add games without choosing folders.</p></div>
 <div class="panel"><p id="ps2-bios-status"></p><p id="ps2-cards-status"></p><div class="actions"><button id="ps2-add-games" class="primary">Add PS2 games</button></div></div>
 <div class="field"><label for="ps2-import-kind" id="ps2-kind-label">Type</label><select id="ps2-import-kind"><option value="ps2bios">BIOS</option><option value="ps2card">Memory card</option></select></div>
-<label class="drop"><input id="ps2-import-file" type="file" accept=".bin,.rom,.ps2" multiple><strong id="ps2-import-pick">Choose file</strong><span class="picked" id="ps2-picked"></span></label><div class="actions"><button class="primary" id="ps2-import-send">Import</button><button id="ps2-import-pause">Pause</button><button class="danger" id="ps2-import-discard">Discard partial</button></div><p id="ps2-import-note" role="status" aria-live="polite"></p><p id="ps2-import-rate"></p><p id="ps2-import-eta"></p></section>
+<label class="drop"><input id="ps2-import-file" type="file" accept=".bin,.rom"><strong id="ps2-import-pick">Choose file</strong><span class="picked" id="ps2-picked"></span></label><div class="actions"><button class="primary" id="ps2-import-send">Import</button><button id="ps2-import-pause">Pause</button><button class="danger" id="ps2-import-discard">Discard partial</button></div><p id="ps2-import-note" role="status" aria-live="polite"></p><p id="ps2-import-rate"></p><p id="ps2-import-eta"></p></section>
 <section id="library" class="card" hidden><p id="library-note" role="status" aria-live="polite"></p>
 <div id="library-list"><div class="head-row"><div class="head"><h2 id="library-title">Your library</h2><p id="library-intro">Open a game to manage its updates, DLC and save, or to delete it.</p></div><button class="primary" id="library-add" hidden></button></div>
 <div class="grid" id="games"></div><p id="library-empty" hidden>No games yet.</p></div>
@@ -368,7 +368,7 @@ async function api(path,options={}){
 }
 function render(){
  const ps2Transfer=state.content||{}, ps2Own=ps2Transfer.tag=== "ps2bios" || ps2Transfer.tag=== "ps2card";
- $('ps2-import').hidden=!session || !state.uploads || pane==='games';
+ $('ps2-import').hidden=!session || !state.uploads || (pane==='games'&&!!state.library);
  const ps2=state.ps2_setup||{};
  $('ps2-bios-status').textContent=ps2.known?(ps2.bios?(pt?'BIOS: '+ps2.bios+' arquivo(s) presente(s)':es?'BIOS: '+ps2.bios+' archivo(s) presente(s)':'BIOS: '+ps2.bios+' file(s) present'):(pt?'BIOS: importe seu arquivo para jogar':es?'BIOS: importa tu archivo para jugar':'BIOS: import your file to play')):(pt?'BIOS: estado indisponível':'BIOS: status unavailable');
  $('ps2-cards-status').textContent=ps2.known?(pt?'Memory cards: ':es?'Tarjetas de memoria: ':'Memory cards: ')+ps2.cards:'';
@@ -545,7 +545,10 @@ function isoDestination(name,platform){
 $('files').addEventListener('change',()=>{
  const files=Array.from($('files').files);
  if(files.length)$('name').value=files[0].name;
- isoPlatform.value=ps2GameMode?'ps2':'';isoField.hidden=ps2GameMode||!files.some(file=>isoUnassigned(file.name));
+ const pending=state.transfer||{};
+ const resumePlatform=pending.id&&pending.phase!=='complete'&&/\.ps2\.iso$/i.test(pending.name||'')?'ps2':
+   pending.id&&pending.phase!=='complete'&&/\.x360\.iso$/i.test(pending.name||'')?'x360':'';
+ isoPlatform.value=ps2GameMode?'ps2':resumePlatform;isoField.hidden=ps2GameMode||!files.some(file=>isoUnassigned(file.name));
  picked('files-picked','files');render();
 });
 // The file inputs cover their drop zones, so a drop lands on the input itself; this only lights the zone.
@@ -1188,11 +1191,11 @@ $('ps2-import-discard').textContent=pt?'Descartar parcial':'Discard partial';
 $('ps2-import-kind').addEventListener('change',()=>{$('ps2-import-file').accept=$('ps2-import-kind').value==='ps2bios'?'.bin,.rom':'.ps2';$('ps2-import-file').value='';$('ps2-picked').textContent='';render();});
 $('ps2-import-file').addEventListener('change',()=>picked('ps2-picked','ps2-import-file'));
 $('ps2-import-send').addEventListener('click',async()=>{
- const s=state.content||{},target=ps2Target(),files=Array.from($('ps2-import-file').files);
- if(!files.length||running||contentRunning||systemRunning||state.system?.busy||state.transfer?.busy||(s.id&&s.phase!=='complete'&&s.tag!==target.tag))return;
+ const s=state.content||{},target=ps2Target(),file=$('ps2-import-file').files[0];
+ if(!file||running||contentRunning||systemRunning||state.system?.busy||state.transfer?.busy||(s.id&&s.phase!=='complete'&&s.tag!==target.tag))return;
  contentRunning=true;stopped=false;rates=[];$('ps2-import-note').textContent='';render();
  try{
-  for(let i=0;i<files.length;i++){if(stopped)break;await sendFile(files[i],files[i].name,target);}
+  await sendFile(file,file.name,target);
   if(!stopped){$('ps2-import-file').value='';$('ps2-picked').textContent='';$('ps2-import-note').textContent=pt?'Importação concluída. Arquivos disponíveis no Arara.':es?'Importación completada. Archivos disponibles en Arara.':'Import complete. Files available in Arara.';}
  }
  catch(error){$('ps2-import-note').textContent=libraryReason(error);}

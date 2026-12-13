@@ -38,12 +38,11 @@ using Json = nlohmann::json;
 constexpr std::uint64_t SaveUploadLimit = 1ull << 30;
 // Presence only, not a claim that the native BIOS loader accepts every file.
 // Polling the portal never reads the ROM contents or exports any filenames.
-Json Ps2SetupStatus() {
+Json Ps2SetupStatus(const std::filesystem::path& root) {
     Json result={{"known",false},{"bios",0},{"cards",0}};
     try {
         namespace fs=std::filesystem;
-        const auto local=winrt::Windows::Storage::ApplicationData::Current().LocalFolder().Path();
-        const fs::path root{local.c_str()};
+        if(root.empty()) return result;
         const auto count=[&](const wchar_t* folder,bool bios) {
             unsigned total=0;
             std::error_code ec;
@@ -486,6 +485,7 @@ struct NetworkPortal::Impl {
     std::unique_ptr<PortalServer> server;
     bool exclusive_socket{};
     std::jthread listener;
+    std::filesystem::path ps2_local_root;
     std::unique_ptr<NspUpload> upload;
     std::unique_ptr<NspUpload> content; ///< Update/DLC packages, consumed into internal storage.
     std::unique_ptr<SystemUpload> system;
@@ -633,7 +633,7 @@ struct NetworkPortal::Impl {
                 {"library", bool(library.games)}, {"amiibo", bool(amiibo.list)},
                 {"nextendo", nextendo.sign_in_url ? !nextendo.sign_in_url().empty() : false},
                 {"content", content ? UploadJson(content->Snapshot()) : Json::object()},
-                {"ps2_setup", upload ? Ps2SetupStatus() : Json::object()},
+                {"ps2_setup", upload ? Ps2SetupStatus(ps2_local_root) : Json::object()},
                 {"install", InstallJson()},
                 {"removal", [this] { std::lock_guard lock{mutex}; return RemovalJson(status.removal); }()},
                 {"system_supported",system_supported},{"system",system ? SystemJson(system->Snapshot()) : Json::object()},
@@ -1173,6 +1173,10 @@ struct NetworkPortal::Impl {
 
 NetworkPortal::NetworkPortal(std::filesystem::path games,SystemImportBackend backend) : impl{std::make_unique<Impl>()} {
     if (!games.empty()) {
+        try {
+            const auto local=winrt::Windows::Storage::ApplicationData::Current().LocalFolder().Path();
+            impl->ps2_local_root=std::filesystem::path{local.c_str()};
+        } catch(...) {} // The status can be unknown without disabling the existing Portal.
         try {
             impl->system_supported=bool(backend.inspect);
             impl->system=std::make_unique<SystemUpload>(games.parent_path(),std::move(backend));
