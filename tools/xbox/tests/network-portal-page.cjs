@@ -545,7 +545,7 @@ function testPs2CardEditor(editor){
  reject(()=>editor(card()).importPsu(second.slice(0,-1)),'ps2_save_format');
  return count;
 }
-const ps2EditorSource=script.slice(script.indexOf('function ps2CardEditor('),script.indexOf('let ps2ExportBusy=false;'));
+const ps2EditorSource=script.slice(script.indexOf('function ps2PrepareBlankCard('),script.indexOf('let ps2ExportBusy=false;'));
 const ps2Editor=vm.runInNewContext(ps2EditorSource+'\nps2CardEditor');
 assert.equal(testPs2CardEditor(ps2Editor),22);
 
@@ -586,3 +586,22 @@ maxSave[maxSave.length-1]^=1;assert.throws(()=>ps2Codecs.ps2MaxToPsuParts(maxSav
 })().catch(error=>{console.error(error);process.exitCode=1;});
 assert.ok(header.includes('class="ps2-card-manager"'));
 assert.ok(script.includes("actions.className='row-actions'")&&script.includes("drop.className='drop'")&&script.includes("add.className='primary'"));
+
+function testBlankCards(editor){
+ let count=0;const assert=(v,m)=>{if(!v)throw Error(m);count++};
+ const save=new Uint8Array(3072),v=new DataView(save.buffer);
+ for(const [i,n,mode,len] of [[0,"BASLUS-99999",0x8427,3],[1,".",0x8427,0],[2,"..",0x8427,0],[3,"DATA",0x8497,4]]){
+  v.setUint16(i*512,mode,true);v.setUint32(i*512+4,len,true);save.set(Array.from(n,c=>c.charCodeAt(0)),i*512+64);
+ }save.set([9,8,7,6],2048);
+ for(const clusters of [8192,16384,32768,65536])for(const stride of [1024,1056]){
+  const blank=new Uint8Array(clusters*stride);blank.fill(255);
+  const ed=editor(blank);assert(ed.list().length===0,"blank card");
+  const next=ed.importPsu(save);assert(next.bytes.length===blank.length,"size preserved");
+  assert(editor(next.bytes).exportPsu("BASLUS-99999").slice(2048,2052).join()==="9,8,7,6","roundtrip");
+  assert(blank.every(x=>x===255),"original unchanged");
+ }
+ const damaged=new Uint8Array(8192*1024);damaged.fill(255);damaged[4096]=0;
+ let rejected=false;try{editor(damaged)}catch(e){rejected=e.message==="ps2_card_format"}assert(rejected,"partially erased card rejected");
+ return count;
+}
+assert.equal(testBlankCards(ps2Editor),33);
