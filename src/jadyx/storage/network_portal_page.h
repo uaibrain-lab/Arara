@@ -1404,6 +1404,139 @@ function ps2CardEditor(input) {
  }
  return {list,exportPsu,importPsu};
 }
+// Save codecs based on mymc (Ross Ridge) and Haruhiko Okumura's LZARI.
+// All decoded sizes are bounded by the maximum supported PS2 card.
+function ps2SaveCrc32(bytes,zeroStart=-1,zeroEnd=-1){
+ let crc=0xffffffff;
+ for(let i=0;i<bytes.length;i++){
+  crc^=i>=zeroStart&&i<zeroEnd?0:bytes[i];
+  for(let bit=0;bit<8;bit++)crc=(crc>>>1)^((crc&1)?0xedb88320:0);
+ }
+ return (crc^0xffffffff)>>>0;
+}
+function ps2LzariDecode(src,length){
+ const bad=()=>{throw Error('ps2_save_format');};
+ if(!Number.isSafeInteger(length)||length<=0||length>72*1024*1024||!src.length)bad();
+ const N=314,Q1=32768,Q2=65536,Q3=98304,Q4=131072;
+ const freq=new Uint32Array(N+1),cum=new Uint32Array(N+1),symbols=new Uint16Array(N+1);
+ for(let i=1;i<=N;i++){freq[i]=1;symbols[i]=i-1;}
+ for(let i=N;i>0;i--)cum[i-1]=cum[i]+freq[i];
+ const positions=new Uint32Array(4097);
+ for(let i=4096;i>0;i--)positions[i-1]=positions[i]+Math.floor(10000/(200+i));
+ let bit=0,low=0,high=Q4,code=0;
+ const next=()=>{if(bit>=src.length*8+32)bad();const n=bit<src.length*8?(src[bit>>3]>>(7-(bit&7)))&1:0;bit++;return n;};
+ for(let i=0;i<17;i++)code=code*2+next();
+ function decode(table){
+  const range=high-low,total=table[0];
+  if(range<=0||code<low||code>=high||!total)bad();
+  const scaled=Math.floor(((code-low+1)*total-1)/range);
+  let lo=1,hi=table.length-1;
+  while(lo<hi){const mid=(lo+hi)>>1;if(table[mid]<=scaled)hi=mid;else lo=mid+1;}
+  const symbol=lo;
+  high=low+Math.floor(table[symbol-1]*range/total);
+  low+=Math.floor(table[symbol]*range/total);
+  for(;;){
+   if(high<=Q2){}
+   else if(low>=Q2){low-=Q2;high-=Q2;code-=Q2;}
+   else if(low>=Q1&&high<=Q3){low-=Q1;high-=Q1;code-=Q1;}
+   else break;
+   low*=2;high*=2;code=code*2+next();
+  }
+  return symbol;
+ }
+ function update(s){
+  if(cum[0]>=Q1-1){cum[N]=0;for(let i=N;i>0;i--){freq[i]=(freq[i]+1)>>1;cum[i-1]=cum[i]+freq[i];}}
+  let n=s;while(n>1&&freq[n-1]===freq[s])n--;
+  if(n!==s){const tmp=symbols[n];symbols[n]=symbols[s];symbols[s]=tmp;}
+  freq[n]++;for(let i=0;i<n;i++)cum[i]++;
+ }
+ const out=new Uint8Array(length),history=new Uint8Array(4096);
+ let h=4036,at=0;history.fill(32,0,h);
+ const emit=n=>{out[at++]=n;history[h]=n;h=(h+1)&4095;};
+ while(at<length){
+  const s=decode(cum),ch=symbols[s];update(s);
+  if(ch<256)emit(ch);
+  else{const pos=decode(positions)-1,len=ch-256+3,base=(h-pos-1)&4095;if(len>length-at)bad();for(let i=0;i<len;i++)emit(history[(base+i)&4095]);}
+ }
+ return out;
+}
+function ps2MaxToPsuParts(input){
+ const p=new Uint8Array(input),v=new DataView(p.buffer,p.byteOffset,p.byteLength),bad=()=>{throw Error('ps2_save_format');};
+ if(p.length<93||String.fromCharCode(...p.subarray(0,12))!=='Ps2PowerSave')bad();
+ const crc=v.getUint32(12,true),clen=v.getUint32(80,true),count=v.getUint32(84,true),length=v.getUint32(88,true);
+ if(!count||count>4094||!length||length>72*1024*1024||(clen!==length&&clen!==p.length-92+4))bad();
+ // A zero checksum is tolerated for old saves that did not supply one.
+ if(crc!==0&&ps2SaveCrc32(p,12,16)!==crc)bad();
+ const unpacked=ps2LzariDecode(p.subarray(92),length),files=[];let at=0;
+ const name=b=>{const i=b.indexOf(0);return b.subarray(0,i<0?b.length:i);};
+ for(let i=0;i<count;i++){
+  if(at+36>length)bad();
+  const n=new DataView(unpacked.buffer).getUint32(at,true),filename=name(unpacked.subarray(at+4,at+36));at+=36;
+  if(n>length-at)bad();files.push({name:filename,mode:0x8417,data:unpacked.subarray(at,at+n)});
+  at=Math.ceil((at+n+8)/16)*16-8;if(at>length)bad();
+ }
+ if(at!==length)bad();
+ return {name:name(p.subarray(16,48)),mode:0x8427,files};
+}
+async function ps2CbsToPsuParts(input){
+ const p=new Uint8Array(input),v=new DataView(p.buffer,p.byteOffset,p.byteLength),bad=()=>{throw Error('ps2_save_format');};
+ if(p.length<125||String.fromCharCode(...p.subarray(0,4))!=='CFU\0')bad();
+ const header=v.getUint32(8,true),length=v.getUint32(12,true),clen=v.getUint32(16,true);
+ if(header<124||header>=p.length||header>65536||!length||length>72*1024*1024||
+    (clen!==p.length&&clen!==p.length-header))bad();
+ if(typeof DecompressionStream!=='function')throw Error('ps2_browser_codec');
+ const state=new Uint8Array([95,31,133,111,49,170,59,24,33,185,206,28,7,76,156,180,129,184,239,152,89,174,249,38,227,128,163,41,45,115,81,98,124,100,70,244,52,26,246,225,186,58,13,130,121,10,92,22,113,73,142,172,140,159,53,25,69,148,63,86,12,145,0,11,215,176,221,57,102,161,118,82,19,87,243,187,78,229,220,240,101,132,178,214,223,21,60,99,29,137,20,189,210,54,254,177,202,139,164,198,158,103,71,55,66,109,106,3,146,112,5,125,150,47,64,144,196,241,62,61,1,247,104,30,195,252,114,181,84,207,231,65,228,77,131,85,18,34,9,120,250,222,167,6,8,35,191,15,204,193,151,97,197,74,230,160,17,194,234,116,2,135,213,209,157,183,126,56,96,83,149,141,37,119,16,94,155,127,216,110,218,162,46,32,79,205,143,203,190,90,224,237,44,154,212,226,175,208,169,232,173,122,188,168,242,238,235,245,166,153,40,36,108,43,117,93,248,211,134,23,251,192,123,179,88,219,199,75,255,4,80,233,136,105,201,42,171,253,91,27,138,217,236,39,68,14,51,200,107,147,50,72,182,48,67,165]),encrypted=p.slice(header);let j=0;
+ for(let k=0;k<encrypted.length;k++){
+  const i=(k+1)&255;j=(j+state[i])&255;const t=state[i];state[i]=state[j];state[j]=t;
+  encrypted[k]^=state[(state[i]+state[j])&255];
+ }
+ // Never let malformed deflate allocate an unbounded output.
+ const body=new Uint8Array(length);let written=0;
+ const reader=new Blob([encrypted]).stream().pipeThrough(new DecompressionStream('deflate')).getReader();
+ try{
+  for(;;){const {value,done}=await reader.read();if(done)break;if(value.length>length-written){await reader.cancel();bad();}body.set(value,written);written+=value.length;}
+ }catch(e){try{await reader.cancel();}catch{}bad();}finally{reader.releaseLock();}
+ if(written!==length)bad();
+ const files=[],name=b=>{const i=b.indexOf(0);return b.subarray(0,i<0?b.length:i);};
+ for(let at=0;at<length;){
+  if(length-at<64||files.length>=4094)bad();
+  const h=body.subarray(at,at+64),hv=new DataView(h.buffer,h.byteOffset,h.byteLength),size=hv.getUint32(16,true);
+  at+=64;if(size>length-at)bad();
+  files.push({name:name(h.subarray(32,64)),mode:hv.getUint16(20,true),created:h.slice(0,8),modified:h.slice(8,16),data:body.subarray(at,at+size)});at+=size;
+ }
+ const mode=v.getUint32(76,true);
+ return {name:name(p.subarray(20,52)),mode:(mode&0x8030)===0x8020?mode:0x8427,created:p.slice(52,60),modified:p.slice(60,68),files};
+}
+function ps2PartsToPsu(parts){
+ const bad=()=>{throw Error('ps2_save_format');},names=new Set();
+ const valid=n=>n.length>0&&n.length<=32&&!Array.from(n).some(c=>c<32||c===127||c===47||c===92)&&![ '.', '..' ].includes(String.fromCharCode(...n));
+ if(!valid(parts.name)||!parts.files.length||parts.files.length>4094)bad();
+ let length=1536;
+ for(const f of parts.files){
+  const n=String.fromCharCode(...f.name);
+  if(!valid(f.name)||names.has(n)||(f.mode&0x8030)!==0x8010)bad();names.add(n);
+  length+=512+Math.ceil(f.data.length/1024)*1024;if(length>72*1024*1024)bad();
+ }
+ const b=new Uint8Array(length),v=new DataView(b.buffer);
+ // MAX has no timestamps; use a stable valid date so retries produce identical cards.
+ const fallback=new Uint8Array([0,0,0,0,1,1,0xd0,0x07]);
+ function entry(at,name,mode,count,created,modified){
+  v.setUint16(at,mode,true);v.setUint32(at+4,count,true);
+  b.set(created||fallback,at+8);b.set(modified||fallback,at+24);b.set(name,at+64);
+ }
+ entry(0,parts.name,parts.mode,parts.files.length+2,parts.created,parts.modified);
+ entry(512,[46],0x8427,0);entry(1024,[46,46],0x8427,0);
+ let at=1536;for(const f of parts.files){entry(at,f.name,f.mode,f.data.length,f.created,f.modified);at+=512;b.set(f.data,at);at+=Math.ceil(f.data.length/1024)*1024;}
+ return b;
+}
+async function ps2NormalizeSave(input){
+ const p=new Uint8Array(input),magic=String.fromCharCode(...p.subarray(0,12));
+ if(p.length>72*1024*1024)throw Error('ps2_save_format');
+ if(magic==='Ps2PowerSave')return ps2PartsToPsu(ps2MaxToPsuParts(p));
+ if(magic.startsWith('CFU\0'))return ps2PartsToPsu(await ps2CbsToPsuParts(p));
+ return p;
+}
+
 let ps2ExportBusy=false;
 const ps2EditError=error=>{
  const labels={
@@ -1411,8 +1544,9 @@ const ps2EditError=error=>{
   ps2_card_badblocks:pt?'Cartão com blocos defeituosos; edição recusada.':es?'Tarjeta con bloques dañados.':'Card has bad blocks; editing refused.',
   ps2_card_fat:pt?'Estrutura do cartão inválida.':es?'Estructura de tarjeta inválida.':'Invalid card filesystem.',
   ps2_card_ecc:pt?'Erro de integridade ECC no cartão.':es?'Error de integridad ECC.':'Card ECC integrity error.',
-  ps2_save_format:pt?'Save PSU ou SharkPort inválido ou incompatível.':es?'Partida PSU inválida o incompatible.':'Invalid or unsupported PSU or SharkPort save.',
+  ps2_save_format:pt?'Save inválido ou incompatível.':es?'Partida PSU inválida o incompatible.':'Invalid or unsupported save.',
   ps2_save_exists:pt?'Esse save já existe no cartão; nada foi substituído.':es?'La partida ya existe; no se ha reemplazado.':'Save already exists; nothing was replaced.',
+  ps2_browser_codec:pt?'Atualize o navegador para importar saves CodeBreaker.':es?'Actualiza el navegador para importar CodeBreaker.':'Update your browser to import CodeBreaker saves.',
   ps2_card_full:pt?'Espaço insuficiente no cartão.':es?'Espacio insuficiente.':'Not enough card space.'
  };return labels[error.message]||libraryReason(error);
 };
@@ -1475,7 +1609,7 @@ $('ps2-cards-list').addEventListener('click',async()=>{
       });row.append(title,exportSave);panel.append(row);
      }
      const input=document.createElement('input'),add=document.createElement('button'),hint=document.createElement('p');
-     input.type='file';input.accept='.psu,.sps,.xps';add.textContent=pt?'Importar save':es?'Importar partida':'Import save';
+     input.type='file';input.accept='.psu,.sps,.xps,.max,.cbs';add.textContent=pt?'Importar save':es?'Importar partida':'Import save';
      hint.textContent=pt?'Cria uma cópia do cartão com o novo save. O original permanece intacto.':es?'Crea una copia de la tarjeta con la partida nueva. El original no cambia.':'Creates a copy of the card with the new save. The original stays intact.';
      add.addEventListener('click',async()=>{
       const save=input.files[0],pending=state.content||{};
@@ -1484,7 +1618,7 @@ $('ps2-cards-list').addEventListener('click',async()=>{
       if(save.size>72*1024*1024){note.textContent=ps2EditError(Error('ps2_save_format'));return;}
       ps2ExportBusy=true;contentRunning=true;stopped=false;rates=[];add.disabled=true;note.textContent='';render();
       try{
-       const current=await ps2ReadCard(card),source=new Uint8Array(await save.arrayBuffer()),result=current.importPsu(source);
+       const current=await ps2ReadCard(card),source=new Uint8Array(await save.arrayBuffer()),result=current.importPsu(await ps2NormalizeSave(source));
        const reopened=ps2CardEditor(result.bytes);
        if(!reopened.list().includes(result.name))throw Error('ps2_card_fat');
        reopened.exportPsu(result.name); // Verify the newly written data and ECC before upload.
