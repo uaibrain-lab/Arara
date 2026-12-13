@@ -51,6 +51,22 @@ tests, DLL linking and hardware gameplay are separate evidence levels.
   decrypted game files or shader-cache binaries included as a substitute for state.
   No publishing user checkpoints, dumps or saves in source control.
 
+## 2026-12-13 consolidated lifecycle candidate
+
+Motor revision: `444a489ff478bc34ad08ccf5b3369fefd1afcf61`. This candidate contains the successive G0
+changes through checked synchronous exception recovery, swap failure handling,
+cooperative save admission, thread admission, HLE native startup, per-descriptor
+I/O serialization, and pager lock ownership. It is **not a validated G0.1 gate**.
+The build script in this revision pins this exact motor.
+
+Remaining concrete blockers: required pager operations that can leave host mapping
+ownership inconsistent still fail closed; arbitrary guest stack/host-memory
+corruption cannot safely recover in the same address space; terminal drain while
+a guest retains a writable save lease needs a proven non-destructive policy.
+No complete current-revision compilation or console run has been performed.
+Do not enable the experimental NX path by default or claim a successful second boot
+on the basis of source review. The historical Windows checks above remain historical.
+
 ## Mandatory execution order
 
 Work on the first incomplete blocking gate. Do not implement later product features
