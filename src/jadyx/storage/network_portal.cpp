@@ -879,7 +879,8 @@ struct NetworkPortal::Impl {
                 reader->handle=CreateFileFromAppW(path.c_str(),GENERIC_READ,FILE_SHARE_READ,nullptr,
                     OPEN_EXISTING,FILE_FLAG_OPEN_REPARSE_POINT,nullptr);
                 if(reader->handle==INVALID_HANDLE_VALUE){
-                    Reply(response,GetLastError()==ERROR_SHARING_VIOLATION?409:404,{{"error",GetLastError()==ERROR_SHARING_VIOLATION?"busy":"missing"}});return;
+                    const auto error=GetLastError();
+                    Reply(response,error==ERROR_SHARING_VIOLATION?409:404,{{"error",error==ERROR_SHARING_VIOLATION?"busy":"missing"}});return;
                 }
                 FILE_STANDARD_INFO info{};FILE_BASIC_INFO basic{};
                 if(!GetFileInformationByHandleEx(reader->handle,FileStandardInfo,&info,sizeof(info))||
