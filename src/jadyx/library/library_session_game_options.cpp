@@ -839,15 +839,15 @@ void LibrarySession::HandlePlainOption(TimePoint now) {
                 return;
             }
             if (type == Ps2Value::BackupCard) {
-                const auto count = game_options.ps2_card_files.size();
-                if (count == 0) { Notify(now, T::SystemSaveFailed); dirty = true; return; }
-                auto& selected = game_options.ps2_backup_card_index;
-                selected %= count;
+                const auto card_count = game_options.ps2_card_files.size();
+                if (card_count == 0) { Notify(now, T::SystemSaveFailed); dirty = true; return; }
+                auto& backup_card_index = game_options.ps2_backup_card_index;
+                backup_card_index %= card_count;
                 if (actions & (Left | Right)) {
-                    selected = (selected + ((actions & Left) ? count - 1 : 1)) % count;
+                    backup_card_index = (backup_card_index + ((actions & Left) ? card_count - 1 : 1)) % card_count;
                 } else if (actions & Play) {
                     try {
-                        ps2_storage_task = std::async(std::launch::async, [source = game_options.ps2_card_files[selected]] {
+                        ps2_storage_task = std::async(std::launch::async, [source = game_options.ps2_card_files[backup_card_index]] {
                             winrt::init_apartment(winrt::apartment_type::multi_threaded);
                             return BackupNativePs2Card(source);
                         });
