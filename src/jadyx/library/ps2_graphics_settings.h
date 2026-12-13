@@ -1757,7 +1757,7 @@ inline bool Ps2RowVisible(const Ps2Row& row, Ps2Page page, unsigned pad, unsigne
         (page != Ps2Page::System || (system_bank < Ps2SystemBanks.size() && row.section == Ps2SystemBanks[system_bank]));
 }
 inline bool Ps2RowAvailable(std::size_t index,const Ps2UsbBindings* bindings) {
-    return Ps2Rows[index].type!=Ps2Value::UsbBinding || (bindings && bindings->contains(index));
+    return index<Ps2Rows.size() && (Ps2Rows[index].type!=Ps2Value::UsbBinding || (bindings && bindings->contains(index)));
 }
 inline std::size_t Ps2RowCount(Ps2Page page, unsigned pad = 1, unsigned macro = 0, unsigned system_bank = 0,const Ps2UsbBindings* bindings=nullptr, unsigned graphics_bank=Ps2GraphicsBankCount) {
     std::size_t n=0;
@@ -2078,6 +2078,7 @@ inline void CyclePs2File(Ps2GraphicsSettings& settings, std::size_t index, const
     file = next == 0 ? std::string{} : candidates[next-1];
 }
 inline std::wstring Ps2SettingLabel(std::size_t index, int value, bool pt) {
+    if(index>=Ps2Rows.size()) return {};
     const auto& row = Ps2Rows[index];
     if (value < row.min || value > row.max) return pt ? L"Manter atual" : L"Keep current";
     switch (row.type) {

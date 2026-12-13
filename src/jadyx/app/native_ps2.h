@@ -237,14 +237,14 @@ inline int RunNativePs2(const winrt::Windows::UI::Core::CoreWindow& window,
                               std::to_string(current));
                     last_state = current;
                 }
-                if (current == 3 || current == 0) {
-                    // A deliberate exit during startup is not a load failure.
-                    // Keep genuine startup timeouts and unsolicited failures visible.
-                    if (exit_requested && user_exit_requested)
-                        result = RETURN_TO_LIBRARY;
-                    // Idle after a previously running game is a normal return,
-                    // but Failed (3) still surfaces an unexpected engine failure.
-                    else if (current==0 && saw_active && !window_closed)
+                if (current == 3) {
+                    // A failed bridge or dead CPU is not a successful save-and-exit.
+                    WriteDiag("PS2: native session failed");
+                    result=2;
+                    break;
+                }
+                if (current == 0) {
+                    if (!window_closed && (saw_active || (exit_requested && user_exit_requested)))
                         result = RETURN_TO_LIBRARY;
                     break;
                 }
@@ -319,13 +319,29 @@ inline int RunNativePs2(const winrt::Windows::UI::Core::CoreWindow& window,
                     // Wait for a neutral owner pad; if it disconnected, another
                     // pad can acquire ownership with the menu chord.
                     if (resume_after_release && !pending && !disc_picker && menu_owner) {
-                        if (menu_owner.GetCurrentReading().Buttons == GamepadButtons::None) {
-                            resume_after_release = false;
-                            submit(UAIBRAIN_PS2_MENU_RESUME);
+                        try {
+                            if (menu_owner.GetCurrentReading().Buttons == GamepadButtons::None) {
+                                resume_after_release = false;
+                                submit(UAIBRAIN_PS2_MENU_RESUME);
+                            }
+                        } catch(...) {
+                            // A wireless controller may disappear between enumeration and reading.
+                            // Keep the VM paused and permit another controller to take ownership.
+                            menu_owner=nullptr; resume_after_release=false; confirm=false; notice=0;
+                            pads_seen.clear(); refresh_menu();
                         }
                     }
                     for (const auto& pad : pads) {
-                        const auto buttons = pad.GetCurrentReading().Buttons;
+                        GamepadButtons buttons{};
+                        try { buttons=pad.GetCurrentReading().Buttons; }
+                        catch(...) {
+                            std::erase_if(pads_seen,[&](const auto& item){return item.pad==pad;});
+                            if(pad==menu_owner) {
+                                menu_owner=nullptr; resume_after_release=false; confirm=false; notice=0;
+                                refresh_menu();
+                            }
+                            continue;
+                        }
                         auto known = std::find_if(pads_seen.begin(), pads_seen.end(),
                             [&](const auto& item) { return item.pad == pad; });
                         if (known == pads_seen.end()) {
@@ -450,11 +466,11 @@ inline int RunNativePs2(const winrt::Windows::UI::Core::CoreWindow& window,
                             else if (selected == 9) submit(UAIBRAIN_PS2_MENU_SWAP_CARDS);
                             else if (selected == 10) submit(UAIBRAIN_PS2_MENU_LOAD_BACKUP);
                             else if (selected == 12) submit(UAIBRAIN_PS2_MENU_EJECT_DISC);
-                            else {
+                            else if (selected == 5 || selected == 6) {
                                 confirm = false;
                                 if (menu_exit_save(selected == 5 ? 1 : 0)) exit_chord = true;
                                 else { notice = 3; refresh_menu(); }
-                            }
+                            } else { confirm=false; notice=3; refresh_menu(); }
                         }
                     }
                 }

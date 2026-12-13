@@ -39,8 +39,12 @@ inline Ps2GraphicsSettings ReadPs2Settings(const std::filesystem::path& path) {
     if (!in) throw std::runtime_error("PS2 profile open failed");
     std::string bytes;
     char buffer[4096];
-    while (in.read(buffer, sizeof(buffer)) || in.gcount() != 0)
-        bytes.append(buffer, static_cast<std::size_t>(in.gcount()));
+    constexpr std::size_t MaxProfileBytes=2u*1024u*1024u;
+    while (in.read(buffer, sizeof(buffer)) || in.gcount() != 0) {
+        const auto count=static_cast<std::size_t>(in.gcount());
+        if(count>MaxProfileBytes-bytes.size()) throw std::runtime_error("PS2 profile exceeds size limit");
+        bytes.append(buffer,count);
+    }
     if (in.bad() || !in.eof()) throw std::runtime_error("PS2 profile read failed");
     return ParsePs2Graphics(bytes);
 }
