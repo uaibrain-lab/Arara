@@ -94,6 +94,15 @@ std::atomic_bool pipeline_prewarm{true};
 // dispatch from ~82 ms to ~4.5 ms per frame on Series. If another game shows broken compute
 // results (particles, physics, culling) or hangs, try boot.cfg "cs_split=1" first.
 std::atomic<u32> compute_workgroup_split{16};
+// A per-session compatibility override, independent of the user's global diagnostic factor.
+std::atomic_bool compute_preserve_guest_groups{false};
+constexpr u64 ARCEUS_BASE_TITLE = 0x01001F5010DFA000ULL;
+constexpr u32 CompatibleComputeSplit(u32 factor, bool preserve) noexcept {
+    return preserve ? 1 : factor;
+}
+static_assert(CompatibleComputeSplit(16, true) == 1);
+static_assert(CompatibleComputeSplit(16, false) == 16);
+static_assert(CompatibleComputeSplit(1, false) == 1);
 
 std::atomic_bool shuffle_wave_uniform{true};
 std::atomic_bool texture_remap{true};
@@ -104,7 +113,9 @@ constexpr u64 MAX_SPLIT_GROUPS = 256;
 /// The WorkgroupSplitPass factor for the current launch, or 1 to run it as written. Indirect
 /// launches keep their group count on the GPU, where it is not multiplied.
 u32 WorkgroupSplitFor(const Tegra::Engines::KeplerCompute& kepler_compute) {
-    const u32 factor = compute_workgroup_split.load(std::memory_order_relaxed);
+    const u32 factor = CompatibleComputeSplit(
+        compute_workgroup_split.load(std::memory_order_relaxed),
+        compute_preserve_guest_groups.load(std::memory_order_acquire));
     if (factor <= 1 || kepler_compute.GetIndirectComputeAddress()) {
         return 1;
     }
@@ -801,6 +812,14 @@ void SetPipelinePrewarm(bool enabled) {
 
 void SetComputeWorkgroupSplit(u32 factor) {
     compute_workgroup_split.store(factor, std::memory_order_relaxed);
+}
+
+void SetComputeCompatibilityTitle(u64 base_title) {
+    const bool preserve = base_title == ARCEUS_BASE_TITLE;
+    compute_preserve_guest_groups.store(preserve, std::memory_order_release);
+    if (preserve) {
+        LOG_INFO(Render, "D3D12: Arceus compatibility: preserve guest compute workgroups");
+    }
 }
 
 void SetShuffleWaveUniform(bool enabled) {

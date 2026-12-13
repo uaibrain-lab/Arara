@@ -424,6 +424,8 @@ std::optional<int> GameSession::LoadGuest() {
                 }
                 // The services the restore rebuilds talk to the GPU, as in the test bench.
                 EndBootScreen();
+                D3D12::SetComputeCompatibilityTitle(
+                    FileSys::GetBaseTitleID(system.GetApplicationProcessProgramID()));
                 system.GPU().Start();
                 system.GetCpuManager().OnGpuReady();
                 gpu_started = true;
@@ -507,6 +509,8 @@ void GameSession::WatchSentinels() {
 void GameSession::StartGpu() {
     // Start the GPU host thread (null renderer â€” no device) and release the CPU manager.
     if (!gpu_started) {
+        D3D12::SetComputeCompatibilityTitle(
+            FileSys::GetBaseTitleID(system.GetApplicationProcessProgramID()));
         system.GPU().Start();
         WriteDiag("step: GPU host thread started");
         system.GetCpuManager().OnGpuReady();
@@ -947,6 +951,12 @@ int RunHeadlessBoot(const std::string& launch_path, const BootSurface& surface,
     // as each library launch does, with the data it left for it.
     std::optional<ProgramChange> program_change;
     for (;;) {
+        // The System and its GPU are destroyed before the override is cleared. This
+        // covers failures, program changes and returns to the multi-engine library.
+        struct ComputeCompatibilityScope {
+            ComputeCompatibilityScope() { D3D12::SetComputeCompatibilityTitle(0); }
+            ~ComputeCompatibilityScope() { D3D12::SetComputeCompatibilityTitle(0); }
+        } compute_compatibility_scope;
         Core::System system{};
         g_gpu_command_failed.store(false, std::memory_order_release);
         VideoCommon::GPUThread::SetExceptionObserver([](const char* message) {

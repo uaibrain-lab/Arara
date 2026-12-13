@@ -79,6 +79,9 @@ void SetPipelinePrewarm(bool enabled);
 /// power of two. Defaults to 16, still experimental (see the .cpp). Set before boot (boot.cfg
 /// "cs_split=").
 void SetComputeWorkgroupSplit(u32 factor);
+/// Session-scoped correctness fallback for titles with suspected compute particle glitches.
+/// Call before starting the GPU; pass zero after the System is destroyed.
+void SetComputeCompatibilityTitle(u64 base_title);
 
 /// Guest shuffles read their source lanes through indices the whole wave agrees on (on by default,
 /// "shuffle_wave_uniform=0" turns it off): the Series driver lowers WaveReadLaneAt as if its index
