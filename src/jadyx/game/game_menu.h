@@ -111,10 +111,6 @@ struct GameMenuSettings {
     bool can_fullscreen{};
     bool fullscreen{};
     bool show_performance_stats{};
-    // Xenia-only presentation and next-boot graphics preferences.
-    uint32_t xenia_effect{}, xenia_sharpness{50}, xenia_display_flags{};
-    uint32_t xenia_boot_flags{3}, xenia_fps{};
-    int32_t xenia_anisotropy{-1};
     /// Pulse sessions are on: leaving for home keeps the game where it is, unless the player
     /// turns that off on the row (pulse_sessions.h).
     bool pulse_sessions{};
@@ -173,6 +169,10 @@ struct GameMenuSettings {
     /// last address typed was not one.
     DsuStatus dsu{};
     bool dsu_add_invalid{};
+    // Xenia-only presentation and next-boot graphics preferences.
+    uint32_t xenia_effect{}, xenia_sharpness{50}, xenia_display_flags{};
+    uint32_t xenia_boot_flags{3}, xenia_fps{};
+    int32_t xenia_anisotropy{-1};
 };
 
 /// Library: back to home, keeping a Pulse session when they are on. LibraryWithoutSession: the
