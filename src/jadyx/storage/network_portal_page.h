@@ -1652,7 +1652,7 @@ function ps2FolderEditor(input){
  const bad=()=>{throw Error('ps2_save_format');},bytes=new Uint8Array(input),v=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
  const u16=(o)=>v.getUint16(o,true),u32=(o)=>v.getUint32(o,true);
  const limit=70*1024*1024,entries=new Map(),folded=new Set();
- const decoder=new TextDecoder('utf-8',{fatal:true}),encoder=new TextEncoder();
+ const decoder=new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}),encoder=new TextEncoder();
  const pathSafe=n=>n.length<=512&&!n.startsWith('/')&&!n.includes('\\')&&n.replace(/\/$/,'').split('/').every(p=>p&&p!=='.'&&p!=='..'&&p.length<=200&&!/[\x00-\x1f\x7f:<>\"|?*]/.test(p)&&!/[. ]$/.test(p)&&!/^(CON|PRN|AUX|NUL|COM[0-9]|LPT[0-9])(?:\.|$)/i.test(p));
  const rawName=e=>{const a=e.subarray(64,96),z=a.indexOf(0);return a.slice(0,z<0?a.length:z);};
  const mode=e=>new DataView(e.buffer,e.byteOffset,e.byteLength).getUint16(0,true);
@@ -1686,7 +1686,7 @@ function ps2FolderEditor(input){
  // PCSX2 uses UTF-8 host paths. Keep the original byte sequence in the
  // native metadata, and never pretend Shift-JIS filename bytes are UTF-8.
  const validHostName=n=>pathSafe(n)&&!reserved(n)&&!n.includes('/')&&!n.includes('%')&&!n.toLowerCase().endsWith('.part');
- const toBytes=n=>{const b=encoder.encode(n);if(!b.length||b.length>32||!validHostName(n))bad();return b;};
+ const toBytes=n=>{const b=encoder.encode(n);if(!b.length||b.length>31||!validHostName(n))bad();return b;};
  const fromBytes=b=>{let n;try{n=decoder.decode(b);}catch{throw Error('ps2_filename_encoding');}
   const roundtrip=toBytes(n);if(roundtrip.length!==b.length||roundtrip.some((x,i)=>x!==b[i]))throw Error('ps2_filename_encoding');return n;};
  function meta(path,n,directory){
