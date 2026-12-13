@@ -1681,22 +1681,22 @@ $('ps2-cards-list').addEventListener('click',async()=>{
  panel.hidden=false;list.replaceChildren();note.textContent='';
  try{
   const data=await(await api('/api/v1/ps2/cards')).json();
-  if(!data.cards.length){note.textContent=pt?'Nenhum cartão em arquivo disponível.':es?'No hay tarjetas en archivo.':'No file-based cards available.';return;}
+  if(!data.cards.length){note.textContent=pt?'Nenhum memory card disponível.':es?'No hay tarjetas disponibles.':'No memory cards available.';return;}
   for(const card of data.cards){
    const item=document.createElement('li'),label=document.createElement('span'),button=document.createElement('button');
    const title=document.createElement('b'),meta=document.createElement('small'),actions=document.createElement('div');
-   title.textContent=card.name;meta.textContent=size(card.bytes);label.append(title,meta);
+   title.textContent=card.name;meta.textContent=card.folder?(pt?'Cartão em pasta':es?'Tarjeta en carpeta':'Folder card'):size(card.bytes);label.append(title,meta);
    actions.className='row-actions';
-   button.textContent=pt?'Exportar cartão':es?'Exportar tarjeta':'Export card';
+   button.textContent=card.folder?(pt?'Exportar ZIP':es?'Exportar ZIP':'Export ZIP'):(pt?'Exportar cartão':es?'Exportar tarjeta':'Export card');
    button.addEventListener('click',async()=>{
     if(ps2ExportBusy)return;
     ps2ExportBusy=true;button.disabled=true;note.textContent='';
     try{
      const response=await api('/api/v1/ps2/card?name='+encodeURIComponent(card.name));
      const blob=await response.blob();
-     if(blob.size!==card.bytes)throw Error('disk');
+     if(card.folder?(!blob.size||blob.size>72*1024*1024||!blob.type.includes('zip')):blob.size!==card.bytes)throw Error('disk');
      const url=URL.createObjectURL(blob),link=document.createElement('a');
-     link.href=url;link.download=card.name;document.body.appendChild(link);link.click();link.remove();
+     link.href=url;link.download=card.folder?card.name+'.zip':card.name;document.body.appendChild(link);link.click();link.remove();
      setTimeout(()=>URL.revokeObjectURL(url),60000);
      note.textContent=pt?'Memory card exportado.':es?'Tarjeta exportada.':'Memory card exported.';
     }catch(error){note.textContent=libraryReason(error);}
@@ -1767,7 +1767,7 @@ $('ps2-cards-list').addEventListener('click',async()=>{
     }catch(error){panel.hidden=true;manage.setAttribute('aria-expanded','false');note.textContent=ps2EditError(error);}
     finally{ps2ExportBusy=false;manage.disabled=false;}
    });
-   actions.append(button,manage);item.append(label,actions,panel);list.append(item);
+   actions.append(button);if(!card.folder)actions.append(manage);item.append(label,actions,panel);list.append(item);
   }
  }catch(error){note.textContent=libraryReason(error);}
 });
@@ -1782,7 +1782,7 @@ $('ps2-import-pick').textContent=pt?'Selecionar arquivo':'Choose file';
 $('ps2-import-send').textContent=pt?'Importar':'Import';
 $('ps2-import-pause').textContent=pt?'Pausar':'Pause';
 $('ps2-import-discard').textContent=pt?'Descartar parcial':'Discard partial';
-$('ps2-import-kind').addEventListener('change',()=>{$('ps2-import-file').accept=$('ps2-import-kind').value==='ps2bios'?'.bin,.rom':'.ps2,.mcd,.mc2,.mcr,.bin';$('ps2-import-file').value='';$('ps2-picked').textContent='';$('ps2-import-note').textContent='';render();});
+$('ps2-import-kind').addEventListener('change',()=>{$('ps2-import-file').accept=$('ps2-import-kind').value==='ps2bios'?'.bin,.rom':'.ps2,.mcd,.mc2,.mcr,.bin,.zip';$('ps2-import-file').value='';$('ps2-picked').textContent='';$('ps2-import-note').textContent='';render();});
 $('ps2-import-file').addEventListener('change',()=>picked('ps2-picked','ps2-import-file'));
 $('ps2-import-send').addEventListener('click',async()=>{
  const s=state.content||{},target=ps2Target(),file=$('ps2-import-file').files[0];
