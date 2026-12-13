@@ -87,7 +87,11 @@ inline int RunNativeXenia(const winrt::Windows::UI::Core::CoreWindow& window,
     // Retry a failed load on a subsequent launch; retain successful modules for callbacks.
     static HMODULE module = nullptr;
     if (!module) module = LoadPackagedLibrary(L"uaibrain_xenia_embedded.dll", 0);
-    if (!module) { WriteDiag("Xenia: packaged DLL unavailable"); return NativeXeniaUnavailable; }
+    if (!module) {
+        const auto error = GetLastError();
+        WriteDiag("Xenia: packaged DLL unavailable; Win32 error " + std::to_string(error));
+        return NativeXeniaUnavailable;
+    }
     using Version = uint32_t (*)();
     using Create = void* (*)(IUnknown*, uint32_t, uint32_t, const wchar_t*);
     using Boot = int (*)(void*, const wchar_t*);

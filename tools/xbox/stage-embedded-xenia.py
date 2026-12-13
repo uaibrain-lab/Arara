@@ -77,7 +77,7 @@ def verify_core_exports(path):
         raise ValueError("Missing Xenia ABI exports: " + ", ".join(sorted(required - found)))
 
 
-def stage(engine, layout, source):
+def stage(engine, layout, source, reuse_identical=False):
     if not engine.is_dir() or engine.is_symlink():
         raise ValueError("Invalid Xenia build directory")
     license_file = source / "LICENSE"
@@ -100,8 +100,11 @@ def stage(engine, layout, source):
     files = sorted(p for p in engine.iterdir() if p.suffix.lower() == ".dll")
     if not any(p.name == CORE for p in files) or len(files) > 128:
         raise ValueError("Missing embedded Xenia DLL or unexpected dependency count")
-    if layout.is_symlink() or (layout / "Licenses").is_symlink() or (layout / MARKER).exists():
-        raise ValueError("Unsafe or already staged layout")
+    marker = layout / MARKER
+    if layout.is_symlink() or (layout / "Licenses").is_symlink() or marker.is_symlink():
+        raise ValueError("Unsafe staging layout")
+    if marker.exists() and not reuse_identical:
+        raise ValueError("Already staged layout")
     seen = set()
     checksums = {}
     for p in files:
@@ -117,6 +120,15 @@ def stage(engine, layout, source):
     verify_core_exports(engine / CORE)
     notices = layout / "Licenses"
     license_dest = notices / "Xenia-BSD.txt"
+    expected = {"source_commit": revision, "source": "https://github.com/uaibrain-lab/xenia-canarytest", "dlls": checksums}
+    if marker.exists():
+        if not marker.is_file() or json.loads(marker.read_text(encoding="utf-8")) != expected:
+            raise ValueError("Existing Xenia payload differs; use a fresh output layout")
+        if license_dest.is_symlink() or not license_dest.is_file() or sha(license_dest) != sha(license_file):
+            raise ValueError("Existing Xenia license differs")
+        if any(not (layout / p.name).is_file() or sha(layout / p.name) != checksums[p.name] for p in files):
+            raise ValueError("Existing Xenia payload is incomplete")
+        return checksums
     if license_dest.is_symlink() or license_dest.exists():
         raise ValueError("Xenia license already present")
     layout.mkdir(parents=True, exist_ok=True)
@@ -125,7 +137,7 @@ def stage(engine, layout, source):
         if not (layout / p.name).exists():
             shutil.copy2(p, layout / p.name)
     shutil.copy2(license_file, license_dest)
-    (layout / MARKER).write_text(json.dumps({"source_commit": revision, "source": "https://github.com/uaibrain-lab/xenia-canarytest", "dlls": checksums}, indent=2) + "\n", encoding="utf-8")
+    marker.write_text(json.dumps(expected, indent=2) + "\n", encoding="utf-8")
     return checksums
 
 if __name__ == "__main__":
@@ -133,5 +145,6 @@ if __name__ == "__main__":
     parser.add_argument("engine", type=Path)
     parser.add_argument("layout", type=Path)
     parser.add_argument("source", type=Path)
+    parser.add_argument("--reuse-identical", action="store_true", help="Allow only an identical, complete staged revision")
     args = parser.parse_args()
-    print("JADYX_XENIA_ONE_APPX_STAGED=" + ",".join(stage(args.engine, args.layout, args.source)))
+    print("JADYX_XENIA_ONE_APPX_STAGED=" + ",".join(stage(args.engine, args.layout, args.source, args.reuse_identical)))

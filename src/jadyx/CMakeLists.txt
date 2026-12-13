@@ -377,61 +377,26 @@ if (MSVC)
     endif()
 endif()
 
-# Optional, locally built UWP Xenia runtime. Keep the default Switch-only build unchanged.
-set(JADYX_XENIA_RUNTIME_DIR "" CACHE PATH "Directory containing the built x64 UWP Xenia runtime DLL")
-if (JADYX_XENIA_RUNTIME_DIR)
-    set(_xenia_dll "${JADYX_XENIA_RUNTIME_DIR}/uaibrain_xenia_embedded.dll")
-    if (NOT EXISTS "${_xenia_dll}")
-        message(FATAL_ERROR "Jadyx: missing embedded Xenia runtime: ${_xenia_dll}")
+# Optional Xenia development staging. Runtime binding is exclusively via
+# LoadPackagedLibrary/GetProcAddress; no hard or delay import is required.
+set(JADYX_XENIA_RUNTIME_DIR "" CACHE PATH "Built embedded Xenia DLL directory")
+set(JADYX_XENIA_SOURCE_DIR "" CACHE PATH "Matching clean Xenia source checkout")
+if(JADYX_XENIA_RUNTIME_DIR)
+    if(NOT JADYX_XENIA_SOURCE_DIR)
+        message(FATAL_ERROR "JADYX_XENIA_SOURCE_DIR is required to verify the runtime revision and license")
     endif()
-    # Link against the matching import library, but defer DLL loading until the
-    # embedded runtime is actually called so Eden activation stays independent.
-    set(_xenia_implib "${JADYX_XENIA_RUNTIME_DIR}/uaibrain_xenia_embedded.lib")
-    if (NOT EXISTS "${_xenia_implib}")
-        message(FATAL_ERROR "Jadyx: missing embedded Xenia import library: ${_xenia_implib}")
-    endif()
-    add_library(jadyx_xenia_embedded SHARED IMPORTED)
-    set_target_properties(jadyx_xenia_embedded PROPERTIES
-        IMPORTED_LOCATION "${_xenia_dll}"
-        IMPORTED_IMPLIB "${_xenia_implib}")
-    target_link_libraries(jadyx PRIVATE jadyx_xenia_embedded)
-    if (MSVC)
-        target_link_options(jadyx PRIVATE "/DELAYLOAD:uaibrain_xenia_embedded.dll")
-    endif()
-    # The upstream embedded build emits its runtime DLLs and provenance in one directory.
-    # Stage only DLLs from that explicitly selected directory, never a standalone executable.
-    file(GLOB _xenia_runtime_dlls CONFIGURE_DEPENDS "${JADYX_XENIA_RUNTIME_DIR}/*.dll")
-    set(_xenia_stage_commands
-        COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:jadyx>/licenses/xenia")
-    foreach (_xenia_file IN LISTS _xenia_runtime_dlls)
-        get_filename_component(_xenia_name "${_xenia_file}" NAME)
-        set_source_files_properties("${_xenia_file}" PROPERTIES
-            VS_DEPLOYMENT_CONTENT 1 VS_DEPLOYMENT_LOCATION "." HEADER_FILE_ONLY TRUE)
-        target_sources(jadyx PRIVATE "${_xenia_file}")
-        list(APPEND _xenia_stage_commands
-            COMMAND ${CMAKE_COMMAND} -E copy_if_different
-                "${_xenia_file}" "$<TARGET_FILE_DIR:jadyx>/${_xenia_name}")
-    endforeach()
-    # Keep engine attribution separate from the host's own license.
-    foreach (_xenia_name IN ITEMS LICENSE source-revision.txt)
-        set(_xenia_file "${JADYX_XENIA_RUNTIME_DIR}/${_xenia_name}")
-        if (NOT EXISTS "${_xenia_file}")
-            message(FATAL_ERROR "Jadyx: missing Xenia provenance file: ${_xenia_file}")
-        endif()
-        set_source_files_properties("${_xenia_file}" PROPERTIES
-            VS_DEPLOYMENT_CONTENT 1 VS_DEPLOYMENT_LOCATION "licenses/xenia" HEADER_FILE_ONLY TRUE)
-        target_sources(jadyx PRIVATE "${_xenia_file}")
-        list(APPEND _xenia_stage_commands
-            COMMAND ${CMAKE_COMMAND} -E copy_if_different
-                "${_xenia_file}" "$<TARGET_FILE_DIR:jadyx>/licenses/xenia/${_xenia_name}")
-    endforeach()
-
-    # Refresh staged binaries even when only the external runtime changes and
-    # the host executable does not relink. TARGET_FILE_DIR does not create an
-    # implicit target dependency under CMP0112 (NEW, CMake >= 3.31).
+    find_package(Python3 REQUIRED COMPONENTS Interpreter)
+    # Use the same architecture, exports, provenance and collision checks as
+    # package-appx.ps1. The marker is mandatory for NativeXeniaStaged().
+    # Repeated builds may reuse only an identical verified payload.
     add_custom_target(jadyx_stage_xenia
-        ${_xenia_stage_commands}
-        COMMENT "Staging embedded Xenia runtime and provenance"
+        COMMAND "${Python3_EXECUTABLE}"
+            "${PROJECT_SOURCE_DIR}/tools/xbox/stage-embedded-xenia.py"
+            "${JADYX_XENIA_RUNTIME_DIR}"
+            "$<TARGET_FILE_DIR:jadyx>"
+            "${JADYX_XENIA_SOURCE_DIR}"
+            --reuse-identical
+        COMMENT "Verifying and staging embedded Xenia runtime and marker"
         VERBATIM)
-    add_dependencies(jadyx jadyx_stage_xenia)
+    add_dependencies(jadyx_stage_xenia jadyx)
 endif()
