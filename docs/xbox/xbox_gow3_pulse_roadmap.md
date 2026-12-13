@@ -1,9 +1,28 @@
-# Arara — God of War III: save states and Pulse sessions
+# Arara — God of War III: native lifecycle, Pulse and save states
 
-Status 2026-12-05: **roadmap / not implemented**. Requested by the user.
-Scope: native GoW III Remastered port on Xbox Series S UWP; one APPX, one library.
-Do not advertise support, enable a capture action, or serialize a running game before
-the respective gates pass. Normal in-game saves remain independent.
+Updated 2026-12-13. Xbox Series S Developer Mode, UWP, one APPX and library.
+**Current priority: G0. Pulse and manual save states are planned, not implemented.**
+A gate is complete only when its acceptance evidence exists. Code written, synthetic
+tests, DLL linking and hardware gameplay are separate evidence levels.
+
+## Verified baseline
+
+- Motor: uaibrain-lab/gow3_xboxteste @ a0fb26a6585ecba0d716ccee05eb026c4bd635b4.
+- Host: uaibrain-lab/jadyxtest @ 8ab5fb1459f92f5829e730fc65f3e234a838534b
+  (base of this roadmap update; build script pins the motor above).
+- Native entry/ABI, host routing, confirmation menu, terminal drain/release/rearm,
+  callback wrappers, lock ownership, AV worker/orphan handling, save mutation leases,
+  low-stack checks and dynamic executable inventory exist as unvalidated candidate code.
+- NX synthetic Windows tests passed at 1e48616ff4dead466edb68e3c45de7f164056ee9:
+  https://github.com/uaibrain-lab/gow3_xboxteste/actions/runs/49166430609
+- Historical full renderer DLL compile/link with experimental NX enabled passed at
+  cf00c00aaba67ac285dd879c477161f8164f23b5:
+  https://github.com/uaibrain-lab/gow3_xboxteste/actions/runs/49166903371
+  This is NOT a build of the latest motor or launcher, an APPX, a gameplay test,
+  an import-compatibility certification, or proof of successful second boot.
+- Normal NX build flag remains OFF. Current dynamic VM changes, stack policy,
+  worker ownership and host stop coordinator are not compiled or tested.
+- No Series S validation of this embedded integration has been performed.
 
 ## Product contract
 
@@ -32,27 +51,100 @@ the respective gates pass. Normal in-game saves remain independent.
   decrypted game files or shader-cache binaries included as a substitute for state.
   No publishing user checkpoints, dumps or saves in source control.
 
-## Ordered milestones and acceptance gates
+## Mandatory execution order
 
-| Gate | Deliverable | Required evidence |
+Work on the first incomplete blocking gate. Do not implement later product features
+as substitutes for earlier runtime requirements. Read-only inventory/design can run
+in parallel; do not change the running motor for Pulse before G0 passes.
+
+### G0 — Finish the native game integration (current)
+
+| Order | Implementation work | Acceptance / exit condition |
 |---|---|---|
-| G0 | Finish native boot, pause, cooperative stop and return, fresh second boot | Actual Series S gameplay, saves, render/input/audio; repeated return without app restart or leak |
-| G1 | Inventory every reachable PS4 HLE resource and establish quiescence | Guest x64 safe points, all threads/continuations, no live host stack dependencies; complete producer barrier and explicit unsupported-resource rejection |
-| G2 | CPU/memory and kernel state codec | Registers, RIP/RSP, flags, SIMD/FP, guest TLS, stacks, image/module layout, mapped/aliased/swap pages, allocations, permissions, logical handles, mutex/cond/semaphore waits, clocks and timers; restore into fresh stopped runtime; no memcpy of native contexts |
-| G3 | Device and service serialization | GPU idle + authoritative guest readback, logical GPU state/resources rebuilt from existing caches, pad state, audio logical queues, open file offsets and save mount identities, decoder/dialog and other HLE continuation contracts; reject unsupported live states |
-| G4 | Integrate storage and library | Existing archive/store with engine discriminator and versioned sections, atomic publish, verify, quota, corruption/incompatible rejection, preserve normal saves and previous valid checkpoint; consume automatic session once after successful restore |
-| G5 | Series S Pulse resume | Restore same frame/game progression, input/audio/saves after return and fresh launch; repeat cycles, cold app restart, USB re-open, injected I/O failures, low-memory rejection and measured capture/restore latency/headroom |
-| G6 | Manual save states | Explicit save/load slots via the verified codec; preserve automatic Pulse semantics and normal saves; test multiple slots and compatibility failures |
+| G0.1 | Finish terminal guest execution boundaries and NX coverage | All native entries, HLE callbacks, hooks/stubs, static/dynamic executable mappings and lazy pages accounted for. Safe owner-thread exit, no host frames/locks skipped; no late execution reactivation. Handle partial arming without false success. |
+| G0.2 | Finish save-safe terminal admission and native worker drainage | File/save mutations cannot be interrupted; no timeout override; prevent new guest/HLE starts; audit AV callbacks, GPU/pager/service waits, owner locks, TLS and native handle joins. No orphan worker or live producer at release. |
+| G0.3 | Close stack, address and ABI contracts | Verify actual 40-bit guest-visible addresses, committed stack sizes, TLS, calling conventions, imports and host policy. No silent fallback or impact on other engines. |
+| G0.4 | Implement reversible gameplay pause/resume | Preserve guest contexts; stop progression, input and audio appropriately; drain/hold GPU at a safe boundary while presenter/UI remains responsive. Resume identical live session, no terminal NX jump or arbitrary OS-thread suspend. Native View pause remains available. |
+| G0.5 | Complete terminal teardown and rearm review | Correct dependency order, failure retains ownership, all callbacks/resources closed, loader/VM/pager/TLS/session reset, return library only after verified release. Fresh second boot uses no stale state. |
+| G0.6 | Integrated code review and candidate build/link | First resolve known basic-flow implementation defects. Then grouped build of latest engine and host, necessary free isolated automated tests, PE/import/export and dependency collision checks. Verify final pin and preserve PS2/Eden/Xenia. |
+| G0.7 | Consolidated Series S validation | Only offer user test when integral linked candidate has no known basic-flow gaps. With specific packaging authorization: boot directly, play, audio/video/input, normal save, pause/resume, confirm exit, return to library, second boot and repeated cycles; inspect memory and handles. No gameplay claim without hardware. |
 
-The guest executes native x64 code through the existing loader. Arbitrarily suspending
-OS threads or copying host thread stacks cannot provide portable resumability. First
-establish safe guest/HLE boundaries with logical continuations; refuse unsupported
-states rather than restoring partially. GPU pipelines and host devices are recreated,
-not deserialized as opaque driver objects. Temporary swap is not a save state.
+G0.1 is first unfinished gate. G0.2/G0.3/G0.5 have partial implementations, not
+accepted gates. G0.4 reversible pause is not implemented; the existing exit menu
+is not proof of pause. Earlier DLL and synthetic results are useful engineering
+evidence but do not satisfy G0.6 or G0.7 for the current candidate.
+
+### G1 — Non-destructive checkpoint barrier
+
+Build on G0.4: inventory all reachable PS4 HLE resources and safe guest x64
+continuations. Freeze all guest threads and producer activity without discarding
+guest frames or retaining host stack dependencies. Define how to resume a live
+game after capture rejection. Identify unsupported states (including active save
+mutations, decoder callbacks and in-flight GPU work) and reject them explicitly.
+Acceptance: repeated safe pause/capture-barrier/resume cycles; every thread,
+continuation and producer accounted for; no unsupported live state accepted.
+
+### G2 — CPU, memory and kernel checkpoint codec
+
+Implement versioned logical records for x64 registers, RIP/RSP, flags, SIMD/FP,
+TLS, guest stacks, image/module layout, virtual/physical mappings, aliases, swap
+pages, allocations, protection, logical handles, synchronization waits, clocks
+and timers. Define a fresh stopped runtime restore path, exact address/layout
+compatibility or proven relocation; no copying native Win32 CONTEXT or host stack
+as an archive format. Rebuild logical ownership and continuations.
+Acceptance: round-trip controlled native guest execution, same guest state and
+next observable progression, rejected corrupt/unsupported layouts, bounded memory.
+
+### G3 — Devices and service checkpoint codec
+
+Drain GPU work and read back authoritative guest data; rebuild logical graphics
+resources/pipelines rather than serialize opaque driver handles. Capture pad state,
+logical audio queues, file identities/offsets, save mount identities, and supported
+decoder/dialog/HLE continuations. No rollback of newer normal saves.
+Acceptance: complete round-trip CPU+memory+device state with valid audio, frames,
+input and files; explicit rejection of any unsupported live resource.
+
+### G4 — Persistent Pulse integration in Arara
+
+Reuse the existing Pulse archive/store, quota, verification, notices and library
+UI, with a GoW III-specific adapter and identity namespace. Do not instantiate a
+fake Switch System or import PS2 CPU state. Stream bounded sections, publish
+atomically, verify before terminal release, keep old valid checkpoints on failure.
+Automatic session is one per game/user; consume only after successful restore.
+Acceptance: capture-to-library and load-to-fresh-runtime transaction tests,
+incompatible/corrupt checkpoint rejection, failed capture resumes live game or
+offers informed normal exit, quota/reserve and independent normal save protection.
+
+### G5 — End-to-end Pulse validation on Series S
+
+Validate actual GoW III capture, return to library, resume at exact progression,
+input/audio/render/saves, repeated sessions, cold app restart, USB reopen,
+interrupted I/O and low-memory rejection. Measure capture/restore latency and
+memory headroom against the product contract. Enable Pulse for GoW III only
+after acceptance. No arbitrary host-thread suspension or simulated resume.
+
+### G6 — Manual save states using the verified Pulse codec
+
+Add explicit save/load slots with independent lifetime and identity. Saving a
+manual slot resumes the live game after verified publication; it must not
+automatically return to library. Loading validates before destructive transition
+and preserves normal saves and automatic Pulse. Reuse the capture/restore engine,
+do not write a second codec. Acceptance: multiple slots, repeat load/save,
+failure recovery, incompatibility and hardware gameplay verification.
 
 ## Development rules
 
-G0 is the current priority. Do not start implementing capture before its prerequisites
-are understood; inventory and design can proceed in parallel without changing boot.
-No compilation, link, packaging, PR or CI-triggering ref update without explicit
-user authorization. Static review only; record build/hardware NOT RUN.
+- No new integral builds while known basic-flow implementation gaps remain.
+  The user's 2026-12-09 conditional authorization permits narrowly necessary
+  intermediate compile/link/tests for a concrete blocker, or grouped validation
+  of a sufficiently complete candidate; use free resources and isolated refs.
+  Identify target, reason and expected evidence before running; report actual results.
+- No canonical branch update, PR, deploy, release, signing or definitive APPX
+  without specific authorization. Do not ask for partial manual tests.
+- No asynchronous longjmp, TerminateThread, arbitrary suspension of OS threads,
+  jumping across HLE/host locks, or falsely reporting a drain. Terminal NX discards
+  guest execution only at proven boundaries and is not a resumable checkpoint.
+- Keep ordinary in-game saves independent; no time-based bypass of active writes.
+- Preserve other engines and coordinate shared host changes with the central agent.
+- In each round report verified SHA(s), changed files, actual passed scenarios and
+  outstanding blockers. Do not invent completion percentages.
