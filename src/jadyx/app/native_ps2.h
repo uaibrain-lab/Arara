@@ -109,6 +109,7 @@ inline int RunNativePs2(const winrt::Windows::UI::Core::CoreWindow& window,
         return NativePs2Unavailable;
     }
     bool attached = false;
+    bool boot_accepted = false;
     int result = 2;
     // Publish a complete effective snapshot before attach initializes the core.
     // Failed publication must not boot using a stale profile.
@@ -147,7 +148,8 @@ inline int RunNativePs2(const winrt::Windows::UI::Core::CoreWindow& window,
                     WriteDiag("PS2: boot_disc rejected, code " + std::to_string(boot_result));
             }
         }
-        if (boot_result == UAIBRAIN_PS2_V2_BOOT_ACCEPTED) {
+        boot_accepted = boot_result == UAIBRAIN_PS2_V2_BOOT_ACCEPTED;
+        if (boot_accepted) {
             using namespace winrt::Windows::UI::Core;
             using namespace winrt::Windows::Gaming::Input;
             using Clock = std::chrono::steady_clock;
@@ -463,7 +465,26 @@ inline int RunNativePs2(const winrt::Windows::UI::Core::CoreWindow& window,
         }
     } catch (...) {
         WriteDiag("PS2: native host exception");
-        if (attached) api->request_exit();
+        result = 2;
+        if (attached) {
+            api->request_exit();
+            // request_exit is asynchronous. A controller/picker/dispatcher failure
+            // must not turn a recoverable guest stop into an immediate host abort.
+            if (boot_accepted) {
+                const auto deadline = std::chrono::steady_clock::now() + std::chrono::minutes(1);
+                while (std::chrono::steady_clock::now() < deadline) {
+                    const int current = state();
+                    if (current == 0 || current == 3 || current == 4) break;
+                    try {
+                        window.Dispatcher().ProcessEvents(CoreProcessEventsOption::ProcessAllIfPresent);
+                    } catch (...) {
+                        // Dispatcher errors must not skip the remaining native stop wait.
+                    }
+                    api->poll_ui();
+                    ::Sleep(16);
+                }
+            }
+        }
     }
     // Do not start Eden or rebuild its library swapchain while PCSX2 still
     // owns GPU/CPU resources. A failed release terminates this host session.
