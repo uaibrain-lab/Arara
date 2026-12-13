@@ -673,7 +673,14 @@ async function testFolderCards(api){
  let error;try{reopen.importPsu(await a.arrayBuffer())}catch(e){error=e.message}ok(error==="ps2_save_exists","duplicate");
  const corrupt=r.bytes.slice();corrupt[50]^=1;error='';try{ps2FolderEditor(corrupt)}catch(e){error=e.message}ok(error==="ps2_save_format","CRC rejects");
  const unsafe=save("CON",7);error='';try{reopen.importPsu(await unsafe.arrayBuffer())}catch(e){error=e.message}ok(error==="ps2_save_format","reserved name rejects");
+ const utf8save=ps2PartsToPsu({name:new Uint8Array([66,65,83,76,85,83,45,85,84,70,56]),mode:0x8427,files:[{name:new Uint8Array([0xe3,0x83,0x86,0xe3,0x82,0xb9,0xe3,0x83,0x88]),mode:0x8497,data:new Uint8Array([42])}]});
+ const unicode=ps2FolderEditor(ps2FolderEditor(zip).importPsu(utf8save).bytes).exportPsu('BASLUS-UTF8');
+ ok(unicode.slice(1600,1609).join()==='227,131,134,227,130,185,227,131,136','UTF-8 preserved');
+ const legacy=utf8save.slice();legacy.fill(0,1600,1632);legacy.set([0x83,0x65,0x83,0x58,0x83,0x67],1600);
+ error='';try{ps2FolderEditor(zip).importPsu(legacy)}catch(e){error=e.message}ok(error==='ps2_filename_encoding','legacy non-UTF-8 rejected explicitly');
+ const long=utf8save.slice();long.fill(65,1600,1632);
+ error='';try{ps2FolderEditor(zip).importPsu(long)}catch(e){error=e.message}ok(error==='ps2_save_format','native unterminated filename rejected');
  return count;
 }
 const ps2FolderApi=vm.runInNewContext(ps2EditorSource+'\n({ps2FolderEditor,ps2PartsToPsu,ps2ImportBatch,ps2SaveCrc32,ps2ParseSaveEntries})',{TextEncoder,TextDecoder});
-testFolderCards(ps2FolderApi).then(n=>assert.equal(n,10)).catch(error=>{console.error(error);process.exitCode=1;});
+testFolderCards(ps2FolderApi).then(n=>assert.equal(n,13)).catch(error=>{console.error(error);process.exitCode=1;});
