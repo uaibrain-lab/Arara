@@ -29,7 +29,7 @@ public:
             {1, &IFriendService::Cancel, "Cancel"},
             {10100, &IFriendService::GetFriendListIds, "GetFriendListIds"},
             {10101, &IFriendService::GetFriendList, "GetFriendList"},
-            {10102, nullptr, "UpdateFriendInfo"},
+            {10102, &IFriendService::UpdateFriendInfo, "UpdateFriendInfo"},
             {10110, nullptr, "GetFriendProfileImage"},
             {10111, nullptr, "GetFriendProfileImageWithImageSize"}, // 18.0.0+
             {10120, &IFriendService::CheckFriendListAvailability, "CheckFriendListAvailability"},
@@ -39,7 +39,7 @@ public:
             {10400, &IFriendService::GetBlockedUserListIds, "GetBlockedUserListIds"},
             {10420, &IFriendService::CheckBlockedUserListAvailability, "CheckBlockedUserListAvailability"},
             {10421, nullptr, "EnsureBlockedUserListAvailable"},
-            {10500, nullptr, "GetProfileList"},
+            {10500, &IFriendService::GetProfileList, "GetProfileList"},
             {10501, nullptr, "GetProfileListV2"}, // 18.0.0+
             {10600, &IFriendService::DeclareOpenOnlinePlaySession, "DeclareOpenOnlinePlaySession"},
             {10601, &IFriendService::DeclareCloseOnlinePlaySession, "DeclareCloseOnlinePlaySession"},
@@ -274,6 +274,24 @@ private:
     void DeclareOpenOnlinePlaySession(HLERequestContext& ctx) {
         // Online matchmaking declares the session before it joins; an unanswered command aborts it.
         LOG_WARNING(Service_Friend, "(STUBBED) called");
+        IPC::ResponseBuilder rb{ctx, 2};
+        rb.Push(ResultSuccess);
+    }
+
+    void UpdateFriendInfo(HLERequestContext& ctx) {
+        // Refreshes cached friend profiles from the friend server; there is none, so nothing changes.
+        LOG_WARNING(Service_Friend, "(STUBBED) called");
+        IPC::ResponseBuilder rb{ctx, 2};
+        rb.Push(ResultSuccess);
+    }
+
+    void GetProfileList(HLERequestContext& ctx) {
+        // There is no friend server, so no profile is known: hand back a zeroed output buffer.
+        LOG_WARNING(Service_Friend, "(STUBBED) called");
+        if (ctx.CanWriteBuffer()) {
+            std::vector<u8> empty(ctx.GetWriteBufferSize());
+            ctx.WriteBuffer(empty);
+        }
         IPC::ResponseBuilder rb{ctx, 2};
         rb.Push(ResultSuccess);
     }
