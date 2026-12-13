@@ -179,7 +179,9 @@ inline int RunNativeGow3(const winrt::Windows::UI::Core::CoreWindow& window,
             pump();
             if (closed) stop_requested = true;
             if (!focused) pads.clear();
-            if (focused && !stop_requested) {
+            const bool can_cancel_deferred = !closed && !stop_accepted &&
+                !stop_attempt.valid() && api.exit_menu_state()==3;
+            if (focused && (!stop_requested || can_cancel_deferred)) {
                 try {
                     const auto connected = Gamepad::Gamepads();
                     std::erase_if(pads, [&](const Pad& known) {
@@ -195,12 +197,15 @@ inline int RunNativeGow3(const winrt::Windows::UI::Core::CoreWindow& window,
                         else if (!down) it->armed = true;
                         else if (it->armed) {
                             it->armed = false;
-                            api.toggle_exit_menu(); // renderer presents confirmation, never exit on chord alone
+                            api.toggle_exit_menu(); // confirm or cancel an uncommitted deferral
                         }
                     }
                 } catch (...) { pads.clear(); }
             }
-            if (api.exit_menu_state() == 2) stop_requested = true;
+            const int exit_state=api.exit_menu_state();
+            if (exit_state==2 || exit_state==3) stop_requested=true;
+            else if (!closed && !stop_accepted && !stop_attempt.valid())
+                stop_requested=false; // cancellation before terminal publication only
             // NX arming may wait for the guest VM/pager and GPU locks. Keep
             // CoreWindow dispatch running while the sole coordinator requests
             // stop; a save lease can defer it without freezing the UI thread.
