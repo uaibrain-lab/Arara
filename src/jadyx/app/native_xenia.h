@@ -22,6 +22,8 @@
 #include "jadyx/library/game_library.h"
 #include "jadyx/library/play_history.h"
 #include "jadyx/storage/storage_path.h"
+#include "jadyx/storage/atomic_file.h"
+#include <cmath>
 #include "jadyx/storage/uwp_rom_storage.h"
 
 namespace Jadyx {
@@ -92,6 +94,7 @@ inline int RunNativeXenia(const winrt::Windows::UI::Core::CoreWindow& window,
     using SetFrameLimit = int (*)(void*, uint32_t);
     using Tick = int (*)(void*, uint32_t, uint32_t, int);
     using SetPaused = int (*)(void*, int);
+    using SetControls = int (*)(void*, uint32_t, uint32_t, uint32_t, uint32_t);
     using SetMenuImage = int (*)(void*, const uint8_t*, uint32_t, uint32_t);
     using CaptureBackdrop = int (*)(void*, uint8_t*, size_t, uint32_t*, uint32_t*);
     using Release = int (*)(void*);
@@ -101,10 +104,11 @@ inline int RunNativeXenia(const winrt::Windows::UI::Core::CoreWindow& window,
     const auto set_frame_limit = reinterpret_cast<SetFrameLimit>(GetProcAddress(module, "uaibrain_xenia_core_set_frame_limit_v1"));
     const auto tick = reinterpret_cast<Tick>(GetProcAddress(module, "uaibrain_xenia_core_tick_v1"));
     const auto set_paused = reinterpret_cast<SetPaused>(GetProcAddress(module, "uaibrain_xenia_core_set_paused_v1"));
+    const auto set_controls = reinterpret_cast<SetControls>(GetProcAddress(module, "uaibrain_xenia_core_set_controls_v1"));
     const auto set_menu_image = reinterpret_cast<SetMenuImage>(GetProcAddress(module, "uaibrain_xenia_core_set_menu_image_v1"));
     const auto capture_backdrop = reinterpret_cast<CaptureBackdrop>(GetProcAddress(module, "uaibrain_xenia_core_capture_menu_backdrop_v1"));
     const auto release = reinterpret_cast<Release>(GetProcAddress(module, "uaibrain_xenia_core_release_v1"));
-    if (!version || !create || !boot || !tick || !release || !set_paused || !set_menu_image || !capture_backdrop) {
+    if (!version || !create || !boot || !tick || !release || !set_paused || !set_menu_image || !capture_backdrop || !set_controls) {
         WriteDiag("Xenia: required ABI export missing");
         return NativeXeniaUnavailable;
     }
@@ -120,6 +124,39 @@ inline int RunNativeXenia(const winrt::Windows::UI::Core::CoreWindow& window,
         const std::filesystem::path local{
             winrt::Windows::Storage::ApplicationData::Current().LocalFolder().Path().c_str()};
         const auto root = local / L"xenia";
+        const auto controls_path = root / L"controller.txt";
+        GameMenuSettings controls{};
+        {
+            std::ifstream in(controls_path);
+            unsigned flags = 0, dz = 12, sensitivity = 100, rumble_on = 1, strength = 100;
+            char trailing = 0;
+            if ((in >> flags >> dz >> sensitivity >> rumble_on >> strength) && !(in >> trailing) &&
+                flags <= 7 && (dz == 8 || dz == 12 || dz == 18) && rumble_on <= 1 &&
+                IsSensitivityStep(StickSensitivitySteps, sensitivity) && IsSensitivityStep(RumbleStrengthSteps, strength)) {
+                controls.swap_face_buttons = controls.controller_global.swap_face_buttons = (flags & 1) != 0;
+                controls.deadzone = controls.controller_global.deadzone = float(dz) / 100.0f;
+                controls.right_stick_global.invert_x = (flags & 2) != 0;
+                controls.right_stick_global.invert_y = (flags & 4) != 0;
+                controls.right_stick_global.stick_sensitivity = static_cast<uint8_t>(sensitivity);
+                controls.rumble_global = {rumble_on != 0, static_cast<uint8_t>(strength)};
+            }
+        }
+        const auto apply_controls = [&](const GameMenuSettings& settings, bool save) {
+            const auto right = ResolveRightStick(settings.right_stick_global, settings.right_stick);
+            const auto rumble = ResolveRumble(settings.rumble_global, settings.rumble);
+            const uint32_t flags = (settings.swap_face_buttons ? 1u : 0u) |
+                (right.invert_x ? 2u : 0u) | (right.invert_y ? 4u : 0u);
+            const auto dz = static_cast<uint32_t>(std::lround(settings.deadzone * 100));
+            if (set_controls(handle, flags, dz, right.stick_sensitivity, rumble.on ? rumble.strength : 0u) != 1)
+                return false;
+            if (save) {
+                const std::string data = std::to_string(flags) + " " + std::to_string(dz) + " " +
+                    std::to_string(right.stick_sensitivity) + " " + std::to_string(rumble.on ? 1 : 0) + " " +
+                    std::to_string(rumble.strength) + "\n";
+                if (!WriteFileAtomically(controls_path, data)) WriteDiag("Xenia: controller preferences could not be saved");
+            }
+            return true;
+        };
         window.Dispatcher().ProcessEvents(CoreProcessEventsOption::ProcessAllIfPresent);
         if (closed) return 0;
         // The library may have released its presenter before a display resize.
@@ -148,8 +185,8 @@ inline int RunNativeXenia(const winrt::Windows::UI::Core::CoreWindow& window,
             if ((settings >> value) && !(settings >> trailing) &&
                 (value == 30 || value == 60)) frame_limit = value;
         }
-        const bool configured = !frame_limit ||
-            (handle && set_frame_limit && set_frame_limit(handle, frame_limit) == 1);
+        const bool configured = handle && apply_controls(controls, false) && (!frame_limit ||
+            (set_frame_limit && set_frame_limit(handle, frame_limit) == 1));
         if (handle && !configured) WriteDiag("Xenia: requested frame limit unsupported; boot refused");
         // Closing during synchronous creation/configuration must not start a guest.
         window.Dispatcher().ProcessEvents(CoreProcessEventsOption::ProcessAllIfPresent);
@@ -177,6 +214,7 @@ inline int RunNativeXenia(const winrt::Windows::UI::Core::CoreWindow& window,
                 GamepadButtons::DPadLeft | GamepadButtons::DPadRight;
             const auto draw_menu = [&](uint32_t width, uint32_t height) {
                 // A 4K texture is the largest menu the ABI accepts. Preserve aspect.
+                const auto original_size = std::pair{width, height};
                 const auto limit = std::max(width, height);
                 if (limit > 4096) {
                     width = std::max(1u, static_cast<uint32_t>(uint64_t(width) * 4096 / limit));
@@ -189,7 +227,7 @@ inline int RunNativeXenia(const winrt::Windows::UI::Core::CoreWindow& window,
                     return false;
                 if (set_menu_image(handle, image.pixels.data(), image.width, image.height) != 1)
                     return false;
-                last_menu_size = {width, height};
+                last_menu_size = original_size;
                 return true;
             };
             auto dispatcher = window.Dispatcher();
@@ -271,6 +309,8 @@ inline int RunNativeXenia(const winrt::Windows::UI::Core::CoreWindow& window,
                                 else if ((pressed & GamepadButtons::A) != GamepadButtons::None) action = MenuAction::Confirm;
                                 else if ((pressed & GamepadButtons::DPadUp) != GamepadButtons::None) action = MenuAction::Up;
                                 else if ((pressed & GamepadButtons::DPadDown) != GamepadButtons::None) action = MenuAction::Down;
+                                else if ((pressed & GamepadButtons::DPadLeft) != GamepadButtons::None) action = MenuAction::Left;
+                                else if ((pressed & GamepadButtons::DPadRight) != GamepadButtons::None) action = MenuAction::Right;
                                 if (action) {
                                     const auto choice = menu->Apply(*action);
                                     if (choice == GameMenuResult::Library || choice == GameMenuResult::LibraryWithoutSession) {
@@ -288,6 +328,14 @@ inline int RunNativeXenia(const winrt::Windows::UI::Core::CoreWindow& window,
                                         released_pads.clear();
                                         chord_pad = nullptr;
                                     } else {
+                                        if (choice == GameMenuResult::SettingsChanged || choice == GameMenuResult::RightStickChanged ||
+                                            choice == GameMenuResult::RumbleChanged) {
+                                            if (!apply_controls(menu->Settings(), true)) {
+                                                WriteDiag("Xenia: controller setting rejected by engine");
+                                                break;
+                                            }
+                                            controls = menu->Settings();
+                                        }
                                         redraw = true;
                                     }
                                 }
@@ -330,7 +378,7 @@ inline int RunNativeXenia(const winrt::Windows::UI::Core::CoreWindow& window,
                                 break;
                             }
                             guest_paused = true;
-                            menu.emplace(GameMenuSettings{}, false, true);
+                            menu.emplace(controls, false, true);
                             menu_surface.emplace();
                             D3D12::MenuImage backdrop;
                             if (capture_backdrop(handle, nullptr, 0, &backdrop.width, &backdrop.height) == 1 &&

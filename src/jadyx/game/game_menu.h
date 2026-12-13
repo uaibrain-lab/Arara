@@ -274,7 +274,10 @@ public:
         // Eden-only controls that have no binding to the active guest.
         if (foreign_runtime) {
             settings.pulse_sessions = false;
-            quick = {Continue, Library};
+            quick = {Continue, ControllerPage, Library};
+            controller = {FaceButtons, Deadzone, RightStickPage, RumblePage};
+            right_stick_page = {RStickInvertX, RStickInvertY, RStickSensitivity};
+            rumble_page = {Rumble, RumbleStrength};
             return;
         }
         quick = {Continue};
