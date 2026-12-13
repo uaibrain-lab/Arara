@@ -53,7 +53,7 @@ tests, DLL linking and hardware gameplay are separate evidence levels.
 
 ## 2026-12-13 consolidated lifecycle candidate
 
-Motor revision: `de2f593665fa9993a265a89cb937adcc03a89c3a`. This candidate contains the successive G0
+Motor revision: `f8b61c0c585bbb9a38ef4e9fdb3cbd0c9daa3305`. This candidate contains the successive G0
 changes through checked synchronous exception recovery, swap failure handling,
 cooperative save admission, thread admission, HLE native startup, per-descriptor
 I/O serialization, and pager lock ownership. It is **not a validated G0.1 gate**.
@@ -70,6 +70,10 @@ Explicit unmount now excludes in-flight path operations and open descriptors.
 A rejected, not-yet-terminal exit becomes nonmodal, allowing the game to finish
 saving or the player to cancel with Menu + View between stop attempts. Partial
 NX arming remains terminal. Neither path has been validated on hardware.
+Metadata and icon updates now use a flushed temporary file and replacement;
+SaveDataMemory no longer truncates an existing file on open failure, and explicit
+flush errors and path truncation are tracked. These are not a complete rollback
+journal for arbitrary guest save transactions.
 No complete current-revision compilation or console run has been performed.
 Do not enable the experimental NX path by default or claim a successful second boot
 on the basis of source review. The historical Windows checks above remain historical.
