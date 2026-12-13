@@ -1771,7 +1771,7 @@ function ps2FolderEditor(input){
   return roots().map(id=>{
    let title=id,size=0,files=0;
    for(const [path,item] of entries){
-    if(!path.startsWith(id+'/')||item.directory||reserved(path.slice(id.length+1).split('/')[0]))continue;
+    if(!path.startsWith(id+'/')||item.directory||path.slice(id.length+1).split('/').some(reserved))continue;
     size+=item.data.length;files++;
     if(path.toLowerCase()===(id+'/icon.sys').toLowerCase()&&item.data.length>=260&&String.fromCharCode(...item.data.subarray(0,4))==='PS2D'){
      const raw=item.data.subarray(192,260),z=raw.indexOf(0);
