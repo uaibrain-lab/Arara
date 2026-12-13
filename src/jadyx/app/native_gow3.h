@@ -173,6 +173,8 @@ inline int RunNativeGow3(const winrt::Windows::UI::Core::CoreWindow& window,
         std::vector<Pad> pads;
         const auto chord = GamepadButtons::Menu | GamepadButtons::View;
         bool stop_requested = false, stop_accepted = false;
+        std::future<int> stop_attempt;
+        auto next_stop_attempt = Clock::now();
         while (WaitForSingleObject(native, 0) != WAIT_OBJECT_0) {
             pump();
             if (closed) stop_requested = true;
@@ -199,8 +201,31 @@ inline int RunNativeGow3(const winrt::Windows::UI::Core::CoreWindow& window,
                 } catch (...) { pads.clear(); }
             }
             if (api.exit_menu_state() == 2) stop_requested = true;
-            // Retry if the UI requested stop before the worker entered Starting.
-            if (stop_requested && !stop_accepted) stop_accepted = api.stop() != 0;
+            // NX arming may wait for the guest VM/pager and GPU locks. Keep
+            // CoreWindow dispatch running while the sole coordinator requests
+            // stop; a save lease can defer it without freezing the UI thread.
+            if (stop_attempt.valid() && stop_attempt.wait_for(0ms) == std::future_status::ready) {
+                try { stop_accepted = stop_attempt.get() != 0; }
+                catch (...) { stop_accepted = false; }
+                next_stop_attempt = Clock::now() + 50ms;
+            }
+            if (stop_requested && !stop_accepted && !stop_attempt.valid() &&
+                Clock::now() >= next_stop_attempt) {
+                try {
+                    stop_attempt = std::async(std::launch::async, [api] {
+                        return api.stop();
+                    });
+                } catch (...) {
+                    next_stop_attempt = Clock::now() + 50ms;
+                }
+            }
+        }
+        // No terminal request may overlap release/rearm. Keep pumping
+        // until the in-flight request completes even if the guest returned.
+        if (stop_attempt.valid()) {
+            while (stop_attempt.wait_for(0ms) != std::future_status::ready) pump();
+            try { stop_accepted = stop_attempt.get() != 0; }
+            catch (...) { stop_accepted = false; }
         }
         // The OS handle is signaled only after the native worker exits.
         const int accepted = worker.accepted, status = worker.status;
