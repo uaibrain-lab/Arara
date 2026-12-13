@@ -1508,7 +1508,47 @@ function ps2CardEditor(input) {
   // Return a snapshot, never the caller's input. Reopen before publication.
   return {bytes:bytes.slice(),name:n};
  }
- return {list,details,space,exportPsu,importPsu};
+ function exportSave(n){
+  const rootEntry=Array.from({length:rootCount-2},(_,i)=>entry(rootData,i+2)).find(e=>dir(e)&&name(e)===n);
+  if(!rootEntry)fail('ps2_save_format');
+  const count=u32(rootEntry,4),data=readData(chain(u32(rootEntry,16),ceil(count,2)),count*512);
+  let nested=false;for(let i=2;i<count;i++)if(dir(entry(data,i)))nested=true;
+  if(!nested)return {bytes:exportPsu(n),extension:'.psu'};
+  const entries=new Map(),decoder=new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}),encoder=new TextEncoder();
+  function hostName(e){
+   const bytes=e.subarray(64,96),z=bytes.indexOf(0);
+   if(z<=0)fail('ps2_filename_encoding');
+   const raw=bytes.subarray(0,z);let value;
+   try{value=decoder.decode(raw);}catch{fail('ps2_filename_encoding');}
+   const check=encoder.encode(value);
+   if(check.length!==raw.length||check.some((x,i)=>x!==raw[i])||value==='.'||value==='..'||/[\x00-\x1f\x7f\/\\:%|?"<>*]/.test(value)||/[. ]$/.test(value)||/^_pcsx2_/i.test(value)||/^(CON|PRN|AUX|NUL|COM[0-9]|LPT[0-9])(?:\.|$)/i.test(value)||/\.part$/i.test(value))fail('ps2_filename_encoding');
+   return value;
+  }
+  function add(path,data,directory=false){
+   if(entries.size>=4096||path.length>512||path.split('/').length>12)fail('ps2_card_full');
+   const key=path.replace(/\/$/,'').toLowerCase();
+   if([...entries.keys()].some(p=>p.replace(/\/$/,'').toLowerCase()===key))fail('ps2_save_format');
+   entries.set(path,{data,directory});
+  }
+  function copyTree(d,path,depth){
+   if(depth>10)fail('ps2_save_format');
+   add(path+'/',new Uint8Array(0),true);
+   add(path+'/_pcsx2_meta_directory',d.slice());
+   const count=u32(d,4),data=readData(chain(u32(d,16),ceil(count,2)),count*512);
+   for(let i=2;i<count;i++){
+    const e=entry(data,i);if(!exists(e))continue;
+    const child=hostName(e);
+    if(dir(e))copyTree(e,path+'/'+child,depth+1);
+    else if(file(e)){const len=u32(e,4);add(path+'/'+child,readData(chain(u32(e,16),ceil(len,1024)),len));add(path+'/_pcsx2_meta/'+child,e.slice());}
+    else fail('ps2_save_format');
+   }
+  }
+  // Use a standard folder superblock of the source card's capacity.
+  const marker=ps2PrepareBlankCard(new Uint8Array(clusters*1024).fill(255)).slice(0,8192);
+  add('_pcsx2_superblock',marker);copyTree(rootEntry,hostName(rootEntry),0);
+  return {bytes:ps2BuildStoredZip(entries),extension:'.ps2.zip'};
+ }
+ return {list,details,space,exportPsu,exportSave,importPsu};
 }
 // Save codecs based on mymc (Ross Ridge) and Haruhiko Okumura's LZARI.
 // All decoded sizes are bounded by the maximum supported PS2 card.
@@ -1648,6 +1688,25 @@ async function ps2NormalizeSave(input){
 // The caller owns an isolated editor. No card is uploaded unless every selected save succeeds.
 // Folder backups produced by the portal are uncompressed, UTF-8 ZIP32.
 // Parse the central directory and local headers, preserving every source entry.
+function ps2BuildStoredZip(entries){
+ const limit=70*1024*1024,encoder=new TextEncoder();
+ if(!entries.size||entries.size>4096)throw Error('ps2_card_full');
+  let length=22,centralSize=0;
+  const all=[...entries].map(([name,item])=>({name:encoder.encode(name),...item}));let content=0;
+  for(const item of all){content+=item.data.length;length+=30+item.name.length+item.data.length;centralSize+=46+item.name.length;}
+  if(content>limit||length+centralSize>72*1024*1024)throw Error('ps2_card_full');
+  const zip=new Uint8Array(length+centralSize),dv=new DataView(zip.buffer),p16=(p,n)=>dv.setUint16(p,n,true),p32=(p,n)=>dv.setUint32(p,n,true);
+  let off=0,dirAt=length-22;
+  for(const item of all){
+   const crc=ps2SaveCrc32(item.data),n=item.name.length,s=item.data.length;
+   p32(off,0x04034b50);p16(off+4,20);p16(off+6,0x800);p16(off+12,0x2821);p32(off+14,crc);p32(off+18,s);p32(off+22,s);p16(off+26,n);zip.set(item.name,off+30);zip.set(item.data,off+30+n);
+   p32(dirAt,0x02014b50);p16(dirAt+4,20);p16(dirAt+6,20);p16(dirAt+8,0x800);p16(dirAt+14,0x2821);p32(dirAt+16,crc);p32(dirAt+20,s);p32(dirAt+24,s);p16(dirAt+28,n);p32(dirAt+38,item.directory?16:0);p32(dirAt+42,off);zip.set(item.name,dirAt+46);
+   off+=30+n+s;dirAt+=46+n;
+  }
+  p32(dirAt,0x06054b50);p16(dirAt+8,all.length);p16(dirAt+10,all.length);p32(dirAt+12,centralSize);p32(dirAt+16,off);
+  return zip;
+ }
+
 function ps2FolderEditor(input){
  const bad=()=>{throw Error('ps2_save_format');},bytes=new Uint8Array(input),v=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
  const u16=(o)=>v.getUint16(o,true),u32=(o)=>v.getUint32(o,true);
@@ -1722,22 +1781,7 @@ function ps2FolderEditor(input){
    return {id,title,bytes:size,files,modified:''};
   }).sort((a,b)=>a.title.localeCompare(b.title)||a.id.localeCompare(b.id));
  }
- function snapshot(){
-  let length=22,centralSize=0;
-  const all=[...entries].map(([name,item])=>({name:encoder.encode(name),...item}));let content=0;
-  for(const item of all){content+=item.data.length;length+=30+item.name.length+item.data.length;centralSize+=46+item.name.length;}
-  if(content>limit||length+centralSize>72*1024*1024)throw Error('ps2_card_full');
-  const zip=new Uint8Array(length+centralSize),dv=new DataView(zip.buffer),p16=(p,n)=>dv.setUint16(p,n,true),p32=(p,n)=>dv.setUint32(p,n,true);
-  let off=0,dirAt=length-22;
-  for(const item of all){
-   const crc=ps2SaveCrc32(item.data),n=item.name.length,s=item.data.length;
-   p32(off,0x04034b50);p16(off+4,20);p16(off+6,0x800);p16(off+12,0x2821);p32(off+14,crc);p32(off+18,s);p32(off+22,s);p16(off+26,n);zip.set(item.name,off+30);zip.set(item.data,off+30+n);
-   p32(dirAt,0x02014b50);p16(dirAt+4,20);p16(dirAt+6,20);p16(dirAt+8,0x800);p16(dirAt+14,0x2821);p32(dirAt+16,crc);p32(dirAt+20,s);p32(dirAt+24,s);p16(dirAt+28,n);p32(dirAt+38,item.directory?16:0);p32(dirAt+42,off);zip.set(item.name,dirAt+46);
-   off+=30+n+s;dirAt+=46+n;
-  }
-  p32(dirAt,0x06054b50);p16(dirAt+8,all.length);p16(dirAt+10,all.length);p32(dirAt+12,centralSize);p32(dirAt+16,off);
-  return zip;
- }
+ function snapshot(){return ps2BuildStoredZip(entries);}
  function importPsu(input){
   const {d,files}=ps2ParseSaveEntries(input),n=fromBytes(rawName(d));
   if([...entries.keys()].some(p=>p.replace(/\/$/,'').split('/')[0].toLowerCase()===n.toLowerCase()))throw Error('ps2_save_exists');
@@ -1755,7 +1799,17 @@ function ps2FolderEditor(input){
   for(const [path,data] of planned)add(path,data.slice());
   return {bytes:snapshot(),name:n};
  }
- return {list:roots,details,space:()=>null,exportPsu:n=>ps2PartsToPsu(parts(n)),importPsu};
+ function exportSave(n){
+  if(!roots().includes(n))bad();
+  const nested=[...entries.keys()].some(path=>path.startsWith(n+'/')&&!reserved(path.slice(n.length+1).split('/')[0])&&path.slice(n.length+1).replace(/\/$/,'').includes('/'))||
+   [...entries].some(([path,item])=>item.directory&&path.startsWith(n+'/')&&path!==n+'/'&&!reserved(path.slice(n.length+1).split('/')[0]));
+  if(!nested)return {bytes:ps2PartsToPsu(parts(n)),extension:'.psu'};
+  // A single-save folder-card backup keeps nested directories and native metadata.
+  const chosen=new Map([['_pcsx2_superblock',entries.get('_pcsx2_superblock')]]);
+  for(const [path,item] of entries)if(path.startsWith(n+'/'))chosen.set(path,item);
+  return {bytes:ps2BuildStoredZip(chosen),extension:'.ps2.zip'};
+ }
+ return {list:roots,details,space:()=>null,exportPsu:n=>ps2PartsToPsu(parts(n)),exportSave,importPsu};
 }
 
 async function ps2ImportBatch(editor,files,onProgress=()=>{},folder=false){
@@ -1852,7 +1906,7 @@ $('ps2-cards-list').addEventListener('click',async()=>{
       exportSave.addEventListener('click',async()=>{
        if(ps2ExportBusy||contentRunning)return;
        ps2ExportBusy=true;exportSave.disabled=true;
-       try{const current=await ps2ReadCard(card);ps2SaveDownload(current.exportPsu(name),name.replace(/[^a-zA-Z0-9._-]/g,'_')+'.psu');}
+       try{const current=await ps2ReadCard(card),result=current.exportSave(name);ps2SaveDownload(result.bytes,name.replace(/[^a-zA-Z0-9._-]/g,'_')+result.extension);}
        catch(error){note.textContent=ps2EditError(error);}
        finally{ps2ExportBusy=false;exportSave.disabled=false;}
       });row.append(title,exportSave);saves.append(row);
