@@ -343,6 +343,14 @@ if (MSVC)
     target_compile_options(jadyx PRIVATE /EHsc)
     # AppContainer executable: required for a sideloadable UWP package.
     target_link_options(jadyx PRIVATE /APPCONTAINER)
+    # The native GoW III guest encodes stack addresses in 40 bits. The
+    # executable, not the loaded engine DLL, controls process high entropy.
+    # Keep ordinary ASLR enabled; actual stack bounds are also checked in
+    # the motor before guest execution. This is a process-wide PE setting.
+    option(JADYX_GOW3_LOW_STACK "Use ordinary ASLR for embedded GoW III stack compatibility" ON)
+    if(JADYX_GOW3_LOW_STACK)
+        target_link_options(jadyx PRIVATE /HIGHENTROPYVA:NO /DYNAMICBASE)
+    endif()
     # 8 MiB stack reserve for every thread created with the default size (ours, the pipeline
     # workers, and the driver's own). The driver's shader compiler recursed past the 1 MiB default
     # on pixel shaders with large private arrays and the process died of a stack overflow. Only
