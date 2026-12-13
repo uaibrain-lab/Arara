@@ -2959,6 +2959,8 @@ private:
             key.substr(prefix+5) : std::string_view{};
         const auto active=[&](std::string_view part){return key==part;};
         if (!ps2_pad_outline) {
+            ComPtr<ID2D1Factory> factory;
+            target->GetFactory(&factory);
             ComPtr<ID2D1PathGeometry> geometry;
             ComPtr<ID2D1GeometrySink> sink;
             winrt::check_hresult(factory->CreatePathGeometry(&geometry));
