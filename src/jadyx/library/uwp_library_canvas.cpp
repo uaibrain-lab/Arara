@@ -2991,8 +2991,7 @@ private:
             Outline(x+.5f,y+.5f,w-1,h-1,6.5f,lit?Palette::Text:0x777e89,lit?.9f:.45f);
             Text(label,x,y,13,lit?Palette::OnAccent:Palette::Text,w,h,true,false,true);
         };
-        pill(158,310,98,25,L"L2","L2"); pill(404,310,98,25,L"R2","R2");
-        pill(148,339,112,21,L"L1","L1"); pill(400,339,112,21,L"R1","R1");
+        pill(158,304,98,23,L"L2","L2"); pill(404,304,98,23,L"R2","R2");
         const D2D1_GRADIENT_STOP stops[]={
             {0,D2D1::ColorF(0x626872)},{.24f,D2D1::ColorF(0x393e47)},
             {.62f,D2D1::ColorF(0x262a31)},{1,D2D1::ColorF(0x171a20)}};
@@ -3006,6 +3005,8 @@ private:
         }
         brush->SetColor(D2D1::ColorF(0x79808a,.7f));
         target->DrawGeometry(ps2_pad_outline.Get(),brush.Get(),1.5f);
+        // Draw bumpers above the shell so their independent highlights are never obscured.
+        pill(148,328,112,20,L"L1","L1"); pill(400,328,112,20,L"R1","R1");
         const auto disc=[&](float x,float y,float r,unsigned fill,unsigned edge) {
             const auto shape=D2D1::Ellipse(D2D1::Point2F(x,y),r,r);
             brush->SetColor(D2D1::ColorF(fill)); target->FillEllipse(shape,brush.Get());
@@ -3018,16 +3019,16 @@ private:
             Text(label,x-12,y-12,17,lit?Palette::OnAccent:ink,24,24,true,false,true);
         };
         button(440,409,L"×","Cross",0x8ca5f1); button(466,383,L"○","Circle",0xe49499);
-        button(414,383,L"□","Square",0xd3a2d9); button(440,357,L"△","Triangle",0x9bd1bd);
+        button(414,383,L"□","Square",0xd3a2d9); button(440,362,L"△","Triangle",0x9bd1bd);
         // Individual D-pad arms, not a single highlighted cross.
         const auto arm=[&](float x,float y,float w,float h,const wchar_t* label,std::string_view id) {
             const bool lit=active(id);
             Round(x,y,w,h,4,lit?Palette::Accent:0x181b21);
             Text(label,x,y,13,lit?Palette::OnAccent:Palette::TextHint,w,h,true,false,true);
         };
-        Round(206,346,24,64,5,0x171a20); Round(186,366,64,24,5,0x171a20);
-        arm(207,347,22,20,L"↑","Up"); arm(207,389,22,20,L"↓","Down");
-        arm(187,367,20,22,L"←","Left"); arm(229,367,20,22,L"→","Right");
+        Round(206,351,24,64,5,0x171a20); Round(186,371,64,24,5,0x171a20);
+        arm(207,352,22,20,L"↑","Up"); arm(207,394,22,20,L"↓","Down");
+        arm(187,372,20,22,L"←","Left"); arm(229,372,20,22,L"→","Right");
         pill(287,376,37,19,L"−","Select"); pill(336,376,37,19,L"+","Start");
         const auto stick=[&](float x,float y,bool left) {
             const auto press=left?"L3":"R3";
@@ -3243,7 +3244,9 @@ private:
                         if(k<Ps2Rows.size()) {
                             selected=&Ps2Rows[k];
                             const int v=settings.values[k];
-                            binding=!view.page.ps2_settings_loaded?L"—":v<0?(pt?L"Seguir padrão":L"Follow default"):Ps2SettingLabel(k,v,pt);
+                            binding=!view.page.ps2_settings_loaded?L"—":v<0?
+                                (view.page.ps2_per_game?(pt?L"Seguir global":L"Follow global"):(pt?L"Seguir padrão":L"Follow default")):
+                                Ps2SettingLabel(k,v,pt);
                         }
                     }
                     DrawPs2BindingDiagram(selected,binding,pt);
