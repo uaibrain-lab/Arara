@@ -1,5 +1,9 @@
 # AGENTS.md: guía para agentes de IA en Jadyx (fork de JulianDr14)
 
+## Arara — requisito permanente de design (13/12/2026)
+Toda funcionalidade nova ou alterada deve respeitar a identidade visual e os padrões de interação existentes do Arara. Reutilizar componentes, tipografia, ícones, cores, espaçamentos, hierarquia, estados de foco/seleção e mensagens já existentes; não criar uma estética separada por emulador. No console, todas as operações devem ser acessíveis por controle, sem teclado ou mouse. No portal, reutilizar as classes e tokens da interface existente, com layout responsivo, textos concisos e localização PT/EN/ES. Incluir revisão visual e de usabilidade no critério de conclusão; testes estáticos não comprovam aparência em execução. Não declarar uma interface finalizada sem registrar o que foi efetivamente validado.
+
+
 Pulse20oct: rama feature/pulse-resume-audit desde main. Auditoría logsSeries.25:
 HID acepta/guarda revisionu32 pero restore limitaba0..3; codec conserva valor
 exacto y añade lognumérico, Pulse1.1.1 compatible1.1.0. Ocho revisiones/byteslegacy/
