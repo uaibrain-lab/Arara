@@ -2991,13 +2991,17 @@ private:
             Outline(x+.5f,y+.5f,w-1,h-1,6.5f,lit?Palette::Text:0x777e89,lit?.9f:.45f);
             Text(label,x,y,13,lit?Palette::OnAccent:Palette::Text,w,h,true,false,true);
         };
+        // Soft grounding shadow, drawn once per frame with the shared brush.
+        brush->SetColor(D2D1::ColorF(0x000000,.20f));
+        target->FillEllipse(D2D1::Ellipse(D2D1::Point2F(330,501),197,12),brush.Get());
         pill(158,304,98,23,L"L2","L2"); pill(404,304,98,23,L"R2","R2");
         if (!ps2_pad_shading) {
             const D2D1_GRADIENT_STOP stops[]={
-                {0,D2D1::ColorF(0x626872)},{.24f,D2D1::ColorF(0x393e47)},
-                {.62f,D2D1::ColorF(0x262a31)},{1,D2D1::ColorF(0x171a20)}};
+                {0,D2D1::ColorF(0x69707a)},{.13f,D2D1::ColorF(0x494e57)},
+                {.42f,D2D1::ColorF(0x30343b)},{.82f,D2D1::ColorF(0x202329)},
+                {1,D2D1::ColorF(0x13161b)}};
             ComPtr<ID2D1GradientStopCollection> collection;
-            if (SUCCEEDED(target->CreateGradientStopCollection(stops,4,&collection)))
+            if (SUCCEEDED(target->CreateGradientStopCollection(stops,5,&collection)))
                 target->CreateLinearGradientBrush(D2D1::LinearGradientBrushProperties({180,340},{310,510}),collection.Get(),&ps2_pad_shading);
         }
         if (ps2_pad_shading)
@@ -3014,10 +3018,18 @@ private:
             brush->SetColor(D2D1::ColorF(fill)); target->FillEllipse(shape,brush.Get());
             brush->SetColor(D2D1::ColorF(edge)); target->DrawEllipse(shape,brush.Get(),1.1f);
         };
+        // Recessed wells and raised caps, using the same highlight for every physical part.
+        disc(218,383,37,0x242830,0x505660);
+        disc(440,385,38,0x272b32,0x515762);
         const auto button=[&](float x,float y,const wchar_t* label,std::string_view id,unsigned ink) {
             const bool lit=active(id);
+            disc(x,y+1,14,0x111419,lit?Palette::Accent:0x414750);
             if(lit) disc(x,y,15,Palette::Accent,Palette::Text);
-            disc(x,y,12,lit?Palette::Accent:0x181b21,lit?Palette::Text:0x5a616c);
+            disc(x,y-1,11.5f,lit?Palette::Accent:0x292d34,lit?Palette::Text:0x656b74);
+            if(!lit) {
+                brush->SetColor(D2D1::ColorF(0xaab0b9,.20f));
+                target->FillEllipse(D2D1::Ellipse(D2D1::Point2F(x,y-6),7,2),brush.Get());
+            }
             Text(label,x-12,y-12,17,lit?Palette::OnAccent:ink,24,24,true,false,true);
         };
         button(440,409,L"×","Cross",0x8ca5f1); button(466,383,L"○","Circle",0xe49499);
@@ -3028,16 +3040,21 @@ private:
             Round(x,y,w,h,4,lit?Palette::Accent:0x181b21);
             Text(label,x,y,13,lit?Palette::OnAccent:Palette::TextHint,w,h,true,false,true);
         };
-        Round(206,351,24,64,5,0x171a20); Round(186,371,64,24,5,0x171a20);
-        arm(207,352,22,20,L"↑","Up"); arm(207,394,22,20,L"↓","Down");
-        arm(187,372,20,22,L"←","Left"); arm(229,372,20,22,L"→","Right");
+        // DualShock-style separate directional caps with a visible gap.
+        arm(208,352,20,24,L"↑","Up"); arm(208,390,20,24,L"↓","Down");
+        arm(187,373,24,20,L"←","Left"); arm(225,373,24,20,L"→","Right");
         pill(287,376,37,19,L"−","Select"); pill(336,376,37,19,L"+","Start");
         const auto stick=[&](float x,float y,bool left) {
             const auto press=left?"L3":"R3";
             const bool lit=active(press);
-            disc(x,y,34,0x13161c,0x565d67);
-            disc(x,y,27,lit?Palette::Accent:0x393e47,lit?Palette::Text:0x727987);
-            disc(x,y,21,lit?Palette::Accent:0x22262d,lit?Palette::Text:0x4c535e);
+            disc(x,y+2,34,0x101318,0x535963);
+            disc(x,y-1,29,0x252930,0x16191e);
+            disc(x,y-3,25,lit?Palette::Accent:0x424751,lit?Palette::Text:0x727987);
+            disc(x,y-3,20,lit?Palette::Accent:0x282c33,lit?Palette::Text:0x606670);
+            if(!lit) {
+                brush->SetColor(D2D1::ColorF(0xaab0b9,.13f));
+                target->FillEllipse(D2D1::Ellipse(D2D1::Point2F(x,y-13),12,3),brush.Get());
+            }
             Text(left?L"L3":L"R3",x-18,y-10,12,lit?Palette::OnAccent:Palette::TextHint,36,20,true,false,true);
             constexpr std::array<std::string_view,4> left_ids{"LUp","LDown","LLeft","LRight"},right_ids{"RUp","RDown","RLeft","RRight"};
             constexpr std::array<const wchar_t*,4> arrows{L"↑",L"↓",L"←",L"→"};
@@ -3053,8 +3070,7 @@ private:
         if(!key.empty() && selected) {
             Type(pt?selected->pt:selected->en,TypeRole::LabelLarge,106,530,228,Palette::Text);
             Type(assigned,TypeRole::LabelLarge,342,530,210,Palette::Accent,1,TextAlign::Trailing);
-        } else Type(pt?L"Selecione um botão para configurar":L"Select a button to configure",
-                    TypeRole::LabelLarge,106,530,446,Palette::TextSecondary);
+        }
     }
     void DrawGameOptions(const GameOptionsView& view) {
         hits.clear();

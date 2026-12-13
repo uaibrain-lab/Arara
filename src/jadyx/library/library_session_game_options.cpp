@@ -302,10 +302,10 @@ void LibrarySession::HandleGameOptions(TimePoint now) {
         // 26 entries: inherited, the 24 inputs, and explicitly disabled.
         auto& choice=game_options.ps2_binding_choice;
         const int cell=choice+1;
-        if(actions & Left) choice=std::max(0,cell-1)-1;
-        else if(actions & Right) choice=std::min(25,cell+1)-1;
-        else if(actions & Up) choice=std::max(0,cell-4)-1;
-        else if(actions & Down) choice=std::min(25,cell+4)-1;
+        if(actions & Left) {if(cell%4!=0) choice=cell-2;}
+        else if(actions & Right) {if(cell%4!=3 && cell<25) choice=cell;}
+        else if(actions & Up) {if(cell>=4) choice=cell-5;}
+        else if(actions & Down) {if(cell<24) choice=std::min(25,cell+4)-1;}
         else if(actions & Play) {
             auto next=game_options.ps2_graphics;
             next.values[index]=choice;
