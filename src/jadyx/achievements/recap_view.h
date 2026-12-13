@@ -73,7 +73,7 @@ inline void DrawRecap(UiPainter& p,const Ach::RecapPage& page,const RecapLabels&
     case Ach::RecapSlide::milestones:{
         p.Type(l.milestones,TypeRole::HeadlineMedium,108,141,1064,Palette::Text);
         p.Type(l.longest,TypeRole::BodyLarge,108,200,1064,Palette::TextHint);
-        p.Type(Time(r.longest_session),TypeRole::HeadlineLarge,108,232,1064,Palette::Text);
+        p.Type(r.longest_session>0?Time(r.longest_session):L"—",TypeRole::HeadlineLarge,108,232,1064,Palette::Text);
         auto draw=[&](const std::optional<Ach::Unlock>& u,std::wstring_view name,float x){
             if(!u)return;
             p.Round(x,327,510,220,16,Palette::Graphite);
