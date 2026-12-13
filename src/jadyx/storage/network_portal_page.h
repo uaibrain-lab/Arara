@@ -1206,6 +1206,175 @@ $('ps2-step-two').textContent=pt?'2. Adicionar jogos':es?'2. Añadir juegos':'2.
 $('ps2-choose-bios').textContent=pt?'Importar BIOS':es?'Importar BIOS':'Import BIOS';
 $('ps2-choose-card').textContent=pt?'Importar memory card':es?'Importar tarjeta de memoria':'Import memory card';
 $('ps2-cards-list').textContent=pt?'Exportar memory cards':es?'Exportar tarjetas de memoria':'Export memory cards';
+// PS2 on-card filesystem and EMS/PSU layout based on Ross Ridge's public-domain mymc:
+// https://github.com/ps2dev/mymc (ps2mc.py, ps2mc_dir.py, ps2mc_ecc.py, ps2save.py).
+// Deliberately runs in the paired browser; no Python, native executable or external service.
+function ps2CardEditor(input) {
+ const fail=code=>{throw Error(code);};
+ const bytes=new Uint8Array(input), view=b=>new DataView(b.buffer,b.byteOffset,b.byteLength);
+ const u16=(b,o)=>view(b).getUint16(o,true),u32=(b,o)=>view(b).getUint32(o,true);
+ const put16=(b,o,v)=>view(b).setUint16(o,v,true),put32=(b,o,v)=>view(b).setUint32(o,v,true);
+ const end=0xffffffff,free=0x7fffffff,used=0x80000000;
+ const name=e=>{const n=e.subarray(64,96),z=n.indexOf(0);return String.fromCharCode(...(z<0?n:n.subarray(0,z)));};
+ const safe=n=>n.length>0&&n.length<=32&&n!=='.'&&n!=='..'&&!/[\x00-\x1f\x7f/\\]/.test(n);
+ const dir=e=>(u16(e,0)&0x8030)===0x8020, file=e=>(u16(e,0)&0x8030)===0x8010;
+ const exists=e=>!!(u16(e,0)&0x8000),ceil=(n,d)=>Math.ceil(n/d);
+ const setName=(e,n)=>{e.fill(0,64,512);for(let i=0;i<n.length;i++)e[64+i]=n.charCodeAt(i);};
+ if(bytes.length<8388608||String.fromCharCode(...bytes.subarray(0,28))!=='Sony PS2 Memory Card Format ')fail('ps2_card_format');
+ const clusters=u32(bytes,48),offset=u32(bytes,52),limit=u32(bytes,56),root=u32(bytes,60);
+ const erase=u16(bytes,44),good=Math.min(u32(bytes,64),u32(bytes,68)),usable=Math.min(limit,good*erase/2-offset);
+ const stride=bytes.length===clusters*1056?528:bytes.length===clusters*1024?512:0;
+ if(!stride||![8192,16384,32768,65536].includes(clusters)||u16(bytes,40)!==512||u16(bytes,42)!==2||
+    !erase||erase%2||offset<2||!Number.isInteger(usable)||usable<1||limit>clusters-offset||root!==0)fail('ps2_card_format');
+ for(let i=0;i<32;i++)if(u32(bytes,208+4*i)!==end)fail('ps2_card_badblocks');
+ const parity=new Uint8Array(256),columns=new Uint8Array(256),masks=[0x55,0x33,0x0f,0,0xaa,0xcc,0xf0];
+ for(let i=1;i<256;i++)parity[i]=parity[i>>1]^(i&1);
+ for(let i=0;i<256;i++)for(let j=0;j<7;j++)columns[i]|=parity[i&masks[j]]<<j;
+ function ecc(page,chunk){
+  let c=0x77,l=0x7f,r=0x7f;
+  for(let i=0;i<128;i++){const n=page[chunk*128+i];c^=columns[n];if(parity[n]){l^=~i;r^=i;}}
+  return [c,l&0x7f,r];
+ }
+ function readCluster(n){
+  if(!Number.isInteger(n)||n<0||n>=clusters)fail('ps2_card_fat');
+  const out=new Uint8Array(1024);
+  for(let p=0;p<2;p++){
+   const at=(n*2+p)*stride,page=bytes.subarray(at,at+512);
+   if(stride===528)for(let k=0;k<4;k++){const v=ecc(page,k);for(let j=0;j<3;j++)if(v[j]!==bytes[at+512+k*3+j])fail('ps2_card_ecc');}
+   out.set(page,p*512);
+  }
+  return out;
+ }
+ function writeCluster(n,data){
+  if(n<0||n>=clusters||data.length!==1024)fail('ps2_card_fat');
+  for(let p=0;p<2;p++){
+   const at=(n*2+p)*stride,page=data.subarray(p*512,p*512+512);bytes.set(page,at);
+   if(stride===528){for(let k=0;k<4;k++)bytes.set(ecc(page,k),at+512+k*3);bytes.fill(0,at+524,at+528);}
+  }
+ }
+ const fat=[],fatPhysical=[],indirect=new Map(),metadata=new Set([0]);
+ for(let i=0;i<ceil(usable,256);i++){
+  const index=Math.floor(i/256);
+  if(!indirect.has(index)){
+   const p=u32(bytes,80+index*4);if(!p||p>=offset||metadata.has(p))fail('ps2_card_fat');
+   metadata.add(p);indirect.set(index,readCluster(p));
+  }
+  const p=u32(indirect.get(index),(i%256)*4);if(!p||p>=offset||metadata.has(p))fail('ps2_card_fat');
+  metadata.add(p);fatPhysical.push(p);fat.push(readCluster(p));
+ }
+ const dirty=new Set();
+ function get(n){if(n<0||n>=usable)fail('ps2_card_fat');return u32(fat[n>>8],(n&255)*4);}
+ function set(n,value){if(n<0||n>=usable)fail('ps2_card_fat');put32(fat[n>>8],(n&255)*4,value);dirty.add(n>>8);}
+ function chain(start,count){
+  if(!Number.isSafeInteger(count)||count<0||count>usable)fail('ps2_card_fat');
+  if(!count){if(start!==end)fail('ps2_card_fat');return [];}
+  const list=[],seen=new Set();let n=start;
+  for(let i=0;i<count;i++){
+   if(n>=usable||seen.has(n))fail('ps2_card_fat');seen.add(n);list.push(n);
+   const next=get(n);if(i===count-1){if(next!==end)fail('ps2_card_fat');}
+   else {if(next===end||!(next&used))fail('ps2_card_fat');n=next&free;}
+  }
+  return list;
+ }
+ function readData(list,length){
+  const out=new Uint8Array(length);
+  for(let i=0;i<list.length;i++)out.set(readCluster(offset+list[i]).subarray(0,Math.min(1024,length-i*1024)),i*1024);
+  return out;
+ }
+ const entry=(data,i)=>data.subarray(i*512,(i+1)*512);
+ const rootFirst=readCluster(offset),rootCount=u32(rootFirst,4);
+ if(rootCount<2||rootCount>4096)fail('ps2_card_fat');
+ let rootChain=chain(0,ceil(rootCount,2)),rootData=readData(rootChain,rootCount*512);
+ const owners=new Set();
+ function claim(list){for(const n of list){if(owners.has(n))fail('ps2_card_fat');owners.add(n);}}
+ function inspectDirectory(data,count,first,depth){
+  if(depth>16||count<2||count>4096||!dir(entry(data,0))||name(entry(data,0))!=='.'||!dir(entry(data,1))||name(entry(data,1))!=='..')fail('ps2_card_fat');
+  const names=new Set();
+  for(let i=2;i<count;i++){
+   const e=entry(data,i);if(!exists(e))continue;
+   const n=name(e);if(!safe(n)||names.has(n))fail('ps2_card_fat');names.add(n);
+   const len=u32(e,4),start=u32(e,16);
+   if(dir(e)){
+    if(len<2||len>4096)fail('ps2_card_fat');
+    const list=chain(start,ceil(len,2));claim(list);inspectDirectory(readData(list,len*512),len,start,depth+1);
+   }else if(file(e)){const list=chain(start,ceil(len,1024));claim(list);}
+   else fail('ps2_card_fat');
+  }
+ }
+ claim(rootChain);inspectDirectory(rootData,rootCount,0,0);
+ function parsePsu(input){
+  const p=new Uint8Array(input);
+  if(p.length<1536||p.length>72*1024*1024)fail('ps2_save_format');
+  const d=p.slice(0,512),dot=p.subarray(512,1024),dotdot=p.subarray(1024,1536),count=u32(d,4);
+  if(!dir(d)||!safe(name(d))||!dir(dot)||name(dot)!=='.'||!dir(dotdot)||name(dotdot)!=='..'||count<3||count>4096)fail('ps2_save_format');
+  let at=1536;const files=[],names=new Set();
+  for(let i=2;i<count;i++){
+   if(at+512>p.length)fail('ps2_save_format');
+   const e=p.slice(at,at+512),n=name(e),len=u32(e,4);at+=512;
+   if(!file(e)||!safe(n)||names.has(n)||len>p.length-at||ceil(len,1024)*1024>p.length-at)fail('ps2_save_format');
+   names.add(n);files.push({e,data:p.subarray(at,at+len)});at+=ceil(len,1024)*1024;
+  }
+  if(at!==p.length)fail('ps2_save_format');return {d,files};
+ }
+ function allocate(n){
+  const list=[];for(let i=1;i<usable&&list.length<n;i++)if(get(i)===free&&!owners.has(i))list.push(i);
+  if(list.length!==n)fail('ps2_card_full');
+  for(let i=0;i<list.length;i++){set(list[i],i+1<list.length?(list[i+1]|used)>>>0:end);owners.add(list[i]);}
+  return list;
+ }
+ function writeData(list,data){
+  for(let i=0;i<list.length;i++){const b=new Uint8Array(1024);b.set(data.subarray(i*1024,(i+1)*1024));writeCluster(offset+list[i],b);}
+ }
+ function dotEntry(base,n,cluster,index,count){
+  const e=base.slice();put16(e,0,n==='.'?0x8427:0xa426);put32(e,4,count);put32(e,16,cluster);put32(e,20,index);setName(e,n);return e;
+ }
+ function list(){
+  const result=[];for(let i=2;i<rootData.length/512;i++){const e=entry(rootData,i);if(dir(e))result.push(name(e));}return result;
+ }
+ function exportPsu(n){
+  let d;for(let i=2;i<rootData.length/512;i++){const e=entry(rootData,i);if(dir(e)&&name(e)===n)d=e.slice();}
+  if(!d)fail('ps2_save_format');
+  const count=u32(d,4),data=readData(chain(u32(d,16),ceil(count,2)),count*512),parts=[d,dotEntry(d,'.',0,0,0),dotEntry(d,'..',0,0,0)];
+  let total=1536,files=0;
+  for(let i=2;i<count;i++){
+   const e=entry(data,i);if(!exists(e))continue;
+   if(!file(e))fail('ps2_save_format');
+   const len=u32(e,4),padded=ceil(len,1024)*1024,b=new Uint8Array(padded);
+   b.set(readData(chain(u32(e,16),ceil(len,1024)),len));parts.push(e,b);total+=512+padded;files++;
+  }
+  if(!files||total>72*1024*1024)fail('ps2_save_format');
+  put32(d,4,files+2);const result=new Uint8Array(total);let at=0;for(const p of parts){result.set(p,at);at+=p.length;}return result;
+ }
+ function importPsu(input){
+  const {d,files}=parsePsu(input),n=name(d);
+  let slot=-1;
+  for(let i=2;i<rootCount;i++){
+   const e=entry(rootData,i);
+   if(exists(e)&&name(e).toLowerCase()===n.toLowerCase())fail('ps2_save_exists');
+   if(!exists(e)&&slot===-1)slot=i;
+  }
+  const newCount=slot<0?rootCount+1:rootCount;
+  if(newCount>4096)fail('ps2_card_full');if(slot<0)slot=rootCount;
+  // Preflight all allocations before changing the copy.
+  const needed=ceil(newCount,2)-rootChain.length+ceil(files.length+2,2)+files.reduce((sum,f)=>sum+ceil(f.data.length,1024),0);
+  let available=0;for(let i=1;i<usable;i++)if(get(i)===free&&!owners.has(i))available++;
+  if(needed>available)fail('ps2_card_full');
+  if(ceil(newCount,2)>rootChain.length){const extra=allocate(1);set(rootChain[rootChain.length-1],(extra[0]|used)>>>0);rootChain=rootChain.concat(extra);}
+  const newDir=allocate(ceil(files.length+2,2)),directory=new Uint8Array((files.length+2)*512);
+  put32(d,4,files.length+2);put32(d,16,newDir[0]);put32(d,20,0);
+  directory.set(dotEntry(d,'.',0,slot,0),0);directory.set(dotEntry(d,'..',0,0,0),512);
+  for(let i=0;i<files.length;i++){
+   const {e,data}=files[i],list=allocate(ceil(data.length,1024));
+   put32(e,16,list.length?list[0]:end);put32(e,20,0);directory.set(e,(i+2)*512);writeData(list,data);
+  }
+  writeData(newDir,directory);
+  const updated=new Uint8Array(newCount*512);updated.set(rootData);updated.set(d,slot*512);put32(updated,4,newCount);writeData(rootChain,updated);
+  for(const i of dirty)writeCluster(fatPhysical[i],fat[i]);
+  // Return the copy, never the caller's input. Reopen before publication.
+  return {bytes,name:n};
+ }
+ return {list,exportPsu,importPsu};
+}
 let ps2ExportBusy=false;
 $('ps2-cards-list').addEventListener('click',async()=>{
  if(ps2ExportBusy)return;
