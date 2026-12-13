@@ -576,7 +576,7 @@ struct BootView : implements<BootView, IFrameworkViewSource, IFrameworkView> {
             WriteDiag("input: no mouse motion events: " + winrt::to_string(e.message()));
         }
 
-        const Jadyx::BootSurface surface = ReadWindowSurface(m_window);
+        // Read the surface at each library recreation, including after a foreign device loss.
         // Nextendo's account keeps itself signed in in the background; it stops with the app.
         Jadyx::Network::Nextendo::StartWorker();
         // Reports of earlier sessions: a game closed by force, or a send that failed.
@@ -590,6 +590,7 @@ struct BootView : implements<BootView, IFrameworkViewSource, IFrameworkView> {
         std::string library_error;
         std::string focus_path;
         for (u32 session = 1;; ++session) {
+            const Jadyx::BootSurface surface = ReadWindowSurface(m_window);
             LaunchChoice choice;
             if (!ChooseLaunch(surface, session, library_error, library_active, choice, focus_path)) return;
             if (choice.library_game && *choice.library_game != MiiEditorLaunch)

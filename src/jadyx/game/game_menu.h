@@ -910,8 +910,7 @@ private:
         case XeniaEffect:
             return {Tr(Text::Upscaling), std::array<std::wstring, 3>{L"Bilinear", L"CAS", L"FSR 1"}[settings.xenia_effect], Choice};
         case XeniaSharpness:
-            return {XeniaText(L"Nitidez", L"Sharpness"), std::to_wstring(settings.xenia_sharpness) + L"%", Choice,
-                    L"CAS / FSR"};
+            return {XeniaText(L"Nitidez", L"Sharpness"), settings.xenia_effect == 0 ? L"—" : std::to_wstring(settings.xenia_sharpness) + L"%", Choice};
         case XeniaOverscan:
             return {XeniaText(L"Recorte overscan", L"Overscan crop"), Tr((settings.xenia_display_flags & 1) ? Text::Yes : Text::No), Choice};
         case XeniaDither:
@@ -926,7 +925,7 @@ private:
             return {Tr(Text::AdvancedAnisotropy), settings.xenia_anisotropy < 0 ? L"Auto" :
                     settings.xenia_anisotropy == 0 ? L"Off" : std::to_wstring(1u << (settings.xenia_anisotropy - 1)) + L"x", Choice, XeniaNextBoot()};
         case PerformanceStats:
-            return {Tr(Text::PerformanceStats), Tr(settings.show_performance_stats ? Text::Yes : Text::No), Choice};
+            return {std::find(display.begin(), display.end(), XeniaEffect) != display.end() ? XeniaText(L"Exibir FPS", L"Show FPS") : Tr(Text::PerformanceStats), Tr(settings.show_performance_stats ? Text::Yes : Text::No), Choice};
         case FullScreen:
             return {Tr(Text::MenuFullScreen), Tr(settings.fullscreen ? Text::Yes : Text::No), Choice};
         case OfflineMode: {
@@ -1125,6 +1124,7 @@ private:
             settings.xenia_effect = (settings.xenia_effect + (back ? 2 : 1)) % 3;
             return GameMenuResult::GraphicsChanged;
         case XeniaSharpness:
+            if (settings.xenia_effect == 0) return GameMenuResult::None;
             settings.xenia_sharpness = ((settings.xenia_sharpness / 10 + (back ? 10 : 1)) % 11) * 10;
             return GameMenuResult::GraphicsChanged;
         case XeniaOverscan:

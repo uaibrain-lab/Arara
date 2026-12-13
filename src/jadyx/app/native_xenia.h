@@ -135,12 +135,19 @@ inline int RunNativeXenia(const winrt::Windows::UI::Core::CoreWindow& window,
         const auto controls_path = root / L"controller.txt";
         const auto display_path = root / L"display.txt";
         GameMenuSettings controls{};
+        bool combined_display_preferences = false;
         {
             std::ifstream in(display_path);
             unsigned effect = 0, sharp = 50, flags = 0, boot_flags = 3;
             int af = -1; char extra = 0;
-            if ((in >> effect >> sharp >> flags >> boot_flags >> af) && !(in >> extra) &&
+            unsigned fps = 0;
+            if ((in >> effect >> sharp >> flags >> boot_flags >> af) &&
                 effect <= 2 && sharp <= 100 && flags <= 7 && boot_flags <= 3 && af >= -1 && af <= 5) {
+                // Five fields were used by older versions; six form a single atomic record.
+                if (in >> fps) {
+                    combined_display_preferences = !(in >> extra) && (fps == 0 || fps == 30 || fps == 60);
+                }
+                controls.xenia_fps = combined_display_preferences ? fps : 0;
                 controls.xenia_effect = effect;
                 controls.xenia_sharpness = sharp;
                 controls.xenia_display_flags = flags & 3;
@@ -155,9 +162,8 @@ inline int RunNativeXenia(const winrt::Windows::UI::Core::CoreWindow& window,
             if (save) {
                 const auto data = std::to_string(settings.xenia_effect) + " " + std::to_string(settings.xenia_sharpness) + " " +
                     std::to_string(flags) + " " + std::to_string(settings.xenia_boot_flags) + " " +
-                    std::to_string(settings.xenia_anisotropy) + "\n";
-                if (!WriteFileAtomically(display_path, data) ||
-                    !WriteFileAtomically(root / L"frame_limit.txt", std::to_string(settings.xenia_fps) + "\n"))
+                    std::to_string(settings.xenia_anisotropy) + " " + std::to_string(settings.xenia_fps) + "\n";
+                if (!WriteFileAtomically(display_path, data))
                     WriteDiag("Xenia: graphics preferences could not be saved");
             }
             return true;
@@ -211,10 +217,9 @@ inline int RunNativeXenia(const winrt::Windows::UI::Core::CoreWindow& window,
             return NativeXeniaUnavailable;
         }
         handle = create(static_cast<IUnknown*>(surface.core_window), initial_width, initial_height, root.c_str());
-        // Optional additive ABI: older packaged engines retain their default pacing.
-        // A small per-engine setting is read before graphics initialization.
-        uint32_t frame_limit = 0;
-        {
+        // Migrate the legacy separate frame-limit file on the next preferences write.
+        uint32_t frame_limit = controls.xenia_fps;
+        if (!combined_display_preferences) {
             std::ifstream settings(root / L"frame_limit.txt");
             unsigned value = 0;
             char trailing = 0;
@@ -225,7 +230,7 @@ inline int RunNativeXenia(const winrt::Windows::UI::Core::CoreWindow& window,
         const bool configured = handle && apply_controls(controls, false) && apply_display(controls, false) &&
             set_boot_graphics(handle, controls.xenia_boot_flags, controls.xenia_anisotropy) == 1 &&
             set_frame_limit(handle, frame_limit) == 1;
-        if (handle && !configured) WriteDiag("Xenia: requested frame limit unsupported; boot refused");
+        if (handle && !configured) WriteDiag("Xenia: engine rejected initial preferences; boot refused");
         // Closing during synchronous creation/configuration must not start a guest.
         window.Dispatcher().ProcessEvents(CoreProcessEventsOption::ProcessAllIfPresent);
         int boot_result = 0;
@@ -290,6 +295,11 @@ inline int RunNativeXenia(const winrt::Windows::UI::Core::CoreWindow& window,
                 if (history) {
                     try { history->Tick(state == 1 && focused && !guest_paused); }
                     catch (...) { history.reset(); }
+                }
+                if (state == -2) {
+                    WriteDiag("Xenia: graphics device lost; releasing guest before library recovery");
+                    result = 15;
+                    break;
                 }
                 if (state < 0 || state > 2) {
                     WriteDiag("Xenia: invalid or failed guest state " + std::to_string(state));
