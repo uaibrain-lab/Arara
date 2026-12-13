@@ -147,6 +147,8 @@ struct GameOptionsPage {
     unsigned ps2_macro_bank{};
     unsigned ps2_system_bank{};
     unsigned ps2_graphics_bank{};
+    std::optional<std::size_t> ps2_binding_picker;
+    int ps2_binding_choice{-1};
     unsigned ps2_card_create_type{};
     unsigned ps2_hdd_create_type{};
     std::size_t ps2_backup_card_index{};
@@ -160,6 +162,7 @@ inline void SelectGameOption(GameOptionsPage& options, std::size_t index) {
     if (index >= GameOptions(options.foreign, options.ps2, options.gow3).size()) return;
     options.selected = index;
     options.ps2_graphics_row = 0;
+    options.ps2_binding_picker.reset();
     options.gow3_graphics_row = 0;
     options.page = GameOptionHasManager(GameOptions(options.foreign, options.ps2, options.gow3)[index]) ? std::optional{GameOptions(options.foreign, options.ps2, options.gow3)[index]} :
                    std::nullopt;

@@ -3456,6 +3456,35 @@ private:
             back_prompt(Tr(T::Back));
         }
 
+        if(view.page.ps2_binding_picker && *view.page.ps2_binding_picker<Ps2Rows.size()) {
+            hits.clear();
+            const auto index=*view.page.ps2_binding_picker;
+            const bool pt=I18n::CurrentUiLanguage().tag.starts_with(L"pt");
+            const auto& setting=Ps2Rows[index];
+            Round(0,0,1280,720,0,Palette::Canvas,.92f);
+            Card(210,42,860,636,24);
+            Type(pt?L"Escolher botão do Xbox":L"Choose Xbox button",TypeRole::HeadlineLarge,250,66,780,Palette::Text);
+            Type(pt?setting.pt:setting.en,TypeRole::BodyLarge,250,116,780,Palette::TextSecondary);
+            constexpr float cell_w=183,cell_h=54,gap=10;
+            for(int cell=0;cell<26;++cell) {
+                const int value=cell-1;
+                const float x=250+float(cell%4)*(cell_w+gap),y=162+float(cell/4)*(cell_h+gap);
+                const bool active=value==view.page.ps2_binding_choice;
+                const bool saved=value==view.page.ps2_graphics.values[index];
+                if(active) FocusGlow(x,y,cell_w,cell_h,12,1);
+                Round(x,y,cell_w,cell_h,12,active?Palette::RowActive:Palette::Row);
+                if(active) Outline(x+.5f,y+.5f,cell_w-1,cell_h-1,11.5f,Palette::Accent,1,2);
+                const auto name=value<0?
+                    std::wstring(view.page.ps2_per_game?(pt?L"Seguir global":L"Follow global"):(pt?L"Padrão":L"Default")):
+                    Ps2SettingLabel(index,value,pt);
+                Type(name,TypeRole::LabelLarge,x+6,y+12,cell_w-12,active?Palette::Text:Palette::TextSecondary,1,TextAlign::Center);
+                if(saved) Round(x+cell_w/2-12,y+cell_h-8,24,3,1.5f,Palette::Accent);
+            }
+            if(!view.notice.empty()) Type(I18n::Format(view.notice,{PromptKey(Navigation::Play).letters}),
+                TypeRole::Label,250,606,780,Palette::Warning);
+            ControlPrompt(Navigation::Play,Tr(T::Select),250,638);
+            ControlPrompt(Navigation::Back,Tr(T::Back),850,638);
+        }
     }
     /// A picture file in memory (PNG, JPEG...) decoded to side x side; null when it is not one.
     ComPtr<ID2D1Bitmap1> DecodeSquare(const void* data, std::size_t size, UINT side) {

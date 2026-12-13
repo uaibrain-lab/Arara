@@ -284,6 +284,37 @@ void LibrarySession::OpenGameOptions(bool on_game) {
 }
 
 void LibrarySession::HandleGameOptions(TimePoint now) {
+    if(game_options.ps2_binding_picker) {
+        const auto index=*game_options.ps2_binding_picker;
+        if(index>=Ps2Rows.size() || Ps2Rows[index].type!=Ps2Value::Binding || !game_options.ps2_settings_loaded ||
+           (actions & Quit)) {
+            game_options.ps2_binding_picker.reset();actions=0;requested_game_option.reset();dirty=true;return;
+        }
+        // 26 entries: inherited, the 24 inputs, and explicitly disabled.
+        auto& choice=game_options.ps2_binding_choice;
+        const int cell=choice+1;
+        if(actions & Left) choice=std::max(0,cell-1)-1;
+        else if(actions & Right) choice=std::min(25,cell+1)-1;
+        else if(actions & Up) choice=std::max(0,cell-4)-1;
+        else if(actions & Down) choice=std::min(25,cell+4)-1;
+        else if(actions & Play) {
+            auto next=game_options.ps2_graphics;
+            next.values[index]=choice;
+            bool saved=false;
+            try {
+                const auto path=game_options.ps2_per_game?
+                    Ps2GameSettingsPath(scan.entries[game_options.game].launch_path):Ps2GlobalSettingsPath();
+                saved=WriteFileAtomically(path,SerializePs2Graphics(next));
+            } catch (...) {}
+            if(saved) {
+                game_options.ps2_graphics=next;
+                if(!game_options.ps2_per_game) game_options.ps2_global_graphics=next;
+                game_options.ps2_binding_picker.reset();
+            }
+            Notify(now,saved?T::SettingsSaved:T::SystemSaveFailed);
+        }
+        actions=0;requested_game_option.reset();dirty=true;return;
+    }
     if (ps2_storage_task.valid()) {
         actions = 0;
         requested_game_option.reset();
@@ -845,6 +876,12 @@ void LibrarySession::HandlePlainOption(TimePoint now) {
             }
             auto next = game_options.ps2_graphics;
             const auto index = Ps2RowIndex(*page, row, game_options.ps2_pad_port, game_options.ps2_macro_bank, game_options.ps2_system_bank,&game_options.ps2_usb_bindings,game_options.ps2_graphics_bank);
+            if(index>=Ps2Rows.size()) return;
+            if(Ps2Rows[index].type==Ps2Value::Binding && (actions & Play) && !(actions & (Left | Right))) {
+                game_options.ps2_binding_picker=index;
+                game_options.ps2_binding_choice=std::clamp(next.values[index],-1,24);
+                dirty=true;return;
+            }
             if (Ps2Rows[index].type == Ps2Value::File) {
                 const std::string_view section = Ps2Rows[index].section;
                 const auto& files = section == "Network" ? game_options.ps2_hdd_files :
