@@ -9,6 +9,7 @@
 #include <string>
 #include <string_view>
 #include <vector>
+#include <windows.h>
 #include <fileapifromapp.h>
 #include <set>
 #include <memory>
@@ -168,8 +169,7 @@ inline std::string ImportPs2FolderBackup(const std::filesystem::path& source,con
     if(!marker)return "file";
     std::error_code ec;const auto root=local/L"memcards";
     fs::create_directories(root,ec);if(ec)return "disk";
-    const auto target=root/fs::path(std::u8string(filename.begin(),filename.end()));
-    if(fs::exists(target,ec))return "exists";if(ec)return "disk";
+    const auto requested=root/fs::path(std::u8string(filename.begin(),filename.end()));
     fs::path stage;
     for(unsigned n=0;n<256;++n){
         const auto candidate=root/(L".jadyx-folder-import-"+std::to_wstring(n));
@@ -177,7 +177,7 @@ inline std::string ImportPs2FolderBackup(const std::filesystem::path& source,con
         if(ec&&ec!=std::errc::file_exists)return "disk";
     }
     if(stage.empty())return "disk";
-    struct Cleanup{fs::path path;~Cleanup(){std::error_code ignored;fs::remove_all(path,ignored);}} cleanup{stage};
+    struct Cleanup{fs::path path;~Cleanup(){if(path.empty())return;std::error_code ignored;fs::remove_all(path,ignored);}} cleanup{stage};
     const auto error=Mods::ExtractArchive(volumes,files,stage,Ps2FolderBackupLimit,stop);
     if(stop.stop_requested())return "interrupted";
     if(error!=Mods::ArchiveError::None||!IsPs2FolderMarker(stage))return "file";
@@ -185,8 +185,36 @@ inline std::string ImportPs2FolderBackup(const std::filesystem::path& source,con
         const auto p=stage/fs::path(std::u8string(file.to.begin(),file.to.end()));
         if(!fs::is_regular_file(p,ec)||ec||fs::file_size(p,ec)!=file.size||ec)return "disk";
     }
-    if(!MoveFileFromAppW(stage.c_str(),target.c_str()))return fs::exists(target,ec)?"exists":"disk";
-    return {};
+    // Never overwrite a card, even on a repeated restore. Reuse a byte-identical
+    // backup after an interrupted acknowledgement, otherwise select a fresh name.
+    const auto identical=[&](const fs::path& target){
+        if(!IsPs2FolderMarker(target))return false;
+        std::error_code e;std::size_t count=0;
+        for(fs::recursive_directory_iterator it(target,e),end;!e&&it!=end;it.increment(e)){
+            const auto attr=GetFileAttributesFromAppW(it->path().c_str());
+            if(attr==INVALID_FILE_ATTRIBUTES||(attr&FILE_ATTRIBUTE_REPARSE_POINT))return false;
+            if(!(attr&FILE_ATTRIBUTE_DIRECTORY))++count;
+        }
+        if(e||count!=files.size())return false;
+        for(const auto& file:files){
+            const auto p=fs::path(std::u8string(file.to.begin(),file.to.end()));
+            if(!SamePs2ImportFile(stage/p,target/p,file.size,stop))return false;
+        }
+        return !stop.stop_requested();
+    };
+    for(unsigned attempt=0;attempt<256;++attempt){
+        if(stop.stop_requested())return "interrupted";
+        const auto target=attempt==0?requested:root/(requested.stem().wstring()+L"-restored-"+std::to_wstring(attempt)+L".ps2");
+        ec.clear();
+        if(fs::exists(target,ec)){
+            if(identical(target))return {};
+            continue;
+        }
+        if(ec)return "disk";
+        if(MoveFileFromAppW(stage.c_str(),target.c_str())){cleanup.path.clear();return {};}
+        if(!fs::exists(target,ec)||ec)return "disk";
+    }
+    return "exists";
 }
 
 inline std::string ImportPs2File(const std::filesystem::path& source, const std::filesystem::path& local,
