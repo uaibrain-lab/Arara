@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 #include <algorithm>
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
@@ -110,6 +111,10 @@ struct GameMenuSettings {
     bool can_fullscreen{};
     bool fullscreen{};
     bool show_performance_stats{};
+    // Xenia-only presentation and next-boot graphics preferences.
+    uint32_t xenia_effect{}, xenia_sharpness{50}, xenia_display_flags{};
+    uint32_t xenia_boot_flags{3}, xenia_fps{};
+    int32_t xenia_anisotropy{-1};
     /// Pulse sessions are on: leaving for home keeps the game where it is, unless the player
     /// turns that off on the row (pulse_sessions.h).
     bool pulse_sessions{};
@@ -258,6 +263,8 @@ public:
         /// The DSU page's entry, its rows (a server and a pad repeat, one row each), and the gyro
         /// page's pad row.
         DsuPage, DsuSearch, DsuAdd, DsuServer, DsuPad, GyroDsuPad,
+        XeniaEffect, XeniaSharpness, XeniaOverscan, XeniaDither, XeniaVsync,
+        XeniaAsyncShaders, XeniaAnisotropy, XeniaFrameLimit,
     };
     /// RightStick, Mouse, Rumble, Gyro and Dsu open from the Controller page and go back to it;
     /// the graphics sections open from the Graphics page and go back to it.
@@ -274,7 +281,9 @@ public:
         // Eden-only controls that have no binding to the active guest.
         if (foreign_runtime) {
             settings.pulse_sessions = false;
-            quick = {Continue, ControllerPage, Library};
+            quick = {Continue, ControllerPage, DisplayPage, Library};
+            display = {XeniaEffect, XeniaSharpness, XeniaOverscan, XeniaDither,
+                       PerformanceStats, XeniaFrameLimit, XeniaVsync, XeniaAsyncShaders, XeniaAnisotropy};
             controller = {FaceButtons, Deadzone, RightStickPage, RumblePage};
             right_stick_page = {RStickInvertX, RStickInvertY, RStickSensitivity};
             rumble_page = {Rumble, RumbleStrength};
@@ -490,6 +499,10 @@ public:
 
 private:
     static std::wstring Tr(I18n::Text id) { return std::wstring{I18n::Tr(id)}; }
+    static std::wstring XeniaText(const wchar_t* pt, const wchar_t* en) {
+        return I18n::CurrentUiLanguage().tag.starts_with(L"pt") ? pt : en;
+    }
+    static std::wstring XeniaNextBoot() { return XeniaText(L"Próxima inicialização", L"Next launch"); }
 
     [[nodiscard]] const std::vector<Item>& Items() const {
         switch (page) {
@@ -894,6 +907,24 @@ private:
             return {Tr(Text::MotionViewRow), Tr(values[static_cast<std::size_t>(settings.motion_view)]), Choice,
                     Tr(Text::MotionViewHint)};
         }
+        case XeniaEffect:
+            return {Tr(Text::Upscaling), std::array<std::wstring, 3>{L"Bilinear", L"CAS", L"FSR 1"}[settings.xenia_effect], Choice};
+        case XeniaSharpness:
+            return {XeniaText(L"Nitidez", L"Sharpness"), std::to_wstring(settings.xenia_sharpness) + L"%", Choice,
+                    L"CAS / FSR"};
+        case XeniaOverscan:
+            return {XeniaText(L"Recorte overscan", L"Overscan crop"), Tr((settings.xenia_display_flags & 1) ? Text::Yes : Text::No), Choice};
+        case XeniaDither:
+            return {L"Dithering", Tr((settings.xenia_display_flags & 2) ? Text::Yes : Text::No), Choice};
+        case XeniaFrameLimit:
+            return {XeniaText(L"Limite de FPS", L"Frame limit"), settings.xenia_fps ? std::to_wstring(settings.xenia_fps) : L"Auto", Choice, XeniaNextBoot()};
+        case XeniaVsync:
+            return {L"VSync", Tr((settings.xenia_boot_flags & 1) ? Text::Yes : Text::No), Choice, XeniaNextBoot()};
+        case XeniaAsyncShaders:
+            return {XeniaText(L"Shaders assíncronos", L"Async shaders"), Tr((settings.xenia_boot_flags & 2) ? Text::Yes : Text::No), Choice, XeniaNextBoot()};
+        case XeniaAnisotropy:
+            return {Tr(Text::AdvancedAnisotropy), settings.xenia_anisotropy < 0 ? L"Auto" :
+                    settings.xenia_anisotropy == 0 ? L"Off" : std::to_wstring(1u << (settings.xenia_anisotropy - 1)) + L"x", Choice, XeniaNextBoot()};
         case PerformanceStats:
             return {Tr(Text::PerformanceStats), Tr(settings.show_performance_stats ? Text::Yes : Text::No), Choice};
         case FullScreen:
@@ -1090,6 +1121,33 @@ private:
         case MotionView:
             settings.motion_view = StepEnum(settings.motion_view, MotionViewModeCount, back);
             return GameMenuResult::MotionChanged;
+        case XeniaEffect:
+            settings.xenia_effect = (settings.xenia_effect + (back ? 2 : 1)) % 3;
+            return GameMenuResult::GraphicsChanged;
+        case XeniaSharpness:
+            settings.xenia_sharpness = ((settings.xenia_sharpness / 10 + (back ? 10 : 1)) % 11) * 10;
+            return GameMenuResult::GraphicsChanged;
+        case XeniaOverscan:
+            settings.xenia_display_flags ^= 1;
+            return GameMenuResult::GraphicsChanged;
+        case XeniaDither:
+            settings.xenia_display_flags ^= 2;
+            return GameMenuResult::GraphicsChanged;
+        case XeniaFrameLimit: {
+            uint32_t index = settings.xenia_fps == 30 ? 1 : settings.xenia_fps == 60 ? 2 : 0;
+            index = (index + (back ? 2 : 1)) % 3;
+            settings.xenia_fps = index * 30;
+            return GameMenuResult::GraphicsChanged;
+        }
+        case XeniaVsync:
+            settings.xenia_boot_flags ^= 1;
+            return GameMenuResult::GraphicsChanged;
+        case XeniaAsyncShaders:
+            settings.xenia_boot_flags ^= 2;
+            return GameMenuResult::GraphicsChanged;
+        case XeniaAnisotropy:
+            settings.xenia_anisotropy = (settings.xenia_anisotropy + 1 + (back ? 6 : 1)) % 7 - 1;
+            return GameMenuResult::GraphicsChanged;
         case PerformanceStats:
             settings.show_performance_stats = !settings.show_performance_stats;
             return GameMenuResult::PerformanceStatsChanged;

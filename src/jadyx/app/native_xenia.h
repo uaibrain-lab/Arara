@@ -95,6 +95,8 @@ inline int RunNativeXenia(const winrt::Windows::UI::Core::CoreWindow& window,
     using Tick = int (*)(void*, uint32_t, uint32_t, int);
     using SetPaused = int (*)(void*, int);
     using SetControls = int (*)(void*, uint32_t, uint32_t, uint32_t, uint32_t);
+    using SetDisplay = int (*)(void*, uint32_t, uint32_t, uint32_t);
+    using SetBootGraphics = int (*)(void*, uint32_t, int32_t);
     using SetMenuImage = int (*)(void*, const uint8_t*, uint32_t, uint32_t);
     using CaptureBackdrop = int (*)(void*, uint8_t*, size_t, uint32_t*, uint32_t*);
     using Release = int (*)(void*);
@@ -105,10 +107,12 @@ inline int RunNativeXenia(const winrt::Windows::UI::Core::CoreWindow& window,
     const auto tick = reinterpret_cast<Tick>(GetProcAddress(module, "uaibrain_xenia_core_tick_v1"));
     const auto set_paused = reinterpret_cast<SetPaused>(GetProcAddress(module, "uaibrain_xenia_core_set_paused_v1"));
     const auto set_controls = reinterpret_cast<SetControls>(GetProcAddress(module, "uaibrain_xenia_core_set_controls_v1"));
+    const auto set_display = reinterpret_cast<SetDisplay>(GetProcAddress(module, "uaibrain_xenia_core_set_display_v1"));
+    const auto set_boot_graphics = reinterpret_cast<SetBootGraphics>(GetProcAddress(module, "uaibrain_xenia_core_set_boot_graphics_v1"));
     const auto set_menu_image = reinterpret_cast<SetMenuImage>(GetProcAddress(module, "uaibrain_xenia_core_set_menu_image_v1"));
     const auto capture_backdrop = reinterpret_cast<CaptureBackdrop>(GetProcAddress(module, "uaibrain_xenia_core_capture_menu_backdrop_v1"));
     const auto release = reinterpret_cast<Release>(GetProcAddress(module, "uaibrain_xenia_core_release_v1"));
-    if (!version || !create || !boot || !tick || !release || !set_paused || !set_menu_image || !capture_backdrop || !set_controls) {
+    if (!version || !create || !boot || !tick || !release || !set_paused || !set_menu_image || !capture_backdrop || !set_controls || !set_display || !set_boot_graphics || !set_frame_limit) {
         WriteDiag("Xenia: required ABI export missing");
         return NativeXeniaUnavailable;
     }
@@ -125,7 +129,35 @@ inline int RunNativeXenia(const winrt::Windows::UI::Core::CoreWindow& window,
             winrt::Windows::Storage::ApplicationData::Current().LocalFolder().Path().c_str()};
         const auto root = local / L"xenia";
         const auto controls_path = root / L"controller.txt";
+        const auto display_path = root / L"display.txt";
         GameMenuSettings controls{};
+        {
+            std::ifstream in(display_path);
+            unsigned effect = 0, sharp = 50, flags = 0, boot_flags = 3;
+            int af = -1; char extra = 0;
+            if ((in >> effect >> sharp >> flags >> boot_flags >> af) && !(in >> extra) &&
+                effect <= 2 && sharp <= 100 && flags <= 7 && boot_flags <= 3 && af >= -1 && af <= 5) {
+                controls.xenia_effect = effect;
+                controls.xenia_sharpness = sharp;
+                controls.xenia_display_flags = flags & 3;
+                controls.show_performance_stats = (flags & 4) != 0;
+                controls.xenia_boot_flags = boot_flags;
+                controls.xenia_anisotropy = af;
+            }
+        }
+        const auto apply_display = [&](const GameMenuSettings& settings, bool save) {
+            const uint32_t flags = settings.xenia_display_flags | (settings.show_performance_stats ? 4u : 0u);
+            if (set_display(handle, settings.xenia_effect, settings.xenia_sharpness, flags) != 1) return false;
+            if (save) {
+                const auto data = std::to_string(settings.xenia_effect) + " " + std::to_string(settings.xenia_sharpness) + " " +
+                    std::to_string(flags) + " " + std::to_string(settings.xenia_boot_flags) + " " +
+                    std::to_string(settings.xenia_anisotropy) + "\n";
+                if (!WriteFileAtomically(display_path, data) ||
+                    !WriteFileAtomically(root / L"frame_limit.txt", std::to_string(settings.xenia_fps) + "\n"))
+                    WriteDiag("Xenia: graphics preferences could not be saved");
+            }
+            return true;
+        };
         {
             std::ifstream in(controls_path);
             unsigned flags = 0, dz = 12, sensitivity = 100, rumble_on = 1, strength = 100;
@@ -185,8 +217,10 @@ inline int RunNativeXenia(const winrt::Windows::UI::Core::CoreWindow& window,
             if ((settings >> value) && !(settings >> trailing) &&
                 (value == 30 || value == 60)) frame_limit = value;
         }
-        const bool configured = handle && apply_controls(controls, false) && (!frame_limit ||
-            (set_frame_limit && set_frame_limit(handle, frame_limit) == 1));
+        controls.xenia_fps = frame_limit;
+        const bool configured = handle && apply_controls(controls, false) && apply_display(controls, false) &&
+            set_boot_graphics(handle, controls.xenia_boot_flags, controls.xenia_anisotropy) == 1 &&
+            set_frame_limit(handle, frame_limit) == 1;
         if (handle && !configured) WriteDiag("Xenia: requested frame limit unsupported; boot refused");
         // Closing during synchronous creation/configuration must not start a guest.
         window.Dispatcher().ProcessEvents(CoreProcessEventsOption::ProcessAllIfPresent);
@@ -332,6 +366,12 @@ inline int RunNativeXenia(const winrt::Windows::UI::Core::CoreWindow& window,
                                             choice == GameMenuResult::RumbleChanged) {
                                             if (!apply_controls(menu->Settings(), true)) {
                                                 WriteDiag("Xenia: controller setting rejected by engine");
+                                                break;
+                                            }
+                                            controls = menu->Settings();
+                                        } else if (choice == GameMenuResult::GraphicsChanged || choice == GameMenuResult::PerformanceStatsChanged) {
+                                            if (!apply_display(menu->Settings(), true)) {
+                                                WriteDiag("Xenia: display setting rejected by engine");
                                                 break;
                                             }
                                             controls = menu->Settings();
