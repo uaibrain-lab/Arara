@@ -605,3 +605,23 @@ function testBlankCards(editor){
  return count;
 }
 assert.equal(testBlankCards(ps2Editor),33);
+
+function testCardDetails(editor){
+ let count=0;const ok=(value,what)=>{if(!value)throw Error(what);count++;};
+ const blank=new Uint8Array(8192*1056).fill(255),ed=editor(blank),initial=ed.space();
+ const icon=new Uint8Array(964);icon.set([80,83,50,68]);icon.set([71,114,97,110,32,84,117,114,105,115,109,111,32,52],192);
+ const save=new Uint8Array(1536+512+1024+512+1024),v=new DataView(save.buffer);
+ for(const [at,n,mode,len] of [[0,"BASCUS-97328",0x8427,4],[512,".",0x8427,0],[1024,"..",0x8427,0],[1536,"icon.sys",0x8497,icon.length],[3072,"DATA",0x8497,4]]){
+  v.setUint16(at,mode,true);v.setUint32(at+4,len,true);save.set(Array.from(n,c=>c.charCodeAt(0)),at+64);
+ }save.set([0,1,2,3,12,11,0xea,7],24);save.set(icon,2048);save.set([1,2,3,4],3584);
+ const next=editor(ed.importPsu(save).bytes),record=next.details()[0];
+ ok(record.id==="BASCUS-97328","id");ok(record.title==="Gran Turismo 4","native title");ok(record.modified==="2026-11-12","date");ok(record.bytes===4096,"allocated bytes");ok(record.files===2,"file count");ok(initial.free-next.space().free===5120,"capacity includes root expansion");ok(initial.total===next.space().total,"capacity stable");
+ const changed=save.slice();changed[2048]=0;changed[29]=13;const fallback=editor(editor(blank).importPsu(changed).bytes).details()[0];
+ ok(fallback.title===record.id,"title fallback");ok(fallback.modified==="","date fallback");
+ // Japanese icon.sys title ("テスト") encoded as Shift-JIS.
+ const japanese=save.slice();japanese.fill(0,2048+192,2048+260);japanese.set([0x83,0x65,0x83,0x58,0x83,0x67],2048+192);
+ ok(editor(editor(blank).importPsu(japanese).bytes).details()[0].title==="\u30c6\u30b9\u30c8","Shift-JIS title");
+ return count;
+}
+const ps2DetailsEditor=vm.runInNewContext(ps2EditorSource+'\nps2CardEditor',{TextDecoder});
+assert.equal(testCardDetails(ps2DetailsEditor),10);
