@@ -627,7 +627,19 @@ const ps2Editor=vm.runInNewContext(ps2EditorSource+'\nps2CardEditor');
  const rle=model.slice(0,pos+8),rv=new DataView(rle.buffer);rv.setUint32(8,15,true);rv.setUint32(pos,4,true);rv.setUint16(pos+4,16384,true);rv.setUint16(pos+6,31,true);
  assert.deepEqual(ps2RenderSaveIcon(rle),rgba);assert.equal(ps2RenderSaveIcon(rle.slice(0,-1)),null);
  const sys=new Uint8Array(324);sys.set([80,83,50,68]);sys.set(Array.from('view.ico',c=>c.charCodeAt(0)),260);
- assert.equal(ps2IconFilename(sys),'view.ico');sys.set([46,46,47],260);assert.equal(ps2IconFilename(sys),'');
+ assert.equal(ps2IconFilename(sys),'view.ico');
+ const api=vm.runInNewContext(ps2EditorSource+'\n({ps2CardEditor,ps2FolderEditor,ps2BuildStoredZip,ps2PartsToPsu})',{TextEncoder,TextDecoder});
+ const ascii=s=>Uint8Array.from(s,c=>c.charCodeAt(0));
+ const psu=api.ps2PartsToPsu({name:ascii('BASLUS-ICON'),mode:0x8427,files:[{name:ascii('icon.sys'),mode:0x8497,data:sys},{name:ascii('view.ico'),mode:0x8497,data:model}]});
+ for(const stride of [1024,1056]){
+  const blank=new Uint8Array(8192*stride).fill(255),card=api.ps2CardEditor(api.ps2CardEditor(blank).importPsu(psu).bytes);
+  assert.deepEqual(Array.from(card.details(true)[0].preview),Array.from(rgba),'real icon from raw card');
+  assert.equal(card.details()[0].preview,undefined,'metadata only avoids rasterization');
+ }
+ const zip=api.ps2BuildStoredZip(new Map([['_pcsx2_superblock',{data:new Uint8Array()}]]));
+ const folder=api.ps2FolderEditor(api.ps2FolderEditor(zip).importPsu(psu).bytes);
+ assert.deepEqual(Array.from(folder.details(true)[0].preview),Array.from(rgba),'real icon from folder card');
+ sys.set([46,46,47],260);assert.equal(ps2IconFilename(sys),'');
 }
 assert.equal(testPs2CardEditor(ps2Editor),22);
 
