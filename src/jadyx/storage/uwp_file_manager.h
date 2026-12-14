@@ -41,8 +41,11 @@ struct ConfigurationPanel {
 /// Rows of the settings home, in order.
 enum ConfigurationHomeRow : size_t { HomeSystem, HomeGraphics, HomeControllers, HomeFiles, HomeRowCount };
 enum FileManagerNetworkRow : size_t { FilesNetwork = 5, FilesNetworkAddress, FilesNetworkCode, FilesSources };
+// Global storage rows exclude Switch-specific imports (actions 1 through 4).
+inline constexpr size_t GeneralFilesAction(size_t row) { return row == 0 ? 0 : row + 4; }
+inline constexpr size_t GeneralFilesNetworkRow = FilesNetwork - 4;
 inline size_t ConfigurationRowCount(const ConfigurationPanel& panel) {
-    return panel.files ? FilesSources + panel.status.sources.size() : HomeRowCount;
+    return panel.files ? FilesSources - 4 + panel.status.sources.size() : HomeRowCount;
 }
 inline size_t ConfigurationFirstRow(const ConfigurationPanel& panel) {
     return (panel.selected / 5) * 5;
