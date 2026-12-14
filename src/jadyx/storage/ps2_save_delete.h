@@ -9,13 +9,14 @@
 #include <string>
 #include <string_view>
 #include <vector>
+#include "jadyx/storage/ps2_save_icon.h"
 
 namespace Jadyx {
 // Offline, strict PS2 filesystem deletion. Never edits the caller's image on error.
 // No WinRT or emulator state: the console and portal can share this implementation.
 class Ps2SaveDelete {
 public:
-    struct Record {std::string id, title_sjis;std::size_t bytes{};};
+    struct Record {std::string id, title_sjis;std::size_t bytes{};std::vector<std::uint32_t> icon;};
 private:
     using Byte=std::uint8_t;
     using U32=std::uint32_t;
@@ -96,6 +97,8 @@ private:
     std::vector<std::string> names;
     std::vector<Record> records;
     std::size_t claimed{};
+    bool render_icons{};
+    std::size_t icon_budget=128;
     std::size_t target_index=0;
     void walk(const std::vector<Byte>& data,unsigned depth,bool remove,std::string_view target){
         require(depth<=16);
@@ -126,6 +129,21 @@ private:
                                 const auto* first=payload.data()+192;
                                 const auto* last=std::find(first,first+68,Byte(0));
                                 rec.title_sjis.assign(reinterpret_cast<const char*>(first),last-first);
+                                if(render_icons&&icon_budget&&read32(icon+4)>=324){
+                                    const auto* a=payload.data()+260;const auto* z=std::find(a,a+64,Byte(0));
+                                    const std::string model(reinterpret_cast<const char*>(a),z-a);
+                                    for(std::size_t k=2;k<child.size()/512;++k){
+                                        const auto* e=child.data()+k*512;const auto length=read32(e+4);
+                                        if(!file(e)||name(e)!=model||!length||length>2*1024*1024)continue;
+                                        std::vector<Byte> raw;raw.reserve(length);auto cluster=read32(e+16);
+                                        for(std::size_t left=length;left;){
+                                            const auto block=read(offset+cluster);const auto take=std::min<std::size_t>(left,1024);
+                                            raw.insert(raw.end(),block.begin(),block.begin()+take);left-=take;
+                                            if(left)cluster=get(cluster)&Free;
+                                        }
+                                        --icon_budget;rec.icon=RenderPs2SaveIcon(raw);break;
+                                    }
+                                }
                             }
                         }catch(const Failure&){}
                         break;
@@ -137,7 +155,7 @@ private:
             }else require(false);
         }
     }
-    explicit Ps2SaveDelete(std::vector<Byte>& bytes,std::string_view target):image(bytes){
+    explicit Ps2SaveDelete(std::vector<Byte>& bytes,std::string_view target,bool icons=false):image(bytes),render_icons(icons){
         require(image.size()>=8388608&&std::memcmp(image.data(),"Sony PS2 Memory Card Format ",28)==0,"ps2_card_format");
         const auto* sb=image.data();clusters=read32(sb+48);offset=read32(sb+52);
         const auto limit=read32(sb+56),erase=read16(sb+44),good=std::min(read32(sb+64),read32(sb+68));
@@ -160,8 +178,8 @@ private:
     }
 public:
     struct Result {std::string error;std::vector<std::string> saves;std::size_t freed{};std::vector<Record> records;};
-    static Result Inspect(std::vector<Byte>& image){
-        try{Ps2SaveDelete fs(image,{});return {{},std::move(fs.names),0,std::move(fs.records)};}
+    static Result Inspect(std::vector<Byte>& image,bool icons=false){
+        try{Ps2SaveDelete fs(image,{},icons);return {{},std::move(fs.names),0,std::move(fs.records)};}
         catch(const Failure& e){return {e.reason,{},0};}
     }
     static Result Apply(std::vector<Byte>& image,std::string_view target){
