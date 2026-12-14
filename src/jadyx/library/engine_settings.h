@@ -5,7 +5,7 @@
 #include "jadyx/library/xenia_display_settings.h"
 
 namespace Jadyx {
-enum class EngineSettingsPane { Closed, List, Ps2, Xenia, Gow3, Ps2Graphics, Ps2Audio, Ps2Controls, Ps2System, Ps2Saves, Ps2ManageCards, Ps2ManageSaves, Ps2SaveActions, Ps2CopyDestination, Ps2ConfirmDelete };
+enum class EngineSettingsPane { Closed, List, Ps2, Xenia, Gow3, Ps2Graphics, Ps2Audio, Ps2Controls, Ps2System, Ps2Saves, Ps2ManageCards, Ps2ManageSaves, Ps2SaveActions, Ps2CopyDestination, Ps2ConfirmDelete, Switch };
 struct Ps2ManagedSave {std::string id;std::wstring title;std::size_t bytes{};std::vector<std::uint32_t> icon;std::vector<std::uint8_t> icon_model,delete_model,copy_model;};
 inline constexpr std::size_t Ps2SaveGridColumns=5,Ps2SaveGridRows=3;
 struct Ps2SaveManagerResult {
@@ -150,6 +150,7 @@ inline constexpr std::size_t Ps2ManageCardRow=Ps2BackupCardRow+1;
 inline constexpr std::array<std::wstring_view,6> Ps2CardKindLabels{L"PS2 8 MB",L"PS2 16 MB",L"PS2 32 MB",L"PS2 64 MB",L"PS1 128 KB",L"Folder"};
 inline constexpr std::size_t EngineSettingsCount(EngineSettingsPane p) {
     switch(p){case EngineSettingsPane::List:return 4;
+    case EngineSettingsPane::Switch:return 5;
     case EngineSettingsPane::Xenia:return XeniaDisplayRows;
     case EngineSettingsPane::Ps2:return Ps2Panes.size();
     case EngineSettingsPane::Gow3:return Gow3GraphicsKeys.size();
