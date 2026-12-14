@@ -2054,6 +2054,7 @@ function ps2FolderEditor(input){
 
 async function ps2ImportBatch(editor,files,onProgress=()=>{},folder=false){
  if(!files.length||files.length>16||files.some(f=>!Number.isSafeInteger(f.size)||f.size<=0)||files.reduce((n,f)=>n+f.size,0)>72*1024*1024)throw Error('ps2_save_format');
+ const preserved=editor.list().map(name=>({name,bytes:editor.exportSave(name).bytes}));
  const names=[];let result;
  for(let i=0;i<files.length;i++){
   onProgress(i,files.length);
@@ -2066,6 +2067,7 @@ async function ps2ImportBatch(editor,files,onProgress=()=>{},folder=false){
   }else{result=editor.importPsu(await ps2NormalizeSave(input));names.push(result.name);}
  }
  const reopened=folder?ps2FolderEditor(result.bytes):ps2CardEditor(result.bytes);
+ for(const old of preserved){if(!reopened.list().includes(old.name))throw Error('ps2_card_fat');const bytes=reopened.exportSave(old.name).bytes;if(bytes.length!==old.bytes.length||bytes.some((value,i)=>value!==old.bytes[i]))throw Error('ps2_card_fat');}
  for(const name of names){
   if(!reopened.list().includes(name))throw Error('ps2_card_fat');
   reopened.exportSave(name);

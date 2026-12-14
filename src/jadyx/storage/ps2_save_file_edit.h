@@ -3,6 +3,7 @@
 #include "jadyx/storage/ps2_card_export.h"
 #include "jadyx/storage/ps2_save_delete.h"
 #include "jadyx/storage/ps2_folder_snapshot.h"
+#include "jadyx/storage/atomic_file.h"
 #include <openssl/sha.h>
 #include <chrono>
 
