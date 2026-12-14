@@ -9,6 +9,9 @@
 #include <array>
 #include <cmath>
 #include <optional>
+#include <future>
+#include <memory>
+#include <atomic>
 #include <unordered_map>
 #include <utility>
 #include <vector>
@@ -175,6 +178,7 @@ public:
         const auto& configuration = view.configuration;
         const auto now = Tween::Clock::now();
         SyncLanguage();
+        if(configuration.engines.pane!=EngineSettingsPane::Ps2ManageSaves||!configuration.open||configuration.network_screen||configuration.confirm_import)StopPs2IconPreview();
         prompt_family = PromptFamily::Keyboard;
         if (panel.xbox) prompt_family = PromptFamily::Xbox;
         else if (const auto index = SelectController(panel.devices, options.controller_id))
@@ -566,7 +570,7 @@ public:
     void InvalidateCovers() { avatar_source.reset(); avatar_bitmap.Reset(); covers.clear(); pictures.clear(); backdrops.clear(); backdrop_now.clear(); backdrop_before.clear(); }
     bool Animating() const {
         const auto since = Tween::Clock::now() - last_frame;
-        return animating || (ambient && since >= AmbientFrame) || (online_pulse && since >= PulseFrame);
+        return animating || (ambient && since >= AmbientFrame) || (online_pulse && since >= PulseFrame) || (ps2_preview_active && since >= std::chrono::milliseconds{32});
     }
     LibraryTarget HitAt(float x, float y) const {
         // Drawn last is on top: the header over the rows scrolling under it.
@@ -2790,6 +2794,65 @@ private:
     /// rows of the focused category at the right, live while the list has the focus.
     std::string ps2_icon_revision;
     std::unordered_map<std::string,ComPtr<ID2D1Bitmap1>> ps2_save_bitmaps;
+    bool ps2_preview_active{};
+    std::string ps2_preview_key,ps2_worker_key;
+    std::shared_ptr<std::atomic<bool>> ps2_worker_cancel;
+    std::future<Ps2IconAnimation> ps2_worker;
+    Ps2IconAnimation ps2_clip;
+    Tween::Clock::time_point ps2_clip_start{};
+    std::size_t ps2_clip_frame=SIZE_MAX;
+    ComPtr<ID2D1Bitmap1> ps2_clip_bitmap;
+    void StopPs2IconPreview(){
+        ps2_preview_active=false;ps2_preview_key.clear();ps2_clip={};ps2_clip_bitmap.Reset();ps2_clip_frame=SIZE_MAX;
+        if(ps2_worker_cancel)ps2_worker_cancel->store(true,std::memory_order_relaxed);
+        if(ps2_worker.valid()&&ps2_worker.wait_for(std::chrono::milliseconds{0})==std::future_status::ready){
+            try{(void)ps2_worker.get();}catch(...){}
+            ps2_worker_cancel.reset();ps2_worker_key.clear();
+        }
+    }
+    bool DrawPs2AnimatedPreview(const Ps2ManagedSave& save,const std::string& revision,float x,float y,float side){
+        const auto key=revision+":"+save.id;
+        if(key!=ps2_preview_key){
+            StopPs2IconPreview();ps2_preview_key=key;
+        }
+        if(save.icon_model.empty())return false;
+        if(ps2_worker.valid()&&ps2_worker.wait_for(std::chrono::milliseconds{0})==std::future_status::ready){
+            try{
+                auto clip=ps2_worker.get();
+                if(ps2_worker_key==key&&ps2_worker_cancel&&!ps2_worker_cancel->load(std::memory_order_relaxed)){
+                    ps2_clip=std::move(clip);ps2_clip_start=Tween::Clock::now();
+                    ps2_clip_frame=SIZE_MAX;ps2_clip_bitmap.Reset();
+                }else ps2_worker_key.clear();
+            }catch(...){}
+            ps2_worker_cancel.reset();
+        }
+        if(!ps2_worker.valid()&&ps2_worker_key!=key&&ps2_clip.frames.empty()){
+            try{
+                ps2_worker_cancel=std::make_shared<std::atomic<bool>>(false);
+                const auto cancel=ps2_worker_cancel;
+                ps2_worker_key=key;
+                ps2_worker=std::async(std::launch::async,[data=save.icon_model,cancel]{
+                    return BuildPs2IconAnimation(data,cancel.get());
+                });
+            }catch(...){ps2_worker_key=key;ps2_worker_cancel.reset();}
+        }
+        ps2_preview_active=ps2_worker.valid()||!ps2_clip.frames.empty();
+        if(ps2_clip.frames.empty()||ps2_clip.seconds<=0)return false;
+        const float elapsed=std::chrono::duration<float>(Tween::Clock::now()-ps2_clip_start).count();
+        const auto index=std::min(ps2_clip.frames.size()-1,std::size_t(std::fmod(elapsed,ps2_clip.seconds)/ps2_clip.seconds*ps2_clip.frames.size()));
+        constexpr unsigned N=Ps2SaveIconSide;
+        if(index!=ps2_clip_frame||!ps2_clip_bitmap){
+            const auto& pixels=ps2_clip.frames[index];
+            if(pixels.size()!=N*N)return false;
+            if(!ps2_clip_bitmap){
+                const auto props=D2D1::BitmapProperties1(D2D1_BITMAP_OPTIONS_NONE,D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM,D2D1_ALPHA_MODE_PREMULTIPLIED));
+                if(FAILED(target->CreateBitmap(D2D1::SizeU(N,N),pixels.data(),N*4,&props,&ps2_clip_bitmap)))return false;
+            }else if(FAILED(ps2_clip_bitmap->CopyFromMemory(nullptr,pixels.data(),N*4)))return false;
+            ps2_clip_frame=index;
+        }
+        target->DrawBitmap(ps2_clip_bitmap.Get(),D2D1::RectF(x,y,x+side,y+side),1,D2D1_INTERPOLATION_MODE_LINEAR);
+        return true;
+    }
     void DrawPs2SaveIcon(const Ps2ManagedSave& save,float x,float y,float side){
         constexpr unsigned N=Ps2SaveIconSide;
         if(save.icon.size()==N*N){
@@ -2809,7 +2872,7 @@ private:
         const auto& e=view.configuration.engines;
         const auto locale=I18n::CurrentUiLanguage().tag;
         const bool pt=locale.starts_with(L"pt"),es=locale.starts_with(L"es");
-        if(ps2_icon_revision!=e.card_revision){ps2_save_bitmaps.clear();ps2_icon_revision=e.card_revision;}
+        if(ps2_icon_revision!=e.card_revision){StopPs2IconPreview();ps2_save_bitmaps.clear();ps2_icon_revision=e.card_revision;}
         Type(L"PLAYSTATION 2",TypeRole::Caps,48,94,700,0x9bbdff);
         Type(pt?L"Memory card":es?L"Tarjeta de memoria":L"Memory card",TypeRole::HeadlineLarge,48,120,710,Palette::Text);
         std::wstring card;try{card=winrt::to_hstring(e.manage_card).c_str();}catch(...){}
@@ -2818,6 +2881,7 @@ private:
         constexpr float gx=48,gy=218,stepX=156,stepY=134,w=144,h=122;
         constexpr auto columns=Ps2SaveGridColumns,visible=columns*Ps2SaveGridRows;
         if(!count){
+            StopPs2IconPreview();
             Type(pt?L"Nenhum save":es?L"Ninguna partida":L"No saves",TypeRole::HeadlineSmall,gx,gy+80,780,Palette::TextSecondary,1,TextAlign::Center);
             return;
         }
@@ -2837,7 +2901,7 @@ private:
         constexpr float dx=854,dy=218,dw=378,dh=390;
         Round(dx,dy,dw,dh,18,Palette::Surface,0.92f);
         Outline(dx+0.5f,dy+0.5f,dw-1,dh-1,17.5f,0xffffff,0.08f);
-        DrawPs2SaveIcon(save,dx+(dw-174)/2,dy+20,174);
+        if(!DrawPs2AnimatedPreview(save,e.card_revision,dx+(dw-174)/2,dy+20,174))DrawPs2SaveIcon(save,dx+(dw-174)/2,dy+20,174);
         Type(save.title,TypeRole::HeadlineSmall,dx+20,dy+206,dw-40,Palette::Text,1,TextAlign::Center,2);
         std::wstring id;for(unsigned char c:save.id)id+=c>=32&&c<127?static_cast<wchar_t>(c):L'?';
         Type(id,TypeRole::Label,dx+20,dy+269,dw-40,Palette::TextSecondary,1,TextAlign::Center);
