@@ -1545,7 +1545,16 @@ private:
             const auto& e=view.configuration.engines;
             const auto tag=I18n::CurrentUiLanguage().tag;
             const bool pt=tag.starts_with(L"pt"),es=tag.starts_with(L"es");
-            if(e.pane==EngineSettingsPane::Ps2ManageCards){
+            if(e.pane==EngineSettingsPane::Switch){
+                const auto& status=view.configuration.status;
+                rows.push_back({Kind::Open,pt?L"Gráficos":es?L"Gráficos":L"Graphics",{}, {}});
+                SettingsRow keys{Kind::Open,std::wstring{Tr(T::ImportKeys)}, {},KeysValue(status)};
+                keys.warning=!status.keys_ready||status.versions.KeysOlderThanFirmware();
+                rows.push_back(std::move(keys));
+                rows.push_back({Kind::Open,std::wstring{Tr(T::ImportFirmware)}, {},FirmwareValue(status)});
+                rows.push_back({Kind::Open,std::wstring{Tr(T::ContentUpdates)}});
+                rows.push_back({Kind::Open,std::wstring{Tr(T::ContentDlc)}});
+            }else if(e.pane==EngineSettingsPane::Ps2ManageCards){
                 for(const auto& card:e.manage_cards){
                     std::wstring name;try{name=winrt::to_hstring(card).c_str();}catch(...){name=L"—";}
                     rows.push_back({Kind::Open,std::move(name),{},{}});
@@ -1794,12 +1803,6 @@ private:
         } else {
             const auto& status = view.configuration.status;
             rows.push_back({Kind::Open, std::wstring{Tr(T::AddGamesFolder)}});
-            SettingsRow keys{Kind::Open, std::wstring{Tr(T::ImportKeys)}, {}, KeysValue(status)};
-            keys.warning = !status.keys_ready;
-            rows.push_back(std::move(keys));
-            rows.push_back({Kind::Open, std::wstring{Tr(T::ImportFirmware)}, {}, FirmwareValue(status)});
-            rows.push_back({Kind::Open, std::wstring{Tr(T::ContentUpdates)}});
-            rows.push_back({Kind::Open, std::wstring{Tr(T::ContentDlc)}});
             const auto& network = view.configuration.network;
             rows.push_back({Kind::Open, std::wstring{Tr(T::NetworkConnection)},
                 network.running ? std::wstring{winrt::to_hstring(network.url)} : std::wstring{Tr(T::NetworkStopped)},
@@ -2975,10 +2978,7 @@ private:
                 const auto label = ControllerLabel(view.panel.devices, view.options.controller_id);
                 summary = view.options.controller_id.empty() ? I18n::Format(T::AutomaticValue, {label}) : label;
             } else {
-                // Firmware newer than the keys: the version first, then the warning in place of the keys.
-                summary = status.keys_ready && status.versions.KeysOlderThanFirmware() ?
-                    FirmwareValue(status) + L" · " + std::wstring{Tr(T::KeysOutdated)} :
-                    KeysValue(status) + L" · " + FirmwareValue(status);
+                summary = std::to_wstring(status.sources.size()) + L" · " + std::wstring{Tr(T::SettingsGameFolders)};
             }
             const unsigned color = chosen ? Palette::Text : Palette::TextSecondary;
             Round(x + 12, y + (h - 36) / 2, 36, 36, 10, Palette::Graphite, 0.85f);
@@ -2989,38 +2989,6 @@ private:
                  chosen ? 0.85f : 0.7f);
             Chevron(x + w - 22, y + h / 2, color);
             AddHit(x, y, w, h, LibraryHit::Category, i);
-        }
-        // The emulator's data: what the files on the console add up to.
-        {
-            const float x = SettingsListX, w = SettingsListWidth;
-            const float y = SettingsListTop + static_cast<float>(HomeRowCount) * SettingsListStride + 18;
-            Round(x, y, w, 204, 18, Palette::Surface, 0.82f);
-            Outline(x + 0.5f, y + 0.5f, w - 1, 203, 18, 0xffffff, 0.06f);
-            Type(Tr(T::EmulatorData), TypeRole::Caps, x + 20, y + 20, 200, Palette::TextSecondary);
-            // Keys older than the firmware still run games, but part of the firmware stays sealed.
-            const bool outdated = status.keys_ready && status.versions.KeysOlderThanFirmware();
-            const auto keys = Tr(!status.keys_ready ? T::KeysMissing : outdated ? T::KeysOutdated : T::KeysReady);
-            const float chip = MeasureType(keys, TypeRole::Label) + 24;
-            Chip(keys, x + w - 20 - chip, y + 15, status.keys_ready && !outdated ? Palette::Text : Palette::Warning);
-            const float tile_w = (w - 40 - 12) / 2;
-            const auto tile = [&](float tx, std::wstring_view label, const std::wstring& value) {
-                Round(tx, y + 54, tile_w, 68, 12, Palette::Canvas, 0.7f);
-                Type(label, TypeRole::Label, tx + 12, y + 64, tile_w - 24, Palette::TextSecondary);
-                Type(value, TypeRole::HeadlineSmall, tx + 12, y + 84, tile_w - 24, Palette::Text);
-            };
-            // The version once it has been read; until then (or when unreadable) the file count.
-            const auto& firmware = status.versions.firmware;
-            tile(x + 20, Tr(firmware.empty() ? T::SettingsFirmwareFiles : T::SettingsFirmwareVersion),
-                 firmware.empty() ? std::to_wstring(status.firmware_files) : std::wstring{winrt::to_hstring(firmware)});
-            const int generation = status.keys_ready ? status.versions.key_generation : -1;
-            tile(x + 20 + tile_w + 12, Tr(T::SettingsKeyGeneration), generation < 0 ? std::wstring{L"—"} : std::to_wstring(generation));
-            const auto line = [&](float ly, std::wstring_view label, const std::wstring& value) {
-                Type(label, TypeRole::Label, x + 20, ly, w - 120, Palette::TextSecondary);
-                Type(value, TypeRole::Label, x + w - 120, ly, 100, Palette::Text, 1, TextAlign::Trailing);
-            };
-            line(y + 140, Tr(T::SettingsGameFolders), std::to_wstring(status.sources.size()));
-            line(y + 168, Tr(T::SettingsLibraryGames),
-                 view.loading ? std::wstring{L"…"} : std::to_wstring(view.scan.entries.size()));
         }
         // The category's page.
         static constexpr std::array<T, HomeRowCount> pages{T::SettingsGeneral, T::SettingsEmulators, T::ControllersAndKeyboard,
@@ -3051,7 +3019,8 @@ private:
             page_about = T::StatsPageHint;
         }
         const auto engine=configuration.engines.pane;
-        const auto title=category==HomeGraphics && !view.graphics.open && (engine==EngineSettingsPane::Ps2||IsPs2Settings(engine))?std::wstring_view{L"PlayStation 2"}:
+        const auto title=category==HomeGraphics && !view.graphics.open && engine==EngineSettingsPane::Switch?std::wstring_view{L"Nintendo Switch"}:
+            category==HomeGraphics && !view.graphics.open && (engine==EngineSettingsPane::Ps2||IsPs2Settings(engine))?std::wstring_view{L"PlayStation 2"}:
             category==HomeGraphics && !view.graphics.open && engine==EngineSettingsPane::Xenia?std::wstring_view{L"Xbox 360"}:
             category==HomeGraphics && !view.graphics.open && engine==EngineSettingsPane::Gow3?std::wstring_view{L"God of War III"}:std::wstring_view{Tr(page_title)};
         std::wstring page_name{title};
