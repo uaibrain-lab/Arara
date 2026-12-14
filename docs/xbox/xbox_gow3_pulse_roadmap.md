@@ -85,6 +85,35 @@ No complete current-revision compilation or console run has been performed.
 Do not enable the experimental NX path by default or claim a successful second boot
 on the basis of source review. The historical Windows checks above remain historical.
 
+
+## Critical audit backlog — 2026-12-13 (Claude static audit)
+
+Audit baseline: motor 0de3c32; current source pin b76edff14fda8922a241325212bb35144a03e764 at this update. Host d42086836fabea978116b2637cd5eb5c1fb52dac. The audit did not inspect most GPU, VM, audio, save/file, synchronization or host menu code and did not compare upstream; do not treat unreviewed modules as passed. Confirm each finding at the live HEAD before modifying it.
+
+| ID | Priority | Status / implementation and acceptance |
+|---|---|---|
+| STOP-001 | P0 | Open: cooperative stop can miss pure guest loops; add bounded progress/diagnostics, audit HLE waits, prove terminal NX safety before enabling it. No detached guest or forced thread termination. |
+| STOP-002 | P0 | Source fix 66f2453 + regression 8ef2145: unknown low executable mapping disables NX, not cooperative cancellation; active save lease still defers. Test not run. |
+| STOP-003 | P0 (NX) | Open: redirect rejection may become unhandled fault. Audit ownership, all entry boundaries and cross-page fetch; do NOT blindly regrant execution or skip locks. NX remains OFF until safe. |
+| BOOT2-001 | P0 risk | Audit every release/rearm subsystem; verify clean state and ownership before second boot, include cross-engine cycles. |
+| PAUSE-001 | P1 release blocker | Implement reversible request/ack/resume via safe points and honest capabilities; track running/parking/paused/terminal, block new work, drain device queues, preserve UI and native View pause. Never claim paused when a worker is active. |
+| CLOCK-001 | P1 | Virtual guest monotonic clock frozen during confirmed pause; audit timer domains, timed waits, media clocks, resume and suspend; keep wall time distinct. |
+| UI-001 | P1 risk | Verify CoreWindow and presenter handoff; dispatcher completion before recreation, no arbitrary sleep as proof. |
+| EXIT-001 | P1 | Contain explicit guest failures at proven entry boundaries; preserve negative failure status, never claim arbitrary stack/host corruption recoverable. Audit exit/abort paths. |
+| THR-001 | P1 | Separate actual native termination from clean release; prove lock reclamation and no live owners before reuse. |
+| TLS-001 | P1 risk | Verify low TLS slot contract across engines; consider lifetime reservation only after auditing all users and cleanup. |
+| LOCK-001 | P2 | Source fix b76edff: nonblocking exit-menu coordinator acquisition; verify UI remains responsive under stop/pager load. |
+| MENU-001 | P2 | Unified Arara menu, input capture, focus, safe pause/resume and consistent design; preserve native View. |
+| SAVE-001 | P2 risk | Safe retention only after durable publication and verified ownership; never delete ambiguous generations. Measure disk/latency. |
+| SAVE-002 | P2 risk | Diagnose stuck leases/IO; do not clear failed accounting or override active writes unless quiescence and ownership proved. |
+| ABI-001 | P2 | Reconcile HUD export with host and report capabilities truthfully; preserve other agents' HUD work. |
+| ENV-001 | P3 | Session-scoped config; audit restoration on all paths; avoid process-global cross-engine contamination. |
+| FOCUS-001 | P3 risk | Audit activation and suspend callbacks; do not leak menu requests into subsequent sessions. |
+
+Execution order: (1) STOP-001/003, EXIT-001, THR-001 and save-safe cancellation; (2) PAUSE-001/CLOCK-001 and explicit capability/clock contracts, then MENU-001; (3) BOOT2-001/TLS-001/UI-001/FOCUS-001 and ABI; (4) complete missing GPU/pager/VM/audio/AV/file/save/sync/upstream review and fix confirmed defects continuously, including SAVE-001/002 and ENV-001; (5) grouped current-revision build, isolated regression tests and staging; (6) hardware acceptance. Parallelize independent source fixes but do not start Pulse before G0 passes. No repeated report-only rounds or rebuilding unchanged known-broken candidates.
+
+Hardware acceptance targets: exit <5 s in normal exploration/combat/loading/cutscene (active durable save may defer explicitly); pause 10 min and resume with guest virtual time advancing <100 ms during confirmed pause; 50 boot/play/return cycles, measure handle/memory deltas after warmup (target private memory within 64 MiB, no accumulating handles); 100 injected save-publication failures preserving old/new valid version; cross-engine launch and USB removal, Series S memory headroom, render/audio/input, suspend/resume. These are proposed targets, not measured results. A first consolidated user test is not the full soak certification.
+
 ## Mandatory execution order
 
 Work on the first incomplete blocking gate. Do not implement later product features
