@@ -2945,7 +2945,7 @@ private:
             row(1,376,pt?L"Excluir":es?L"Eliminar":L"Delete",L"",true);
         }else if(copy){
             Type(pt?L"Escolha o cartão de destino. O original será preservado.":es?L"Elige la tarjeta de destino. Se conservará el original.":L"Choose a destination card. The original will be preserved.",TypeRole::Body,550,205,680,Palette::TextSecondary,1,TextAlign::Leading,3);
-            if(e.copy_cards.empty())Type(pt?L"Nenhum outro cartão de arquivo compatível.":es?L"No hay otra tarjeta de archivo compatible.":L"No other compatible file card.",TypeRole::BodyLarge,550,300,680,Palette::TextSecondary,1,TextAlign::Leading,3);
+            if(e.copy_cards.empty())Type(pt?L"Nenhum outro cartão compatível.":es?L"No hay otra tarjeta compatible.":L"No other compatible card.",TypeRole::BodyLarge,550,300,680,Palette::TextSecondary,1,TextAlign::Leading,3);
             else {
                 const auto first=(e.row/4)*4;
                 for(std::size_t i=first;i<std::min(first+4,e.copy_cards.size());++i){
