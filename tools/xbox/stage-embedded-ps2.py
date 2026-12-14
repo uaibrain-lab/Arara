@@ -10,9 +10,11 @@ import json
 import re
 import shutil
 import struct
+import subprocess
 from pathlib import Path
 
 REQUIRED = ("uaibrain_ps2_embedded.dll",)
+PS2_SOURCE_REVISION = "2fc7c7d3dfa73ed42276cfa274dc7511f36e7e56"
 _PE_AMD64 = 0x8664
 _ALLOWED_DLL = re.compile(r"[a-zA-Z0-9_.+-]+[.]dll", re.IGNORECASE)
 # Known D3D12 redistributable side-by-side DLLs from the native engine build.
@@ -118,6 +120,21 @@ def stage(engine_dir: Path, layout: Path, source_dir: Path) -> list[str]:
     license_file = source_dir / "COPYING.GPLv3"
     if not license_file.is_file():
         raise FileNotFoundError(f"GPL license missing from PCSX2 source: {license_file}")
+    # A valid ABI alone does not identify the source revision. Require the
+    # build receipt, exact locked source checkout and matching binary digest.
+    revision = subprocess.check_output(["git", "-C", str(source_dir), "rev-parse", "HEAD"], text=True).strip()
+    if revision != PS2_SOURCE_REVISION:
+        raise ValueError("Wrong PS2 source revision: " + revision + "; expected " + PS2_SOURCE_REVISION)
+    if subprocess.check_output(["git", "-C", str(source_dir), "status", "--porcelain", "--untracked-files=no"], text=True).strip():
+        raise ValueError("PS2 source checkout is dirty")
+    receipt = engine_dir / "PS2-Build-Provenance.json"
+    if not receipt.is_file() or receipt.is_symlink() or receipt.stat().st_size > 4096:
+        raise ValueError("PS2 build provenance missing")
+    provenance = json.loads(receipt.read_text(encoding="utf-8"))
+    if provenance.get("schema") != 1 or provenance.get("revision") != revision:
+        raise ValueError("PS2 build provenance revision mismatch")
+    if provenance.get("sha256") != hashlib.sha256((engine_dir / REQUIRED[0]).read_bytes()).hexdigest():
+        raise ValueError("PS2 runtime digest mismatch")
     layout.mkdir(parents=True, exist_ok=True)
     for filename in REQUIRED:
         if not (engine_dir / filename).is_file():
@@ -198,6 +215,7 @@ def stage(engine_dir: Path, layout: Path, source_dir: Path) -> list[str]:
                 shutil.copy2(src, dest)
             checksums[nested] = hashlib.sha256(src.read_bytes()).hexdigest()
             copied.append(nested)
+    (layout / "PS2-Build-Provenance.json").write_text(json.dumps(provenance, indent=2) + "\n", encoding="utf-8")
     (layout / "PS2-Native-Dependencies.json").write_text(
         json.dumps(checksums, indent=2, sort_keys=True) + chr(10), encoding="utf-8")
     return copied
