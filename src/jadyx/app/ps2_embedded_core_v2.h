@@ -119,6 +119,11 @@ UAIBRAIN_PS2_CORE_ENTRY int uaibrain_ps2_core_create_card_v2(const wchar_t* file
 UAIBRAIN_PS2_CORE_ENTRY int uaibrain_ps2_core_create_hdd_v2(const wchar_t* filename, unsigned gib);
 // Non-destructive card duplication while no VM is attached.
 UAIBRAIN_PS2_CORE_ENTRY int uaibrain_ps2_core_backup_card_v2(const wchar_t* source_name, const wchar_t* destination_name);
+// Optional local achievements service binding; no account or native unlock import.
+typedef void (*UaiBrainPs2AchievementMemorySink)(void*,uint64_t,const uint32_t*,uint32_t);
+UAIBRAIN_PS2_CORE_ENTRY int uaibrain_ps2_core_bind_achievement_memory_v1(
+ const char* hash,uint32_t crc,const uint32_t* addresses,const uint32_t* widths,
+ uint32_t count,UaiBrainPs2AchievementMemorySink sink,void* context);
 #ifdef __cplusplus
 }
 #endif
