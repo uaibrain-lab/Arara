@@ -1,7 +1,7 @@
 name: PS2 save manager regression
 on:
   push:
-    branches: [fix/arara-ps2-save-delete-20261214]
+    branches: [fix/arara-ps2-save-delete-20261214, fix/arara-ps2-save-readback-20261214]
   workflow_dispatch:
 permissions:
   contents: read
