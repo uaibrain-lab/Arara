@@ -79,9 +79,9 @@ inline Ps2SaveManagerResult InspectNativePs2Card(const std::string& name){
         if(out.revision.empty()){out.error="disk";return out;}
         // An erased card has no saves yet, not a corrupt directory.
         if(std::all_of(bytes.begin(),bytes.end(),[](auto n){return n==255;}))return out;
-        auto result=Ps2SaveDelete::Inspect(bytes);
+        auto result=Ps2SaveDelete::Inspect(bytes,true);
         out.error=std::move(result.error);
-        for(const auto& rec:result.records)out.saves.push_back({rec.id,Ps2SaveDisplayName(rec.id,rec.title_sjis),rec.bytes});
+        for(auto& rec:result.records)out.saves.push_back({rec.id,Ps2SaveDisplayName(rec.id,rec.title_sjis),rec.bytes,std::move(rec.icon)});
         std::sort(out.saves.begin(),out.saves.end(),[](const auto& a,const auto& b){return a.title==b.title?a.id<b.id:a.title<b.title;});
         return out;
     }catch(...){out.error="disk";return out;}
