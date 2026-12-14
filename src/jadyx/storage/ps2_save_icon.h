@@ -31,13 +31,36 @@ inline std::vector<std::uint32_t> RenderPs2SaveIcon(std::span<const std::uint8_t
         if(keys>(data.size()-p)/8)return {};
         p+=std::size_t(keys)*8;
     }
-    // Type bit 3 selects compressed texture. For now reject it safely.
-    if((type&8)||data.size()-p<32768)return {};
+    // Bit 2 marks a texture, bit 3 RLE. A signed 16-bit run token
+    // represents literal pixels when negative and repeated pixels otherwise.
     std::array<std::uint32_t,128*128> texture{};
-    for(unsigned i=0;i<texture.size();++i){
-        const auto c=u16(p+i*2);
+    auto color=[](unsigned c){
         const auto r=(c&31)*255/31,g=((c>>5)&31)*255/31,b=((c>>10)&31)*255/31;
-        texture[i]=0xff000000u|(r<<16)|(g<<8)|b;
+        return 0xff000000u|(r<<16)|(g<<8)|b;
+    };
+    if(!(type&4))texture.fill(0xffffffffu);
+    else if(type&8){
+        if(data.size()-p<4)return {};
+        const auto bytes=u32(p);p+=4;
+        if(!bytes||bytes%2||bytes>data.size()-p)return {};
+        const auto end=p+bytes;std::size_t out=0;
+        while(p<end&&out<texture.size()){
+            if(end-p<2)return {};
+            const auto token=u16(p);p+=2;
+            const auto run=token>=0xff00?0x10000-token:token;
+            if(!run||run>texture.size()-out)return {};
+            if(token>=0xff00){
+                if(run>(end-p)/2)return {};
+                for(unsigned i=0;i<run;++i){texture[out++]=color(u16(p));p+=2;}
+            }else{
+                if(end-p<2)return {};
+                std::fill_n(texture.begin()+out,run,color(u16(p)));p+=2;out+=run;
+            }
+        }
+        if(out!=texture.size()||p!=end)return {};
+    }else{
+        if(data.size()-p<32768)return {};
+        for(unsigned i=0;i<texture.size();++i)texture[i]=color(u16(p+i*2));
     }
     struct Vertex{float x,y,z,u,v,light;};
     std::vector<Vertex> vertices;vertices.reserve(count);
@@ -59,6 +82,7 @@ inline std::vector<std::uint32_t> RenderPs2SaveIcon(std::span<const std::uint8_t
     std::vector<std::uint32_t> pixels(S*S,0);
     std::vector<float> depth(S*S,-1e9f);
     const auto edge=[](const Vertex& a,const Vertex& b,float x,float y){return (x-a.x)*(b.y-a.y)-(y-a.y)*(b.x-a.x);};
+    std::size_t pixel_budget=3000000;
     for(unsigned i=0;i<count;i+=3){
         const auto& a=vertices[i];const auto& b=vertices[i+1];const auto& c=vertices[i+2];
         const float area=edge(a,b,c.x,c.y);if(std::abs(area)<0.001f)continue;
@@ -66,6 +90,9 @@ inline std::vector<std::uint32_t> RenderPs2SaveIcon(std::span<const std::uint8_t
         const int x1=std::clamp(int(std::ceil(std::max({a.x,b.x,c.x}))),0,int(S)-1);
         const int y0=std::clamp(int(std::floor(std::min({a.y,b.y,c.y}))),0,int(S)-1);
         const int y1=std::clamp(int(std::ceil(std::max({a.y,b.y,c.y}))),0,int(S)-1);
+        const auto cost=std::size_t(x1-x0+1)*std::size_t(y1-y0+1);
+        if(cost>pixel_budget)return {};
+        pixel_budget-=cost;
         for(int y=y0;y<=y1;++y)for(int x=x0;x<=x1;++x){
             const float wa=edge(b,c,x+0.5f,y+0.5f)/area,wb=edge(c,a,x+0.5f,y+0.5f)/area,wc=1-wa-wb;
             if(wa<0||wb<0||wc<0)continue;
