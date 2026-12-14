@@ -19,6 +19,9 @@
 #include "jadyx/app/boot_diag.h"
 #include "jadyx/app/ps2_embedded_core_v2.h"
 #include "jadyx/app/ps2_achievement_runtime.h"
+#ifdef ARARA_ACHIEVEMENTS_ENABLED
+#include "jadyx/achievements/achievement_runtime.h"
+#endif
 #include "jadyx/i18n/localization.h"
 #include "jadyx/library/game_library.h"
 #include "jadyx/library/ps2_profile_storage.h"
@@ -168,7 +171,12 @@ inline int RunNativePs2(const winrt::Windows::UI::Core::CoreWindow& window,
                 // Acquire only a previously prepared worker-owned lease. Missing
                 // catalog/rules never prevents playing a PS2 game.
                 try {
-                    auto preparation=std::async(std::launch::async,[path]{return AcquirePs2AchievementLease(path);});
+                    auto preparation=std::async(std::launch::async,[path]{
+#ifdef ARARA_ACHIEVEMENTS_ENABLED
+                        (void)AchievementView::GetRuntime();
+#endif
+                        return AcquirePs2AchievementLease(path);
+                    });
                     while(preparation.wait_for(std::chrono::milliseconds(0))!=std::future_status::ready){
                         // Keep the owning window responsive while the universal Store prepares.
                         try{window.Dispatcher().ProcessEvents(CoreProcessEventsOption::ProcessAllIfPresent);api->poll_ui();}
