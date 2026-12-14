@@ -17,6 +17,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include "common/pulse_archive.h"
 #include "core/hle/kernel/pulse_process_layout.h"
@@ -65,6 +66,8 @@ struct Kept {
     bool current{}; ///< Of a Pulse version this build reads; otherwise it cannot be resumed.
 };
 std::optional<Kept> Find(std::string_view launch_path);
+/// One owner snapshot and directory scan for an entire library refresh.
+std::vector<std::optional<Kept>> FindMany(std::span<const std::string> launch_paths);
 /// The player discards the game's sessions. Normal saves are never touched.
 bool Discard(std::string_view launch_path);
 /// "2026-10-12 18:30", local time.

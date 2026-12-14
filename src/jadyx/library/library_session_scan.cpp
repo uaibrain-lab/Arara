@@ -88,13 +88,18 @@ void LibrarySession::RefreshPlay(std::string_view keep) {
 // The Pulse session each game keeps, as the tiles and the options show it.
 void LibrarySession::RefreshPulse() {
     PulseSessions::Prune();
+    std::vector<std::string> paths;
+    paths.reserve(scan.entries.size());
+    for(const auto& entry:scan.entries)paths.push_back(entry.launch_path);
+    const auto kept_sessions=PulseSessions::FindMany(paths);
+    std::size_t index=0;
     for (auto& entry : scan.entries) {
+        const auto& kept=kept_sessions[index++];
         if (IsForeignMedia(ClassifyMediaPath(entry.launch_path))) {
             entry.pulse_saved.clear();
             entry.pulse_current = false;
             continue;
         }
-        const auto kept = PulseSessions::Find(entry.launch_path);
         entry.pulse_saved = kept ? PulseSessions::FormatTime(kept->saved) : std::wstring{};
         entry.pulse_current = kept && kept->current;
     }

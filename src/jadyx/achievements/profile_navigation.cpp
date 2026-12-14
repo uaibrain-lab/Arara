@@ -72,7 +72,7 @@ bool LibrarySession::HandleProfileNavigation(){
     if(profile_edit_work.valid()){
         actions=0;pressed_tab.reset();
         if(profile_edit_work.wait_for(std::chrono::seconds{0})!=std::future_status::ready)return true;
-        try{ApplyProfile(n,profile_edit_work.get());}
+        try{ApplyProfile(n,profile_edit_work.get());RefreshPulse();}
         catch(...){n.failed=true;}
         n.loading=false;dirty=true;return true;
     }
@@ -120,7 +120,7 @@ bool LibrarySession::HandleProfileNavigation(){
     if(profile_switch_work.valid()){
         actions=0;pressed_tab.reset();
         if(profile_switch_work.wait_for(std::chrono::seconds{0})!=std::future_status::ready)return true;
-        try{ApplyProfile(n,profile_switch_work.get());n.route=ProfileRoute::menu;}
+        try{ApplyProfile(n,profile_switch_work.get());RefreshPulse();n.route=ProfileRoute::menu;}
         catch(...){n.failed=true;}
         n.loading=false;dirty=true;return true;
     }

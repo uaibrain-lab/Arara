@@ -14,6 +14,9 @@
 #include "jadyx/content/content_actions.h"
 #include "jadyx/content/content_service.h"
 #include "jadyx/library/save_transfer.h"
+#ifdef ARARA_ACHIEVEMENTS_ENABLED
+#include "jadyx/achievements/achievement_runtime.h"
+#endif
 #include "jadyx/storage/storage_path.h"
 #include "jadyx/storage/utf8.h"
 
@@ -22,7 +25,26 @@ namespace {
 
 /// The current user's save folder for `application`, the one the game opens; empty when there
 /// is no user profile.
-std::filesystem::path GameSavePath(std::uint64_t application) {
+struct SaveTarget {
+    std::filesystem::path path;
+    std::string owner;
+};
+SaveTarget GameSavePath(std::uint64_t application) {
+#ifdef ARARA_ACHIEVEMENTS_ENABLED
+    // The paired portal cannot switch profiles; resolve the exact owner
+    // once for each admitted operation, never fall back to user index 0.
+    std::optional<Common::UUID> user;
+    try {
+        const auto identity=AchievementView::GetRuntime().store.active_identity();
+        if(!identity)return {};
+        for(const auto& native:identity->native)if(native.platform=="switch"){
+            user.emplace(native.account);break;
+        }
+        if(!user||user->IsInvalid())return {};
+        const auto registered=Service::Account::ProfileManager::ReadRegisteredUsers();
+        if(std::none_of(registered.begin(),registered.end(),[&](const auto& account){return account.user_uuid==*user;}))return {};
+    } catch (...) {return {};}
+#else
     // Reading the profiles makes the default user when there is none, as a game's boot would:
     // one at a time, so two portal jobs never make two.
     static std::mutex profiles_mutex;
@@ -32,20 +54,23 @@ std::filesystem::path GameSavePath(std::uint64_t application) {
         Settings::values.current_user.GetValue(), 0, static_cast<int>(Service::Account::MAX_USERS) - 1));
     const auto user = profiles.GetUser(index);
     if (!user) return {};
+#endif
     // SaveDataFactory::GetFullPath: the newer account layout when it exists, else the older one.
     const auto saves = Common::FS::GetEdenPath(Common::FS::EdenPath::SaveDir) / "user" / "save";
     const auto future = saves / "account" / user->RawString() / fmt::format("{:016X}", application & ~0xFFull) / "0";
     std::error_code ec;
-    if (std::filesystem::is_directory(future, ec)) return future;
+    if (std::filesystem::is_directory(future, ec)) return {future,user->RawString()};
+    // Refuse unreadable paths instead of redirecting an import to the old layout.
+    if(ec&&ec!=std::errc::no_such_file_or_directory)return {};
     const auto id = user->AsU128();
-    return saves / "0000000000000000" / fmt::format("{:016X}{:016X}", id[1], id[0]) /
-           fmt::format("{:016X}", application);
+    return {saves / "0000000000000000" / fmt::format("{:016X}{:016X}", id[1], id[0]) /
+           fmt::format("{:016X}", application),user->RawString()};
 }
 
 std::string ExportSave(std::uint64_t application, std::string& zip) {
     const auto folder = GameSavePath(application);
-    if (folder.empty()) return "profile";
-    const auto error = ExportSaveFolder(folder, zip);
+    if (folder.path.empty()) return "profile";
+    const auto error = ExportSaveFolder(folder.path, zip);
     if (!error.empty() && error != "no_save")
         LOG_WARNING(Frontend, "Portal save {:016X}: export failed: {}", application, error);
     return error;
@@ -54,10 +79,10 @@ std::string ExportSave(std::uint64_t application, std::string& zip) {
 std::string ImportSave(const std::filesystem::path& archive, std::uint64_t application, std::stop_token stop,
                        const Mods::ArchiveProgress& progress) {
     const auto target = GameSavePath(application);
-    if (target.empty()) return "profile";
-    const auto backups = Common::FS::GetEdenPath(Common::FS::EdenPath::EdenDir) / "mods" / "save-backups";
+    if (target.path.empty()) return "profile";
+    const auto backups = Common::FS::GetEdenPath(Common::FS::EdenPath::EdenDir) / "mods" / "save-backups" / target.owner;
     std::string log;
-    const auto error = ImportSaveArchive(archive, application, target, backups, stop, progress, &log);
+    const auto error = ImportSaveArchive(archive, application, target.path, backups, stop, progress, &log);
     if (error.empty()) LOG_INFO(Frontend, "Portal save {:016X}: loaded, {}", application, log);
     else LOG_WARNING(Frontend, "Portal save {:016X}: not loaded: {} ({})", application, error, log);
     return error;

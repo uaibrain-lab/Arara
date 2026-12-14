@@ -11,6 +11,7 @@
 #include <mutex>
 #include <stdexcept>
 #include <vector>
+#include <unordered_map>
 
 #include <fmt/format.h>
 
@@ -197,12 +198,22 @@ std::string Save(Core::System& system, const Common::Pulse::Identity& identity,
 
 void Prune() {
     std::vector<Common::Pulse::Entry> entries;
+#ifdef ARARA_ACHIEVEMENTS_ENABLED
+    std::optional<std::array<std::uint8_t,16>> user;
+#endif
     try {
+#ifdef ARARA_ACHIEVEMENTS_ENABLED
+        user=ActivePulseUser();if(!user)return;
+#endif
         entries = Sessions().List();
     } catch (...) {
         return; // An unreadable folder: nothing is deleted.
     }
     for (const auto& entry : entries) {
+#ifdef ARARA_ACHIEVEMENTS_ENABLED
+        // Unknown/unreadable headers cannot establish ownership.
+        if(!entry.header_valid||entry.identity.user!=*user)continue;
+#endif
         try {
             switch (entry.state) {
             case Common::Pulse::EntryState::Consumed:
@@ -231,31 +242,34 @@ void Prune() {
     }
 }
 
-std::optional<Kept> Find(std::string_view launch_path) {
-    const auto slot = Slot(launch_path);
-    std::optional<Kept> kept;
+std::vector<std::optional<Kept>> FindMany(std::span<const std::string> launch_paths) {
+    std::vector<std::optional<Kept>> result(launch_paths.size());
     try {
 #ifdef ARARA_ACHIEVEMENTS_ENABLED
-        const auto user=ActivePulseUser();if(!user)return {};
+        const auto user=ActivePulseUser();if(!user)return result;
 #endif
-        for (const auto& entry : Sessions().List()) {
+        std::unordered_map<std::uint64_t,Kept> by_slot;
+        for(const auto& entry:Sessions().List()){
+            if(entry.state!=Common::Pulse::EntryState::Available||!entry.header_valid)continue;
 #ifdef ARARA_ACHIEVEMENTS_ENABLED
             if(entry.identity.user!=*user)continue;
 #endif
-            if (entry.state != Common::Pulse::EntryState::Available || !entry.header_valid ||
-                entry.identity.program_id != slot) {
-                continue;
-            }
-            const auto version = Common::Pulse::VersionOf(entry.identity.revision);
-            const bool readable =
-                version && Common::Pulse::Compatible(*version, Common::Pulse::CurrentVersion);
-            if (kept && kept->saved >= entry.modified) continue;
-            kept = Kept{entry.modified, readable};
+            const auto version=Common::Pulse::VersionOf(entry.identity.revision);
+            const bool readable=version&&Common::Pulse::Compatible(*version,Common::Pulse::CurrentVersion);
+            auto found=by_slot.find(entry.identity.program_id);
+            if(found==by_slot.end()||found->second.saved<entry.modified)
+                by_slot.insert_or_assign(entry.identity.program_id,Kept{entry.modified,readable});
         }
-    } catch (...) {
-        return std::nullopt; // An unreadable folder shows no session; nothing is deleted.
-    }
-    return kept;
+        for(std::size_t i=0;i<launch_paths.size();++i){
+            const auto found=by_slot.find(Slot(launch_paths[i]));
+            if(found!=by_slot.end())result[i]=found->second;
+        }
+    }catch(...){for(auto& item:result)item.reset();}
+    return result;
+}
+std::optional<Kept> Find(std::string_view launch_path) {
+    const std::array paths{std::string(launch_path)};
+    return FindMany(paths).front();
 }
 
 bool Discard(std::string_view launch_path) {
