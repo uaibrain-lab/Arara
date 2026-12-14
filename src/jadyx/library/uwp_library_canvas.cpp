@@ -1563,7 +1563,25 @@ private:
             const auto& e=view.configuration.engines;
             const auto tag=I18n::CurrentUiLanguage().tag;
             const bool pt=tag.starts_with(L"pt"),es=tag.starts_with(L"es");
-            if(e.pane==EngineSettingsPane::Ps2){
+            if(e.pane==EngineSettingsPane::Ps2ManageCards){
+                for(const auto& card:e.manage_cards){
+                    std::wstring name;try{name=winrt::to_hstring(card).c_str();}catch(...){name=L"—";}
+                    rows.push_back({Kind::Open,std::move(name),{},{}});
+                }
+                if(rows.empty())rows.push_back({Kind::Value,pt?L"Nenhum cartão compatível":es?L"Ninguna tarjeta compatible":L"No compatible cards",{},{}});
+            }else if(e.pane==EngineSettingsPane::Ps2ManageSaves){
+                for(const auto& save:e.managed_saves){
+                    std::wstring id;for(unsigned char c:save.id)id+=c>=32&&c<127?static_cast<wchar_t>(c):L'?';
+                    rows.push_back({Kind::Open,save.title,save.title==id?L"":id,std::to_wstring(save.bytes/1024)+L" KB"});
+                }
+                if(rows.empty())rows.push_back({Kind::Value,pt?L"Nenhum save":es?L"Ninguna partida":L"No saves",{},{}});
+            }else if(e.pane==EngineSettingsPane::Ps2ConfirmDelete){
+                const auto it=std::find_if(e.managed_saves.begin(),e.managed_saves.end(),[&](const auto& s){return s.id==e.confirm_save;});
+                rows.push_back({Kind::Open,pt?L"Cancelar":es?L"Cancelar":L"Cancel",{},{}});
+                SettingsRow remove{Kind::Open,pt?L"Excluir save":es?L"Eliminar partida":L"Delete save",
+                    it==e.managed_saves.end()?L"":it->title,pt?L"Excluir":es?L"Eliminar":L"Delete"};
+                remove.warning=true;rows.push_back(std::move(remove));
+            }else if(e.pane==EngineSettingsPane::Ps2){
                 const std::wstring_view names[]{pt?L"Gráficos":es?L"Gráficos":L"Graphics",
                     pt?L"Áudio":es?L"Audio":L"Audio",pt?L"Controles":es?L"Mandos":L"Controls",
                     pt?L"Sistema":es?L"Sistema":L"System",pt?L"Salvamentos":es?L"Guardados":L"Saves"};
@@ -1613,6 +1631,7 @@ private:
                     }
                     rows.push_back({Kind::Choice,pt?L"Criar memory card":es?L"Crear memory card":L"Create memory card",{},std::move(kind)});
                     rows.push_back({Kind::Choice,pt?L"Copiar memory card":es?L"Copiar memory card":L"Back up memory card",{},std::move(card)});
+                    rows.push_back({Kind::Open,pt?L"Gerenciar saves":es?L"Gestionar partidas":L"Manage saves",{}, {}});
                 }
             }else if(e.pane==EngineSettingsPane::Xenia){
                 const auto& v=e.xenia;
@@ -2895,10 +2914,24 @@ private:
                 page_name=L"PS2 · ";page_name+=(pt?br:es?spanish:en)[index];
             }
         }
+        if(category==HomeGraphics&&IsPs2ManagerPane(engine)){
+            const auto locale=I18n::CurrentUiLanguage().tag;
+            const bool pt=locale.starts_with(L"pt"),es=locale.starts_with(L"es");
+            if(engine==EngineSettingsPane::Ps2ManageCards)page_name=pt?L"Memory cards":es?L"Tarjetas de memoria":L"Memory cards";
+            else if(engine==EngineSettingsPane::Ps2ManageSaves)page_name=pt?L"Salvamentos":es?L"Partidas":L"Saved games";
+            else page_name=pt?L"Excluir save?":es?L"¿Eliminar partida?":L"Delete save?";
+        }
         Type(page_name, TypeRole::HeadlineLarge, px, 122, pw, Palette::Text);
         const auto locale=I18n::CurrentUiLanguage().tag;
         const std::wstring_view busy_text=locale.starts_with(L"pt")?L"Salvando memory card…":locale.starts_with(L"es")?L"Guardando memory card…":L"Saving memory card…";
-        Type(configuration.engines.card_busy?busy_text:std::wstring_view{Tr(page_about)}, TypeRole::Body, px, 176, pw, Palette::TextSecondary);
+        std::wstring manager_hint;
+        if(IsPs2ManagerPane(engine)){
+            const bool pt=locale.starts_with(L"pt"),es=locale.starts_with(L"es");
+            if(engine==EngineSettingsPane::Ps2ManageCards)manager_hint=pt?L"Selecione um cartão PS2":es?L"Selecciona una tarjeta PS2":L"Select a PS2 card";
+            else if(engine==EngineSettingsPane::Ps2ConfirmDelete)manager_hint=pt?L"Um backup será criado automaticamente.":es?L"Se creará una copia automáticamente.":L"A backup will be created automatically.";
+            else try{manager_hint=winrt::to_hstring(configuration.engines.manage_card).c_str();}catch(...){}
+        }
+        Type(configuration.engines.card_busy?busy_text:manager_hint.empty()?std::wstring_view{Tr(page_about)}:std::wstring_view{manager_hint}, TypeRole::Body, px, 176, pw, Palette::TextSecondary);
         const auto rows = SettingsRows(view, category);
         if (rows.empty()) return;
         std::size_t selected = !in_pane ? SIZE_MAX :
