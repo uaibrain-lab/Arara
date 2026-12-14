@@ -518,7 +518,7 @@ bool LibrarySession::PressConfiguration(float x, float y) {
             else if (system_page.open) system_page.selected = target.index;
             else if (graphics_page.open) graphics_page.cursor.selected = target.index;
             else if(configuration.engines.pane!=EngineSettingsPane::Closed){
-                if(target.index>=EngineSettingsCount(configuration.engines.pane))return true;
+                if(target.index>=EngineSettingsCount(configuration.engines))return true;
                 configuration.engines.row=target.index;
             }
             else if (configuration.files) configuration.selected = target.index;
