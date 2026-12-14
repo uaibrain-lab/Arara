@@ -217,8 +217,7 @@ inline std::string ReplacePs2CardWithImportedSaves(const std::filesystem::path& 
     if(!Ps2SaveDelete::HasCleanJournal(edited))return "ps2_card_journal";
     if(original==edited)return {};
     if(Ps2CardRevision(original)!=revision)return "ps2_card_changed";
-    const auto after=Ps2SaveDelete::Inspect(edited);
-    if(!after.error.empty())return after.error;
+    if(auto error=Ps2SaveDelete::VerifyImportedSaves(original,edited);!error.empty())return error;
     const bool blank=std::all_of(original.begin(),original.end(),[](auto byte){return byte==255;});
     if(!blank){
         if(!Ps2SaveDelete::HasCleanJournal(original))return "ps2_card_journal";
@@ -237,14 +236,7 @@ inline std::string ReplacePs2CardWithImportedSaves(const std::filesystem::path& 
             if(last>original.size()||!std::equal(original.begin()+first,original.begin()+last,edited.begin()+first))
                 return "ps2_card_journal";
         }
-        const auto before=Ps2SaveDelete::Inspect(original);
-        if(!before.error.empty())return before.error;
-        if(after.saves.size()<=before.saves.size())return "ps2_save_format";
-        for(const auto& save:before.records){
-            const auto it=std::find_if(after.records.begin(),after.records.end(),[&](const auto& record){return record.id==save.id&&record.bytes==save.bytes;});
-            if(it==after.records.end())return "ps2_save_format";
-        }
-    }else if(after.saves.empty())return "ps2_save_format";
+    }
     if(stop.stop_requested())return "interrupted";
     const auto tmp=backups/(L".edit-"+std::to_wstring(stamp)+L".tmp");
     if(!WritePs2CardImageNew(backup,original))return "disk";

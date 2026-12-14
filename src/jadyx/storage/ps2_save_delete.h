@@ -192,6 +192,47 @@ public:
         const auto erased=[&](U32 value){return value==End||((sb[337]&0x10)&&value==0);};
         return erased(read32(sb+page))&&erased(read32(sb+page+stride));
     }
+    // Import only adds save directories. Existing root entries, allocation
+    // chains and their actual bytes must remain unchanged, not just names/sizes.
+    // Read every claimed cluster in the candidate to validate payload ECC too.
+    static std::string VerifyImportedSaves(std::vector<Byte>& original,std::vector<Byte>& edited){
+        try{
+            require(original.size()==edited.size(),"ps2_card_format");
+            require(HasCleanJournal(edited),"ps2_card_journal");
+            Ps2SaveDelete after(edited,{});
+            for(U32 n=0;n<after.usable;++n)if(after.owners[n])after.read(after.offset+n);
+            require(!after.names.empty(),"ps2_save_format");
+            if(std::all_of(original.begin(),original.end(),[](Byte n){return n==255;}))return {};
+            require(HasCleanJournal(original),"ps2_card_journal");
+            Ps2SaveDelete before(original,{});
+            require(before.offset==after.offset&&before.usable==after.usable&&before.stride==after.stride&&
+                    before.clusters==after.clusters,"ps2_card_format");
+            require(after.names.size()>before.names.size(),"ps2_save_format");
+            require(after.root_chain.size()>=before.root_chain.size()&&
+                    std::equal(before.root_chain.begin(),before.root_chain.end(),after.root_chain.begin()),"ps2_card_fat");
+            require(after.root_data.size()>=before.root_data.size(),"ps2_card_fat");
+            // The root dot length alone can change when new slots are appended.
+            require(std::equal(before.root_data.begin(),before.root_data.begin()+4,after.root_data.begin())&&
+                    std::equal(before.root_data.begin()+8,before.root_data.begin()+1024,after.root_data.begin()+8),"ps2_card_fat");
+            for(std::size_t at=1024;at<before.root_data.size();at+=512){
+                const auto* old=before.root_data.data()+at;
+                if(live(old))require(std::equal(old,old+512,after.root_data.data()+at),"ps2_save_preservation");
+            }
+            for(std::size_t at=1024;at<after.root_data.size();at+=512){
+                const auto* now=after.root_data.data()+at;
+                if(live(now)&&(at>=before.root_data.size()||!live(before.root_data.data()+at)))
+                    require(dir(now),"ps2_save_format");
+            }
+            std::vector<bool> root(before.usable);
+            for(auto n:before.root_chain)root[n]=true;
+            for(U32 n=0;n<before.usable;++n){
+                if(!before.owners[n]||root[n])continue;
+                require(after.owners[n]&&before.get(n)==after.get(n),"ps2_save_preservation");
+                require(before.read(before.offset+n)==after.read(after.offset+n),"ps2_save_preservation");
+            }
+            return {};
+        }catch(const Failure& e){return e.reason;}
+    }
     static Result Inspect(std::vector<Byte>& image,bool icons=false){
         try{Ps2SaveDelete fs(image,{},icons);return {{},std::move(fs.names),0,std::move(fs.records)};}
         catch(const Failure& e){return {e.reason,{},0};}
