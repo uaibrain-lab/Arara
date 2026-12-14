@@ -376,6 +376,7 @@ private:
     std::future<bool> ps2_storage_task;
     // Global card operation owns no session references; future joins on destruction.
     std::future<bool> global_ps2_card_task;
+    std::shared_ptr<Ps2SaveManagerResult> global_ps2_save_result;
     std::jthread validation_worker;
     std::string selected_path;
     bool resize = false, window_closed = false;
