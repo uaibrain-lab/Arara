@@ -29,6 +29,7 @@
 #include <winrt/Windows.Networking.Connectivity.h>
 #include <winrt/Windows.Storage.h>
 #include "jadyx/storage/ps2_import.h"
+#include "jadyx/storage/ps2_card_export.h"
 
 namespace Jadyx {
 namespace {
@@ -450,6 +451,9 @@ struct NetworkPortal::Impl {
     std::string update_ticket;
     Clock::time_point update_ticket_until{};
     bool imports_available{},system_supported{};
+    std::filesystem::path ps2_cards_root;
+    bool ps2_export_available{}; // guarded by admission
+    std::atomic<bool> ps2_export_active{};
     std::mutex lifecycle;
     mutable std::mutex mutex;
     PortalStatus status;
@@ -470,6 +474,7 @@ struct NetworkPortal::Impl {
 
     /// Excludes both resumable uploads, or neither. Caller holds `admission`.
     bool BlockUploads() {
+        if(ps2_export_active.load(std::memory_order_acquire))return false;
         if (upload && !upload->BlockForLocalOperation()) return false;
         if (content && !content->BlockForLocalOperation()) {
             if (upload) upload->SetAvailable(imports_available);
@@ -605,6 +610,7 @@ struct NetworkPortal::Impl {
             Reply(response, 200, {{"running", true}, {"page", PortalWeb::PageVersion()}, {"stage", upload ? "nsp" : "connection-test"},
                 {"uploads", bool(upload)}, {"transfer", upload ? UploadJson(upload->Snapshot()) : Json::object()},
                 {"library", bool(library.games)}, {"amiibo", bool(amiibo.list)},
+                {"ps2_card_export",!ps2_cards_root.empty()}, {"ps2_card_export_busy",ps2_export_active.load()},
                 {"nextendo", nextendo.sign_in_url ? !nextendo.sign_in_url().empty() : false},
                 {"content", content ? UploadJson(content->Snapshot()) : Json::object()},
                 {"install", InstallJson()},
@@ -667,6 +673,7 @@ struct NetworkPortal::Impl {
         UploadRoutes("/api/v1/uploads", upload.get(), content.get());
         UploadRoutes("/api/v1/content/uploads", content.get(), upload.get());
         LibraryRoutes();
+        Ps2CardRoutes();
         AmiiboRoutes();
         NextendoRoutes();
         SystemRoutes();
@@ -789,6 +796,66 @@ struct NetworkPortal::Impl {
                 [reader](std::size_t offset, std::size_t length, httplib::DataSink& sink) {
                     return reader->Send(offset, length, sink);
                 });
+        });
+    }
+
+    void Ps2CardRoutes(){
+        // Both endpoints pass the existing Host/Origin and Bearer checks.
+        // Re-check under the session lock to reject a request admitted before re-pairing.
+        const auto authorized=[this](const httplib::Request& req){
+            std::lock_guard lock{mutex};
+            return status.running&&!session.empty()&&req.get_header_value_count("Authorization")==1&&
+                EqualSecret(req.get_header_value("Authorization"),"Bearer "+session);
+        };
+        server->Get("/api/v1/ps2/cards",[this,authorized](const auto& req,auto& res){
+            if(!authorized(req)){Reply(res,401,{{"error","session"}});return;}
+            try{
+                std::lock_guard lock{admission};
+                auto list=Json::array();
+                for(const auto& card:ListPs2ExportCards(ps2_cards_root))
+                    list.push_back({{"name",card.name},{"bytes",card.size}});
+                Reply(res,200,{{"cards",std::move(list)}});
+            }catch(...){Reply(res,500,{{"error","disk"}});}
+        });
+        server->Get("/api/v1/ps2/cards/file",[this,authorized](const auto& req,auto& res){
+            std::shared_ptr<Ps2CardReader> reader;
+            try{
+                std::lock_guard lock{admission};
+                if(!authorized(req)){Reply(res,401,{{"error","session"}});return;}
+                if(req.get_param_value_count("name")!=1){Reply(res,400,{{"error","file"}});return;}
+                if(!ps2_export_available||ps2_export_active.load()||RemovalActive()||
+                   (system&&system->Snapshot().busy)||(upload&&upload->Snapshot().busy)||
+                   (content&&content->Snapshot().busy)){
+                    Reply(res,409,{{"error","busy"}});return;
+                }
+                reader=OpenPs2ExportCard(ps2_cards_root,req.get_param_value("name"));
+                if(!reader){Reply(res,404,{{"error","file"}});return;}
+                if(!system||system->BlockForLocalOperation()){
+                    if(!BlockUploads()){
+                        if(system)system->SetAvailable(imports_available);
+                        Reply(res,409,{{"error","busy"}});return;
+                    }
+                }else{Reply(res,409,{{"error","busy"}});return;}
+                ps2_export_active.store(true,std::memory_order_release);
+                reader->active=&ps2_export_active;
+                res.set_header("Content-Disposition","attachment; filename=\"memory-card.ps2\"");
+                res.set_content_provider(reader->size,"application/octet-stream",
+                    [reader](std::size_t offset,std::size_t length,httplib::DataSink& sink){
+                        std::lock_guard io{reader->io};
+                        if(offset>reader->size||length>reader->size-offset)return false;
+                        LARGE_INTEGER pos{};pos.QuadPart=static_cast<LONGLONG>(offset);
+                        if(!SetFilePointerEx(reader->handle,pos,nullptr,FILE_BEGIN))return false;
+                        std::array<char,65536> buffer{};
+                        while(length){
+                            const auto count=static_cast<DWORD>(std::min(length,buffer.size()));
+                            DWORD received{};
+                            if(!ReadFile(reader->handle,buffer.data(),count,&received,nullptr)||received!=count||
+                               !sink.write(buffer.data(),count))return false;
+                            length-=count;
+                        }
+                        return true;
+                    });
+            }catch(...){Reply(res,500,{{"error","disk"}});}
         });
     }
 
@@ -1148,6 +1215,9 @@ NetworkPortal::NetworkPortal(std::filesystem::path games,SystemImportBackend bac
     if (!games.empty()) {
         try {
             impl->system_supported=bool(backend.inspect);
+            try {const auto local=winrt::Windows::Storage::ApplicationData::Current().LocalFolder().Path();
+                impl->ps2_cards_root=std::filesystem::path{local.c_str()}/L"memcards";
+            }catch(...){}
             impl->system=std::make_unique<SystemUpload>(games.parent_path(),std::move(backend));
             const auto transfers=games.parent_path()/"jadyx/transfers/content";
             impl->content=std::make_unique<NspUpload>(games,false,transfers,true,true);
@@ -1284,7 +1354,10 @@ void NetworkPortal::SetNextendo(PortalNextendo nextendo) {
     impl->nextendo = std::move(nextendo);
 }
 void NetworkPortal::SetUploadsAvailable(bool enabled) {
-    std::lock_guard lock{impl->admission};impl->imports_available=enabled;
+    std::lock_guard lock{impl->admission};
+    impl->ps2_export_available=enabled;
+    enabled=enabled&&!impl->ps2_export_active.load(std::memory_order_acquire);
+    impl->imports_available=enabled;
     const bool removing=impl->RemovalActive();
     if(impl->system)impl->system->SetAvailable(enabled&&!removing);
     const bool idle=(!impl->system||!impl->system->Snapshot().busy)&&!removing;
@@ -1292,8 +1365,11 @@ void NetworkPortal::SetUploadsAvailable(bool enabled) {
     if(impl->content)impl->content->SetAvailable(enabled&&idle);
 }
 bool NetworkPortal::BlockForLocalOperation() {
-    std::lock_guard lock{impl->admission};if(impl->RemovalActive()||(impl->system&&!impl->system->BlockForLocalOperation()))return false;
+    std::lock_guard lock{impl->admission};
+    if(impl->ps2_export_active.load(std::memory_order_acquire)||impl->RemovalActive()||
+       (impl->system&&!impl->system->BlockForLocalOperation()))return false;
     if(!impl->BlockUploads()){if(impl->system)impl->system->SetAvailable(impl->imports_available);return false;}
+    impl->ps2_export_available=false;
     return true;
 }
 std::string NetworkPortal::FinalizeGame(const GameValidator& validate) {

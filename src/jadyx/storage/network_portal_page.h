@@ -209,7 +209,8 @@ a.pill#nx-open{color:var(--canvas);background:var(--text);border-color:transpare
 <progress id="progress" max="1" value="0"></progress><div class="stats"><p id="confirmed"></p><p id="rate"></p><p id="eta"></p><p id="queue"></p></div></div></section>
 <section class="card" id="ps2-import" hidden><div class="head"><h2 id="ps2-import-title">PlayStation 2</h2><p id="ps2-import-hint">Import your own BIOS, memory card, HDD or USB image. Existing files are never overwritten.</p></div>
 <div class="field"><label for="ps2-import-kind" id="ps2-kind-label">Type</label><select id="ps2-import-kind"><option value="ps2bios">BIOS</option><option value="ps2card">Memory card</option><option value="ps2hdd">HDD image (.raw)</option><option value="ps2usb">USB image</option></select></div>
-<label class="drop"><input id="ps2-import-file" type="file" accept=".bin,.rom"><strong id="ps2-import-pick">Choose file</strong><span class="picked" id="ps2-picked"></span></label><div class="actions"><button class="primary" id="ps2-import-send">Import</button><button id="ps2-import-pause">Pause</button><button class="danger" id="ps2-import-discard">Discard partial</button></div><p id="ps2-import-note" role="status" aria-live="polite"></p><p id="ps2-import-rate"></p><p id="ps2-import-eta"></p></section>
+<label class="drop"><input id="ps2-import-file" type="file" accept=".bin,.rom"><strong id="ps2-import-pick">Choose file</strong><span class="picked" id="ps2-picked"></span></label><div class="actions"><button class="primary" id="ps2-import-send">Import</button><button id="ps2-import-pause">Pause</button><button class="danger" id="ps2-import-discard">Discard partial</button></div><p id="ps2-import-note" role="status" aria-live="polite"></p><p id="ps2-import-rate"></p><p id="ps2-import-eta"></p>
+<div class="panel" id="ps2-export-pane" hidden><h3 id="ps2-export-title">Memory cards</h3><p id="ps2-export-intro"></p><div class="field"><label for="ps2-export-card" id="ps2-export-label">Memory card</label><select id="ps2-export-card"></select></div><div class="actions"><button class="primary" id="ps2-export-send" disabled>Download</button><button id="ps2-export-refresh">Refresh</button></div><p id="ps2-export-note" role="status" aria-live="polite"></p></div></section>
 <section id="library" class="card" hidden><p id="library-note" role="status" aria-live="polite"></p>
 <div id="library-list"><div class="head-row"><div class="head"><h2 id="library-title">Your library</h2><p id="library-intro">Open a game to manage its updates, DLC and save, or to delete it.</p></div><button class="primary" id="library-add" hidden></button></div>
 <div class="grid" id="games"></div><p id="library-empty" hidden>No games yet.</p></div>
@@ -369,6 +370,9 @@ function render(){
  $('ps2-import').hidden=!session || !state.uploads;
  $('ps2-import-send').disabled=running||contentRunning||systemRunning||state.system?.busy||state.transfer?.busy||!ps2Transfer.available||(ps2Transfer.id&&ps2Transfer.phase!=='complete'&&ps2Transfer.tag!==$('ps2-import-kind').value);
  $('ps2-import-pause').disabled=$('ps2-import-discard').disabled=!ps2Own||ps2Transfer.phase==='complete';
+ $('ps2-export-pane').hidden=!session||!state.ps2_card_export;
+ $('ps2-export-send').disabled=ps2ExportBusy||!!state.ps2_card_export_busy||!$('ps2-export-card').value;
+ $('ps2-export-refresh').disabled=ps2ExportBusy;
  if(session&&!state.library&&pane==='library')pane='games';
  if(session&&!state.system_supported)systemPane='logs';
  renderLogs();
@@ -415,7 +419,7 @@ function newerPage(){
   if(!running&&!contentRunning&&!systemRunning)sessionStorage.setItem('jadyx-session',session);}catch{return false;}
  reloading=true;clearInterval(timer);location.reload();return true;
 }
-async function refresh(){const response=await api('/api/v1/status');state=await response.json();if(newerPage())return state;render();followLibrary();return state;}
+async function refresh(){const response=await api('/api/v1/status');state=await response.json();if(newerPage())return state;render();followLibrary();void refreshPs2Cards();return state;}
 async function connected(token){
  session=token;$('code').value='';$('pair').hidden=true;$('connection').textContent=words.ok;
  await refresh();if(reloading)return;clearInterval(timer);let polling=false;
@@ -1166,6 +1170,41 @@ $('ps2-import-pick').textContent=pt?'Selecionar arquivo':'Choose file';
 $('ps2-import-send').textContent=pt?'Importar':'Import';
 $('ps2-import-pause').textContent=pt?'Pausar':'Pause';
 $('ps2-import-discard').textContent=pt?'Descartar parcial':'Discard partial';
+const ps2ExportWords=pt?{title:'Memory cards',intro:'Baixe uma cópia do cartão original. Cartões em pasta não são exportados aqui.',label:'Memory card',download:'Baixar cópia',refresh:'Atualizar lista',empty:'Nenhum cartão disponível',busy:'Conclua as outras operações no console.',failed:'Não foi possível baixar o cartão.',done:'Download iniciado.'}:es?{title:'Memory cards',intro:'Descarga una copia del archivo original. Las tarjetas de carpeta no se exportan aquí.',label:'Memory card',download:'Descargar copia',refresh:'Actualizar lista',empty:'No hay tarjetas',busy:'Finaliza las otras operaciones en la consola.',failed:'No se pudo descargar la tarjeta.',done:'Descarga iniciada.'}:{title:'Memory cards',intro:'Download a copy of the original card file. Folder cards are not exported here.',label:'Memory card',download:'Download copy',refresh:'Refresh list',empty:'No cards available',busy:'Finish the other console operations.',failed:'Could not download the card.',done:'Download started.'};
+for(const [id,key] of [['ps2-export-title','title'],['ps2-export-intro','intro'],['ps2-export-label','label'],['ps2-export-send','download'],['ps2-export-refresh','refresh']])$(id).textContent=ps2ExportWords[key];
+let ps2ExportBusy=false,ps2ExportListing=false,ps2ExportSession='',ps2ExportAt=0;
+async function refreshPs2Cards(force=false){
+ if(!session||!state.ps2_card_export||ps2ExportListing||ps2ExportBusy)return;
+ if(!force&&ps2ExportSession===session&&Date.now()-ps2ExportAt<5000)return;
+ ps2ExportListing=true;const owner=session;
+ try{
+  const data=await(await api('/api/v1/ps2/cards')).json();
+  if(session!==owner)return;
+  const select=$('ps2-export-card'),previous=select.value;
+  select.replaceChildren();
+  for(const card of (data.cards||[])){
+   if(typeof card.name!=='string'||!Number.isSafeInteger(card.bytes)||card.bytes<=0)continue;
+   const option=document.createElement('option');option.value=card.name;option.textContent=card.name+' · '+size(card.bytes);select.append(option);
+  }
+  if(!select.options.length){const option=document.createElement('option');option.value='';option.textContent=ps2ExportWords.empty;select.append(option);}
+  else if(Array.from(select.options).some(o=>o.value===previous))select.value=previous;
+  ps2ExportSession=owner;ps2ExportAt=Date.now();
+ }catch{if(force)$('ps2-export-note').textContent=ps2ExportWords.failed;}
+ finally{ps2ExportListing=false;render();}
+}
+$('ps2-export-refresh').addEventListener('click',()=>refreshPs2Cards(true));
+$('ps2-export-card').addEventListener('change',render);
+$('ps2-export-send').addEventListener('click',async()=>{
+ const name=$('ps2-export-card').value;if(!name||ps2ExportBusy)return;
+ ps2ExportBusy=true;render();$('ps2-export-note').textContent='';
+ try{
+  const blob=await(await api('/api/v1/ps2/cards/file?name='+encodeURIComponent(name))).blob();
+  const url=URL.createObjectURL(blob),link=document.createElement('a');
+  link.href=url;link.download=name;document.body.append(link);link.click();link.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),60000);$('ps2-export-note').textContent=ps2ExportWords.done;
+ }catch(error){$('ps2-export-note').textContent=error.message==='busy'?ps2ExportWords.busy:ps2ExportWords.failed;}
+ finally{ps2ExportBusy=false;render();}
+});
 const ps2Accept={ps2bios:'.bin,.rom',ps2card:'.ps2,.mcr,.mcd,.mc2,.bin',ps2hdd:'.raw',ps2usb:'.raw,.img,.bin'};
 $('ps2-import-kind').addEventListener('change',()=>{$('ps2-import-file').accept=ps2Accept[$('ps2-import-kind').value]||'';$('ps2-import-file').value='';$('ps2-picked').textContent='';render();});
 $('ps2-import-file').addEventListener('change',()=>picked('ps2-picked','ps2-import-file'));
