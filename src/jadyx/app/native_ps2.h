@@ -594,7 +594,25 @@ inline int RunNativePs2(const winrt::Windows::UI::Core::CoreWindow& window,
     // Do not start Eden or rebuild its library swapchain while PCSX2 still
     // owns GPU/CPU resources. A failed release terminates this host session.
     post_achievement(Ps2AchievementPhase::stopping);
-    if (!release()) {
+    WriteDiag("PS2: waiting for engine release, state " + std::to_string(state()));
+    // A busy provider can reject release transiently (e.g. its lifecycle lock).
+    // Keep the same owner and dispatcher alive until release is acknowledged.
+    // A faulted provider is never treated as a successful return to the library.
+    bool released = release() != 0;
+    const auto release_deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+    while (!released && !window_closed && state() != 3 &&
+           std::chrono::steady_clock::now() < release_deadline) {
+        try {
+            window.Dispatcher().ProcessEvents(CoreProcessEventsOption::ProcessAllIfPresent);
+            api->poll_ui();
+        } catch (...) {
+            WriteDiag("PS2: dispatcher failed while waiting for release");
+            break;
+        }
+        ::Sleep(16);
+        released = release() != 0;
+    }
+    if (!released) {
         post_achievement(Ps2AchievementPhase::faulted);
         ps2_faulted_achievement_lease=std::move(achievement_lease);
         WriteDiag("PS2: release failed; refusing another engine in this process");
