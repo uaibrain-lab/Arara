@@ -81,6 +81,32 @@ inline Ps2CardEditResult DeletePs2SaveFromFile(const std::filesystem::path& root
     // The original filename remains selected in every global/game profile.
     return {{},name,new_revision,changed.freed};
 }
+inline Ps2CardEditResult CopyPs2SaveBetweenFiles(const std::filesystem::path& root,
+    const std::string& source_name,const std::string& destination_name,std::string_view id,std::string_view revision){
+    namespace fs=std::filesystem;
+    if(!SafePs2CardName(source_name)||!SafePs2CardName(destination_name)||revision.size()!=64||
+       CompareStringOrdinal(fs::path(std::u8string(source_name.begin(),source_name.end())).c_str(),-1,fs::path(std::u8string(destination_name.begin(),destination_name.end())).c_str(),-1,TRUE)==CSTR_EQUAL)return {"file"};
+    auto source=OpenPs2ExportCard(root,source_name),destination=OpenPs2ExportCard(root,destination_name);
+    std::vector<std::uint8_t> from,original;
+    if(!ReadPs2CardImage(source,from)||!ReadPs2CardImage(destination,original))return {"busy"};
+    if(Ps2CardRevision(from)!=revision)return {"ps2_card_changed"};
+    auto edited=original;
+    if(auto error=Ps2SaveDelete::CopySave(from,edited,id);!error.empty())return {error};
+    const auto new_revision=Ps2CardRevision(edited);
+    if(new_revision.empty())return {"disk"};
+    const auto stamp=std::chrono::system_clock::now().time_since_epoch().count();
+    const auto backup_name=std::string("Arara-Backup-")+std::to_string(stamp)+".ps2";
+    const auto backup=root/fs::path(backup_name),temporary=root/(L".arara-card-copy-"+std::to_wstring(stamp)+L".tmp");
+    const auto target=root/fs::path(std::u8string(destination_name.begin(),destination_name.end()));
+    if(!WritePs2CardImageNew(backup,original))return {"disk"};
+    if(!WritePs2CardImageNew(temporary,edited))return {"disk",backup_name};
+    destination.reset();
+    if(!ReplaceFileFromAppW(target.c_str(),temporary.c_str(),nullptr,0,nullptr,nullptr)){
+        std::error_code ec;if(!fs::exists(target,ec)&&!ec)CopyFileFromAppW(backup.c_str(),target.c_str(),TRUE);
+        DeleteFileFromAppW(temporary.c_str());return {"disk",backup_name};
+    }
+    return {{},backup_name,new_revision,0};
+}
 inline std::string Ps2FolderRevision(std::string_view zip){
     return Ps2CardRevision({reinterpret_cast<const std::uint8_t*>(zip.data()),zip.size()});
 }
