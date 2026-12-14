@@ -16,7 +16,7 @@ namespace Jadyx {
 // No WinRT or emulator state: the console and portal can share this implementation.
 class Ps2SaveDelete {
 public:
-    struct Record {std::string id, title_sjis;std::size_t bytes{};std::vector<std::uint32_t> icon;std::vector<std::uint8_t> icon_model;};
+    struct Record {std::string id, title_sjis;std::size_t bytes{};std::vector<std::uint32_t> icon;std::vector<std::uint8_t> icon_model,delete_model,copy_model;};
 private:
     using Byte=std::uint8_t;
     using U32=std::uint32_t;
@@ -130,20 +130,32 @@ private:
                                 const auto* last=std::find(first,first+68,Byte(0));
                                 rec.title_sjis.assign(reinterpret_cast<const char*>(first),last-first);
                                 if(render_icons&&icon_budget&&read32(icon+4)>=324){
-                                    const auto* a=payload.data()+260;const auto* z=std::find(a,a+64,Byte(0));
-                                    const std::string model(reinterpret_cast<const char*>(a),z-a);
-                                    for(std::size_t k=2;k<child.size()/512;++k){
-                                        const auto* e=child.data()+k*512;const auto length=read32(e+4);
-                                        if(!file(e)||name(e)!=model||!length||length>2*1024*1024)continue;
-                                        std::vector<Byte> raw;raw.reserve(length);auto cluster=read32(e+16);
-                                        for(std::size_t left=length;left;){
-                                            const auto block=read(offset+cluster);const auto take=std::min<std::size_t>(left,1024);
-                                            raw.insert(raw.end(),block.begin(),block.begin()+take);left-=take;
-                                            if(left)cluster=get(cluster)&Free;
+                                    auto load_model=[&](unsigned field){
+                                        if(read32(icon+4)<field+64)return std::vector<Byte>{};
+                                        const auto* a=payload.data()+field;const auto* z=std::find(a,a+64,Byte(0));
+                                        const std::string model(reinterpret_cast<const char*>(a),z-a);
+                                        for(std::size_t k=2;k<child.size()/512;++k){
+                                            const auto* e=child.data()+k*512;const auto length=read32(e+4);
+                                            if(!file(e)||name(e)!=model||!length||length>2*1024*1024)continue;
+                                            std::vector<Byte> raw;raw.reserve(length);auto cluster=read32(e+16);
+                                            for(std::size_t left=length;left;){
+                                                const auto block=read(offset+cluster);const auto take=std::min<std::size_t>(left,1024);
+                                                raw.insert(raw.end(),block.begin(),block.begin()+take);left-=take;
+                                                if(left)cluster=get(cluster)&Free;
+                                            }
+                                            return raw;
                                         }
-                                        --icon_budget;rec.icon=RenderPs2SaveIcon(raw);
-                                        if(!rec.icon.empty()&&raw.size()<=model_budget&&Ps2IconLoopSeconds(raw)>0){model_budget-=raw.size();rec.icon_model=std::move(raw);}break;
-                                    }
+                                        return std::vector<Byte>{};
+                                    };
+                                    auto raw=load_model(260);--icon_budget;rec.icon=RenderPs2SaveIcon(raw);
+                                    if(!rec.icon.empty()&&raw.size()<=model_budget&&Ps2IconLoopSeconds(raw)>0){model_budget-=raw.size();rec.icon_model=std::move(raw);}
+                                    auto operation_model=[&](unsigned field){
+                                        if(model_budget==0)return std::vector<Byte>{};
+                                        auto model=load_model(field);
+                                        if(model.size()>model_budget||model.empty()||RenderPs2SaveIcon(model).empty())return std::vector<Byte>{};
+                                        model_budget-=model.size();return model;
+                                    };
+                                    rec.delete_model=operation_model(388);rec.copy_model=operation_model(324);
                                 }
                             }
                         }catch(const Failure&){}
