@@ -44,7 +44,7 @@ def _validate_x64_dll(path: Path) -> None:
 
 _REQUIRED_EXPORTS = frozenset("uaibrain_ps2_core_" + name + "_v2" for name in (
     "api", "session_state", "release", "menu_submit", "menu_result",
-    "menu_paused", "menu_overlay", "menu_disc", "menu_exit_save", "menu_adjusted_value",
+    "menu_paused", "menu_overlay", "menu_disc", "menu_exit_save", "menu_adjusted_value", "disc_serial",
     "create_hdd", "create_card", "backup_card", "audio_options",
     "usb_subtypes", "usb_options", "usb_binding",
 )) | {"uaibrain_ps2_core_bind_achievement_memory_v1"}
