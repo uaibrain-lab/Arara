@@ -166,6 +166,7 @@ std::optional<std::string> LibrarySession::Run() {
         PollDsu();
         const bool top_level = !settings && !system_page.open && !graphics_page.open && !configuration.files && !configuration.busy &&
                                !picker && !validation.valid() && !game_options.open && !missing_content;
+        if(!HandleHeaderNavigation(now)){
         HandlePressedTab(top_level);
         HandleTabBumpers(top_level);
         if (HandleSystemPage(now)) return launch;
@@ -210,6 +211,7 @@ std::optional<std::string> LibrarySession::Run() {
         if (settings) HandleControllerPanel();
         else HandleNavigation();
         HandlePin(on_game);
+        } else {FinishScan();}
         SaveControllerChoices(now);
         if (actions & Refresh && !loading && !picker && !validation.valid()) StartScan();
         MergeMetadata();

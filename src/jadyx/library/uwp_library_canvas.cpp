@@ -308,6 +308,7 @@ public:
             else if (view.system.update.notice && view.system.update.release) DrawUpdateNotice(*view.system.update.release);
         }
         if (!view.game_options.game) management_collapse.Snap(0);
+        if(view.profile_menu&&!management&&!view.missing_content&&!configuration.network_screen&&!configuration.confirm_import&&!view.system.name_editor&&!view.controller_panel)DrawProfilePopover();
         if (view.missing_content) Content::DrawMissingContent(*this);
         // Use time already spent scanning; never sleep or postpone a ready library.
         if (view.loading && intro_active && view.tab == LibraryTab::Home &&
@@ -603,8 +604,7 @@ private:
     /// The Online tab's mark, so the room is not forgotten on the other tabs: a green dot that
     /// breathes beside its label while the console is in a room, white and blinking while it joins,
     /// amber when the room dropped it.
-    void DrawOnlineMark(const LibraryView& view, const std::vector<std::wstring_view>& tabs, float left,
-                        Tween::Clock::time_point now) {
+    void DrawOnlineMark(const LibraryView& view, float cx, Tween::Clock::time_point now) {
         constexpr unsigned Live = 0x5ad08a;
         const auto& status = view.online.status;
         // In an Eden room, or on Nextendo with the account ready: the same live dot.
@@ -614,11 +614,7 @@ private:
                                                                      status.failure == Online::Failure::Kicked);
         online_pulse = joined || joining;
         if (!joined && !joining && !dropped) return;
-        const auto index = static_cast<std::size_t>(LibraryLayout::LibraryTab::Online);
-        float x = left + SegmentInset;
-        for (std::size_t i = 0; i < index; ++i) x += MeasureType(tabs[i], TypeRole::LabelLarge) + 2 * SegmentPad;
-        const float label = MeasureType(tabs[index], TypeRole::LabelLarge);
-        const float cx = x + SegmentPad + label + 8, cy = LibraryLayout::HeaderTop + LibraryLayout::HeaderButtonHeight / 2;
+        const float cy = LibraryLayout::HeaderTop + 10;
         const float seconds = std::chrono::duration<float>(now - ambient_epoch).count();
         constexpr float r = 3.5f;
         if (joined) {
@@ -634,102 +630,83 @@ private:
             Round(cx - r, cy - r, 2 * r, 2 * r, r, Palette::Warning);
         }
     }
-    /// The wordmark; the tabs in the middle; the controller, the time and the user at the right.
+    /// Local player identity, fixed centred navigation, independent device status.
     void DrawHeader(const LibraryView& view, Tween::Clock::time_point now) {
         using namespace LibraryLayout;
-        if (!jadyx_logo_tried) {
-            jadyx_logo_tried = true;
-            jadyx_logo = LoadAssetBitmap(L"JadyxLogo.png");
+        const std::wstring_view name=view.system.settings.user_name.empty()?
+            std::wstring_view{DefaultUserName}:std::wstring_view{view.system.settings.user_name};
+        constexpr float width=4*112.f,left=(1280-width)/2,profile_width=280;
+        const float middle=HeaderTop+HeaderButtonHeight/2;
+        const bool pf=view.header_focus&&*view.header_focus==0;
+        if(pf||view.profile_menu){
+            Round(Margin-8,HeaderTop-4,profile_width,HeaderButtonHeight+8,14,Palette::RowActive);
+            FocusGlow(Margin-8,HeaderTop-4,profile_width,HeaderButtonHeight+8,14,1);
         }
-        const std::vector<std::wstring_view> tabs{Tr(T::TabHome), Tr(T::TabLibrary), Tr(T::Online), Tr(T::TabSettings)};
-        const float width = SegmentedWidth(tabs);
-        const float left = (1280 - width) / 2;
-        // Leave room for the largest navigation bumper before the tabs in every locale.
-        const float brand_end = Margin + MeasureType(L"A R A R A", TypeRole::HeadlineSmall) + 36.0f;
-        const bool show_symbol = jadyx_logo && brand_end + BadgeWidth(L"LB") + 22 <= left;
-        const float mark_x = Margin + (show_symbol ? 36.0f : 0.0f);
-        if (show_symbol) {
-            const float elapsed = startup_intro ?
-                std::chrono::duration<float>(now - *startup_intro).count() : 1.0f;
-            const float p = std::clamp(elapsed / 0.7f, 0.0f, 1.0f);
-            const float ease = 1 - (1 - p) * (1 - p) * (1 - p);
-            target->DrawBitmap(jadyx_logo.Get(), D2D1::RectF(Margin, HeaderTop + 1, Margin + 32, HeaderTop + 33),
-                               ease, D2D1_INTERPOLATION_MODE_LINEAR);
-        }
-        Type(L"A R A R A", TypeRole::HeadlineSmall, mark_x, HeaderTop + 6, 200, Palette::Text);
-        const float mark = mark_x + MeasureType(L"A R A R A", TypeRole::HeadlineSmall) + 14;
-
-        // The tabs, with the bumpers that switch them at their ends.
-        const auto active = static_cast<std::size_t>(view.tab);
-        if (header_shown) tab_slide.Set(static_cast<float>(active), now);
+        // Legacy local name is the fallback until the universal Store is connected.
+        // Never substitute the Nextendo account or display its photo as local identity.
+        Round(Margin,middle-19,38,38,19,Palette::Graphite);
+        Outline(Margin+.5f,middle-18.5f,37,37,18.5f,0xffffff,.24f);
+        Type(Upper(name.substr(0,1)),TypeRole::BodyLarge,Margin,middle-13,38,Palette::Text,1,TextAlign::Center);
+        Type(name,TypeRole::BodyLarge,Margin+50,middle-13,198,Palette::Text);
+        // Chevron points down: the profile opens a menu, not a navigation tab.
+        const float ax=Margin+256,ay=middle;
+        Round(ax-4,ay-1,8,2,1,Palette::TextSecondary);
+        Round(ax-1,ay+2,2,2,1,Palette::TextSecondary);
+        AddHit(Margin-8,HeaderTop-4,profile_width,HeaderButtonHeight+8,LibraryHit::Profile);
+        const std::array<std::wstring_view,4> tabs{Tr(T::TabHome),Tr(T::TabLibrary),Tr(T::Online),Tr(T::TabSettings)};
+        constexpr std::array nav_icons{UiIcon::Home,UiIcon::Library,UiIcon::Globe,UiIcon::Settings};
+        const auto active=static_cast<std::size_t>(view.tab);
+        if(header_shown)tab_slide.Set(static_cast<float>(active),now);
         else tab_slide.Snap(static_cast<float>(active));
-        header_shown = true;
-        Segmented(tabs, left, HeaderTop, HeaderButtonHeight, tab_slide.Value(now), active, false, LibraryHit::Tab);
-        DrawOnlineMark(view, tabs, left, now);
-        const float middle = HeaderTop + HeaderButtonHeight / 2;
-        const bool keyboard = prompt_family == PromptFamily::Keyboard;
-        const bool nintendo = prompt_family == PromptFamily::Nintendo;
-        const std::wstring_view previous = keyboard ? L"Q" : nintendo ? L"L" : L"LB";
-        const std::wstring_view next = keyboard ? L"E" : nintendo ? L"R" : L"RB";
-        // Keep the platform label out of the tab/badge hit area in longer locales.
-        const bool main_tabs = !view.game_options.game && !view.game_options.content;
-        const float platform_room = left - mark - (main_tabs ? BadgeWidth(previous) + 22 : 12);
-        const std::wstring_view platform = view.panel.xbox ? L"SERIES X|S" : L"PC";
-        if (platform_room >= MeasureType(platform, TypeRole::Caps) + 4)
-            Type(platform, TypeRole::Caps, mark, HeaderTop + 13, platform_room, Palette::TextSecondary);
-        // On a management page bumpers belong to its categories, as in the reference.
-        if (main_tabs) {
-            Badge(previous, left - 10 - BadgeWidth(previous) / 2, middle, Palette::TextSecondary);
-            Badge(next, left + width + 10 + BadgeWidth(next) / 2, middle, Palette::TextSecondary);
+        header_shown=true;
+        const float mark_x=left+112*tab_slide.Value(now);
+        Round(mark_x+9,HeaderTop-7,94,54,14,Palette::RowActive);
+        Round(mark_x+44,HeaderTop+44,24,3,1.5f,Palette::Accent);
+        for(std::size_t k=0;k<tabs.size();++k){
+            const float x=left+112*k;
+            const bool focused=view.header_focus&&*view.header_focus==k+1;
+            if(focused)FocusGlow(x+9,HeaderTop-7,94,54,14,1);
+            const auto color=(k==active||focused)?Palette::Text:Palette::TextSecondary;
+            Icon(nav_icons[k],x+44,HeaderTop-2,color,24);
+            Type(tabs[k],TypeRole::LabelLarge,x+2,HeaderTop+23,108,color,1,TextAlign::Center);
+            AddHit(x+4,HeaderTop-7,104,54,LibraryHit::Tab,k);
         }
-        // Right to left: the user, a hairline, the time and the controller (pressing it opens its panel).
-        // On Nextendo with an account the user is that account: its name and picture.
-        const auto& nx = view.online.nx;
-        const bool nextendo_user = nx.preferences.use_nextendo && NextendoSignedIn(nx) &&
-                                   !(nx.view.display_name.empty() && nx.view.username.empty());
-        const std::wstring nextendo_name =
-            nextendo_user ? OnlineWiden(!nx.view.display_name.empty() ? nx.view.display_name : nx.view.username)
-                          : std::wstring{};
-        const std::wstring_view name = nextendo_user                              ? std::wstring_view{nextendo_name}
-                                       : view.system.settings.user_name.empty() ? DefaultUserName
-                                                                                : std::wstring_view{view.system.settings.user_name};
-        SYSTEMTIME time_of_day{};
-        GetLocalTime(&time_of_day);
-        const auto clock = FormatClock(time_of_day.wHour, time_of_day.wMinute, view.system.settings.clock_24h);
-        const float clock_width = MeasureType(clock, TypeRole::LabelLarge) + 2;
-        const float reserved = 40 + 16 + 16 + clock_width + 16 + PadWidth +
-                               (view.battery.known ? BatteryWidth + 8 : 0);
-        const float tab_end = left + width + (main_tabs ? BadgeWidth(next) + 22 : 12);
-        const float name_budget = std::max(0.0f, 1280 - Margin - reserved - tab_end);
-        const float name_width = std::min({MeasureType(name, TypeRole::LabelLarge) + 2, 150.0f, name_budget});
-        float right = 1280 - Margin - name_width;
-        if (name_width >= 20)
-            Type(name, TypeRole::LabelLarge, right, middle - 10, name_width, Palette::Text);
-        right -= 10 + 30;
-        if (auto* picture = nextendo_user ? AvatarBitmap(nx.avatar) : nullptr) {
-            const bool live = nx.view.phase == Network::Nextendo::Phase::Ready;
-            RoundPicture(picture, right, middle - 15, 30);
-            Outline(right + 0.5f, middle - 14.5f, 29, 29, 14.5f, live ? NextendoLive : 0xffffff, live ? 0.9f : 0.2f);
-        } else {
-            Round(right, middle - 15, 30, 30, 15, Palette::Graphite);
-            Outline(right + 0.5f, middle - 14.5f, 29, 29, 14.5f, 0xffffff, 0.2f);
-            Type(Upper(name.substr(0, 1)), TypeRole::LabelLarge, right, middle - 10, 30, Palette::Text, 1,
-                 TextAlign::Center);
+        DrawOnlineMark(view,left+2*112+78,now);
+        const bool main_tabs=!view.game_options.game&&!view.game_options.content;
+        if(main_tabs){
+            const bool keyboard=prompt_family==PromptFamily::Keyboard,nintendo=prompt_family==PromptFamily::Nintendo;
+            const std::wstring_view previous=keyboard?L"Q":nintendo?L"L":L"LB";
+            const std::wstring_view next=keyboard?L"E":nintendo?L"R":L"RB";
+            Badge(previous,left-16-BadgeWidth(previous)/2,middle,Palette::TextSecondary);
+            Badge(next,left+width+16+BadgeWidth(next)/2,middle,Palette::TextSecondary);
         }
-        right -= 16;
-        Round(right, middle - 11, 1, 22, 0, 0xffffff, 0.18f);
-        right -= 16 + clock_width;
-        Type(clock, TypeRole::LabelLarge, right, middle - 10, clock_width, Palette::Text);
-        const float status_right = right - 16;
-        if (view.battery.known) {
-            right -= 16 + BatteryWidth;
-            DrawBattery(view.battery, right, middle);
-            right += 8; // The battery sits close to its controller.
+        SYSTEMTIME time_of_day{};GetLocalTime(&time_of_day);
+        const auto clock=FormatClock(time_of_day.wHour,time_of_day.wMinute,view.system.settings.clock_24h);
+        const float clock_width=MeasureType(clock,TypeRole::LabelLarge)+2;
+        float right=1280-Margin-clock_width;
+        Type(clock,TypeRole::LabelLarge,right,middle-10,clock_width,Palette::Text);
+        const float status_right=right-16;
+        if(view.battery.known){
+            right-=16+BatteryWidth;
+            DrawBattery(view.battery,right,middle);
+            right+=8;
         }
-        right -= 16 + PadWidth;
-        const bool connected = view.panel.xbox || !view.panel.devices.empty();
-        DrawPadGlyph(right, middle, connected ? Palette::Text : Palette::TextSecondary, connected ? 1.0f : 0.7f);
-        AddHit(right - 6, HeaderTop, status_right - right + 12, HeaderButtonHeight, LibraryHit::Controller);
+        right-=16+PadWidth;
+        const bool connected=view.panel.xbox||!view.panel.devices.empty();
+        DrawPadGlyph(right,middle,connected?Palette::Text:Palette::TextSecondary,connected?1.f:.7f);
+        AddHit(right-6,HeaderTop,status_right-right+12,HeaderButtonHeight,LibraryHit::Controller);
+    }
+    void DrawProfilePopover(){
+        const auto lang=I18n::CurrentUiLanguage().tag;
+        const bool pt=lang.starts_with(L"pt"),es=lang.starts_with(L"es");
+        // Only show a route that is already functional. The other four routes
+        // will be populated by the real universal profile/achievements host.
+        const float x=LibraryLayout::Margin-8,y=88;
+        Card(x,y,284,80,14);
+        SelectionCard(x+8,y+8,268,64,true,10);
+        Icon(UiIcon::User,x+22,y+27,Palette::Text,24);
+        Type(pt?L"Editar perfil":es?L"Editar perfil":L"Edit profile",TypeRole::BodyLarge,x+58,y+25,198,Palette::Text);
+        AddHit(x+8,y+8,268,64,LibraryHit::ProfileEdit);
     }
     /// The header's controller: an Xbox pad's silhouette, drawn as a line icon in a 32x22 box.
     static constexpr float PadWidth = 30;

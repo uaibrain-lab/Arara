@@ -103,6 +103,7 @@ void LibrarySession::HandlePicker() {
 
     // Switching tabs: the bumpers (Q/E) at the top level, or a press on the header.
 void LibrarySession::SwitchTab(LibraryTab to) {
+    header_focus.reset();profile_menu=false;
     if (to == tab) return;
     if (tab == LibraryTab::Online) {
         online_page.open = false;
@@ -152,6 +153,62 @@ void LibrarySession::SwitchTab(LibraryTab to) {
     dirty = true;
 }
 
+bool LibrarySession::HeaderAvailable() const {
+    return !app_mode&&!loading&&!settings&&!panel.BindingEditorOpen()&&!panel.expanded&&
+        !game_options.open&&!content_session&&!missing_content&&!configuration.busy&&
+        !configuration.network_screen&&!configuration.confirm_import&&!system_page.updates_open&&
+        !system_page.name_editor&&!picker&&!validation.valid()&&!setup_future.valid()&&
+        !global_ps2_card_task.valid()&&!ps2_storage_task.valid();
+}
+bool LibrarySession::HandleHeaderNavigation(TimePoint now){
+    if(!HeaderAvailable()){
+        if(header_focus||profile_menu){header_focus.reset();profile_menu=false;dirty=true;}
+        return false;
+    }
+    if(!header_focus && !profile_menu && !pressed_tab && (actions&Up)){
+        const bool top_home=tab==LibraryTab::Home&&
+            (rail||(!LibraryLayout::RailCount(scan.entries)&&selected<LibraryLayout::Columns));
+        const bool top_library=tab==LibraryTab::Library&&filter_focus;
+        const bool top_settings=tab==LibraryTab::Settings&&configuration.open&&
+            !system_page.open&&!graphics_page.open&&!configuration.files&&
+            configuration.engines.pane==EngineSettingsPane::Closed&&configuration.selected==HomeSystem;
+        if(top_home||top_library||top_settings){
+            header_focus=static_cast<std::size_t>(tab)+1;actions=0;dirty=true;return true;
+        }
+    }
+    if(!header_focus&&!profile_menu)return false;
+    if(pressed_tab){
+        auto to=*pressed_tab;pressed_tab.reset();SwitchTab(to);actions=0;dirty=true;return true;
+    }
+    if(profile_menu){
+        if(actions&Quit){profile_menu=false;header_focus=0;}
+        else if(actions&Play){
+            // Reuse the existing persisted name editor until the Store host owns
+            // Edit profile. Do not create a parallel profile record.
+            profile_menu=false;header_focus.reset();
+            SwitchTab(LibraryTab::Settings);
+            configuration.open=true;configuration.files=false;configuration.selected=HomeSystem;
+            configuration.engines={};graphics_page.open=false;
+            system_page.open=true;system_page.stats_open=false;system_page.selected=SystemPage::UserName;
+            system_page.notice.clear();
+            ApplySystemEffect(HandleSystemInput(system_page,SystemInput::Confirm),now);
+        }
+        dirty|=actions!=0;actions=0;return true;
+    }
+    if(actions&(Quit|Down))header_focus.reset();
+    else if(actions&(PreviousTab|NextTab)){
+        const auto count=static_cast<unsigned>(LibraryTab::Count);
+        const auto next=(static_cast<unsigned>(tab)+((actions&PreviousTab)?count-1:1))%count;
+        SwitchTab(static_cast<LibraryTab>(next));header_focus=next+1;
+    }else if(actions&Left){if(*header_focus>0)--*header_focus;}
+    else if(actions&Right){if(*header_focus<static_cast<std::size_t>(LibraryTab::Count))++*header_focus;}
+    else if(actions&Play){
+        const auto index=*header_focus;
+        if(index==0)profile_menu=true;
+        else {SwitchTab(static_cast<LibraryTab>(index-1));header_focus.reset();}
+    }
+    dirty|=actions!=0;actions=0;return true;
+}
 void LibrarySession::HandlePressedTab(bool top_level) {
     if (pressed_tab) {
         // A primary tab pops idle management pages. Never interrupt an import/install.
@@ -761,7 +818,9 @@ void LibrarySession::Draw() {
                   .filter_focus = filter_focus,
                   .battery = battery,
                   .app_mode = app_mode,
-                  .app_memory_mib = app_memory_limit >> 20});
+                  .app_memory_mib = app_memory_limit >> 20,
+                  .header_focus = header_focus,
+                  .profile_menu = profile_menu});
     dirty = false;
 }
 

@@ -183,6 +183,8 @@ private:
     void HandlePicker();
     void SwitchTab(LibraryTab to);
     void HandlePressedTab(bool top_level);
+    bool HeaderAvailable() const;
+    bool HandleHeaderNavigation(TimePoint now);
     void HandleTabBumpers(bool top_level);
     bool HandleSystemPage(TimePoint now);
     void HandleGraphicsPage(TimePoint now);
@@ -341,6 +343,8 @@ private:
     size_t fill_cursor = 0;  // Next game the background fill reads into the cache.
     unsigned actions = 0;
     std::optional<LibraryTab> pressed_tab; // A tab the pointer chose.
+    std::optional<std::size_t> header_focus;
+    bool profile_menu{};
     winrt::Windows::Foundation::IAsyncOperation<StorageFolder> picker{nullptr};
     std::future<std::string> validation;
     std::future<bool> ps2_storage_task;

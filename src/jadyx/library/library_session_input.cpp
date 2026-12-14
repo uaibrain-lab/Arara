@@ -280,6 +280,13 @@ void LibrarySession::OnPointerPressed(PointerEventArgs const& e) {
     const auto scale = std::max(0.01f, std::min(width / 1280.0f, height / 720.0f));
     const float x = static_cast<float>((p.X * dpi - (width - 1280 * scale) / 2) / scale);
     const float y = static_cast<float>((p.Y * dpi - (height - 720 * scale) / 2) / scale);
+    // A click outside the open popover dismisses it without activating the content behind.
+    if(profile_menu){
+        const auto target=canvas->HitAt(x,y);
+        if(target.hit==LibraryHit::ProfileEdit)actions|=Play;
+        else {profile_menu=false;header_focus=0;actions=0;}
+        dirty=true;e.Handled(true);return;
+    }
     const bool handled = PressDialog(x, y) || PressGameOptions(x, y) || PressUpdatePage(x, y) || PressHeader(x, y) ||
                          PressOnline(x, y) || PressConfiguration(x, y) || PressKeyboardEditor(x, y) || PressPadPicker(x, y);
     if (!handled) {
@@ -390,10 +397,15 @@ bool LibrarySession::PressHeader(float x, float y) {
     if ((!settings || configuration.open) && !panel.BindingEditorOpen() && !panel.expanded && !game_options.open &&
         !missing_content && !configuration.busy) {
         const auto target = canvas->HitAt(x, y);
+        if(target.hit==LibraryHit::Profile && HeaderAvailable()){
+            header_focus=0;profile_menu=true;actions=0;dirty=true;return true;
+        }
         if (target.hit == LibraryHit::Tab) {
+            header_focus.reset();profile_menu=false;
             pressed_tab = static_cast<LibraryTab>(target.index);
             return true;
         }
+        if(header_focus){header_focus.reset();dirty=true;}
         if (target.hit == LibraryHit::Controller && !configuration.open) {
             actions |= Panel;
             return true;
@@ -688,7 +700,7 @@ void LibrarySession::UpdateControllers(TimePoint now) {
     }
     if (catalog_changed && panel.pad_picker.open) BuildPadPicker();
     const unsigned context = configuration.confirm_import ? 1001 : configuration.network_screen ? 1000 : game_options.open ? (7 + static_cast<unsigned>(game_options.selected) * 3 + static_cast<unsigned>(game_options.focus)) :
-        graphics_page.open ? 1002 : system_page.name_editor ? 6 : online_page.open ? 1003 : system_page.open ? 5 :
+        profile_menu ? 1005 : header_focus ? 1004 : graphics_page.open ? 1002 : system_page.name_editor ? 6 : online_page.open ? 1003 : system_page.open ? 5 :
         panel.BindingEditorOpen() ? 3 : panel.expanded ? 2 : settings ? 1 : configuration.open ? 4 : 0;
     if (context != navigation_context) {
         stick_navigation.Reset(); manager_dpad.Reset(); trigger_tabs.Reset(); navigation_context = context;
