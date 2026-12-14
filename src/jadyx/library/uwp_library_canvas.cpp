@@ -1546,6 +1546,19 @@ private:
                     else if(es&&e.loaded&&def.type==Ps2Value::Toggle)value=e.ps2.values[index]?L"Activado":L"Desactivado";
                     rows.push_back({Kind::Choice,std::wstring{pt?std::wstring_view{def.pt}:es?EnginePs2Rows[k].es:std::wstring_view{def.en}}, {},std::move(value)});
                 }
+            }else if(e.pane==EngineSettingsPane::Xenia){
+                const auto& v=e.xenia;
+                const std::wstring_view effect[]{L"Bilinear",L"CAS",L"FSR"};
+                const std::wstring_view names[]{
+                    pt?L"Filtro de imagem":es?L"Filtro de imagen":L"Image filter",
+                    pt?L"Nitidez":es?L"Nitidez":L"Sharpness",
+                    pt?L"Permitir recorte de tela":es?L"Permitir recorte de pantalla":L"Allow screen cropping",
+                    pt?L"Dithering":es?L"Tramado":L"Dithering"};
+                const std::array<std::wstring,XeniaDisplayRows> values{
+                    std::wstring{effect[v.effect]},std::to_wstring(v.sharpness)+L"%",
+                    std::wstring{Tr(v.overscan?T::Yes:T::No)},std::wstring{Tr(v.dither?T::Yes:T::No)}};
+                for(std::size_t k=0;k<XeniaDisplayRows;++k)
+                    rows.push_back({Kind::Choice,std::wstring{names[k]}, {},e.loaded?values[k]:L"—"});
             }else if(e.pane==EngineSettingsPane::Gow3){
                 const auto& v=e.gow3.choices;
                 const std::wstring_view names[]{pt?L"Resolução interna":es?L"Resolución interna":L"Internal resolution",
@@ -1558,6 +1571,7 @@ private:
             }else{
                 rows.push_back({Kind::Open,L"Nintendo Switch",{},L"Eden"});
                 rows.push_back({Kind::Open,L"PlayStation 2",{},L"XBSX2"});
+                rows.push_back({Kind::Open,L"Xbox 360",{},L"Xenia"});
                 rows.push_back({Kind::Open,L"God of War III",{},L""});
             }
         } else if (category == HomeGraphics) {
@@ -2717,7 +2731,7 @@ private:
                 summary = SystemRowValue(view.system, SystemPage::UserName) + L" · " +
                           SystemRowValue(view.system, SystemPage::InterfaceLanguage);
             } else if (i == HomeGraphics) {
-                summary = L"Switch · PS2 · GoW III";
+                summary = L"Switch · PS2 · Xbox 360 · GoW III";
             } else if (i == HomeControllers) {
                 const auto label = ControllerLabel(view.panel.devices, view.options.controller_id);
                 summary = view.options.controller_id.empty() ? I18n::Format(T::AutomaticValue, {label}) : label;
@@ -2799,6 +2813,7 @@ private:
         }
         const auto engine=configuration.engines.pane;
         const auto title=category==HomeGraphics && !view.graphics.open && engine==EngineSettingsPane::Ps2?std::wstring_view{L"PlayStation 2"}:
+            category==HomeGraphics && !view.graphics.open && engine==EngineSettingsPane::Xenia?std::wstring_view{L"Xbox 360"}:
             category==HomeGraphics && !view.graphics.open && engine==EngineSettingsPane::Gow3?std::wstring_view{L"God of War III"}:std::wstring_view{Tr(page_title)};
         Type(title, TypeRole::HeadlineLarge, px, 122, pw, Palette::Text);
         Type(Tr(page_about), TypeRole::Body, px, 176, pw, Palette::TextSecondary);

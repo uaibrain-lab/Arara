@@ -21,6 +21,8 @@
 #include "jadyx/library/game_library.h"
 #include "jadyx/library/play_history.h"
 #include "jadyx/storage/storage_path.h"
+#include "jadyx/storage/atomic_file.h"
+#include "jadyx/library/xenia_display_settings.h"
 #include "jadyx/settings/uwp_system_settings.h"
 #include "jadyx/storage/uwp_rom_storage.h"
 
@@ -145,15 +147,20 @@ inline int RunNativeXenia(const winrt::Windows::UI::Core::CoreWindow& window,
             if ((settings >> value) && !(settings >> trailing) &&
                 (value == 30 || value == 60)) frame_limit = value;
         }
-        // Match the embedded engine's existing display defaults; change only its FPS bit.
-        // Older ABI builds have no host overlay setter and keep their native defaults.
+        // Apply display preferences through the optional ABI before launch.
+        // Frame pacing and the user's native title settings remain independent.
+        XeniaDisplaySettings display;
+        const auto display_path=root/L"arara-display.cfg";
+        if(const auto bytes=ReadWholeFile(display_path))display=ParseXeniaDisplay(*bytes);
         const auto preferences = LoadSystemSettings();
         const bool show_fps = preferences.show_performance_stats &&
                               (OverlayMask(preferences.stats) & OverlayItem::Fps);
-        if (handle && set_display && !set_display(handle, 0, 50, show_fps ? 4u : 0u))
-            WriteDiag("Xenia: performance overlay preference not applied");
-        else if (handle && !set_display && show_fps)
-            WriteDiag("Xenia: packaged engine lacks the optional FPS control");
+        if(handle && set_display && !set_display(handle,display.effect,display.sharpness,
+                                                XeniaDisplayFlags(display,show_fps)))
+            WriteDiag("Xenia: display preferences not applied");
+        else if(handle && !set_display && (show_fps||display.effect||display.sharpness!=50||
+                                            display.overscan||display.dither))
+            WriteDiag("Xenia: packaged engine lacks the optional display control");
         const bool configured = !frame_limit ||
             (handle && set_frame_limit && set_frame_limit(handle, frame_limit) == 1);
         if (handle && !configured) WriteDiag("Xenia: requested frame limit unsupported; boot refused");

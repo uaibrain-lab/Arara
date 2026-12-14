@@ -4,6 +4,22 @@
 #include "jadyx/library/engine_settings.h"
 
 namespace Jadyx {
+inline std::filesystem::path GlobalXeniaDisplayPath(){
+    return Ps2LocalRoot()/L"xenia"/L"arara-display.cfg";
+}
+inline XeniaDisplaySettings ReadGlobalXeniaDisplay(){
+    const auto path=GlobalXeniaDisplayPath();
+    const auto bytes=ReadWholeFile(path);
+    if(!bytes&&std::filesystem::exists(path))throw std::runtime_error("Xenia display settings unreadable");
+    return ParseXeniaDisplay(bytes.value_or(""));
+}
+inline bool ChangeGlobalXeniaDisplay(XeniaDisplaySettings& result,std::size_t row,bool previous){
+    if(row>=XeniaDisplayRows)return false;
+    auto current=ReadGlobalXeniaDisplay();
+    CycleXeniaDisplay(current,row,previous);
+    if(!WriteFileAtomically(GlobalXeniaDisplayPath(),SerializeXeniaDisplay(current)))return false;
+    result=current;return true;
+}
 inline std::filesystem::path GlobalGow3SettingsPath() {
     return Ps2LocalRoot() / L"gow3" / L"user" / L"graphics.cfg";
 }
