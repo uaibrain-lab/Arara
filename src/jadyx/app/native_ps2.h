@@ -105,7 +105,7 @@ inline int RunNativePs2(const winrt::Windows::UI::Core::CoreWindow& window,
         "uaibrain_ps2_core_create_hdd_v2","uaibrain_ps2_core_create_card_v2",
         "uaibrain_ps2_core_backup_card_v2","uaibrain_ps2_core_audio_options_v2",
         "uaibrain_ps2_core_usb_subtypes_v2","uaibrain_ps2_core_usb_options_v2",
-        "uaibrain_ps2_core_usb_binding_v2"};
+        "uaibrain_ps2_core_usb_binding_v2","uaibrain_ps2_core_bind_achievement_memory_v1"};
     for(const auto* symbol:library_exports) {
         if(!GetProcAddress(module,symbol)) {
             WriteDiag(std::string("PS2: required library export missing: ")+symbol);
