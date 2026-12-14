@@ -5,13 +5,13 @@
 #include "jadyx/library/xenia_display_settings.h"
 
 namespace Jadyx {
-enum class EngineSettingsPane { Closed, List, Ps2, Xenia, Gow3, Ps2Graphics, Ps2Audio, Ps2Controls, Ps2System, Ps2Saves, Ps2ManageCards, Ps2ManageSaves, Ps2ConfirmDelete };
-struct Ps2ManagedSave {std::string id;std::wstring title;std::size_t bytes{};std::vector<std::uint32_t> icon;std::vector<std::uint8_t> icon_model;};
+enum class EngineSettingsPane { Closed, List, Ps2, Xenia, Gow3, Ps2Graphics, Ps2Audio, Ps2Controls, Ps2System, Ps2Saves, Ps2ManageCards, Ps2ManageSaves, Ps2SaveActions, Ps2CopyDestination, Ps2ConfirmDelete };
+struct Ps2ManagedSave {std::string id;std::wstring title;std::size_t bytes{};std::vector<std::uint32_t> icon;std::vector<std::uint8_t> icon_model,delete_model,copy_model;};
 inline constexpr std::size_t Ps2SaveGridColumns=5,Ps2SaveGridRows=3;
 struct Ps2SaveManagerResult {
     std::string error,revision,backup;
     std::vector<Ps2ManagedSave> saves;
-    bool deleted{};
+    bool deleted{},copied{},copy_attempt{};
 };
 struct EngineSettingsPage {
     EngineSettingsPane pane{};
@@ -21,7 +21,7 @@ struct EngineSettingsPage {
     std::vector<std::string> card_files;
     std::size_t backup_card{};
     bool card_busy{};
-    std::vector<std::string> manage_cards;
+    std::vector<std::string> manage_cards,copy_cards;
     std::string manage_card,card_revision,confirm_save;
     std::vector<Ps2ManagedSave> managed_saves;
     Ps2GraphicsSettings ps2;
@@ -155,11 +155,13 @@ inline constexpr std::size_t EngineSettingsCount(EngineSettingsPane p) {
     case EngineSettingsPane::Gow3:return Gow3GraphicsKeys.size();
     case EngineSettingsPane::Ps2Saves:return Ps2ManageCardRow+1;
     case EngineSettingsPane::Ps2ConfirmDelete:return 2;
+    case EngineSettingsPane::Ps2SaveActions:return 3;
     default:return EnginePs2Rows(p).size()+(HasPs2ImportRow(p)?1:0);}
 }
-inline bool IsPs2ManagerPane(EngineSettingsPane p){return p==EngineSettingsPane::Ps2ManageCards||p==EngineSettingsPane::Ps2ManageSaves||p==EngineSettingsPane::Ps2ConfirmDelete;}
+inline bool IsPs2ManagerPane(EngineSettingsPane p){return p==EngineSettingsPane::Ps2ManageCards||p==EngineSettingsPane::Ps2ManageSaves||p==EngineSettingsPane::Ps2SaveActions||p==EngineSettingsPane::Ps2CopyDestination||p==EngineSettingsPane::Ps2ConfirmDelete;}
 inline std::size_t EngineSettingsCount(const EngineSettingsPage& e){
     if(e.pane==EngineSettingsPane::Ps2ManageCards)return std::max<std::size_t>(1,e.manage_cards.size());
+    if(e.pane==EngineSettingsPane::Ps2CopyDestination)return std::max<std::size_t>(1,e.copy_cards.size());
     if(e.pane==EngineSettingsPane::Ps2ManageSaves)return std::max<std::size_t>(1,e.managed_saves.size());
     return EngineSettingsCount(e.pane);
 }
