@@ -961,6 +961,12 @@ struct NetworkPortal::Impl {
                         if(system)system->SetAvailable(imports_available);
                         Reply(res,409,{{"error","busy"}});return;
                     }
+                    // Folder export builds a complete in-memory ZIP under
+                    // admission; release the upload gate on success and error.
+                    struct RestoreFolderExport {Impl* owner;~RestoreFolderExport(){
+                        owner->RestoreUploads();
+                        if(owner->system)owner->system->SetAvailable(owner->imports_available);
+                    }} restore{this};
                     std::string zip;
                     const auto error=ExportPs2FolderBackup(path,zip);
                     if(!error.empty()){Reply(res,error=="busy"?409:error=="save_limit"?413:400,{{"error",error}});return;}

@@ -503,6 +503,13 @@ async function navigationScenario(language){
  save.set([1,2,3,4],2048);input.files=[{name:'test.psu',size:save.length,arrayBuffer:async()=>save.buffer}];input.listeners.change();
  await click(buttons.children[1]);assert.equal(review.hidden,false);assert.match(review.textContent,/Mcd002\.ps2/);assert.match(review.textContent,/BASLUS-99999/);assert.equal(wizard.uploads.length,0,'preview does not write');
  click(buttons.children[0]);assert.equal(review.hidden,true);assert.equal(wizard.uploads.length,0,'cancel does not write');
+ await click(buttons.children[1]);assert.equal(review.hidden,false);
+ // Another client or the console changes the card after review. Even a
+ // change outside allocated save data invalidates the reviewed revision.
+ const unchanged=wizard.cards['Mcd002.ps2'].slice();
+ wizard.cards['Mcd002.ps2'][4096]=0;
+ await click(buttons.children[1]);assert.equal(wizard.uploads.length,0,'stale review must not send bytes');assert.equal(review.hidden,true);
+ wizard.cards['Mcd002.ps2']=unchanged;
  await click(buttons.children[1]);assert.equal(review.hidden,false);await click(buttons.children[1]);
  assert.equal(wizard.uploads.length,1);assert.equal(wizard.uploads[0].name,'Mcd002.ps2');assert.match(wizard.uploads[0].target.tag,/^ps2edit:[a-f0-9]{64}$/);
  assert.ok(wizard.cards['Mcd001.ps2'].every(x=>x===255),'other card unchanged');assert.equal(detail.hidden,true);

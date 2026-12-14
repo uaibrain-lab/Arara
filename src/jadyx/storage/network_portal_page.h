@@ -2253,6 +2253,10 @@ async function openPs2Cards(mode,toggle=false){
         review.hidden=false;back.hidden=false;input.disabled=true;add.textContent=ps2WizardWords.confirm;note.textContent='';return;
        }
        const {result,revision}=prepared;
+       // Check the selected card again before sending the full image. The
+       // server still enforces this revision under its publication lock.
+       const latest=await ps2ReadCard(card);
+       if(latest.revision!==revision)throw Error('ps2_card_changed');
        const filename=card.name+(card.folder?'.zip':'');
        const output=new File([result.bytes],filename,{lastModified:0,type:'application/octet-stream'});
        const target={key:'content',base:'/api/v1/content/uploads',tag:'ps2edit:'+revision,metadata:{kind:'ps2edit',application:revision,destination:'internal'},rate:'ps2-import-rate',eta:'ps2-import-eta'};
@@ -2262,7 +2266,13 @@ async function openPs2Cards(mode,toggle=false){
        await sendFile(output,filename,target);
        if(!stopped){
         const updated=await ps2ReadCard(card);
-        if(result.names.some(name=>!updated.list().includes(name)))throw Error('ps2_card_fat');
+        const expected=card.folder?ps2FolderEditor(result.bytes):ps2CardEditor(result.bytes);
+        const actualNames=updated.list().slice().sort(),expectedNames=expected.list().slice().sort();
+        if(actualNames.length!==expectedNames.length||actualNames.some((name,i)=>name!==expectedNames[i]))throw Error('ps2_card_fat');
+        for(const name of expectedNames){
+         const wanted=expected.exportSave(name).bytes,actual=updated.exportSave(name).bytes;
+         if(wanted.length!==actual.length||wanted.some((byte,i)=>byte!==actual[i]))throw Error('ps2_save_preservation');
+        }
         panel.hidden=true;manage.setAttribute('aria-expanded','false');
         note.textContent=(pt?'Saves adicionados a ':es?'Partidas añadidas a ':'Saves added to ')+card.name;
         input.value='';pickedName.textContent='';resetReview();
