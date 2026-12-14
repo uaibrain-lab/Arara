@@ -974,6 +974,9 @@ int RunHeadlessBoot(const std::string& launch_path, const BootSurface& surface,
                 [](const auto& binding){return binding.platform=="switch";});
             if(it==identity->native.end())throw std::runtime_error("Switch account must be explicitly bound");
             mapped_uid.emplace(it->account);
+            const auto registered=Service::Account::ProfileManager::ReadRegisteredUsers();
+            if(registered.size()!=1||registered.front().user_uuid!=*mapped_uid)
+                throw std::runtime_error("bound account missing or ambiguous");
             Service::Account::AraraDisplayProfile display;
             display.uuid=*mapped_uid;
             display.username=Service::Account::AraraAccountName(identity->profile.name);

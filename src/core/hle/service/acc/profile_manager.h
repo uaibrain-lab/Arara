@@ -8,6 +8,7 @@
 
 #include <array>
 #include <optional>
+#include <vector>
 
 #include "common/common_funcs.h"
 #include "common/common_types.h"
@@ -70,6 +71,12 @@ static_assert(sizeof(ProfileBase) == 0x38, "ProfileBase is an invalid size");
 /// objects
 class ProfileManager {
 public:
+    // Idle host setup only. Read without constructing a manager (which may
+    // generate defaults). Missing file is empty; malformed/unreadable fails.
+    static std::vector<ProfileBase> ReadRegisteredUsers();
+    // Create the FIRST native account only, never replace existing data.
+    // Caller serializes against all guest and storage operations.
+    static Common::UUID CreateFirstRegisteredUser(const ProfileUsername& name);
     ProfileManager();
     ~ProfileManager();
 

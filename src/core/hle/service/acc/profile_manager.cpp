@@ -7,6 +7,8 @@
 #include <algorithm>
 #include <cstring>
 #include <filesystem>
+#include <fstream>
+#include <stdexcept>
 
 #include <boost/algorithm/string/case_conv.hpp>
 #include <boost/algorithm/string/find.hpp>
@@ -50,6 +52,62 @@ constexpr Result ERROR_USER_ALREADY_EXISTS(ErrorModule::Account, u32(-2));
 constexpr Result ERROR_ARGUMENT_IS_NULL(ErrorModule::Account, 20);
 
 constexpr char ACC_SAVE_AVATORS_BASE_PATH[] = "system/save/8000000000000010/su/avators";
+
+namespace {
+std::filesystem::path RegisteredUsersPath(){
+    return FS::GetEdenPath(FS::EdenPath::NANDDir)/ACC_SAVE_AVATORS_BASE_PATH/"profiles.dat";
+}
+}
+std::vector<ProfileBase> ProfileManager::ReadRegisteredUsers(){
+    const auto path=RegisteredUsersPath();
+    std::error_code ec;
+    const bool exists=std::filesystem::exists(path,ec);
+    if(ec)throw std::runtime_error("cannot inspect native accounts");
+    if(!exists)return {};
+    const FS::IOFile file(path,FS::FileAccessMode::Read,FS::FileType::BinaryFile);
+    ProfileDataRaw raw{};
+    if(!file.IsOpen()||file.GetSize()!=sizeof(raw)||!file.ReadObject(raw))
+        throw std::runtime_error("invalid native account file");
+    std::vector<ProfileBase> result;
+    for(const auto& u:raw.users){
+        if(u.uuid.IsInvalid())continue;
+        if(std::any_of(result.begin(),result.end(),[&](const auto& p){return p.user_uuid==u.uuid;}))
+            throw std::runtime_error("duplicate native UUID");
+        ProfileBase p{};p.user_uuid=u.uuid;p.username=u.username;p.timestamp=u.timestamp;
+        result.push_back(p);
+    }
+    if(result.empty())throw std::runtime_error("existing account file has no users");
+    return result;
+}
+Common::UUID ProfileManager::CreateFirstRegisteredUser(const ProfileUsername& name){
+    if(!name[0]||!ReadRegisteredUsers().empty())throw std::logic_error("existing native accounts");
+    const auto path=RegisteredUsersPath();
+    ProfileDataRaw raw{};
+    const auto uuid=Common::UUID::MakeRandomRFC4122V4();
+    if(uuid.IsInvalid())throw std::runtime_error("UUID generation failed");
+    raw.users[0].uuid=raw.users[0].uuid2=uuid;
+    raw.users[0].username=name;
+    std::error_code ec;
+    std::filesystem::create_directories(path.parent_path(),ec);
+    if(ec)throw std::runtime_error("cannot create account directory");
+    auto temp=path;temp+="."+uuid.RawString()+".tmp";
+    struct Cleanup{std::filesystem::path path;~Cleanup(){std::error_code e;std::filesystem::remove(path,e);}} cleanup{temp};
+    {
+        std::ofstream out(temp,std::ios::binary|std::ios::trunc);
+        if(!out)throw std::runtime_error("cannot create account file");
+        out.write(reinterpret_cast<const char*>(&raw),sizeof(raw));out.flush();out.close();
+        if(!out)throw std::runtime_error("account write failed");
+    }
+    // No existing account file may be replaced. Host must exclude concurrent
+    // native account writers; this check is not a cross-process file lock.
+    if(std::filesystem::exists(path,ec)||ec)throw std::runtime_error("native account file appeared");
+    std::filesystem::rename(temp,path,ec);
+    if(ec)throw std::runtime_error("account publish failed");
+    const auto actual=ReadRegisteredUsers();
+    if(actual.size()!=1||actual.front().user_uuid!=uuid)
+        throw std::runtime_error("native account verification failed");
+    return uuid;
+}
 
 ProfileManager::ProfileManager() {
     ParseUserSaveFile();

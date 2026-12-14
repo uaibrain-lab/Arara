@@ -197,7 +197,10 @@ public:
                         if(auto* bitmap=LocalProfileBitmap(n.avatar_image)){RoundPicture(bitmap,x,y,w);return true;}return false;
                     });
                 if(n.route==AchievementView::ProfileRoute::edit&&!n.loading&&!n.failed){
-                    for(unsigned i=0;i<4;++i)AddHit(448,122+i*102.f,768,88,LibraryHit::ProfileRoute,i);
+                    for(unsigned i=0;i<5;++i)AddHit(448,122+i*86.f,768,72,LibraryHit::ProfileRoute,i);
+                }
+                if(n.route==AchievementView::ProfileRoute::switch_account&&!n.loading&&!n.failed&&n.switch_available&&!n.switch_bound){
+                    AddHit(64,454,554,88,LibraryHit::ProfileRoute,0);AddHit(638,454,578,88,LibraryHit::ProfileRoute,1);
                 }
                 if(n.route==AchievementView::ProfileRoute::profiles&&!n.loading&&!n.failed){
                     const auto count=n.profiles.Profiles().size();

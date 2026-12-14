@@ -5,8 +5,9 @@
 #include "jadyx/achievements/profile_view.h"
 #include <future>
 #include "jadyx/ui/text_entry_panel.h"
+#include "core/hle/service/acc/arara_display_profile.h"
 namespace Jadyx::AchievementView {
-enum class ProfileRoute { closed,menu,edit,avatar,achievements,statistics,recap,profiles };
+enum class ProfileRoute { closed,menu,edit,avatar,achievements,statistics,recap,profiles,switch_account };
 struct ProfileNavigation {
     ProfileRoute route=ProfileRoute::closed;
     Ach::ProfileInfo active;
@@ -22,6 +23,9 @@ struct ProfileNavigation {
     bool header_focus=false,loading=false,failed=false;
     bool create_focus=false,creating=false;
     std::wstring notice;
+    std::string switch_candidate;
+    std::wstring switch_name;
+    bool switch_confirm=false,switch_available=false,switch_bound=false;
 };
 struct NavigationData {
     std::string profile;
@@ -30,6 +34,9 @@ struct NavigationData {
     std::vector<Ach::AchievementRow> rows;
     std::vector<Ach::ProfileInfo> profiles;
     std::string game;
+    std::string switch_candidate;
+    std::wstring switch_name;
+    bool switch_available=false,switch_bound=false;
 };
 inline const Labels& NavLabels(std::wstring_view lang){return lang.starts_with(L"pt")?Portuguese:lang.starts_with(L"es")?Spanish:English;}
 inline const RecapLabels& NavRecapLabels(std::wstring_view lang){return lang.starts_with(L"pt")?RecapPt:lang.starts_with(L"es")?RecapEs:RecapEn;}
@@ -74,6 +81,33 @@ inline void DrawProfileRoute(UiPainter& p,const ProfileNavigation& n,std::wstrin
     if(n.route==ProfileRoute::achievements){Draw(p,n.hub,labels,asset);return;}
     if(n.route==ProfileRoute::recap){DrawRecap(p,n.recap,r,asset);return;}
     if(n.route==ProfileRoute::avatar){DrawAvatarPicker(p,n.profiles,NavProfileLabels(lang));return;}
+    if(n.route==ProfileRoute::switch_account){
+        const bool pt=lang.starts_with(L"pt"),es=lang.starts_with(L"es");
+        p.Round(0,0,1280,720,0,Palette::Canvas);
+        p.Type(L"Nintendo Switch",TypeRole::HeadlineLarge,64,36,1152,Palette::Text);
+        p.Card(64,126,1152,290,20);
+        const auto title=n.switch_bound?(pt?L"Conta vinculada":es?L"Cuenta vinculada":L"Linked account"):
+            !n.switch_available?(pt?L"Vinculação indisponível":es?L"Vinculación no disponible":L"Link unavailable"):
+            n.switch_candidate.empty()?(pt?L"Criar primeira conta":es?L"Crear primera cuenta":L"Create first account"):
+            (pt?L"Usar conta existente":es?L"Usar cuenta existente":L"Use existing account");
+        p.Type(title,TypeRole::HeadlineMedium,96,154,1080,Palette::Text);
+        p.Type(n.switch_name,TypeRole::HeadlineSmall,96,212,1080,Palette::TextHint);
+        const auto message=n.switch_bound?
+            (pt?L"Esta conta permanece associada ao seu perfil.":es?L"Esta cuenta permanece vinculada a tu perfil.":L"This account stays linked to your profile."):
+            !n.switch_available?(pt?L"Não foi possível vincular com segurança as contas existentes.":es?L"No es posible vincular las cuentas existentes de forma segura.":L"Existing accounts cannot be linked safely."):
+            n.switch_candidate.empty()?(pt?L"Uma nova conta será criada, sem copiar saves de outros usuários.":es?L"Se creará una cuenta sin copiar partidas de otros usuarios.":L"A new account will be created without copying other users' saves."):
+            (pt?L"Os saves e sessões Pulse desta conta continuarão associados ao mesmo usuário.":es?L"Las partidas y sesiones Pulse de esta cuenta conservarán el mismo usuario.":L"This account keeps its existing saves and Pulse sessions.");
+        p.Type(message,TypeRole::BodyLarge,96,270,1080,Palette::TextHint,1,TextAlign::Leading,3);
+        if(n.switch_available&&!n.switch_bound){
+            p.SelectionCard(64,454,554,88,!n.switch_confirm,14);
+            p.SelectionCard(638,454,578,88,n.switch_confirm,14);
+            p.Type(pt?L"Cancelar":es?L"Cancelar":L"Cancel",TypeRole::HeadlineSmall,88,482,506,Palette::Text);
+            p.Type(n.switch_candidate.empty()?(pt?L"Criar":es?L"Crear":L"Create"):(pt?L"Vincular":es?L"Vincular":L"Link"),
+                TypeRole::HeadlineSmall,662,482,530,Palette::Text);
+            p.Prompt(L"A",ButtonColor::A,labels.back==L"Voltar"?L"Selecionar":NavProfileLabels(lang).choose,64,674);
+        }
+        p.Prompt(L"B",ButtonColor::B,labels.back,1040,674);return;
+    }
     if(n.route==ProfileRoute::edit){
         const auto& pl=NavProfileLabels(lang);
         p.Round(0,0,1280,720,0,Palette::Canvas);
@@ -85,11 +119,11 @@ inline void DrawProfileRoute(UiPainter& p,const ProfileNavigation& n,std::wstrin
             p.Type(name.empty()?L"?":name.substr(0,1),TypeRole::Hero,143,225,192,Palette::Text,1,TextAlign::Center);
         }
         p.Type(Utf8ToUtf16(n.active.name),TypeRole::HeadlineMedium,84,386,310,Palette::Text,1,TextAlign::Center);
-        const std::wstring_view entries[]{pl.rename,pl.avatar,pl.backup,pl.restore};
-        for(unsigned i=0;i<4;++i){
-            const float y=122+i*102.f;
-            p.SelectionCard(448,y,768,88,n.edit_focus==i,14);
-            p.Type(entries[i],TypeRole::HeadlineSmall,472,y+28,700,Palette::Text);
+        const std::wstring_view entries[]{pl.rename,pl.avatar,pl.backup,pl.restore,L"Nintendo Switch"};
+        for(unsigned i=0;i<5;++i){
+            const float y=122+i*86.f;
+            p.SelectionCard(448,y,768,72,n.edit_focus==i,14);
+            p.Type(entries[i],TypeRole::HeadlineSmall,472,y+21,700,Palette::Text);
         }
         p.Prompt(L"A",ButtonColor::A,pl.choose,64,674);p.Prompt(L"B",ButtonColor::B,pl.back,1040,674);
         return;

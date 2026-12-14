@@ -289,7 +289,11 @@ void LibrarySession::OnPointerPressed(PointerEventArgs const& e) {
         }
         if(profile_navigation.route==AchievementView::ProfileRoute::edit){
             auto hit=canvas->HitAt(x,y);
-            if(hit.hit==LibraryHit::ProfileRoute&&hit.index<4){profile_navigation.edit_focus=hit.index;actions|=Play;}
+            if(hit.hit==LibraryHit::ProfileRoute&&hit.index<5){profile_navigation.edit_focus=hit.index;actions|=Play;}
+        }
+        if(profile_navigation.route==AchievementView::ProfileRoute::switch_account&&!profile_navigation.loading&&!profile_navigation.failed){
+            const auto hit=canvas->HitAt(x,y);
+            if(hit.hit==LibraryHit::ProfileRoute&&hit.index<2){profile_navigation.switch_confirm=hit.index==1;actions|=Play;}
         }
         if(profile_navigation.route==AchievementView::ProfileRoute::profiles&&!profile_navigation.loading&&!profile_navigation.failed){
             auto hit=canvas->HitAt(x,y);

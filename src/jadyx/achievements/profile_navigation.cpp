@@ -23,6 +23,29 @@ void LibrarySession::OpenProfileRoute(ProfileRoute route,std::string game){
             auto active=store.active_profile();if(active)result.profile=*active;
             if(route==ProfileRoute::profiles){result.profiles=store.profiles();return result;}
             if(!active)throw std::runtime_error("no active profile");
+            if(route==ProfileRoute::switch_account){
+                using Service::Account::ProfileManager;
+                const auto identity=store.active_identity();
+                if(!identity||identity->profile.id!=*active)throw std::logic_error("stale profile");
+                const auto registered=ProfileManager::ReadRegisteredUsers();
+                const auto binding=std::find_if(identity->native.begin(),identity->native.end(),[](const auto& x){return x.platform=="switch";});
+                result.switch_bound=binding!=identity->native.end();
+                if(registered.size()>1)return result;
+                if(registered.empty()){
+                    result.switch_available=!result.switch_bound;result.switch_name=Utf8ToUtf16(identity->profile.name);return result;
+                }
+                const auto& user=registered.front();
+                result.switch_candidate=user.user_uuid.RawString();
+                for(auto& ch:result.switch_candidate)if(ch>='A'&&ch<='F')ch=static_cast<char>(ch-'A'+'a');
+                const auto end=std::find(user.username.begin(),user.username.end(),0);
+                const std::string name(user.username.begin(),end);
+                result.switch_name=Utf8ToUtf16(name);
+                if(result.switch_name.empty())result.switch_name=L"Nintendo Switch";
+                for(auto& ch:result.switch_name)if(ch<32||ch==127)ch=L' ';
+                result.switch_available=!result.switch_bound||binding->account==result.switch_candidate;
+                if(result.switch_bound&&!result.switch_available)result.switch_bound=false;
+                return result;
+            }
             if(route==ProfileRoute::achievements){
                 if(game.empty())result.hub=store.hub(*active);
                 else{result.game=game;result.rows=store.achievement_rows(*active,game);}
@@ -87,7 +110,10 @@ bool LibrarySession::HandleProfileNavigation(){
                 if(result.game.empty())n.hub.replace(std::move(result.hub));
                 else n.hub.show_game(std::move(result.game),std::move(result.rows));
             }else if(n.route==ProfileRoute::profiles){n.profiles.Replace(std::move(result.profiles),result.profile);n.create_focus=n.profiles.Profiles().empty();}
-            else n.recap.replace(std::move(result.recap));
+            else if(n.route==ProfileRoute::switch_account){
+                n.switch_candidate=std::move(result.switch_candidate);n.switch_name=std::move(result.switch_name);
+                n.switch_available=result.switch_available;n.switch_bound=result.switch_bound;n.switch_confirm=false;
+            }else n.recap.replace(std::move(result.recap));
         }catch(...){n.failed=true;}
         n.loading=false;dirty=true;
     }
@@ -123,8 +149,8 @@ bool LibrarySession::HandleProfileNavigation(){
         }
     }else if(n.route==ProfileRoute::edit){
         if(keys&Quit)n.route=ProfileRoute::menu;
-        else if(keys&Up)n.edit_focus=(n.edit_focus+3)%4;
-        else if(keys&Down)n.edit_focus=(n.edit_focus+1)%4;
+        else if(keys&Up)n.edit_focus=(n.edit_focus+4)%5;
+        else if(keys&Down)n.edit_focus=(n.edit_focus+1)%5;
         else if(keys&Play&&!n.active.id.empty()){
             if(n.edit_focus==0){
                 system_page.name_editor.emplace(Utf8ToUtf16(n.active.name),32);
@@ -135,11 +161,47 @@ bool LibrarySession::HandleProfileNavigation(){
                 // selection left over from the switch-profile page.
                 n.profiles=ProfilePage{};n.profiles.Replace({n.active},n.active.id);
                 if(n.profiles.OpenAvatar())n.route=ProfileRoute::avatar;
+            }else if(n.edit_focus==4){
+                if(network_portal.Status().running)n.failed=true;
+                else OpenProfileRoute(ProfileRoute::switch_account);
             }else{
                 if(network_portal.Status().running||StartPortal()){
                     profile_portal_return=true;n.route=ProfileRoute::closed;n.header_focus=false;
                     configuration.network_screen=true;configuration.network_update=false;configuration.network_action=1;
                     configuration.network=network_portal.Status();
+                }else n.failed=true;
+            }
+        }
+    }else if(n.route==ProfileRoute::switch_account){
+        if(keys&Quit)n.route=ProfileRoute::edit;
+        else if(n.switch_available&&!n.switch_bound){
+            if(keys&(Left|Right|Up|Down))n.switch_confirm=!n.switch_confirm;
+            else if(keys&Play){
+                if(!n.switch_confirm)n.route=ProfileRoute::edit;
+                else if(!network_portal.Status().running){
+                    const auto id=n.active.id,candidate=n.switch_candidate;const auto revision=n.identity_revision;
+                    auto* runtime=achievement_runtime;n.loading=true;n.route=ProfileRoute::edit;
+                    try{profile_edit_work=std::async(std::launch::async,[runtime,id,candidate,revision]{
+                        using namespace Service::Account;
+                        const auto identity=runtime->store.active_identity();
+                        if(!identity||identity->profile.id!=id||identity->revision!=revision)
+                            throw std::logic_error("profile changed during review");
+                        const auto users=ProfileManager::ReadRegisteredUsers();
+                        std::string account;
+                        if(candidate.empty()){
+                            if(!users.empty())throw std::logic_error("native account changed during review");
+                            account=ProfileManager::CreateFirstRegisteredUser(AraraAccountName(identity->profile.name)).RawString();
+                        }else{
+                            if(users.size()!=1||users.front().user_uuid!=Common::UUID(candidate))
+                                throw std::logic_error("native account changed during review");
+                            account=users.front().user_uuid.RawString();
+                        }
+                        // The Store prevents reuse by another profile. If a
+                        // first-account write succeeded but binding failed,
+                        // preserve that account and offer adoption on retry.
+                        runtime->store.bind_native_identity(id,{"switch",account});
+                        return ReadProfile(*runtime,id);
+                    });}catch(...){n.loading=false;n.failed=true;}
                 }else n.failed=true;
             }
         }
