@@ -10,6 +10,7 @@
 #include "jadyx/storage/uwp_file_manager.h"
 #include <memory>
 #include <winrt/base.h>
+#include <windows.h>
 #include "common/logging.h"
 #include "common/settings.h"
 #include "core/core.h"
@@ -32,6 +33,20 @@ void Apply(LibraryEntry& entry, LibraryCacheRecord&& record, bool icons) {
     entry.program_id = record.program_id;
     entry.build_id = record.build_id;
     entry.title_loaded = true;
+}
+
+std::string ReadNativePs2Serial(const std::filesystem::path& path) {
+    // Keep the packaged DLL loaded, as the native launcher does. No VM is started.
+    static HMODULE module=LoadPackagedLibrary(L"uaibrain_ps2_embedded.dll",0);
+    if(!module)return {};
+    using ReadSerial=int (*)(const char*,char*,unsigned);
+    const auto read=reinterpret_cast<ReadSerial>(GetProcAddress(module,"uaibrain_ps2_core_disc_serial_v2"));
+    if(!read)return {};
+    const auto utf8=path.u8string();
+    std::array<char,11> serial{};
+    if(!read(reinterpret_cast<const char*>(utf8.c_str()),serial.data(),static_cast<unsigned>(serial.size())))return {};
+    if(serial.back()!='\0')return {};
+    return Ps2Cover::SerialFromText(std::string_view(serial.data(),10));
 }
 
 std::uint64_t ContentStamp(const Content::Catalog& catalog, std::uint64_t program_id) {
@@ -67,8 +82,13 @@ void ReadLibraryMetadata(const std::filesystem::path& root, std::vector<LibraryE
             if(options.cache_only||stop.stop_requested())continue;
             try{
                 std::string serial;
-                if(!IsStoragePath(entry.launch_path)&&entry.relative_path.extension()==L".iso")
-                    serial=Ps2Cover::IsoSerial(root/entry.relative_path);
+                std::filesystem::path disc;
+                if(IsStoragePath(entry.launch_path))disc=ResolveDirectExternalGame(entry.launch_path);
+                else disc=root/entry.relative_path;
+                if(!disc.empty()&&!stop.stop_requested()){
+                    serial=ReadNativePs2Serial(disc);
+                    if(serial.empty()&&disc.extension()==L".iso")serial=Ps2Cover::IsoSerial(disc);
+                }
                 if(serial.empty()){
                     const auto filename=entry.relative_path.filename().u8string();
                     serial=Ps2Cover::SerialFromText(std::string_view(reinterpret_cast<const char*>(filename.data()),filename.size()));

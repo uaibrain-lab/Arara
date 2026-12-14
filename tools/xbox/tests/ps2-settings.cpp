@@ -26,6 +26,25 @@ int main() {
     assert(Ps2Cover::CoverUrl("../other").empty());
     assert(!Ps2Cover::IsJpeg("<html>"));
     assert(Ps2Cover::IsJpeg(std::string("\xff\xd8\xff\xd9",4)));
+    // Synthetic ISO9660 metadata: serial must come from BOOT2, not the filename.
+    {
+        const auto fixture=std::filesystem::temp_directory_path()/"arara-ps2-cover-fixture.iso";
+        struct Cleanup {std::filesystem::path p;~Cleanup(){std::error_code ec;std::filesystem::remove(p,ec);}} cleanup{fixture};
+        std::vector<unsigned char> image(24*2048);
+        const auto put=[&](std::size_t off,std::uint32_t n){for(unsigned i=0;i<4;++i)image[off+i]=static_cast<unsigned char>(n>>(i*8));};
+        const std::size_t pvd=16*2048,dir=20*2048,cnf=21*2048;
+        image[pvd]=1;std::copy_n("CD001",5,image.begin()+pvd+1);
+        image[pvd+156]=34;put(pvd+158,20);put(pvd+166,2048);
+        constexpr std::string_view name="SYSTEM.CNF;1",boot="BOOT2 = cdrom0:\\SLUS_203.12;1\r\n";
+        image[dir]=46;put(dir+2,21);put(dir+10,static_cast<std::uint32_t>(boot.size()));
+        image[dir+32]=static_cast<unsigned char>(name.size());
+        std::copy(name.begin(),name.end(),image.begin()+dir+33);
+        std::copy(boot.begin(),boot.end(),image.begin()+cnf);
+        const auto write=[&](){std::ofstream out(fixture,std::ios::binary|std::ios::trunc);out.write(reinterpret_cast<const char*>(image.data()),image.size());assert(out.good());};
+        write();assert(Ps2Cover::IsoSerial(fixture)=="SLUS-20312");
+        put(dir+2,999999);write();assert(Ps2Cover::IsoSerial(fixture).empty());
+        put(dir+2,21);image[dir]=2;write();assert(Ps2Cover::IsoSerial(fixture).empty());
+    }
     Ps2LiveGraphicsChanges live;
     assert(live.Empty());
     live.Record(-1);live.Record(1*256+100);assert(live.Empty());
