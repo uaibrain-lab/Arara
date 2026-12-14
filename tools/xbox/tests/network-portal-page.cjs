@@ -30,10 +30,11 @@ async function saveFolderRegression(){
  class TestFile extends Blob{
   constructor(parts,name,options){super(parts,options);this.name=name;this.lastModified=options?.lastModified??0;}
  }
- const {planSaveFolder,packSaveFolder}=vm.runInNewContext(script.slice(start,end)+'\n({planSaveFolder,packSaveFolder})',{TextEncoder,Uint8Array,Uint32Array,DataView,File:TestFile});
+ const {planSaveFolder,packSaveFolder,planSaveBatch}=vm.runInNewContext(script.slice(start,end)+'\n({planSaveFolder,packSaveFolder,planSaveBatch})',{TextEncoder,Uint8Array,Uint32Array,DataView,File:TestFile});
  const id='0100152000022000',other='01001F5010DFA000',file=(path,data='123456789')=>{
   const f=new TestFile([data],path.split('/').pop(),{});f.webkitRelativePath=path;return f;
  };
+ assert.equal(planSaveBatch([file('backup/ff00000000000001/save.dat')],[{id:'ff00000000000001',name:'PS2',platform:'ps2'}]).length,0);
  const plan=planSaveFolder([file('backup/0000000000000000/OLD/'+id+'/save.dat'),file('backup/0000000000000000/OLD/'+other+'/other.dat')],id);
  assert.equal(plan.entries.length,1);assert.equal(plan.entries[0].path,'save.dat');
  const modern=planSaveFolder([file('nand/user/save/account/OLD/'+id+'/0/sub/save.dat')],id);
@@ -223,7 +224,8 @@ async function libraryScenario(language){
  const element=id=>{if(!elements.has(id))elements.set(id,make('#'+id));return elements.get(id);};
  const click=n=>n.listeners.click();
  const app='0100000000010000',item='d'.repeat(64),upload='e'.repeat(32),length=3*1048576+5;
- let games=[{id:app,name:'Game',developer:'Dev',version:'1.0.0',removable:true}],contents=[{id:item,kind:'update',name:'Update',version:'1.0.1',bytes:1048576,internal:true}];
+ const ps2='ff00000000000001';
+ let games=[{id:app,name:'Game',developer:'Dev',version:'1.0.0',removable:true,platform:'switch'},{id:ps2,name:'PS2 Game',developer:'PlayStation 2',version:'',removable:false,platform:'ps2'}],contents=[{id:item,kind:'update',name:'Update',version:'1.0.1',bytes:1048576,internal:true}];
  let removal={serial:0,game:'',content:'',phase:'',error:''},content={},revision=1;
  const response=(status,data={},headers={})=>({status,ok:status>=200&&status<300,json:async()=>JSON.parse(JSON.stringify(data)),headers:{get:k=>headers[k]??null}});
  const fetch=async(url,request={})=>{
@@ -232,7 +234,7 @@ async function libraryScenario(language){
   // The console runs a queued deletion before the next status read.
   if(url==='/api/v1/status'){
    if(removal.phase==='pending'){removal={...removal,phase:'complete'};
-    if(removal.content)contents=contents.filter(c=>c.id!==removal.content);else{games=[];revision++;}}
+    if(removal.content)contents=contents.filter(c=>c.id!==removal.content);else{games=games.filter(g=>g.id!==removal.game);revision++;}}
    return response(200,{uploads:true,transfer:{},library:true,content,install:{done:0,total:0},removal});
   }
   if(url==='/api/v1/library')return response(200,{revision,games});
@@ -265,8 +267,16 @@ async function libraryScenario(language){
  vm.runInContext(script,context);
  element('code').value='1234';await element('pair').listeners.submit({preventDefault(){}});
  await delay();
- assert.equal(element('upload').hidden,true);assert.equal(element('library').hidden,false);assert.equal(element('games').children.length,1);
+ assert.equal(element('upload').hidden,true);assert.equal(element('library').hidden,false);assert.equal(element('games').children.length,2);
+ click(element('games').children[1]);await delay();
+ assert.equal(element('game-name').textContent,'PS2 Game');
+ assert.equal(element('switch-game-tools').hidden,true);
+ assert.equal(element('ps2-game-tools').hidden,false);
+ assert.equal(element('game-remove').hidden,true);
+ assert.ok(!requests.some(r=>r.includes(ps2+'/content')||r.includes(ps2+'/save')));
+ click(element('game-back'));await delay();
  click(element('games').children[0]);await delay();
+ assert.equal(element('switch-game-tools').hidden,false);assert.equal(element('ps2-game-tools').hidden,true);
  assert.equal(element('game').hidden,false);assert.equal(element('game-name').textContent,'Game');assert.equal(element('items').children.length,1);
  // One press arms the deletion; only the second sends it.
  let remove=()=>element('items').children[0].children[1].children.at(-1);
@@ -278,7 +288,8 @@ async function libraryScenario(language){
  assert.equal(content.phase,'complete');assert.equal(element('items').children.length,1,'installed update is listed');
  await click(element('game-remove'));assert.ok(!requests.includes('DELETE /api/v1/library/'+app));
  await click(element('game-remove'));assert.ok(requests.includes('DELETE /api/v1/library/'+app));
- await delay();assert.equal(element('game').hidden,true);assert.equal(element('library-list').hidden,false);assert.equal(element('games').children.length,0);
+ await delay();assert.equal(element('game').hidden,true);assert.equal(element('library-list').hidden,false);assert.equal(element('games').children.length,1);
+ assert.equal(element('games').children[0].children[1].textContent,'PS2 Game');
 }
 async function saveScenario(language){
  const elements=new Map(),requests=[],links=[];
