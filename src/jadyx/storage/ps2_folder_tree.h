@@ -64,7 +64,7 @@ inline std::string Ps2FolderToTree(const std::vector<Ps2FolderTreeEntry>& entrie
     auto put=[](auto& e,unsigned at,std::uint32_t n){for(unsigned i=0;i<4;++i)e[at+i]=Byte(n>>(i*8));};
     auto walk=[&](auto&& self,const std::string& path,Tree& tree,unsigned depth)->bool{
         if(depth>10)return false;
-        const auto pos=path.rfind('/'),n=path.substr(pos==std::string::npos?0:pos+1);
+        const auto pos=path.rfind('/');const auto n=path.substr(pos==std::string::npos?0:pos+1);
         if(!Ps2TreeHostName(n))return false;
         const auto* item=find(path);if(!item)return false;
         const auto parent=pos==std::string::npos?std::string{}:path.substr(0,pos);
