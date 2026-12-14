@@ -207,7 +207,7 @@ inline std::string ImportPs2FolderBackup(const std::filesystem::path& source,con
     const auto listing=Mods::ListArchive(volumes,stop);
     if(stop.stop_requested())return "interrupted";
     if(listing.error!=Mods::ArchiveError::None||!listing.format.starts_with("ZIP")||
-       listing.items.empty()||listing.items.size()>4096)return "file";
+       listing.items.empty()||listing.items.size()+listing.directories.size()>4096)return "file";
     std::vector<Mods::LayoutFile> files;
     // Windows name comparisons are case-insensitive even for non-ASCII names.
     const auto compare=[](const std::wstring& a,const std::wstring& b){
@@ -227,6 +227,17 @@ inline std::string ImportPs2FolderBackup(const std::filesystem::path& source,con
         if(item.path=="_pcsx2_superblock"){if(item.size!=0&&item.size!=8192)return "file";marker=true;}
         total+=item.size;files.push_back({item.path,item.path,item.size});
     }
+    std::set<std::wstring,decltype(compare)> explicit_dirs(compare);
+    for(const auto& item:listing.directories){
+        if(!Ps2FolderPath(item))return "file";
+        const auto p=fs::path(std::u8string(item.begin(),item.end()));
+        const auto key=p.generic_wstring();
+        if(seen.contains(key)||!explicit_dirs.insert(key).second)return "file";
+        directories.insert(key);
+        for(auto parent=p.parent_path();!parent.empty();parent=parent.parent_path()){
+            auto dir=parent.generic_wstring();if(seen.contains(dir))return "file";directories.insert(std::move(dir));
+        }
+    }
     if(!marker)return "file";
     std::error_code ec;const auto root=local/L"memcards";
     fs::create_directories(root,ec);if(ec)return "disk";
@@ -241,7 +252,12 @@ inline std::string ImportPs2FolderBackup(const std::filesystem::path& source,con
     struct Cleanup{fs::path path;~Cleanup(){if(path.empty())return;std::error_code ignored;fs::remove_all(path,ignored);}} cleanup{stage};
     const auto error=Mods::ExtractArchive(volumes,files,stage,Ps2FolderBackupLimit,stop);
     if(stop.stop_requested())return "interrupted";
-    if(error!=Mods::ArchiveError::None||!IsPs2FolderMarker(stage)||!ValidatePs2FolderMetadata(stage))return "file";
+    if(error!=Mods::ArchiveError::None)return "file";
+    for(const auto& dir:directories){
+        if(stop.stop_requested())return "interrupted";
+        ec.clear();fs::create_directories(stage/fs::path(dir),ec);if(ec)return "disk";
+    }
+    if(!IsPs2FolderMarker(stage)||!ValidatePs2FolderMetadata(stage))return "file";
     for(const auto& file:files){
         const auto p=stage/fs::path(std::u8string(file.to.begin(),file.to.end()));
         if(!fs::is_regular_file(p,ec)||ec||fs::file_size(p,ec)!=file.size||ec)return "disk";
@@ -251,12 +267,14 @@ inline std::string ImportPs2FolderBackup(const std::filesystem::path& source,con
     const auto identical=[&](const fs::path& target){
         if(!IsPs2FolderMarker(target))return false;
         std::error_code e;std::size_t count=0;
+        std::set<std::wstring,decltype(compare)> actual_dirs(compare);
         for(fs::recursive_directory_iterator it(target,e),end;!e&&it!=end;it.increment(e)){
             const auto attr=Ps2FileAttributes(it->path());
             if(attr==INVALID_FILE_ATTRIBUTES||(attr&FILE_ATTRIBUTE_REPARSE_POINT))return false;
             if(!(attr&FILE_ATTRIBUTE_DIRECTORY))++count;
+            else actual_dirs.insert(it->path().lexically_relative(target).generic_wstring());
         }
-        if(e||count!=files.size())return false;
+        if(e||count!=files.size()||actual_dirs!=directories)return false;
         for(const auto& file:files){
             const auto p=fs::path(std::u8string(file.to.begin(),file.to.end()));
             if(!SamePs2ImportFile(stage/p,target/p,file.size,stop))return false;
