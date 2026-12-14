@@ -69,7 +69,10 @@ jobs:
           & $sdk.FullName sign /fd SHA256 /sha1 $cert.Thumbprint $appx
           if ($LASTEXITCODE -ne 0) { throw 'Signing failed' }
           Export-Certificate -Cert $cert -FilePath out/Arara-Test.cer -Type CERT | Out-Null
-          Import-Certificate -FilePath out/Arara-Test.cer -CertStoreLocation Cert:\CurrentUser\Root | Out-Null
+          # The CurrentUser root store prompts interactively on Windows; use the
+          # elevated, ephemeral runner's machine store instead, with force.
+          & certutil.exe -f -addstore Root out/Arara-Test.cer
+          if ($LASTEXITCODE -ne 0) { throw 'Runner test certificate trust failed' }
           & $sdk.FullName verify /pa /v $appx
           if ($LASTEXITCODE -ne 0) { throw 'Signature verification failed' }
           Add-Type -AssemblyName System.IO.Compression.FileSystem
