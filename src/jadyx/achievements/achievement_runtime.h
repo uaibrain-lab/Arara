@@ -75,6 +75,11 @@ struct Runtime {
         ps2_worker=std::move(worker);
         return lease;
     }
+    ~Runtime(){
+        // Even a faulted native lease can outlive the library. Join its I/O
+        // worker before destroying the universal session service and Store.
+        if(ps2_worker){ps2_worker->post(arara::achievements::Ps2Phase::released);ps2_worker->join();}
+    }
     Runtime():store(DatabasePath()),sessions(store){
         // Do not generate a replacement identity on each library visit.
         // Only bootstrap an empty database from the existing local name.
