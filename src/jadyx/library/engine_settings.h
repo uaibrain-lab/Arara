@@ -53,6 +53,7 @@ inline constexpr std::array EnginePs2Controls{
     EnginePs2Row{"Controls","Multitap2",L"Multitap puerto 2"}
 };
 inline constexpr std::array EnginePs2System{
+    EnginePs2Row{"System","BiosFile",L"BIOS"},
     EnginePs2Row{"System","FastBoot",L"Arranque rápido"},
     EnginePs2Row{"System","FastForwardBoot",L"Acelerar arranque"},
     EnginePs2Row{"System","GameFixes",L"Correcciones automáticas"},
@@ -67,7 +68,9 @@ inline constexpr std::array EnginePs2Saves{
     EnginePs2Row{"Saves","CompressionType",L"Compresión de estado"},
     EnginePs2Row{"Saves","CompressionLevel",L"Nivel de compresión"},
     EnginePs2Row{"Saves","Slot1",L"Memory card 1"},
-    EnginePs2Row{"Saves","Slot2",L"Memory card 2"}
+    EnginePs2Row{"Saves","Card1File",L"Archivo de memory card 1"},
+    EnginePs2Row{"Saves","Slot2",L"Memory card 2"},
+    EnginePs2Row{"Saves","Card2File",L"Archivo de memory card 2"}
 };
 inline constexpr std::array Ps2Panes{EngineSettingsPane::Ps2Graphics,EngineSettingsPane::Ps2Audio,
     EngineSettingsPane::Ps2Controls,EngineSettingsPane::Ps2System,EngineSettingsPane::Ps2Saves};
@@ -92,13 +95,12 @@ constexpr std::size_t EnginePs2Index(EngineSettingsPane pane,std::size_t row){
 }
 static_assert([]{for(auto pane:Ps2Panes)for(std::size_t i=0;i<EnginePs2Rows(pane).size();++i)
     if(EnginePs2Index(pane,i)==Ps2Rows.size())return false;return true;}());
-// Replace only the selected scalar. Preserve unknown settings, file paths,
+// Replace only the selected key. Preserve unknown settings, file paths,
 // comments and all other sections, even if the file has repeated sections.
-inline std::string UpdateGlobalPs2Scalar(std::string_view text,std::size_t index,int value){
+inline std::string UpdateGlobalPs2Value(std::string_view text,std::size_t index,std::string_view value){
     if(index>=Ps2Rows.size())return std::string{text};
     const auto& def=Ps2Rows[index];
-    if(std::string_view{def.key}.empty() || def.type==Ps2Value::File ||
-       (value!=-1 && (value<def.min||value>def.max)))return std::string{text};
+    if(std::string_view{def.key}.empty())return std::string{text};
     std::string result;
     std::string_view section;
     while(!text.empty()){
@@ -115,13 +117,24 @@ inline std::string UpdateGlobalPs2Scalar(std::string_view text,std::size_t index
     }
     if(!result.empty()&&result.back()!='\n')result+='\n';
     result+='[';result+=def.section;result+="]\n";result+=def.key;result+='=';
-    result+=std::to_string(value);result+='\n';return result;
+    result+=value;result+='\n';return result;
 }
+inline std::string UpdateGlobalPs2Scalar(std::string_view text,std::size_t index,int value){
+    if(index>=Ps2Rows.size())return std::string{text};
+    const auto& def=Ps2Rows[index];
+    if(def.type==Ps2Value::File || (value!=-1 && (value<def.min||value>def.max)))return std::string{text};
+    return UpdateGlobalPs2Value(text,index,std::to_string(value));
+}
+inline std::string UpdateGlobalPs2File(std::string_view text,std::size_t index,std::string_view file){
+    if(index>=Ps2Rows.size()||Ps2Rows[index].type!=Ps2Value::File||(!file.empty()&&!SafePs2Filename(file)))return std::string{text};
+    return UpdateGlobalPs2Value(text,index,file);
+}
+constexpr bool HasPs2ImportRow(EngineSettingsPane p){return p==EngineSettingsPane::Ps2System||p==EngineSettingsPane::Ps2Saves;}
 inline constexpr std::size_t EngineSettingsCount(EngineSettingsPane p) {
     switch(p){case EngineSettingsPane::List:return 4;
     case EngineSettingsPane::Xenia:return XeniaDisplayRows;
     case EngineSettingsPane::Ps2:return Ps2Panes.size();
     case EngineSettingsPane::Gow3:return Gow3GraphicsKeys.size();
-    default:return EnginePs2Rows(p).size();}
+    default:return EnginePs2Rows(p).size()+(HasPs2ImportRow(p)?1:0);}
 }
 }

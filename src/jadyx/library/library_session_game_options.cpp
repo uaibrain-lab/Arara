@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "jadyx/library/library_session.h"
 #include "jadyx/storage/atomic_file.h"
-#include "jadyx/library/ps2_profile_storage.h"
+#include "jadyx/library/ps2_local_files.h"
 #include <windows.h>
 #include <winrt/Windows.ApplicationModel.h>
 
@@ -67,28 +67,6 @@ bool BackupNativePs2Card(const std::string& source) {
         const std::wstring name = L"Arara-Backup-" + std::to_wstring(stamp) + L".ps2";
         return backup(winrt::to_hstring(source).c_str(),name.c_str()) != 0;
     } catch (...) { return false; }
-}
-std::vector<std::string> Ps2LocalFiles(bool bios) {
-    const auto dir = Ps2GlobalSettingsPath().parent_path() / (bios ? L"bios" : L"memcards");
-    std::vector<std::string> result;
-    std::error_code ec;
-    for (std::filesystem::directory_iterator it(dir, ec), end; !ec && it != end; it.increment(ec)) {
-        std::error_code entry_ec;
-        const bool regular = it->is_regular_file(entry_ec);
-        if (entry_ec) continue;
-        const bool folder_card = !bios && !regular && it->is_directory(entry_ec) && !entry_ec &&
-            std::filesystem::is_regular_file(it->path() / L"_pcsx2_superblock", entry_ec) && !entry_ec;
-        if (!regular && !folder_card) continue;
-        const auto encoded = it->path().filename().u8string();
-        const std::string filename(encoded.begin(),encoded.end());
-        auto ext = it->path().extension().wstring();
-        std::transform(ext.begin(),ext.end(),ext.begin(),[](wchar_t ch){return ch>=L'A'&&ch<=L'Z'?ch+32:ch;});
-        const bool card_extension = ext==L".ps2" || ext==L".mcr" || ext==L".mcd" || ext==L".bin" || ext==L".mc2";
-        if (SafePs2Filename(filename) && (bios ? ext==L".bin"||ext==L".rom" : folder_card || card_extension))
-            result.push_back(filename);
-    }
-    std::sort(result.begin(),result.end());
-    return result;
 }
 std::vector<std::string> Ps2ImageFiles(bool usb) {
     const auto dir = usb ? Ps2LocalRoot() / L"usb-images" : Ps2LocalRoot();

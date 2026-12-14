@@ -1559,7 +1559,24 @@ private:
                         name+=second?L"2 · ":L"1 · ";
                         name+=(pt?br:english)[k%4];
                     }
+                    if(def.type==Ps2Value::File){
+                        if(e.pane==EngineSettingsPane::Ps2System)name=L"BIOS";
+                        else name=std::wstring{pt?L"Arquivo do memory card ":es?L"Archivo de memory card ":L"Memory card file "}+
+                            (std::string_view{def.key}=="Card1File"?L"1":L"2");
+                        if(e.loaded){
+                            value=pt?L"Automático":es?L"Automático":L"Automatic";
+                            if(!e.ps2.files[index].empty()){
+                                try{value=winrt::to_hstring(e.ps2.files[index]).c_str();}catch(...){value=L"—";}
+                            }
+                        }
+                    }
                     rows.push_back({Kind::Choice,std::move(name), {},std::move(value)});
+                }
+                if(HasPs2ImportRow(e.pane)){
+                    const auto label=e.pane==EngineSettingsPane::Ps2System?
+                        (pt?L"Importar BIOS":es?L"Importar BIOS":L"Import BIOS"):
+                        (pt?L"Importar memory card":es?L"Importar memory card":L"Import memory card");
+                    rows.push_back({Kind::Open,label,{},std::wstring{L"Portal Arara"}});
                 }
             }else if(e.pane==EngineSettingsPane::Xenia){
                 const auto& v=e.xenia;

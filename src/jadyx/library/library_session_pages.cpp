@@ -335,9 +335,23 @@ void LibrarySession::HandleConfigurationPage() {
             }else if(e.pane==EngineSettingsPane::Ps2 && (actions&(Play|Right))){
                 e.pane=Ps2Panes[e.row];e.row=0;
                 configuration.notice.clear();
+            }else if(HasPs2ImportRow(e.pane)&&e.row==EnginePs2Rows(e.pane).size()){
+                if(actions&(Play|Right)){
+                    if(loading||setup_future.valid())configuration.notice=Tr(T::WaitForCheck);
+                    else{
+                        configuration.notice.clear();
+                        configuration.network_update=false;
+                        configuration.network_screen=network_portal.Status().running||StartPortal();
+                        configuration.network=network_portal.Status();
+                        configuration.network_action=1;
+                    }
+                }
             }else if(e.pane!=EngineSettingsPane::List && e.pane!=EngineSettingsPane::Ps2 && (actions&(Play|Left|Right))){
                 bool saved=false;
                 try{
+                    if(IsPs2Settings(e.pane) && !network_portal.BlockForLocalOperation()){
+                        configuration.notice=Tr(T::NetworkBusy);dirty=true;actions=0;return;
+                    }
                     if(e.loaded)saved=IsPs2Settings(e.pane)?
                         ChangeGlobalPs2Setting(e.ps2,e.pane,e.row,(actions&Left)!=0):
                         e.pane==EngineSettingsPane::Xenia?ChangeGlobalXeniaDisplay(e.xenia,e.row,(actions&Left)!=0):

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
-#include "jadyx/library/ps2_profile_storage.h"
+#include "jadyx/library/ps2_local_files.h"
 #include "jadyx/library/engine_settings.h"
 
 namespace Jadyx {
@@ -48,8 +48,16 @@ inline bool ChangeGlobalPs2Setting(Ps2GraphicsSettings& result,EngineSettingsPan
     const auto bytes=ReadWholeFile(path);
     if(!bytes&&std::filesystem::exists(path))return false;
     auto current=ParsePs2Graphics(bytes.value_or(""));
-    CyclePs2Setting(current,index,previous);
-    const auto updated=UpdateGlobalPs2Scalar(bytes.value_or(""),index,current.values[index]);
+    std::string updated;
+    if(Ps2Rows[index].type==Ps2Value::File){
+        const auto candidates=Ps2LocalFiles(pane==EngineSettingsPane::Ps2System);
+        if(candidates.empty()&&current.files[index].empty())return false;
+        CyclePs2File(current,index,candidates,previous);
+        updated=UpdateGlobalPs2File(bytes.value_or(""),index,current.files[index]);
+    }else{
+        CyclePs2Setting(current,index,previous);
+        updated=UpdateGlobalPs2Scalar(bytes.value_or(""),index,current.values[index]);
+    }
     if(!WriteFileAtomically(path,updated))return false;
     result=ParsePs2Graphics(updated);return true;
 }
