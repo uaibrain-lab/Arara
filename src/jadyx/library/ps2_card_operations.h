@@ -146,16 +146,17 @@ inline Ps2SaveManagerResult DeleteNativePs2Save(const std::string& card,const st
 }
 inline std::vector<std::string> Ps2CopyDestinations(const std::string& source){
     std::vector<std::string> out;
-    const auto root=Ps2LocalRoot()/L"memcards";
-    if(!SafePs2CardName(source)||Ps2FolderCard(root/std::filesystem::path(std::u8string(source.begin(),source.end()))))return out;
-    for(const auto& card:ListPs2ExportCards(root))
-        if(card.name!=source&&card.size>=8388608&&Ps2CardSize(card.size)&&SafePs2CardName(card.name))out.push_back(card.name);
+    if(!SafePs2CardName(source))return out;
+    const auto from=Ps2Utf8Path(source);
+    for(auto& name:ManageablePs2Cards()){
+        if(CompareStringOrdinal(from.c_str(),-1,Ps2Utf8Path(name).c_str(),-1,TRUE)!=CSTR_EQUAL)out.push_back(std::move(name));
+    }
     return out;
 }
 inline Ps2SaveManagerResult CopyNativePs2Save(const std::string& card,const std::string& destination,const std::string& save,const std::string& revision){
     Ps2SaveManagerResult out;out.copy_attempt=true;
     try{
-        const auto result=CopyPs2SaveBetweenFiles(Ps2LocalRoot()/L"memcards",card,destination,save,revision);
+        const auto result=CopyPs2ManagedSave(Ps2LocalRoot()/L"memcards",card,destination,save,revision);
         out.error=result.error;out.backup=result.backup;out.copied=out.error.empty();return out;
     }catch(...){out.error="disk";return out;}
 }
