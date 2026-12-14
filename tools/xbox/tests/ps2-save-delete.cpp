@@ -88,8 +88,38 @@ static void test_icon(){
     rle.pop_back();assert(Jadyx::RenderPs2SaveIcon(rle).empty());
     icon.resize(texture+3);assert(Jadyx::RenderPs2SaveIcon(icon).empty());
 }
+static void test_icon_animation(){
+    constexpr unsigned stride=32,verts=3,anim=20+stride*verts;
+    std::vector<Byte> icon(anim+20+2*(8+2*8)+32768);
+    put(icon,0,0x10000);put(icon,4,2);put(icon,8,7);put(icon,16,verts);
+    const int corners[3][2]={{-4096,-4096},{4096,-4096},{0,4096}};
+    for(unsigned i=0;i<verts;++i){
+        const auto p=20+i*stride;
+        put(icon,p,U32(corners[i][0]),2);put(icon,p+2,U32(corners[i][1]),2);
+        put(icon,p+8,U32(corners[i][0]+2048),2);put(icon,p+10,U32(corners[i][1]),2);
+        put(icon,p+20,4096,2);
+    }
+    auto flt=[&](std::size_t p,float value){put(icon,p,std::bit_cast<U32>(value));};
+    put(icon,anim,1);put(icon,anim+4,60);flt(anim+8,1);put(icon,anim+16,2);
+    for(unsigned shape=0;shape<2;++shape){
+        const auto p=anim+20+shape*24;
+        put(icon,p,shape);put(icon,p+4,2);
+        flt(p+8,0);flt(p+12,shape?0.0f:1.0f);
+        flt(p+16,60);flt(p+20,shape?1.0f:0.0f);
+    }
+    for(std::size_t p=anim+68;p<icon.size();p+=2)put(icon,p,31,2);
+    assert(Jadyx::Ps2IconLoopSeconds(icon)==1.0f);
+    const auto a=Jadyx::RenderPs2SaveIcon(icon,0),m=Jadyx::RenderPs2SaveIcon(icon,0.5f),z=Jadyx::RenderPs2SaveIcon(icon,1);
+    assert(!a.empty()&&!m.empty()&&!z.empty()&&a!=m&&m!=z&&a!=z);
+    const auto clip=Jadyx::BuildPs2IconAnimation(icon);
+    assert(clip.seconds==1.0f&&clip.frames.size()==15&&clip.frames.front()==a);
+    std::atomic<bool> cancel{true};assert(Jadyx::BuildPs2IconAnimation(icon,&cancel).frames.empty());
+    auto bad=icon;put(bad,anim+20,2);assert(Jadyx::BuildPs2IconAnimation(bad).frames.empty());
+    bad=icon;put(bad,anim+32,0x7fc00000);assert(Jadyx::BuildPs2IconAnimation(bad).frames.empty());
+    bad=icon;put(bad,anim+8,0);assert(Jadyx::Ps2IconLoopSeconds(bad)==0);
+}
 int main(){
-    test_icon();
+    test_icon();test_icon_animation();
     for(unsigned stride:{512u,528u}){
         auto b=make(stride),original=b;
         auto before=Jadyx::Ps2SaveDelete::Inspect(b);
