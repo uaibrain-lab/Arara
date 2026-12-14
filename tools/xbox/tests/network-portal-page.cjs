@@ -439,14 +439,14 @@ async function navigationScenario(language){
  let wizard;
  const open=async status=>{
   const elements=new Map();
-  wizard={cards:{'Mcd001.ps2':new Uint8Array(8192*1024).fill(255),'Mcd002.ps2':new Uint8Array(8192*1024).fill(255)},uploads:[],downloads:[]};
+  wizard={cards:{'Mcd001.ps2':new Uint8Array(8192*1024).fill(255),'Mcd002.ps2':new Uint8Array(8192*1024).fill(255)},uploads:[],downloads:[],archived:[]};
   const make=tag=>{const n={...dom(),tag,value:'',textContent:'',files:[],hidden:false,disabled:false,style:{},dataset:{},children:[],listeners:{},
    addEventListener:(event,callback)=>{n.listeners[event]=callback;},
    append:(...c)=>n.children.push(...c),replaceChildren:(...c)=>{n.children=c;},remove(){},
    querySelectorAll:selector=>n.children.flatMap(c=>[...(selector.startsWith('.')&&c.className===selector.slice(1)?[c]:[]),...c.querySelectorAll(selector)])};return n;};
   const element=id=>{if(!elements.has(id))elements.set(id,make('#'+id));return elements.get(id);};
   const response=data=>({status:200,ok:true,json:async()=>JSON.parse(JSON.stringify(data)),headers:{get:()=>null}});
-  const fetch=async url=>url==='/api/v1/pair'?response({session:'test-session'}):url==='/api/v1/status'?response(status):
+  const fetch=async (url,options)=>url.startsWith('/api/v1/ps2/cards/archive?')?(()=>{const name=decodeURIComponent(url.split('name=')[1].split('&')[0]);assert.equal(options.method,'POST');assert.match(url,/revision=[a-f0-9]{64}$/);wizard.archived.push(name);delete wizard.cards[name];return response({backup:'.arara-backups/removed-test/'+name});})():url==='/api/v1/pair'?response({session:'test-session'}):url==='/api/v1/status'?response(status):
    url==='/api/v1/ps2/cards'?response({cards:Object.entries(wizard.cards).map(([name,bytes])=>({name,bytes:bytes.length,folder:false}))}):url.startsWith('/api/v1/ps2/cards/file?name=')?{...response({}),arrayBuffer:async()=>wizard.cards[decodeURIComponent(url.split('=')[1])].slice().buffer}:
    url==='/api/v1/library'?response({revision:1,games:[{id:'0100000000010000',name:'Game',removable:true},{id:'ff00000000000001',name:'PS2 CHD',developer:'PlayStation 2',platform:'ps2',removable:false},{id:'ff00000000000002',name:'PS2 ISO',developer:'PlayStation 2',platform:'ps2',removable:false}]}):response({contents:[]});
   const context=vm.createContext({document:{getElementById:element,createElement:make,documentElement:{},body:{classList:{toggle(){},add(){},remove(){}},append(){},appendChild(){}}},navigator:{language},location:{hash:'',search:''},URLSearchParams,TextEncoder,Uint8Array,Uint32Array,DataView,
@@ -517,6 +517,11 @@ async function navigationScenario(language){
  const exportedDetail=exported.children[2];assert.equal(exportedDetail.children.some(c=>c.className==='drop'),false,'export has no import form');
  const row=exportedDetail.children.find(c=>c.className==='items').children[0];assert.equal(row.children[1].children.length,1,'export has no delete action');
  await click(row.children[1].children[0]);assert.equal(wizard.downloads.length,1);assert.equal(wizard.uploads.length,1,'export is read-only');
+ wizard.cards['Unused.ps2']=new Uint8Array(8192*1024).fill(255);
+ await click(page('ps2-cards-list'));const archiveActions=page('ps2-card-items').children[2].children[1];
+ await click(archiveActions.children[2]);assert.equal(wizard.archived.length,0,'preview must not remove card');assert.equal(archiveActions.children[3].hidden,false);
+ click(archiveActions.children[3]);assert.equal(wizard.archived.length,0,'cancel must not remove card');
+ await click(archiveActions.children[2]);await click(archiveActions.children[2]);assert.deepEqual(wizard.archived,['Unused.ps2']);assert.equal(page('ps2-card-items').children.length,2);assert.ok(wizard.cards['Mcd002.ps2']);
  click(page('cat-keys'));assert.equal(page('ps2-import').hidden,true);
  assert.equal(page('keys-pane').hidden,false);assert.equal(page('firmware-pane').hidden,true);assert.equal(page('log-export').hidden,true);
  assert.equal(page('system-panel').hidden,true);assert.equal(page('system-cancel').hidden,true);

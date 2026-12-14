@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "jadyx/storage/ps2_save_delete.h"
+#include "jadyx/storage/ps2_card_removal_policy.h"
 #include <cassert>
 #include <iostream>
 
@@ -119,6 +120,13 @@ static void test_icon_animation(){
     bad=icon;put(bad,anim+8,0);assert(Jadyx::Ps2IconLoopSeconds(bad)==0);
 }
 int main(){
+    assert(Jadyx::Ps2CardRemovalReserved("MCD001.PS2"));
+    assert(Jadyx::Ps2CardRemovalReserved("Mcd-Multitap1-Slot02.ps2"));
+    assert(!Jadyx::Ps2CardRemovalReserved("Unused.ps2"));
+    assert(Jadyx::Ps2CardConfigMayReference("[Saves]\nCard2File=UNUSED.PS2\n","Unused.ps2"));
+    assert(Jadyx::Ps2CardConfigMayReference("[MemoryCards]\nSlot1_Filename=Unused.ps2","unused.ps2"));
+    assert(Jadyx::Ps2CardConfigMayReference("[Folders]\nGameSettings=D:/other","Unused.ps2"));
+    assert(!Jadyx::Ps2CardConfigMayReference("[Folders]\nGameSettings=gamesettings\nSavestates=sstates","Unused.ps2"));
     test_icon();test_icon_animation();
     for(unsigned stride:{512u,528u}){
         auto b=make(stride);

@@ -2134,6 +2134,7 @@ const ps2EditError=error=>{
   ps2_card_journal:pt?'O cartão precisa de recuperação. A importação foi bloqueada para preservar os dados.':es?'La tarjeta necesita recuperación. Se bloqueó la importación para proteger los datos.':'The card needs recovery. Import was blocked to protect your data.',
   ps2_verify_failed:pt?'O cartão foi enviado, mas a conferência final falhou. Não use o cartão até verificar o backup.':es?'Se envió la tarjeta, pero falló la verificación final. No la uses hasta comprobar la copia.':'The card was sent but final verification failed. Check the backup before using the card.',
   ps2_save_preservation:pt?'A importação alteraria saves existentes. Nada foi substituído.':es?'La importación alteraría partidas existentes. No se reemplazó nada.':'The import would change existing saves. Nothing was replaced.',
+  ps2_card_in_use:pt?'Cartão reservado, associado a um perfil ou com sessões PS2 salvas. A remoção foi bloqueada.':es?'Tarjeta reservada, vinculada a un perfil o con sesiones PS2 guardadas.':'Reserved card, profile association, or saved PS2 sessions. Removal blocked.',
   ps2_card_changed:pt?'O cartão mudou. Feche e abra novamente a lista de saves.':es?'La tarjeta cambió. Vuelve a abrir la lista de partidas.':'The card changed. Reopen the save list.',
   ps2_save_format:pt?'Save inválido ou incompatível.':es?'Partida PSU inválida o incompatible.':'Invalid or unsupported save.',
   ps2_save_exists:pt?'Esse save já existe no cartão; nada foi substituído.':es?'La partida ya existe; no se ha reemplazado.':'Save already exists; nothing was replaced.',
@@ -2299,6 +2300,39 @@ async function openPs2Cards(mode,toggle=false){
    if(mode!=='import')actions.append(button);
    if(card.folder||card.bytes!==131072)actions.append(manage);
    else if(mode==='import')continue;
+   if(mode==='manage'){
+    const archive=document.createElement('button'),cancelArchive=document.createElement('button');
+    const removeText=pt?'Remover cartão':es?'Retirar tarjeta':'Remove card';
+    archive.className='danger';archive.textContent=removeText;
+    cancelArchive.textContent=pt?'Cancelar':es?'Cancelar':'Cancel';cancelArchive.hidden=true;
+    let revision='';
+    const reset=()=>{revision='';archive.textContent=removeText;cancelArchive.hidden=true;};
+    cancelArchive.addEventListener('click',()=>{if(!ps2ExportBusy){reset();note.textContent='';}});
+    archive.addEventListener('click',async()=>{
+     if(ps2ExportBusy||running||contentRunning||systemRunning||state.system?.busy||state.transfer?.busy)return;
+     ps2ExportBusy=true;archive.disabled=true;let removed='';
+     try{
+      if(!revision){
+       const response=await api('/api/v1/ps2/cards/file?name='+encodeURIComponent(card.name));
+       const bytes=new Uint8Array(await response.arrayBuffer());
+       if(!bytes.length||bytes.length>72*1024*1024||(!card.folder&&bytes.length!==card.bytes))throw Error('disk');
+       revision=sha256(bytes);
+       archive.textContent=pt?'Confirmar remoção':es?'Confirmar retirada':'Confirm removal';
+       cancelArchive.hidden=false;
+       note.textContent=(pt?'Remover da lista e guardar backup recuperável: ':es?'Retirar de la lista y guardar copia recuperable: ':'Remove from list and retain recoverable backup: ')+card.name;
+       return;
+      }
+      const result=await(await api('/api/v1/ps2/cards/archive?name='+encodeURIComponent(card.name)+'&revision='+revision,{method:'POST'})).json();
+      removed=result.backup;reset();
+     }catch(error){reset();note.textContent=ps2EditError(error);}
+     finally{ps2ExportBusy=false;archive.disabled=false;}
+     if(removed){
+      await openPs2Cards('manage');
+      note.textContent=(pt?'Cartão removido. Para recuperar, copie o cartão de volta à pasta memcards. Backup: ':es?'Tarjeta retirada. Para recuperar, vuelve a copiarla a memcards. Copia: ':'Card removed. To recover, copy the card back to memcards. Backup: ')+removed;
+     }
+    });
+    actions.append(archive,cancelArchive);
+   }
    item.append(label,actions,panel);list.append(item);
   }
   if(!list.children.length)note.textContent=pt?'Nenhum cartão PS2 compatível.':es?'No hay tarjetas PS2 compatibles.':'No compatible PS2 cards.';

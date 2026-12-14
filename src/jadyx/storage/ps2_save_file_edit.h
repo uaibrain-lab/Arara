@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 #include "jadyx/storage/ps2_card_export.h"
+#include "jadyx/storage/ps2_card_removal_policy.h"
 #include "jadyx/storage/ps2_save_delete.h"
 #include "jadyx/storage/ps2_folder_snapshot.h"
 #include "jadyx/storage/atomic_file.h"
@@ -16,8 +17,8 @@ inline std::string Ps2CardRevision(std::span<const std::uint8_t> bytes){
     for(auto n:hash){out+=digits[n>>4];out+=digits[n&15];}
     return out;
 }
-inline bool ReadPs2CardImage(const std::shared_ptr<Ps2CardReader>& card,std::vector<std::uint8_t>& data){
-    if(!card||card->size<8388608||!Ps2CardSize(card->size))return false;
+inline bool ReadPs2CardImage(const std::shared_ptr<Ps2CardReader>& card,std::vector<std::uint8_t>& data,bool include_ps1=false){
+    if(!card||(!include_ps1&&card->size<8388608)||!Ps2CardSize(card->size))return false;
     data.resize(card->size);
     LARGE_INTEGER zero{};
     if(!SetFilePointerEx(card->handle,zero,nullptr,FILE_BEGIN))return false;
@@ -151,6 +152,79 @@ inline Ps2CardEditResult DeletePs2SaveFromFolder(const std::filesystem::path& ro
     }
     fs::remove_all(quarantine,ec); // backup is already verified and retained
     return {{},name,Ps2FolderRevision(edited),freed};
+}
+// Whole-card removal is reversible: move the original, unmodified card to
+// a unique off-list directory. No recursive deletion of user data.
+inline bool Ps2CardCanArchive(const std::filesystem::path& local,std::string_view name){
+    namespace fs=std::filesystem;
+    if(Ps2CardRemovalReserved(name)||!Ps2ExportDirectory(local))return false;
+    auto absent=[](const std::error_code& ec){return ec==std::errc::no_such_file_or_directory;};
+    auto check=[&](const fs::path& path){
+        std::error_code ec;const auto status=fs::symlink_status(path,ec);
+        if(absent(ec)||(!ec&&status.type()==fs::file_type::not_found))return true;
+        if(ec||!fs::is_regular_file(status))return false;
+        const auto attr=Ps2FileAttributes(path);
+        if(attr==INVALID_FILE_ATTRIBUTES||(attr&FILE_ATTRIBUTE_REPARSE_POINT))return false;
+        if(fs::file_size(path,ec)>2*1024*1024||ec)return false;
+        const auto config=ReadWholeFile(path);
+        return config&&config->size()<=2*1024*1024&&!Ps2CardConfigMayReference(*config,name);
+    };
+    for(const auto* file:{L"jadyx-ps2.ini",L"jadyx-ps2-session.ini"})
+        if(!check(local/file))return false;
+    std::size_t visited=0;
+    for(const auto* dir:{L"jadyx-ps2-profiles",L"inis",L"gamesettings",L"sstates"}){
+        const auto folder=local/dir;std::error_code ec;
+        const auto status=fs::symlink_status(folder,ec);
+        if(absent(ec)||(!ec&&status.type()==fs::file_type::not_found))continue;
+        if(ec||!Ps2ExportDirectory(folder))return false;
+        const bool states=std::wstring_view(dir)==L"sstates";
+        for(fs::recursive_directory_iterator it(folder,ec),end;!ec&&it!=end;it.increment(ec)){
+            if(++visited>4096)return false;
+            const auto attr=Ps2FileAttributes(it->path());
+            if(attr==INVALID_FILE_ATTRIBUTES||(attr&FILE_ATTRIBUTE_REPARSE_POINT))return false;
+            if(attr&FILE_ATTRIBUTE_DIRECTORY)continue;
+            // Native states do not expose a reliable per-card association.
+            // Refuse removal while such a state exists rather than orphan it.
+            if(states)return false;
+            if(Ps2CardLower(it->path().extension().string())==".ini"&&!check(it->path()))return false;
+        }
+        if(ec)return false;
+    }
+    return true;
+}
+inline Ps2CardEditResult ArchivePs2Card(const std::filesystem::path& root,
+        std::string_view name,std::string_view revision){
+    namespace fs=std::filesystem;
+    if(!SafePs2CardName(name)||revision.size()!=64||!Ps2ExportDirectory(root))return {"file"};
+    if(!Ps2CardCanArchive(root.parent_path(),name))return {"ps2_card_in_use"};
+    const auto target=root/fs::path(std::u8string(name.begin(),name.end()));
+    std::shared_ptr<Ps2CardReader> source;std::string zip;std::vector<std::uint8_t> bytes;
+    const bool folder=Ps2FolderCard(target);
+    if(folder){
+        if(auto error=ExportPs2FolderBackup(target,zip);!error.empty())return {error};
+        if(Ps2FolderRevision(zip)!=revision)return {"ps2_card_changed"};
+    }else{
+        source=OpenPs2ExportCard(root,name);
+        if(!ReadPs2CardImage(source,bytes,true))return {"busy"};
+        if(Ps2CardRevision(bytes)!=revision)return {"ps2_card_changed"};
+    }
+    std::error_code ec;const auto backups=root/L".arara-backups";
+    fs::create_directories(backups,ec);
+    if(ec||!Ps2ExportDirectory(backups))return {"disk"};
+    const auto archive_name="removed-"+std::to_string(std::chrono::system_clock::now().time_since_epoch().count());
+    const auto archive=backups/fs::path(archive_name);
+    if(!fs::create_directory(archive,ec)||ec)return {"disk"};
+    if(folder){
+        std::string latest;
+        if(auto error=ExportPs2FolderBackup(target,latest);!error.empty()||latest!=zip){
+            fs::remove(archive,ec);return {"ps2_card_changed"};
+        }
+    }
+    source.reset();
+    if(!MoveFileFromAppW(target.c_str(),(archive/target.filename()).c_str())){
+        fs::remove(archive,ec);return {"disk"};
+    }
+    return {{},std::string(".arara-backups/")+archive_name+"/"+std::string(name),{},0};
 }
 // Import into the selected card, not a new library entry. Never overwrite a
 // stale card; stage the verified image and keep the previous image off-list.
