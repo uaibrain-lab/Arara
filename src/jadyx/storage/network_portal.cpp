@@ -876,7 +876,7 @@ struct NetworkPortal::Impl {
                     Reply(res,400,{{"error","file"}});return;
                 }
                 const auto card=req.get_param_value("name"),hex=req.get_param_value("save"),revision=req.get_param_value("revision");
-                if(hex.empty()||hex.size()>64||hex.size()%2||revision.size()!=64||!SafePs2CardName(card)){
+                if(hex.empty()||hex.size()>400||hex.size()%2||revision.size()!=64||!SafePs2CardName(card)){
                     Reply(res,400,{{"error","file"}});return;
                 }
                 const auto digit=[](char c)->int{return c>='0'&&c<='9'?c-'0':c>='a'&&c<='f'?c-'a'+10:-1;};
@@ -901,7 +901,7 @@ struct NetworkPortal::Impl {
                 struct Restore {Impl* owner;~Restore(){
                     owner->RestoreUploads();if(owner->system)owner->system->SetAvailable(owner->imports_available);
                 }} restore{this};
-                const auto result=DeletePs2SaveFromFile(ps2_cards_root,card,save,revision);
+                const auto result=DeletePs2ManagedSave(ps2_cards_root,card,save,revision);
                 if(!result.error.empty()){
                     const int status=result.error=="busy"||result.error=="ps2_card_changed"?409:result.error=="disk"?500:400;
                     Reply(res,status,{{"error",result.error},{"backup",result.backup}});return;
