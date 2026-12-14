@@ -699,7 +699,7 @@ const ps2FolderApi=vm.runInNewContext(ps2EditorSource+'\n({ps2FolderEditor,ps2Pa
 testFolderCards(ps2FolderApi).then(n=>assert.equal(n,13)).catch(error=>{console.error(error);process.exitCode=1;});
 
 function testNestedExport(api){
- const {ps2FolderEditor,ps2BuildStoredZip,ps2CardEditor,ps2PrepareBlankCard,ps2PartsToPsu}=api;
+ const {ps2FolderEditor,ps2BuildStoredZip,ps2CardEditor,ps2PrepareBlankCard,ps2PartsToPsu,ps2DeleteOne}=api;
  let count=0;const ok=(x,m)=>{if(!x)throw Error(m);count++;};
  const b=new Uint8Array(8192*1024).fill(255),marker=ps2PrepareBlankCard(b).slice(0,8192),id='BASLUS-NESTED';
  const tree=new Map([['_pcsx2_superblock',{data:marker}], [id+'/SUB/',{data:new Uint8Array(0),directory:true}], [id+'/SUB/DATA',{data:new Uint8Array([9,7])}], ['BASLUS-OTHER/DATA',{data:new Uint8Array([1])}]]);
@@ -716,10 +716,14 @@ function testNestedExport(api){
  raw.set(child,sub2);
  const rawEditor=ps2CardEditor(raw),rawResult=rawEditor.exportSave(id),rawFolder=ps2FolderEditor(rawResult.bytes);
  ok(rawResult.extension==='.ps2.zip','raw nested ZIP');ok(rawFolder.list().join()===id,'raw single save');ok(rawFolder.details()[0].bytes===1,'raw nested data');ok(rawFolder.exportSave(id).bytes.length===rawResult.bytes.length,'roundtrip ZIP size');
+ const nestedSpace=rawEditor.space().free,deleted=ps2CardEditor(ps2DeleteOne(rawEditor,id).bytes);
+ ok(deleted.list().length===0,'nested raw save removed');
+ ok(deleted.space().free===nestedSpace+5120,'all nested directory and file clusters freed');
+ ok(ps2CardEditor(raw).list().join()===id,'nested raw source preserved');
  return count;
 }
-const ps2NestedApi=vm.runInNewContext(ps2EditorSource+'\n({ps2FolderEditor,ps2BuildStoredZip,ps2CardEditor,ps2PrepareBlankCard,ps2PartsToPsu})',{TextEncoder,TextDecoder});
-assert.equal(testNestedExport(ps2NestedApi),9);
+const ps2NestedApi=vm.runInNewContext(ps2EditorSource+'\n({ps2FolderEditor,ps2BuildStoredZip,ps2CardEditor,ps2PrepareBlankCard,ps2PartsToPsu,ps2DeleteOne})',{TextEncoder,TextDecoder});
+assert.equal(testNestedExport(ps2NestedApi),12);
 
 async function testNestedImport(api){
  const {ps2FolderEditor,ps2BuildStoredZip,ps2CardEditor,ps2PrepareBlankCard,ps2PartsToPsu,ps2ImportBatch}=api;
