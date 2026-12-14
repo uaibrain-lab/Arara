@@ -58,6 +58,8 @@ bool LibrarySession::HandleProfileNavigation(){
         if(!finish_name_editor)return true;
         const bool accept=*finish_name_editor;finish_name_editor.reset();
         const bool creating=n.creating;n.creating=false;
+        auto reviewed_id=std::move(n.editor_profile);
+        const auto reviewed_revision=n.editor_revision;n.editor_revision=0;
         auto name=system_page.name_editor->Value();system_page.name_editor.reset();
         while(!name.empty()&&name.back()==L' ')name.pop_back();
         while(!name.empty()&&name.front()==L' ')name.erase(name.begin());
@@ -70,11 +72,10 @@ bool LibrarySession::HandleProfileNavigation(){
                 });}catch(...){n.loading=false;n.failed=true;}
                 dirty=true;return true;
             }
-            const auto id=n.active.id;auto* runtime=achievement_runtime;
+            auto* runtime=achievement_runtime;
             n.loading=true;
-            try{profile_edit_work=std::async(std::launch::async,[runtime,id,name=Utf16ToUtf8(name)]{
-                if(runtime->store.active_profile()!=std::optional<std::string>{id})throw std::logic_error("profile changed");
-                runtime->store.rename_profile(id,name);return ReadProfile(*runtime,id);
+            try{profile_edit_work=std::async(std::launch::async,[runtime,id=std::move(reviewed_id),reviewed_revision,name=Utf16ToUtf8(name)]{
+                runtime->store.rename_profile(id,name,reviewed_revision);return ReadProfile(*runtime,id);
             });}catch(...){n.loading=false;n.failed=true;}
         }
         dirty=true;return true;
@@ -107,7 +108,7 @@ bool LibrarySession::HandleProfileNavigation(){
         if(!n.header_focus&&(actions&Up)&&at_top){n.header_focus=true;actions=0;dirty=true;return true;}
         if(!n.header_focus)return false;
         if(actions&(Down|Quit|PreviousTab|NextTab)){n.header_focus=false;actions=0;pressed_tab.reset();dirty=true;return true;}
-        if(actions&Play){n.route=ProfileRoute::menu;n.menu_focus=0;}
+        if(actions&Play){n.route=ProfileRoute::menu;n.menu_focus=0;n.refresh_identity=true;}
         dirty|=actions!=0;actions=0;pressed_tab.reset();return true;
     }
     if(n.loading){actions=0;pressed_tab.reset();return true;}
@@ -127,6 +128,7 @@ bool LibrarySession::HandleProfileNavigation(){
         else if(keys&Down)n.edit_focus=(n.edit_focus+1)%4;
         else if(keys&Play&&!n.active.id.empty()){
             if(n.edit_focus==0){
+                n.editor_profile=n.active.id;n.editor_revision=n.identity_revision;
                 system_page.name_editor.emplace(Utf8ToUtf16(n.active.name),32);
                 system_page.editor_purpose=EditorPurpose::UserName;
                 system_page.editor_notice.clear();finish_name_editor.reset();
@@ -134,7 +136,7 @@ bool LibrarySession::HandleProfileNavigation(){
                 // Avatar picker is scoped to the stable active ID, not a
                 // selection left over from the switch-profile page.
                 n.profiles=ProfilePage{};n.profiles.Replace({n.active},n.active.id);
-                if(n.profiles.OpenAvatar())n.route=ProfileRoute::avatar;
+                if(n.profiles.OpenAvatar()){n.avatar_revision=n.identity_revision;n.route=ProfileRoute::avatar;}
             }else{
                 if(network_portal.Status().running||StartPortal()){
                     profile_portal_return=true;n.route=ProfileRoute::closed;n.header_focus=false;
@@ -159,9 +161,9 @@ bool LibrarySession::HandleProfileNavigation(){
                 }else n.failed=true;
             }else if(choice.action==AvatarAction::preset){
                 auto* runtime=achievement_runtime;n.loading=true;n.route=ProfileRoute::edit;n.profiles.CloseAvatar();
-                try{profile_edit_work=std::async(std::launch::async,[runtime,choice]{
-                    if(runtime->store.active_profile()!=std::optional<std::string>{choice.profile})throw std::logic_error("profile changed");
-                    SelectPresetAvatar(runtime->store,choice.profile,choice.preset);
+                const auto revision=n.avatar_revision;
+                try{profile_edit_work=std::async(std::launch::async,[runtime,choice,revision]{
+                    runtime->store.set_reviewed_avatar(choice.profile,revision,MakePresetAvatar(choice.preset));
                     return ReadProfile(*runtime,choice.profile);
                 });}catch(...){n.failed=true;n.loading=false;}
             }
