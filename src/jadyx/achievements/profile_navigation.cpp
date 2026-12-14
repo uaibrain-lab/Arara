@@ -13,7 +13,7 @@ bool LibrarySession::CanOpenProfile()const{
 void LibrarySession::OpenProfileRoute(ProfileRoute route,std::string game){
     if(profile_work.valid()||!achievement_runtime)return;
     profile_navigation.route=route;profile_navigation.failed=false;
-    if(route==ProfileRoute::closed||route==ProfileRoute::menu){dirty=true;return;}
+    if(route==ProfileRoute::closed||route==ProfileRoute::menu||route==ProfileRoute::edit){dirty=true;return;}
     profile_navigation.loading=true;
     auto* runtime=achievement_runtime;
     try{
@@ -35,6 +35,42 @@ void LibrarySession::OpenProfileRoute(ProfileRoute route,std::string game){
 bool LibrarySession::HandleProfileNavigation(){
     auto& n=profile_navigation;
     if(!achievement_runtime)return false;
+    if(profile_portal_return){
+        if(configuration.network_screen||configuration.confirm_import||achievement_review_work.valid())return false;
+        profile_portal_return=false;n.route=ProfileRoute::edit;
+        // Refresh the header after a confirmed photo update.
+        const auto id=n.active.id;auto* runtime=achievement_runtime;
+        if(!id.empty()){
+            n.loading=true;
+            try{profile_edit_work=std::async(std::launch::async,[runtime,id]{return ReadProfile(*runtime,id);});}
+            catch(...){n.loading=false;n.failed=true;}
+        }
+        dirty=true;
+    }
+    if(profile_edit_work.valid()){
+        actions=0;pressed_tab.reset();
+        if(profile_edit_work.wait_for(std::chrono::seconds{0})!=std::future_status::ready)return true;
+        try{auto result=profile_edit_work.get();n.active=std::move(result.profile);n.avatar_image=std::move(result.image);n.hub={};n.recap={};}
+        catch(...){n.failed=true;}
+        n.loading=false;dirty=true;return true;
+    }
+    if(n.route==ProfileRoute::edit&&system_page.name_editor){
+        actions=0;pressed_tab.reset();
+        if(!finish_name_editor)return true;
+        const bool accept=*finish_name_editor;finish_name_editor.reset();
+        auto name=system_page.name_editor->Value();system_page.name_editor.reset();
+        while(!name.empty()&&name.back()==L' ')name.pop_back();
+        while(!name.empty()&&name.front()==L' ')name.erase(name.begin());
+        if(accept&&!name.empty()){
+            const auto id=n.active.id;auto* runtime=achievement_runtime;
+            n.loading=true;
+            try{profile_edit_work=std::async(std::launch::async,[runtime,id,name=Utf16ToUtf8(name)]{
+                if(runtime->store.active_profile()!=std::optional<std::string>{id})throw std::logic_error("profile changed");
+                runtime->store.rename_profile(id,name);return ReadProfile(*runtime,id);
+            });}catch(...){n.loading=false;n.failed=true;}
+        }
+        dirty=true;return true;
+    }
     if(profile_work.valid()&&profile_work.wait_for(std::chrono::seconds{0})==std::future_status::ready){
         try{
             auto result=profile_work.get();
@@ -50,7 +86,7 @@ bool LibrarySession::HandleProfileNavigation(){
     if(profile_switch_work.valid()){
         actions=0;pressed_tab.reset();
         if(profile_switch_work.wait_for(std::chrono::seconds{0})!=std::future_status::ready)return true;
-        try{n.active=profile_switch_work.get();n.hub={};n.recap={};n.route=ProfileRoute::menu;}
+        try{auto result=profile_switch_work.get();n.active=std::move(result.profile);n.avatar_image=std::move(result.image);n.hub={};n.recap={};n.route=ProfileRoute::menu;}
         catch(...){n.failed=true;}
         n.loading=false;dirty=true;return true;
     }
@@ -71,11 +107,56 @@ bool LibrarySession::HandleProfileNavigation(){
     if(n.failed){if(keys&Quit){n.failed=false;n.route=ProfileRoute::menu;dirty=true;}return true;}
     if(n.route==ProfileRoute::menu){
         if(keys&Quit){n.route=ProfileRoute::closed;n.header_focus=true;}
-        else if(keys&Up)n.menu_focus=(n.menu_focus+3)%4;
-        else if(keys&Down)n.menu_focus=(n.menu_focus+1)%4;
+        else if(keys&Up)n.menu_focus=(n.menu_focus+4)%5;
+        else if(keys&Down)n.menu_focus=(n.menu_focus+1)%5;
         else if(keys&Play){
-            constexpr ProfileRoute routes[]{ProfileRoute::achievements,ProfileRoute::statistics,ProfileRoute::recap,ProfileRoute::profiles};
+            constexpr ProfileRoute routes[]{ProfileRoute::edit,ProfileRoute::achievements,ProfileRoute::statistics,ProfileRoute::recap,ProfileRoute::profiles};
             OpenProfileRoute(routes[n.menu_focus]);
+        }
+    }else if(n.route==ProfileRoute::edit){
+        if(keys&Quit)n.route=ProfileRoute::menu;
+        else if(keys&Up)n.edit_focus=(n.edit_focus+3)%4;
+        else if(keys&Down)n.edit_focus=(n.edit_focus+1)%4;
+        else if(keys&Play&&!n.active.id.empty()){
+            if(n.edit_focus==0){
+                system_page.name_editor.emplace(Utf8ToUtf16(n.active.name),32);
+                system_page.editor_purpose=EditorPurpose::UserName;
+                system_page.editor_notice.clear();finish_name_editor.reset();
+            }else if(n.edit_focus==1){
+                // Avatar picker is scoped to the stable active ID, not a
+                // selection left over from the switch-profile page.
+                n.profiles=ProfilePage{};n.profiles.Replace({n.active},n.active.id);
+                if(n.profiles.OpenAvatar())n.route=ProfileRoute::avatar;
+            }else{
+                if(network_portal.Status().running||StartPortal()){
+                    profile_portal_return=true;n.route=ProfileRoute::closed;n.header_focus=false;
+                    configuration.network_screen=true;configuration.network_update=false;configuration.network_action=1;
+                    configuration.network=network_portal.Status();
+                }else n.failed=true;
+            }
+        }
+    }else if(n.route==ProfileRoute::avatar){
+        if(keys&Quit){n.profiles.CloseAvatar();n.route=ProfileRoute::edit;}
+        else if(keys&Up)n.profiles.MoveAvatar(0,-1);
+        else if(keys&Down)n.profiles.MoveAvatar(0,1);
+        else if(keys&Left)n.profiles.MoveAvatar(-1,0);
+        else if(keys&Right)n.profiles.MoveAvatar(1,0);
+        else if(keys&Play){
+            auto choice=n.profiles.ConfirmAvatar();
+            if(choice.action==AvatarAction::portal){
+                if(network_portal.Status().running||StartPortal()){
+                    n.profiles.CloseAvatar();profile_portal_return=true;n.route=ProfileRoute::closed;n.header_focus=false;
+                    configuration.network_screen=true;configuration.network_update=false;configuration.network_action=1;
+                    configuration.network=network_portal.Status();
+                }else n.failed=true;
+            }else if(choice.action==AvatarAction::preset){
+                auto* runtime=achievement_runtime;n.loading=true;n.route=ProfileRoute::edit;n.profiles.CloseAvatar();
+                try{profile_edit_work=std::async(std::launch::async,[runtime,choice]{
+                    if(runtime->store.active_profile()!=std::optional<std::string>{choice.profile})throw std::logic_error("profile changed");
+                    SelectPresetAvatar(runtime->store,choice.profile,choice.preset);
+                    return ReadProfile(*runtime,choice.profile);
+                });}catch(...){n.failed=true;n.loading=false;}
+            }
         }
     }else if(n.route==ProfileRoute::achievements){
         std::optional<Ach::HubInput> input;
@@ -108,7 +189,7 @@ bool LibrarySession::HandleProfileNavigation(){
                     auto rows=runtime->store.profiles();
                     auto it=std::find_if(rows.begin(),rows.end(),[&](const auto& r){return r.id==id;});
                     if(it==rows.end())throw std::invalid_argument("missing profile");
-                    runtime->store.select_profile(id);return *it;
+                    runtime->store.select_profile(id);return ReadProfile(*runtime,id);
                 });}catch(...){n.failed=true;n.loading=false;}
             }else if(id==n.active.id)n.route=ProfileRoute::menu;
             else n.failed=true;

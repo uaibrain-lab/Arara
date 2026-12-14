@@ -190,7 +190,16 @@ public:
            !view.configuration.confirm_import){
             if(view.profile_navigation->route!=AchievementView::ProfileRoute::menu){
                 hits.clear();ambient=false;target->BeginDraw();target->Clear(D2D1::ColorF(Palette::Canvas));
-                AchievementView::DrawProfileRoute(*this,*view.profile_navigation,I18n::CurrentUiLanguage().tag);
+                const auto& n=*view.profile_navigation;
+                AchievementView::DrawProfileRoute(*this,n,I18n::CurrentUiLanguage().tag,
+                    [&](std::string_view key,float x,float y,float w,float h){
+                        if(key!=n.active.avatar||!n.avatar_image||w!=h)return false;
+                        if(auto* bitmap=LocalProfileBitmap(n.avatar_image)){RoundPicture(bitmap,x,y,w);return true;}return false;
+                    });
+                if(n.route==AchievementView::ProfileRoute::edit&&!n.loading&&!n.failed){
+                    for(unsigned i=0;i<4;++i)AddHit(448,122+i*102.f,768,88,LibraryHit::ProfileRoute,i);
+                }
+                if(view.system.name_editor)DrawNameEditor(view.system);
                 winrt::check_hresult(target->EndDraw());winrt::check_hresult(swapchain->Present(1,0));animating=false;return;
             }
         }
@@ -227,6 +236,10 @@ public:
             rows_shown=false;
             Type(Tr(T::SystemImportReview),TypeRole::HeadlineLarge,80,80,1120,Palette::Text);
             Type(configuration.review_text,TypeRole::BodyLarge,80,190,1120,Palette::Warning,1,TextAlign::Leading,10);
+#ifdef ARARA_ACHIEVEMENTS_ENABLED
+            if(view.profile_navigation&&view.profile_navigation->review_image)
+                if(auto* bitmap=LocalProfileBitmap(view.profile_navigation->review_image))RoundPicture(bitmap,850,270,240);
+#endif
             for(size_t i=0;i<2;++i){const float x=80+static_cast<float>(i)*570;const bool focused=configuration.network_action==i;
                 Round(x,590,540,64,14,focused?Palette::Accent:Palette::Surface);
                 Type(Tr(i==0?T::Cancel:T::Import),TypeRole::LabelLarge,x+20,611,500,focused?Palette::OnAccent:Palette::Text);
@@ -343,7 +356,7 @@ public:
 #ifdef ARARA_ACHIEVEMENTS_ENABLED
         if(view.profile_navigation&&view.profile_navigation->route==AchievementView::ProfileRoute::menu&&!configuration.confirm_import){
             hits.clear();AchievementView::DrawProfilePopover(*this,*view.profile_navigation,I18n::CurrentUiLanguage().tag);
-            for(unsigned i=0;i<4;++i)AddHit(80,100+i*65.f,338,54,LibraryHit::ProfileRoute,i);
+            for(unsigned i=0;i<5;++i)AddHit(80,100+i*65.f,338,54,LibraryHit::ProfileRoute,i);
         }
 #endif
         if (const HRESULT drawn = target->EndDraw(); FAILED(drawn)) {
@@ -679,7 +692,8 @@ private:
             if(n.header_focus)FocusGlow(Margin-4,HeaderTop-3,room+4,46,10,1);
             Round(Margin,HeaderTop+4,32,32,16,Palette::Graphite);
             auto name=Utf8ToUtf16(n.active.name);
-            Type(name.empty()?L"?":name.substr(0,1),TypeRole::LabelLarge,Margin,HeaderTop+11,32,Palette::Text,1,TextAlign::Center);
+            if(auto* bitmap=LocalProfileBitmap(n.avatar_image))RoundPicture(bitmap,Margin,HeaderTop+4,32);
+            else Type(name.empty()?L"?":name.substr(0,1),TypeRole::LabelLarge,Margin,HeaderTop+11,32,Palette::Text,1,TextAlign::Center);
             Type(name.empty()?std::wstring(AchievementView::NavProfileLabels(I18n::CurrentUiLanguage().tag).title):name,
                 TypeRole::LabelLarge,Margin+42,HeaderTop+11,std::max(0.f,room-42),Palette::Text);
             AddHit(Margin-4,HeaderTop-3,room+4,46,LibraryHit::ProfileHeader);
@@ -3439,6 +3453,27 @@ private:
         }
         return found->second.Get();
     }
+#ifdef ARARA_ACHIEVEMENTS_ENABLED
+    std::shared_ptr<const arara::achievements::Image> local_avatar_source;
+    ComPtr<ID2D1Bitmap1> local_avatar_bitmap;
+    ID2D1Bitmap1* LocalProfileBitmap(const std::shared_ptr<const arara::achievements::Image>& image){
+        if(image==local_avatar_source)return local_avatar_bitmap.Get();
+        local_avatar_source=image;local_avatar_bitmap.Reset();
+        if(!image||image->width<1||image->height<1||image->width>512||image->height>512||
+           image->rgba.size()!=static_cast<std::size_t>(image->width)*image->height*4)return nullptr;
+        // D2D uses premultiplied BGRA; normalized Store pixels are straight RGBA.
+        auto pixels=image->rgba;
+        for(std::size_t i=0;i<pixels.size();i+=4){
+            const unsigned a=pixels[i+3],r=pixels[i],g=pixels[i+1],b=pixels[i+2];
+            pixels[i]=static_cast<unsigned char>((b*a+127)/255);pixels[i+1]=static_cast<unsigned char>((g*a+127)/255);pixels[i+2]=static_cast<unsigned char>((r*a+127)/255);
+        }
+        D2D1_BITMAP_PROPERTIES1 props{};
+        props.pixelFormat={DXGI_FORMAT_B8G8R8A8_UNORM,D2D1_ALPHA_MODE_PREMULTIPLIED};
+        props.dpiX=props.dpiY=96;
+        if(FAILED(target->CreateBitmap(D2D1::SizeU(image->width,image->height),pixels.data(),image->width*4,&props,&local_avatar_bitmap)))local_avatar_bitmap.Reset();
+        return local_avatar_bitmap.Get();
+    }
+#endif
     /// The Nextendo account picture (128x128), decoded once per download; null: draw the initial.
     ID2D1Bitmap1* AvatarBitmap(const std::shared_ptr<const std::string>& bytes) {
         if (bytes != avatar_source) {

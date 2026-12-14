@@ -280,11 +280,16 @@ void LibrarySession::OnPointerPressed(PointerEventArgs const& e) {
     const float x = static_cast<float>((p.X * dpi - (width - 1280 * scale) / 2) / scale);
     const float y = static_cast<float>((p.Y * dpi - (height - 720 * scale) / 2) / scale);
 #ifdef ARARA_ACHIEVEMENTS_ENABLED
-    if(profile_navigation.route!=AchievementView::ProfileRoute::closed){
+    if(profile_navigation.route!=AchievementView::ProfileRoute::closed&&!configuration.confirm_import){
+        if(system_page.name_editor){PressDialog(x,y);e.Handled(true);return;}
         if(profile_navigation.route==AchievementView::ProfileRoute::menu){
             auto hit=canvas->HitAt(x,y);
-            if(hit.hit==LibraryHit::ProfileRoute&&hit.index<4){profile_navigation.menu_focus=hit.index;actions|=Play;}
+            if(hit.hit==LibraryHit::ProfileRoute&&hit.index<5){profile_navigation.menu_focus=hit.index;actions|=Play;}
             else actions|=Quit;
+        }
+        if(profile_navigation.route==AchievementView::ProfileRoute::edit){
+            auto hit=canvas->HitAt(x,y);
+            if(hit.hit==LibraryHit::ProfileRoute&&hit.index<4){profile_navigation.edit_focus=hit.index;actions|=Play;}
         }
         e.Handled(true);return;
     }

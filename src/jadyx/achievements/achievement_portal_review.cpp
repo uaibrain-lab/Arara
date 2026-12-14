@@ -11,16 +11,18 @@ bool LibrarySession::HandleAchievementTransfer(){
         actions=0;pressed_tab.reset();
         if(achievement_review_work.wait_for(std::chrono::seconds{0})!=std::future_status::ready)return true;
         bool ok=false;try{ok=achievement_review_work.get();}catch(...){}
-        achievement_review_serial=0;configuration.confirm_import=false;
+        achievement_review_serial=0;configuration.confirm_import=false;profile_photo_review=false;profile_navigation.review_image.reset();
         if(ok&&!achievement_review_approved)configuration.notice.clear();
         else configuration.notice=Tr(ok?T::ImportDone:T::ImportFailedKept);
         dirty=true;return true;
     }
     auto snapshot=achievement_portal->TryReview();
     if(achievement_review_serial){
-        if(!snapshot)return true;
-        if(snapshot->phase!=TransferPhase::review||snapshot->serial!=achievement_review_serial){
-            achievement_review_serial=0;configuration.confirm_import=false;actions=0;dirty=true;return true;
+        auto avatar=profile_photo_review?achievement_portal->ReviewAvatar():std::optional<AchievementView::ProfilePortal::AvatarReview>{};
+        if(!profile_photo_review&&!snapshot)return true;
+        if(profile_photo_review?(!avatar||avatar->serial!=achievement_review_serial):
+           (snapshot->phase!=TransferPhase::review||snapshot->serial!=achievement_review_serial)){
+            achievement_review_serial=0;configuration.confirm_import=false;profile_photo_review=false;profile_navigation.review_image.reset();actions=0;dirty=true;return true;
         }
         if(actions&(Left|Right|Up|Down))configuration.network_action^=1;
         if(actions&(Quit|Play)){
@@ -31,7 +33,9 @@ bool LibrarySession::HandleAchievementTransfer(){
             achievement_review_approved=approve;
             auto* portal=achievement_portal.get();
             try{
-                achievement_review_work=std::async(std::launch::async,[portal,serial,approve]{
+                const bool photo=profile_photo_review;
+                achievement_review_work=std::async(std::launch::async,[portal,serial,approve,photo]{
+                    if(photo)return approve?portal->ApproveAvatar(serial):portal->RejectAvatar(serial);
                     return approve?portal->Approve(serial).has_value():portal->Reject(serial);
                 });
             }catch(...){
@@ -42,12 +46,21 @@ bool LibrarySession::HandleAchievementTransfer(){
         }
         dirty|=actions!=0;actions=0;pressed_tab.reset();return true;
     }
-    if(!snapshot||snapshot->phase!=TransferPhase::review||
-       !configuration.network_screen||configuration.network_update||
+    if(!configuration.network_screen||configuration.network_update||
        configuration.confirm_import||configuration.busy||import_progress.confirmation.load()||
        picker||validation.valid()||loading||setup_future.valid()||content_session||
        game_options.open||system_page.name_editor||panel.BindingEditorOpen()||
        updater.CurrentPhase()==Updates::Phase::Preparing||updater.CurrentPhase()==Updates::Phase::Requested)return false;
+    if(auto avatar=achievement_portal->TryReviewAvatar()){
+        if(avatar->profile!=profile_navigation.active.id)return false;
+        profile_photo_review=true;achievement_review_serial=avatar->serial;
+        profile_navigation.review_image=std::make_shared<const arara::achievements::Image>(std::move(avatar->image));
+        const auto lang=I18n::CurrentUiLanguage().tag;
+        configuration.review_text=std::wstring(lang.starts_with(L"pt")?L"Usar esta foto no perfil?":lang.starts_with(L"es")?L"¿Usar esta foto en el perfil?":L"Use this profile photo?")+L"\n"+Utf8ToUtf16(profile_navigation.active.name);
+        configuration.confirm_import=true;configuration.network_action=0;actions=0;pressed_tab.reset();dirty=true;return true;
+    }
+    if(!snapshot||snapshot->phase!=TransferPhase::review)return false;
+    profile_photo_review=false;
     // Do not treat a previously pressed A as confirmation of a new upload.
     auto name=Utf8ToUtf16(snapshot->name);
     for(auto& ch:name)if(ch<32||ch==127)ch=L' ';

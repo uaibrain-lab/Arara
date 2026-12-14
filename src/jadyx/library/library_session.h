@@ -290,7 +290,10 @@ private:
     bool achievement_review_approved{};
     AchievementView::ProfileNavigation profile_navigation;
     std::future<AchievementView::NavigationData> profile_work;
-    std::future<arara::achievements::ProfileInfo> profile_switch_work;
+    std::future<AchievementView::ProfileMutation> profile_switch_work;
+    std::future<AchievementView::ProfileMutation> profile_edit_work;
+    bool profile_photo_review{};
+    bool profile_portal_return{};
 #endif
     PortalFaultLog portal_faults{Common::FS::GetEdenPath(Common::FS::EdenPath::LogDir)};
     PortalAddress portal_address;   // Where the running portal listens.

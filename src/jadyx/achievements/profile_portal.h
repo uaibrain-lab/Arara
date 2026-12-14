@@ -20,6 +20,9 @@ public:
     std::optional<AvatarReview> ReviewAvatar() const {
         std::lock_guard lock{avatar_mutex_};return avatar_review_;
     }
+    std::optional<AvatarReview> TryReviewAvatar() const {
+        std::unique_lock lock{avatar_mutex_,std::try_to_lock};if(!lock.owns_lock())return {};return avatar_review_;
+    }
     // Trusted local coordinator only, while idle, after showing exact preview
     // and target profile. Browser has no approval endpoint.
     bool ApproveAvatar(std::uint64_t serial){
