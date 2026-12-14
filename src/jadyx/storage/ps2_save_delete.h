@@ -14,6 +14,9 @@ namespace Jadyx {
 // Offline, strict PS2 filesystem deletion. Never edits the caller's image on error.
 // No WinRT or emulator state: the console and portal can share this implementation.
 class Ps2SaveDelete {
+public:
+    struct Record {std::string id, title_sjis;std::size_t bytes{};};
+private:
     using Byte=std::uint8_t;
     using U32=std::uint32_t;
     using Cluster=std::array<Byte,1024>;
@@ -75,7 +78,7 @@ class Ps2SaveDelete {
         std::vector<U32> result;result.reserve(count);
         U32 n=start;
         for(U32 i=0;i<count;++i){
-            require(n<usable&&!owners[n]);owners[n]=true;selected[n]=remove;result.push_back(n);
+            require(n<usable&&!owners[n]);owners[n]=true;selected[n]=remove;result.push_back(n);++claimed;
             const auto next=get(n);
             if(i+1==count)require(next==End);
             else{require(next!=End&&(next&Used));n=next&Free;}
@@ -91,6 +94,8 @@ class Ps2SaveDelete {
     std::vector<U32> root_chain;
     std::vector<Byte> root_data;
     std::vector<std::string> names;
+    std::vector<Record> records;
+    std::size_t claimed{};
     std::size_t target_index=0;
     void walk(const std::vector<Byte>& data,unsigned depth,bool remove,std::string_view target){
         require(depth<=16);
@@ -104,8 +109,29 @@ class Ps2SaveDelete {
             if(match)target_index=i;
             if(dir(e)){
                 require(len>=2&&len<=4096);
+                const auto before=claimed;
                 const auto chain=claim(start,(len+1)/2,remove||match);
-                walk(directory(chain,len),depth+1,remove||match,target);
+                const auto child=directory(chain,len);
+                walk(child,depth+1,remove||match,target);
+                if(depth==0){
+                    Record rec{n,{},(claimed-before)*1024};
+                    // Metadata is cosmetic. It must not make an otherwise valid
+                    // save inaccessible if icon.sys has damaged data ECC.
+                    for(std::size_t j=2;j<child.size()/512;++j){
+                        const auto* icon=child.data()+j*512;
+                        if(!file(icon)||name(icon)!="icon.sys"||read32(icon+4)<260)continue;
+                        try{
+                            const auto payload=read(offset+read32(icon+16));
+                            if(std::memcmp(payload.data(),"PS2D",4)==0){
+                                const auto* first=payload.data()+192;
+                                const auto* last=std::find(first,first+68,Byte(0));
+                                rec.title_sjis.assign(reinterpret_cast<const char*>(first),last-first);
+                            }
+                        }catch(const Failure&){}
+                        break;
+                    }
+                    records.push_back(std::move(rec));
+                }
             }else if(file(e)){
                 claim(start,U32((std::uint64_t(len)+1023)/1024),remove);
             }else require(false);
@@ -133,9 +159,9 @@ class Ps2SaveDelete {
         walk(root_data,0,false,target);
     }
 public:
-    struct Result {std::string error;std::vector<std::string> saves;std::size_t freed{};};
+    struct Result {std::string error;std::vector<std::string> saves;std::size_t freed{};std::vector<Record> records;};
     static Result Inspect(std::vector<Byte>& image){
-        try{Ps2SaveDelete fs(image,{});return {{},std::move(fs.names),0};}
+        try{Ps2SaveDelete fs(image,{});return {{},std::move(fs.names),0,std::move(fs.records)};}
         catch(const Failure& e){return {e.reason,{},0};}
     }
     static Result Apply(std::vector<Byte>& image,std::string_view target){
