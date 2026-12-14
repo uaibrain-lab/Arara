@@ -485,6 +485,8 @@ async function navigationScenario(language){
  click(page('game-back'));
  // System: one pane at a time, the job only with a job.
  click(page('tab-system'));assert.equal(page('view-system').hidden,false);assert.equal(page('view-content').hidden,true);
+ assert.equal(page('ps2-import').hidden,false,'last system category stays selected');
+ click(page('cat-keys'));assert.equal(page('ps2-import').hidden,true);
  assert.equal(page('keys-pane').hidden,false);assert.equal(page('firmware-pane').hidden,true);assert.equal(page('log-export').hidden,true);
  assert.equal(page('system-panel').hidden,true);assert.equal(page('system-cancel').hidden,true);
  click(page('cat-firmware'));assert.equal(page('keys-pane').hidden,true);assert.equal(page('firmware-pane').hidden,false);
