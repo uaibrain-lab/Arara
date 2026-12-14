@@ -895,7 +895,7 @@ function planSaveFolder(files,id){
  if(!/^[0-9A-F]{16}$/.test(title))throw Error('folder_missing');
  for(const file of files){
   const path=file.webkitRelativePath||'',parts=path.split('/');
-  if(parts.length<2||parts.some(p=>!p||p==='.'||p==='..'||/[\\\\:\\x00-\\x1f]/.test(p)))throw Error('folder_unsafe');
+  if(parts.length<2||parts.some(p=>!p||p==='.'||p==='..'||Array.from(p).some(c=>c.charCodeAt(0)<32||c.charCodeAt(0)===92||c===':')))throw Error('folder_unsafe');
   const i=parts.findIndex((p,j)=>j<parts.length-1&&p.toUpperCase()===title);
   if(i<0)continue;
   const root=parts.slice(0,i+1).join('/');
@@ -906,7 +906,7 @@ function planSaveFolder(files,id){
  if(!groups.size)throw Error('folder_missing');
  const [root,entries]=groups.entries().next().value;
  // New account/device layout has an explicit 0 wrapper; legacy saves do not.
- const modern=/(^|\\/)(account|device)\\//i.test(root);
+ const modern=root.split('/').slice(0,-1).some(p=>['account','device'].includes(p.toLowerCase()));
  const seen=new Set();let total=0;
  for(const e of entries){
   if(modern){if(!e.path.startsWith('0/'))throw Error('folder_unsafe');e.path=e.path.slice(2);}
