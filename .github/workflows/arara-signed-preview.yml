@@ -75,6 +75,14 @@ jobs:
         shell: powershell
         run: |
           $ErrorActionPreference = 'Stop'
+          # Verify the pristine source before changing only test package identity.
+          $proof = & tools/xbox/host-build-provenance.ps1 -Verify -ExpectedCommit '4fd3d994db0af26d0f898edbd057ce6d18f193f3'
+          $env:ARARA_VERIFIED_HOST_PROOF = (Resolve-Path $proof).Path
+          $stage = Join-Path $env:RUNNER_TEMP 'stage-verified-proof.ps1'
+          @'
+          param([string]$Layout)
+          Copy-Item -LiteralPath $env:ARARA_VERIFIED_HOST_PROOF -Destination $Layout
+          '@ | Set-Content -LiteralPath $stage
           $mfPath = (Resolve-Path dist/uwp/AppxManifest.xml).Path
           [xml]$mf = Get-Content $mfPath -Raw
           if ($mf.Package.Properties.DisplayName -ne 'Arara' -or $mf.Package.Applications.Application.VisualElements.DisplayName -ne 'Arara') { throw 'Wrong source branding' }
@@ -90,6 +98,7 @@ jobs:
             Library = $true
             RequireShaders = $true
             Unsigned = $true
+            StageScript = $stage
             PublisherCN = 'CN=AraraCentralTest20261214'
             Ps2RuntimeDir = (Resolve-Path ps2-runtime).Path
             Ps2ForkSourceDir = (Resolve-Path _ps2-source).Path
