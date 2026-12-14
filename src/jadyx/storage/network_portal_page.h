@@ -213,7 +213,8 @@ a.pill#nx-open{color:var(--canvas);background:var(--text);border-color:transpare
 <section id="upload" class="card" hidden><button class="back" id="upload-back">← Library</button><div class="head"><h2 id="uploadtitle">Import games</h2><p id="uploadintro">Base games only. Choose where your console keeps them.</p></div>
 <nav class="seg" id="where" role="tablist" hidden><button id="where-internal" role="tab" aria-selected="true">Internal storage</button><button id="where-developer" role="tab" aria-selected="false">Dev storage (D:)</button></nav>
 <label class="drop" id="files-zone"><input id="files" type="file" accept=".nsp,.xci,.nro,.nsz,.xcz,.nca,.chd,.xex,.iso" multiple><svg class="ico" viewBox="0 0 24 24"><path d="M12 15V4m0 0L8 8m4-4 4 4"/><path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg>
-<strong id="fileslabel">Choose NSP, NSZ, XCI, XCZ, NCA, NRO, CHD, XEX or ISO files</strong><span id="files-drop">or drop them here</span><span class="picked" id="files-picked"></span></label>
+<strong id="fileslabel">Choose games</strong><span id="files-drop">or drop them here</span><span class="picked" id="files-picked"></span></label>
+<p id="game-formats" class="keep">Switch: NSP, NSZ, XCI, XCZ, NCA, NRO · PS2: CHD or ISO · Xbox 360: XEX or ISO</p>
 <div class="field" id="iso-platform-field" hidden><label for="iso-platform" id="iso-platform-label">ISO platform</label><select id="iso-platform"><option value="" id="iso-platform-empty">Choose platform</option><option value="ps2">PlayStation 2</option><option value="x360">Xbox 360</option></select></div>
 <div class="field" id="name-field" hidden><label id="namelabel" for="name">Destination name (one file)</label><input id="name" maxlength="100" autocomplete="off"></div>
 <div class="actions"><button id="send" class="primary">Upload / resume</button><button id="pause">Pause</button><button id="rename">Rename pending file</button>
@@ -223,7 +224,7 @@ a.pill#nx-open{color:var(--canvas);background:var(--text);border-color:transpare
 <section class="card" id="ps2-import" hidden><div class="head"><h2 id="ps2-import-title">PlayStation 2</h2><p id="ps2-import-hint">Import your own BIOS, memory card, HDD or USB image. Existing files are never overwritten.</p></div>
 <div class="field"><label for="ps2-import-kind" id="ps2-kind-label">Type</label><select id="ps2-import-kind"><option value="ps2bios">BIOS</option><option value="ps2card">Memory card</option><option value="ps2hdd">HDD image (.raw)</option><option value="ps2usb">USB image</option></select></div>
 <label class="drop"><input id="ps2-import-file" type="file" accept=".bin,.rom"><strong id="ps2-import-pick">Choose file</strong><span class="picked" id="ps2-picked"></span></label><div class="actions"><button class="primary" id="ps2-import-send">Import</button><button id="ps2-import-pause">Pause</button><button class="danger" id="ps2-import-discard">Discard partial</button></div><p id="ps2-import-note" role="status" aria-live="polite"></p><p id="ps2-import-rate"></p><p id="ps2-import-eta"></p>
-<div class="panel"><h3 id="ps2-step-one">1. System setup</h3><p id="ps2-bios-status" role="status"></p><p id="ps2-cards-status"></p><div class="actions"><button id="ps2-choose-bios">Import BIOS</button><button id="ps2-choose-card">Import memory card</button><button id="ps2-cards-list">Export memory cards</button></div><div id="ps2-card-export" class="ps2-card-manager" hidden><ul id="ps2-card-items" class="items"></ul><p id="ps2-card-note" role="status" aria-live="polite"></p></div></div></section>
+<div class="panel"><h3 id="ps2-step-one">1. System setup</h3><p id="ps2-bios-status" role="status"></p><p id="ps2-cards-status"></p><div class="actions"><button class="primary" id="ps2-add-games">Add PS2 games</button><button id="ps2-choose-bios">Import BIOS</button><button id="ps2-choose-card">Import memory card</button><button id="ps2-cards-list">Export memory cards</button></div><div id="ps2-card-export" class="ps2-card-manager" hidden><ul id="ps2-card-items" class="items"></ul><p id="ps2-card-note" role="status" aria-live="polite"></p></div></div></section>
 <section id="library" class="card" hidden><p id="library-note" role="status" aria-live="polite"></p>
 <div id="library-list"><div class="head-row"><div class="head"><h2 id="library-title">Your library</h2><p id="library-intro">Open a game to manage its updates, DLC and save, or to delete it.</p></div><button class="primary" id="library-add" hidden></button></div>
 <div class="grid" id="games"></div><p id="library-empty" hidden>No games yet.</p></div>
@@ -535,6 +536,7 @@ function render(){
  $('rename').disabled=running||systemRunning||state.system?.busy||!s.id||s.phase==='complete'||s.phase==='validating'||s.phase==='publishing';
  $('name-field').hidden=!pending&&$('files').files.length!==1;
  $('pause').hidden=$('discard').hidden=$('rename').hidden=!pending;$('upload-panel').hidden=!pending&&!running;
+ $('ps2-add-games').disabled=running||contentRunning||systemRunning||!!state.system?.busy||(pending&&!isPs2GameName(s.name||''));
  $('upload-back').hidden=!state.library;$('library-add').hidden=!state.uploads;
  $('library-add').textContent=pending?nav.uploading+' · '+percent(s.received||0,s.length):nav.add;
  if(s.error)$('message').textContent=words[s.error]||words.interrupted;
@@ -670,15 +672,42 @@ const isoUnassigned=name=>/\.iso$/i.test(name)&&!/\.(ps2|x360)\.iso$/i.test(name
 const isoField=$('iso-platform-field'),isoPlatform=$('iso-platform');
 $('iso-platform-label').textContent=pt?'Plataforma da ISO':es?'Plataforma de la ISO':'ISO platform';
 $('iso-platform-empty').textContent=pt?'Selecione a plataforma':es?'Selecciona la plataforma':'Choose platform';
+const isPs2GameName=name=>/(?:\.chd|\.ps2\.iso)$/i.test(name);
+let ps2GameMode=false;
+const allGameTypes='.nsp,.xci,.nro,.nsz,.xcz,.nca,.chd,.xex,.iso';
+const allFormats=pt?'Switch: NSP, NSZ, XCI, XCZ, NCA, NRO · PS2: CHD ou ISO · Xbox 360: XEX ou ISO':es?'Switch: NSP, NSZ, XCI, XCZ, NCA, NRO · PS2: CHD o ISO · Xbox 360: XEX o ISO':'Switch: NSP, NSZ, XCI, XCZ, NCA, NRO · PS2: CHD or ISO · Xbox 360: XEX or ISO';
+function setGameImportMode(ps2){
+ ps2GameMode=ps2;
+ $('files').accept=ps2?'.chd,.iso':allGameTypes;
+ $('uploadtitle').textContent=ps2?(pt?'Importar jogos de PS2':es?'Importar juegos de PS2':'Import PS2 games'):words.uploadtitle||'Import games';
+ $('fileslabel').textContent=ps2?(pt?'Selecionar jogos CHD ou ISO':es?'Seleccionar juegos CHD o ISO':'Choose CHD or ISO games'):(pt?'Selecionar jogos':es?'Seleccionar juegos':'Choose games');
+ $('game-formats').textContent=ps2?'PlayStation 2 · CHD / ISO':allFormats;
+ isoPlatform.value=ps2?'ps2':'';isoField.hidden=true;
+}
+function pendingGamePlatform(){const s=state.transfer||{};return s.id&&s.phase!=='complete'?(s.name||'').match(/\.(ps2|x360)\.iso$/i)?.[1].toLowerCase()||'':'';}
+setGameImportMode(false);
 function isoDestination(name,platform){
  if(!isoUnassigned(name))return name;
  if(!['ps2','x360'].includes(platform))throw Error('iso_platform');
  return name.replace(/\.iso$/i,'.'+platform+'.iso');
 }
+function gameDestination(original,name,platform,ps2Only=false){
+ if(ps2Only&&(!/\.(chd|iso)$/i.test(original)||/\.x360\.iso$/i.test(original)))throw Error('ps2_game_format');
+ if(!/\.iso$/i.test(original)){
+  if(ps2Only&&!/\.chd$/i.test(name))throw Error('ps2_game_format');
+  return name;
+ }
+ if(!/\.iso$/i.test(name))throw Error('iso_platform');
+ const source=original.match(/\.(ps2|x360)\.iso$/i)?.[1].toLowerCase();
+ const dest=name.match(/\.(ps2|x360)\.iso$/i)?.[1].toLowerCase();
+ const chosen=ps2Only?'ps2':source||platform||dest;
+ if((source&&source!==chosen)||(dest&&dest!==chosen))throw Error('iso_platform');
+ return isoDestination(name,chosen);
+}
 $('files').addEventListener('change',()=>{
  const files=Array.from($('files').files);
  if(files.length)$('name').value=files[0].name;
- isoPlatform.value='';isoField.hidden=!files.some(file=>isoUnassigned(file.name));
+ isoPlatform.value=ps2GameMode?'ps2':pendingGamePlatform();isoField.hidden=ps2GameMode||!files.some(file=>isoUnassigned(file.name));
  picked('files-picked','files');render();
 });
 // The file inputs cover their drop zones, so a drop lands on the input itself; this only lights the zone.
@@ -690,12 +719,14 @@ $('send').addEventListener('click',async()=>{
  if(running||systemRunning||state.system?.busy)return;const files=Array.from($('files').files);if(!files.length){$('message').textContent=words.choose;return;}
  running=true;stopped=false;rates=[];$('message').textContent='';render();
  try{
- const platform=isoPlatform.value;
- const names=files.map(file=>isoDestination(files.length===1?$('name').value:file.name,platform));
+ const platform=ps2GameMode?'ps2':isoPlatform.value;
+ const names=files.map(file=>gameDestination(file.name,files.length===1?$('name').value:file.name,platform,ps2GameMode));
+ const pending=pendingGamePlatform();
+ if(pending&&names.length&&!names[0].toLowerCase().endsWith('.'+pending+'.iso'))throw Error('iso_platform');
  for(let i=0;i<files.length;i++){if(stopped)break;$('queue').textContent=words.queue+': '+(files.length-i-1);await sendFile(files[i],names[i]);}
  if(!stopped){$('files').value='';$('name').value='';isoPlatform.value='';isoField.hidden=true;$('message').textContent=words.complete;}
  }
- catch(error){$('message').textContent=error.message==='iso_platform'?(pt?'Escolha a plataforma das ISOs sem identificação. Envie plataformas diferentes em grupos separados.':es?'Elige la plataforma de las ISO sin identificar. Envía plataformas distintas por separado.':'Choose the platform for unlabeled ISOs. Upload different platforms in separate groups.'):reason(error);}finally{running=false;currentXHR=null;for(const id of ['rate','eta','queue'])$(id).textContent='';try{await refresh();}catch{}render();}
+ catch(error){$('message').textContent=error.message==='ps2_game_format'?(pt?'Selecione jogos PS2 em CHD ou ISO.':es?'Selecciona juegos PS2 en CHD o ISO.':'Choose PS2 CHD or ISO games.'):error.message==='iso_platform'?(pt?'Escolha a plataforma das ISOs sem identificação. Envie plataformas diferentes em grupos separados.':es?'Elige la plataforma de las ISO sin identificar. Envía plataformas distintas por separado.':'Choose the platform for unlabeled ISOs. Upload different platforms in separate groups.'):reason(error);}finally{running=false;currentXHR=null;for(const id of ['rate','eta','queue'])$(id).textContent='';try{await refresh();}catch{}render();}
 });
 async function control(action,target=gameTarget){
  stopped=true;if(currentXHR)currentXHR.abort();$('message').textContent='';
@@ -1074,7 +1105,13 @@ function followLibrary(){
  if(pane==='library'&&Date.now()-libraryAt>10000)loadLibrary();
 }
 function choosePane(next){pane=next;$('message').textContent='';if(next==='library')loadLibrary();render();}
-$('library-add').addEventListener('click',()=>choosePane('games'));$('upload-back').addEventListener('click',()=>choosePane('library'));
+$('library-add').addEventListener('click',()=>{if(!running)setGameImportMode(false);choosePane('games');});$('upload-back').addEventListener('click',()=>choosePane('library'));
+$('ps2-add-games').textContent=pt?'Adicionar jogos de PS2':es?'Añadir juegos de PS2':'Add PS2 games';
+$('ps2-add-games').addEventListener('click',()=>{
+ const s=state.transfer||{};
+ if(running||contentRunning||systemRunning||state.system?.busy||(s.id&&s.phase!=='complete'&&!isPs2GameName(s.name||'')))return;
+ setGameImportMode(true);$('files').value='';$('name').value='';picked('files-picked','files');choosePane('games');$('files').click();
+});
 // Amiibo: small files, one request each, so one bad file never stops the others. The key can be
 // sent or removed from here, never read back.
 const amiiboWords=pt?{

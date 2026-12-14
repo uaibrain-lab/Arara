@@ -33,6 +33,7 @@ for(const size of [0,3,55,56,63,64,65,128,131072]){
  assert.notEqual(await functions.fingerprint({...file,lastModified:124}),expected);
  console.log('PASS: page syntax, SHA-256 boundary vectors and bounded resume fingerprint (HTTP without WebCrypto)');
  for(const size of [4,16,64])await browserScenario({chunk:size});
+ await browserScenario({ps2:true});
  await browserScenario({lostAck:true});
  await browserScenario({resume:true});
  await browserScenario({different:true});
@@ -59,7 +60,7 @@ async function browserScenario(options){
    addEventListener:(event,callback)=>callbacks.set(id+':'+event,callback)});
   return elements.get(id);
  };
- const length=5*1024**3,id='a'.repeat(32),name='base.nsp';
+ const length=5*1024**3,id='a'.repeat(32),name=options.ps2?'base.iso':'base.nsp';
  const selected={name,size:length,lastModified:123,slice:(start,end=length)=>({size:end-start,arrayBuffer:async()=>{
   assert.ok(end-start<=65536,'large file must never be loaded as ArrayBuffer');return new Uint8Array(end-start).buffer;
  }})};
@@ -103,7 +104,7 @@ async function browserScenario(options){
   }
  }
  context=vm.createContext({document:{getElementById:element,documentElement:{},body:{classList:{toggle(){},add(){},remove(){}},append(){}}},navigator:{language:'es'},
-  location:{search:'?chunk='+(options.chunk||16)},URLSearchParams,TextEncoder,Uint8Array,Uint32Array,DataView,
+  location:{hash:'',search:'?chunk='+(options.chunk||16)},URLSearchParams,TextEncoder,Uint8Array,Uint32Array,DataView,
   performance,XMLHttpRequest:XHR,fetch,btoa:value=>Buffer.from(value,'binary').toString('base64'),
   setTimeout:callback=>{queueMicrotask(callback);return 1;},setInterval:()=>1,clearInterval:()=>{},selected});
  vm.runInContext(script,context);
@@ -113,7 +114,9 @@ async function browserScenario(options){
   job={...job,id,name,fingerprint:options.different?'b'.repeat(64):signature,length,offset,received:offset,phase:'paused'};
  }
  element('code').value='1234';await callbacks.get('pair:submit')({preventDefault(){}});
+ if(options.ps2){callbacks.get('ps2-add-games:click')();assert.equal(element('files').accept,'.chd,.iso');assert.match(element('uploadtitle').textContent,/PS2/);}
  element('files').files=options.queue?[selected,{...selected,name:'second.nsp'}]:[selected];callbacks.get('files:change')();
+ if(options.ps2){assert.equal(element('iso-platform').value,'ps2');assert.equal(element('iso-platform-field').hidden,true);}
  await callbacks.get('send:click')();
  if(controlPromise)await controlPromise;
  if(options.different){assert.equal(writes,0);assert.match(element('message').textContent,/distinto/);}
@@ -128,6 +131,7 @@ async function browserScenario(options){
   assert.equal(element('queue').textContent,'');
  }
  if(options.queue)assert.deepEqual(completed,[name,'second.nsp']);
+ if(options.ps2)assert.deepEqual(completed,['base.ps2.iso']);
 }
 
 async function systemScenario(kind,zip,language){
@@ -166,7 +170,7 @@ async function systemScenario(kind,zip,language){
   getResponseHeader(k){return k==='Upload-Offset'?String(system.file.offset):null;}
   send(blob){assert.equal(Number(this.headers['Upload-Offset']),system.file.offset);system.file.offset+=blob.size;system.file.received=system.file.offset;writes++;queueMicrotask(()=>{this.status=204;this.onload();});}
  }
- const context=vm.createContext({document:{getElementById:element,documentElement:{},body:{classList:{toggle(){},add(){},remove(){}},append(){}}},navigator:{language},location:{search:''},URLSearchParams,TextEncoder,Uint8Array,Uint32Array,DataView,
+ const context=vm.createContext({document:{getElementById:element,documentElement:{},body:{classList:{toggle(){},add(){},remove(){}},append(){}}},navigator:{language},location:{hash:'',search:''},URLSearchParams,TextEncoder,Uint8Array,Uint32Array,DataView,
   performance,XMLHttpRequest:XHR,fetch,btoa:v=>Buffer.from(v,'binary').toString('base64'),setTimeout:cb=>{queueMicrotask(cb);return 1;},setInterval:()=>1,clearInterval:()=>{}});
  vm.runInContext(script,context);
  assert.equal(element('keys-title').textContent,language==='es'?'Importar claves':language==='pt-BR'?'Importar chaves':'Import keys','initial keys card is a title, never an error');
@@ -223,7 +227,7 @@ async function libraryScenario(language){
   send(blob){assert.equal(Number(this.headers['Upload-Offset']),content.offset);content.offset+=blob.size;content.received=content.offset;queueMicrotask(()=>{this.status=204;this.onload();});}
  }
  const file={name:'patch.nsp',size:length,lastModified:1,slice:(start,end=length)=>({size:end-start,arrayBuffer:async()=>new Uint8Array(end-start).buffer})};
- const context=vm.createContext({document:{getElementById:element,createElement:make,documentElement:{},body:{classList:{toggle(){},add(){},remove(){}},append(){}}},navigator:{language},location:{search:''},URLSearchParams,TextEncoder,Uint8Array,Uint32Array,DataView,
+ const context=vm.createContext({document:{getElementById:element,createElement:make,documentElement:{},body:{classList:{toggle(){},add(){},remove(){}},append(){}}},navigator:{language},location:{hash:'',search:''},URLSearchParams,TextEncoder,Uint8Array,Uint32Array,DataView,
   performance,XMLHttpRequest:XHR,fetch,URL:{createObjectURL:()=>'blob:x',revokeObjectURL(){}},btoa:v=>Buffer.from(v,'binary').toString('base64'),
   setTimeout:(cb,ms)=>{if(!(ms>=6000))queueMicrotask(cb);return 1;},clearTimeout:()=>{},setInterval:()=>1,clearInterval:()=>{}});
  vm.runInContext(script,context);
@@ -284,7 +288,7 @@ async function saveScenario(language){
  }
  const fileOf=(name,bytes)=>{const blob=new Blob([Buffer.from(bytes)]);return{name,size:blob.size,lastModified:1,slice:(a,b)=>blob.slice(a,b)};};
  const zip=fileOf('mi partida.zip',[0x50,0x4B,0x03,0x04,...Array(60).fill(7)]);
- const context=vm.createContext({document:{getElementById:element,createElement:make,documentElement:{},body:{classList:{toggle(){},add(){},remove(){}},append(){}}},navigator:{language},location:{search:''},URLSearchParams,TextEncoder,Uint8Array,Uint32Array,DataView,
+ const context=vm.createContext({document:{getElementById:element,createElement:make,documentElement:{},body:{classList:{toggle(){},add(){},remove(){}},append(){}}},navigator:{language},location:{hash:'',search:''},URLSearchParams,TextEncoder,Uint8Array,Uint32Array,DataView,
   performance,XMLHttpRequest:XHR,fetch,URL:{createObjectURL:()=>'blob:x',revokeObjectURL(){}},btoa:v=>Buffer.from(v,'binary').toString('base64'),
   setTimeout:(cb,ms)=>{if(!(ms>=6000))queueMicrotask(cb);return 1;},clearTimeout:()=>{},setInterval:callback=>{poll=callback;return 1;},clearInterval:()=>{}});
  vm.runInContext(script,context);
@@ -355,7 +359,7 @@ async function amiiboScenario(language,empty=false){
   throw Error('unexpected amiibo request '+url);
  };
  const fileOf=(name,size)=>({name,size,arrayBuffer:async()=>new ArrayBuffer(size)});
- const context=vm.createContext({document:{getElementById:element,createElement:make,documentElement:{},body:{classList:{toggle(){},add(){},remove(){}},append(){}}},navigator:{language},location:{search:''},URLSearchParams,TextEncoder,Uint8Array,Uint32Array,DataView,
+ const context=vm.createContext({document:{getElementById:element,createElement:make,documentElement:{},body:{classList:{toggle(){},add(){},remove(){}},append(){}}},navigator:{language},location:{hash:'',search:''},URLSearchParams,TextEncoder,Uint8Array,Uint32Array,DataView,
   performance,fetch,URL:{createObjectURL:()=>'blob:x',revokeObjectURL(){}},btoa:v=>Buffer.from(v,'binary').toString('base64'),
   setTimeout:(cb,ms)=>{if(!(ms>=6000))queueMicrotask(cb);return 1;},clearTimeout:()=>{},setInterval:()=>1,clearInterval:()=>{}});
  vm.runInContext(script,context);
@@ -436,7 +440,7 @@ async function navigationScenario(language){
   const response=data=>({status:200,ok:true,json:async()=>JSON.parse(JSON.stringify(data)),headers:{get:()=>null}});
   const fetch=async url=>url==='/api/v1/pair'?response({session:'test-session'}):url==='/api/v1/status'?response(status):
    url==='/api/v1/library'?response({revision:1,games:[{id:'0100000000010000',name:'Game',removable:true}]}):response({contents:[]});
-  const context=vm.createContext({document:{getElementById:element,createElement:make,documentElement:{},body:{classList:{toggle(){},add(){},remove(){}},append(){}}},navigator:{language},location:{search:''},URLSearchParams,TextEncoder,Uint8Array,Uint32Array,DataView,
+  const context=vm.createContext({document:{getElementById:element,createElement:make,documentElement:{},body:{classList:{toggle(){},add(){},remove(){}},append(){}}},navigator:{language},location:{hash:'',search:''},URLSearchParams,TextEncoder,Uint8Array,Uint32Array,DataView,
    performance,fetch,URL:{createObjectURL:()=>'blob:x',revokeObjectURL(){}},btoa:v=>Buffer.from(v,'binary').toString('base64'),
    setTimeout:(cb,ms)=>{if(!(ms>=6000))queueMicrotask(cb);return 1;},clearTimeout:()=>{},setInterval:()=>1,clearInterval:()=>{}});
   vm.runInContext(script,context);
@@ -475,7 +479,7 @@ async function navigationScenario(language){
 }
 function delay(){return new Promise(resolve=>setImmediate(resolve));}
 // What the page touches on any element beyond its own fields.
-function dom(){return{style:{},dataset:{},classList:{add(){},remove(){},toggle(){},contains:()=>false},setAttribute(){},removeAttribute(){},focus(){},append(){},replaceChildren(){},querySelector:()=>null};}
+function dom(){return{click(){},style:{},dataset:{},classList:{add(){},remove(){},toggle(){},contains:()=>false},setAttribute(){},removeAttribute(){},focus(){},append(){},replaceChildren(){},querySelector:()=>null};}
 
 // PS2 cards are downloaded through the authenticated API, not an unprotected link.
 assert.ok(header.includes('id="ps2-cards-list"'));
@@ -537,6 +541,14 @@ function testPs2CardEditor(editor){
  reject(()=>editor(card()).importPsu(second.slice(0,-1)),'ps2_save_format');
  return count;
 }
+const routing=vm.runInNewContext(script.match(/const isoUnassigned=[^\n]+/)[0]+'\n'+script.slice(script.indexOf('function isoDestination('),script.indexOf("$('files').addEventListener('change'"))+'\n({isoDestination,gameDestination})');
+assert.equal(routing.gameDestination('game.iso','game.iso','ps2',true),'game.ps2.iso');
+assert.equal(routing.gameDestination('game.ps2.iso','renamed.iso','',false),'renamed.ps2.iso');
+assert.equal(routing.gameDestination('game.iso','game.iso','x360',false),'game.x360.iso');
+assert.equal(routing.gameDestination('game.chd','game.chd','ps2',true),'game.chd');
+assert.throws(()=>routing.gameDestination('game.x360.iso','game.iso','ps2',true),/ps2_game_format/);
+assert.throws(()=>routing.gameDestination('game.iso','game.x360.iso','ps2',true),/iso_platform/);
+assert.throws(()=>routing.gameDestination('game.iso','game.iso','',false),/iso_platform/);
 const ps2EditorSource=script.slice(script.indexOf('function ps2ParseSaveEntries('),script.indexOf('let ps2ExportBusy=false;'));
 const ps2Editor=vm.runInNewContext(ps2EditorSource+'\nps2CardEditor');
 assert.equal(testPs2CardEditor(ps2Editor),22);

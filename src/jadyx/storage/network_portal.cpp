@@ -1585,7 +1585,7 @@ std::string NetworkPortal::FinalizeContent(const ContentValidator& validate) {
     if (!impl->content) return "unavailable";
     const auto snapshot=impl->content->Snapshot();
     const bool developer=snapshot.destination == "developer";
-    const auto error=impl->content->Finalize([&](const std::filesystem::path& path, std::stop_token stop) {
+    const auto error=impl->content->Finalize([&](const std::filesystem::path& path, std::stop_token stop) -> std::string {
         if (IsPs2ImportTag(snapshot.tag)) {
             if (developer) return "destination";
             const auto local = winrt::Windows::Storage::ApplicationData::Current().LocalFolder().Path();
