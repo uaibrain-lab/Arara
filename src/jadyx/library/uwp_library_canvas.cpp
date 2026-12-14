@@ -1552,7 +1552,7 @@ private:
         const std::wstring progress=std::to_wstring(w.step+1)+L" / 4";
         Type(progress,TypeRole::LabelLarge,1030,60,162,Palette::TextSecondary,1,TextAlign::Trailing);
         for(unsigned i=0;i<4;++i)Round(88+i*279.f,100,266,5,2,i<=w.step?Palette::Accent:Palette::Surface);
-        const wchar_t* titles[]{tr(L"Bem-vindo ao Arara",L"Welcome to Arara",L"Bienvenido a Arara"),L"PlayStation 2",L"Nintendo Switch",tr(L"Tudo pronto para começar",L"Ready to get started",L"Todo listo para empezar")};
+        const wchar_t* titles[]{tr(L"Bem-vindo ao Arara",L"Welcome to Arara",L"Bienvenido a Arara"),L"PlayStation 2",L"Nintendo Switch",tr(L"Sua biblioteca está esperando",L"Your library is waiting",L"Tu biblioteca te espera")};
         const wchar_t* body[]{
             tr(L"Uma biblioteca para todos os seus jogos. Use o Portal Arara pelo celular ou computador para importar arquivos. As configurações de cada plataforma ficam em Emuladores.",L"One library for all your games. Use Arara Portal on your phone or computer to import files. Each platform has its own emulator settings.",L"Una biblioteca para tus juegos. Usa el Portal Arara para importar archivos. Cada plataforma tiene sus propios ajustes."),
             tr(L"Importe a BIOS extraída do seu próprio PlayStation 2 pelo Portal. O Arara usa os padrões do console e permite configurar imagem, controles e memory cards separadamente.",L"Import the BIOS dumped from your own PlayStation 2 through the Portal. Arara uses console defaults and provides individual display, control and memory card settings.",L"Importa la BIOS de tu propia PlayStation 2 mediante el Portal. Ajusta imagen, mandos y tarjetas por separado."),
@@ -1567,7 +1567,7 @@ private:
             Chip(w.checking?tr(L"Verificando arquivos…",L"Checking files…",L"Comprobando archivos…"):status,88,326,Palette::Text);
         }
         for(unsigned i=0;i<w.Count();++i){
-            const wchar_t* label=i==w.Count()-1?tr(L"Configurar depois",L"Set up later",L"Configurar después"):
+            const wchar_t* label=i==w.Count()-1?(step==0?tr(L"Configurar depois",L"Set up later",L"Configurar después"):step==3?tr(L"Concluir",L"Finish",L"Finalizar"):tr(L"Pular esta plataforma",L"Skip this platform",L"Omitir esta plataforma")):
                 step==0?tr(L"Começar",L"Get started",L"Comenzar"):
                 step==3?tr(L"Ir para a biblioteca",L"Go to library",L"Ir a biblioteca"):
                 i==0?tr(L"Abrir Portal Arara",L"Open Arara Portal",L"Abrir Portal Arara"):tr(L"Continuar",L"Continue",L"Continuar");
@@ -1580,7 +1580,9 @@ private:
         }
         if(w.persist_failed)Type(tr(L"Não foi possível salvar a conclusão.",L"Could not save completion.",L"No se pudo guardar."),TypeRole::Label,88,616,1104,Palette::Warning);
         else if(!view.configuration.notice.empty())Type(view.configuration.notice,TypeRole::Label,88,616,1104,Palette::Warning);
-        ControlPrompt(Navigation::Back,Tr(T::Back),88,670);
+        float footer=88;
+        footer+=ControlPrompt(Navigation::Play,Tr(T::Select),footer,670);
+        ControlPrompt(Navigation::Back,Tr(T::Back),footer,670);
     }
     using ConfigurationIcon = UiIcon;
     /// One row of a settings category, as the right side of the Settings tab shows it.
@@ -1883,12 +1885,14 @@ private:
         } else {
             const auto& status = view.configuration.status;
             rows.push_back({Kind::Open, std::wstring{Tr(T::AddGamesFolder)}});
-            SettingsRow keys{Kind::Open, std::wstring{Tr(T::ImportKeys)}, {}, KeysValue(status)};
-            keys.warning = !status.keys_ready;
-            rows.push_back(std::move(keys));
-            rows.push_back({Kind::Open, std::wstring{Tr(T::ImportFirmware)}, {}, FirmwareValue(status)});
-            rows.push_back({Kind::Open, std::wstring{Tr(T::ContentUpdates)}});
-            rows.push_back({Kind::Open, std::wstring{Tr(T::ContentDlc)}});
+            if(SwitchFiles(view.configuration)){
+                SettingsRow keys{Kind::Open, std::wstring{Tr(T::ImportKeys)}, {}, KeysValue(status)};
+                keys.warning = !status.keys_ready;
+                rows.push_back(std::move(keys));
+                rows.push_back({Kind::Open, std::wstring{Tr(T::ImportFirmware)}, {}, FirmwareValue(status)});
+                rows.push_back({Kind::Open, std::wstring{Tr(T::ContentUpdates)}});
+                rows.push_back({Kind::Open, std::wstring{Tr(T::ContentDlc)}});
+            }
             const auto& network = view.configuration.network;
             rows.push_back({Kind::Open, std::wstring{Tr(T::NetworkConnection)},
                 network.running ? std::wstring{winrt::to_hstring(network.url)} : std::wstring{Tr(T::NetworkStopped)},
@@ -2976,7 +2980,7 @@ private:
         std::size_t selected = !in_pane ? SIZE_MAX :
             category == HomeSystem ? (view.system.stats_open ? view.system.stats_selected : view.system.selected) :
             category == HomeGraphics ? (view.graphics.open?view.graphics.cursor.selected:configuration.engines.row) :
-            category == HomeFiles ? configuration.selected : view.controller_row;
+            category == HomeFiles ? VisibleFileRow(configuration,configuration.selected) : view.controller_row;
         // A live list (the DSU page's) can shrink between the session's step and this draw.
         if (selected != SIZE_MAX && selected >= rows.size()) selected = rows.size() - 1;
         const std::size_t visible = std::min(rows.size(), SettingsVisibleRows);

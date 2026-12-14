@@ -541,7 +541,8 @@ bool LibrarySession::PressConfiguration(float x, float y) {
         const auto target = canvas->HitAt(x, y);
         const bool in_page = system_page.open || graphics_page.open || configuration.files || settings ||
                              configuration.engines.pane != EngineSettingsPane::Closed;
-        const size_t shown = system_page.open ? HomeSystem : graphics_page.open ? HomeGraphics :
+        const size_t shown = system_page.open ? HomeSystem :
+                             (graphics_page.open||configuration.engines.pane!=EngineSettingsPane::Closed)?HomeGraphics:
                              configuration.files ? HomeFiles : settings ? HomeControllers : configuration.selected;
         auto category = target.hit == LibraryHit::Category ? std::optional<size_t>{target.index} :
                         target.hit == LibraryHit::Controller ? std::optional<size_t>{HomeControllers} :
@@ -561,7 +562,8 @@ bool LibrarySession::PressConfiguration(float x, float y) {
             if (system_page.open && system_page.stats_open) system_page.stats_selected = target.index;
             else if (system_page.open) system_page.selected = target.index;
             else if (graphics_page.open) graphics_page.cursor.selected = target.index;
-            else if(configuration.files) configuration.selected = target.index;
+            else if(configuration.files) configuration.selected=ActualFileRow(configuration,target.index);
+            else if(settings)setting_row=static_cast<unsigned>(target.index);
             else if(configuration.engines.pane!=EngineSettingsPane::Closed){
                 if(target.index>=EngineSettingsCount(configuration.engines.pane))return true;
                 configuration.engines.row=target.index;

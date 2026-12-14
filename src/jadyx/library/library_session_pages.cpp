@@ -517,9 +517,17 @@ void LibrarySession::HandleConfigurationPage() {
             }
             dirty|=actions!=0;actions=0;return;
         }
-        const auto count = ConfigurationRowCount(configuration);
-        if (actions & Up) configuration.selected = (configuration.selected + count - 1) % count;
-        if (actions & Down) configuration.selected = (configuration.selected + 1) % count;
+        if(configuration.files){
+            const auto count=VisibleFileCount(configuration);
+            auto visible=std::min(VisibleFileRow(configuration,configuration.selected),count-1);
+            if(actions&Up)visible=(visible+count-1)%count;
+            if(actions&Down)visible=(visible+1)%count;
+            configuration.selected=ActualFileRow(configuration,visible);
+        }else{
+            const auto count=ConfigurationRowCount(configuration);
+            if(actions&Up)configuration.selected=(configuration.selected+count-1)%count;
+            if(actions&Down)configuration.selected=(configuration.selected+1)%count;
+        }
         if (actions & (Up | Down)) dirty = true;
         if (configuration.files && actions & Left) {
             configuration.files = false; configuration.selected = configuration.engines.pane==EngineSettingsPane::Switch?HomeGraphics:HomeFiles; dirty = true;
@@ -557,7 +565,11 @@ void LibrarySession::HandleFirstUse(){
     auto& w=configuration.first_use;
     const bool checking=setup_future.valid()||loading;
     if(w.checking!=checking){w.checking=checking;dirty=true;}
-    if(w.step==1){
+    // Avoid scanning a directory at controller polling frequency.
+    static auto next_bios_check=std::chrono::steady_clock::time_point{};
+    const auto now=std::chrono::steady_clock::now();
+    if(w.step==1&&now>=next_bios_check){
+        next_bios_check=now+std::chrono::milliseconds{500};
         bool present=false;
         try{present=!Ps2LocalFiles(true).empty();}catch(...){}
         if(present!=w.bios_present){w.bios_present=present;dirty=true;}
@@ -571,9 +583,9 @@ void LibrarySession::HandleFirstUse(){
         if(w.persist_failed&&w.choice==w.Count()-1){
             // Explicit exit even on a read-only installation; next launch may offer setup again.
             w={};configuration.open=configuration.files=false;configuration.engines={};tab=LibraryTab::Home;
-        }else if(w.choice==w.Count()-1||w.step==3){
+        }else if(w.step==3||(w.step==0&&w.choice==1)){
             FinishFirstUse();
-        }else if(w.step==0||w.choice==1){
+        }else if(w.step==0||w.choice!=0){
             ++w.step;w.choice=0;configuration.notice.clear();
         }else if(!checking&&!picker&&!validation.valid()){
             configuration.notice.clear();

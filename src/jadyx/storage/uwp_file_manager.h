@@ -54,6 +54,20 @@ enum FileManagerNetworkRow : size_t { FilesNetwork = 5, FilesNetworkAddress, Fil
 inline size_t ConfigurationRowCount(const ConfigurationPanel& panel) {
     return panel.files ? FilesSources + panel.status.sources.size() : HomeRowCount;
 }
+// The underlying file actions retain their established indices. Only the Switch
+// submenu shows Switch keys, firmware, updates and DLC.
+inline bool SwitchFiles(const ConfigurationPanel& panel){
+    return panel.engines.pane==EngineSettingsPane::Switch;
+}
+inline size_t VisibleFileRow(const ConfigurationPanel& panel,size_t actual){
+    return SwitchFiles(panel)||actual==0?actual:actual<FilesNetwork?0:actual-4;
+}
+inline size_t ActualFileRow(const ConfigurationPanel& panel,size_t visible){
+    return SwitchFiles(panel)||visible==0?visible:visible+4;
+}
+inline size_t VisibleFileCount(const ConfigurationPanel& panel){
+    return FilesSources+panel.status.sources.size()-(SwitchFiles(panel)?0:4);
+}
 inline size_t ConfigurationFirstRow(const ConfigurationPanel& panel) {
     return (panel.selected / 5) * 5;
 }

@@ -49,3 +49,5 @@ Responsabilidades: Integração central possui cabeçalho, navegação, bibliote
 ### First-use and platform parity
 - First-use flow: welcome, PS2 BIOS via Portal, Switch keys/firmware via Portal, library. Every step can be skipped; successful completion persists independently of emulator files. Reopen from Settings > Setup assistant.
 - Switch now has its own engine submenu (graphics, controls, system files); global settings summary shows library counts, not Switch firmware/key status. Legacy general system rows and global file manager still need deeper separation of platform-specific operations.
+
+- Global files now show only game folders and portal/network actions; Switch keys, firmware, updates and DLC remain available under Nintendo Switch > System files. Back navigation retains platform context and setup may skip PS2 and Switch independently.
