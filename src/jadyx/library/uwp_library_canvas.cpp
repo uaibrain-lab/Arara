@@ -2672,7 +2672,7 @@ private:
         static constexpr std::array<ConfigurationIcon, HomeRowCount> icons{
             ConfigurationIcon::Settings, ConfigurationIcon::Display, ConfigurationIcon::Controller,
             ConfigurationIcon::Folder};
-        static constexpr std::array<T, HomeRowCount> titles{T::System, T::Graphics, T::ControllersAndKeyboard,
+        static constexpr std::array<T, HomeRowCount> titles{T::SettingsGeneral, T::SettingsSwitchGraphics, T::ControllersAndKeyboard,
                                                             T::FileManager};
         for (std::size_t i = 0; i < HomeRowCount; ++i) {
             const float x = SettingsListX, y = SettingsListTop + i * SettingsListStride;
@@ -2745,9 +2745,9 @@ private:
                  view.loading ? std::wstring{L"…"} : std::to_wstring(view.scan.entries.size()));
         }
         // The category's page.
-        static constexpr std::array<T, HomeRowCount> pages{T::SystemTitle, T::Graphics, T::ControllersAndKeyboard,
+        static constexpr std::array<T, HomeRowCount> pages{T::SettingsGeneral, T::SettingsSwitchGraphics, T::ControllersAndKeyboard,
                                                            T::FileManager};
-        static constexpr std::array<T, HomeRowCount> about{T::SystemSubtitle, T::GraphicsSubtitle, T::ControllerSubtitle,
+        static constexpr std::array<T, HomeRowCount> about{T::SystemSubtitle, T::SettingsSwitchGraphicsHint, T::ControllerSubtitle,
                                                            T::FilesSubtitle};
         const float px = SettingsPaneX, pw = SettingsPaneWidth;
         // A controller section's own title replaces the page's (controller_sections.h).

@@ -35,7 +35,7 @@ constexpr bool NumericEditor(EditorPurpose purpose) {
 }
 
 struct SystemPage {
-    enum Row : std::size_t { UserName, InterfaceLanguage, GameLanguage, Region, ClockFormat, GameDate, DateYear, DateMonth, DateDay, SurroundSound, AdultMods, PerformanceStats, PulseSessions, PlayTime, OfflineMode, MiiEditor, ClearCache, Updates, RowCount };
+    enum Row : std::size_t { UserName, InterfaceLanguage, GameLanguage, Region, ClockFormat, GameDate, DateYear, DateMonth, DateDay, SurroundSound, AdultMods, PerformanceStats, PulseSessions, PlayTime, OfflineMode, MiiEditor, ClearCache, RowCount, Updates }; // Legacy updater is not a visible row.
 
     bool updates_open{};
     /// Performance statistics' own rows (StatsRows), opened from its row.
@@ -114,6 +114,7 @@ inline SystemPageEffect HandleStatsInput(SystemPage& page, SystemInput input) {
 inline SystemPageEffect HandleSystemInput(SystemPage& page, SystemInput input) {
     using Row = SystemPage::Row;
     if (page.stats_open) return HandleStatsInput(page, input);
+    if (page.selected >= Row::RowCount) page.selected = Row::UserName;
     switch (input) {
     case SystemInput::Up:
         page.selected = (page.selected + Row::RowCount - 1) % Row::RowCount;
@@ -184,7 +185,7 @@ inline SystemPageEffect HandleSystemInput(SystemPage& page, SystemInput input) {
         settings.offline_mode = !settings.offline_mode;
         return SystemPageEffect::Changed;
     case Row::Updates:
-        return input == SystemInput::Confirm ? SystemPageEffect::OpenUpdates : SystemPageEffect::None;
+        return SystemPageEffect::None; // Internal app updates are outside Arara's scope.
     case Row::ClearCache:
         return input == SystemInput::Confirm ? SystemPageEffect::ClearCache : SystemPageEffect::None;
     case Row::MiiEditor:
