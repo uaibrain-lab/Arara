@@ -45,3 +45,7 @@ Responsabilidades: Integração central possui cabeçalho, navegação, bibliote
 - [x] Código: mapeamento nativo PS2 de 24 entradas por porta, global nos controles 1/2 e por jogo (portas 1–8). DualShock 2 separado do diagrama Switch, posições físicas Xbox sem swap do launcher. Rejeitar duplicatas, cancelar sem alterar o perfil e gravar atomicamente. Não confundir com suporte a qualquer HID/porta no motor.
 - [x] Código: opções da biblioteca abrem cards por jogo/plataforma antes dos submenus; B volta à visão de opções no nível raiz. Retirar ID técnico da faixa de título.
 - [ ] Gate: teste do assistente, validação UWP/Xbox Series S, B e X durante captura, cancelamento/tempo limite, persistência após reinício, herança de perfil por jogo, duas portas, foco das opções/gerenciadores e estética em TV. Não declarar conclusão visual ou de execução antes desse teste.
+
+### First-use and platform parity
+- First-use flow: welcome, PS2 BIOS via Portal, Switch keys/firmware via Portal, library. Every step can be skipped; successful completion persists independently of emulator files. Reopen from Settings > Setup assistant.
+- Switch now has its own engine submenu (graphics, controls, system files); global settings summary shows library counts, not Switch firmware/key status. Legacy general system rows and global file manager still need deeper separation of platform-specific operations.

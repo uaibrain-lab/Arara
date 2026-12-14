@@ -93,7 +93,7 @@ enum class LibraryHit : unsigned {
     OnlineNetwork, ///< The Online tab's network switch: 0 Eden rooms, 1 Nextendo.
     NextendoRow,   ///< A row of the Nextendo view's left column (NextendoPage::Row).
     NextendoGame,  ///< A game of the Nextendo catalog list.
-    Profile, ProfileEdit, ProfileRoute,
+    Profile, ProfileEdit, ProfileRoute, FirstUseChoice,
 };
 inline constexpr std::size_t UpdateBackHit = 99;
 /// A press: what, and which (the tab, the filter, the entry, the shelf position or the row).

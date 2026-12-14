@@ -324,13 +324,15 @@ bool LibrarySession::HandleQuit() {
         }
         else if (settings) { settings = false; configuration.open = return_to_configuration; return_to_configuration = false; dirty = true; actions &= ~Quit; }
         else if (configuration.open) {
-            if (configuration.engines.pane != EngineSettingsPane::Closed) {
+            if(configuration.files&&configuration.engines.pane==EngineSettingsPane::Switch){
+                configuration.files=false;configuration.selected=HomeGraphics;configuration.engines.row=2;
+            }else if (configuration.engines.pane != EngineSettingsPane::Closed) {
                 auto& e=configuration.engines;
                 if(e.pane==EngineSettingsPane::List)e={};
                 else if(IsPs2Settings(e.pane)){
                     e.row=static_cast<std::size_t>(std::find(Ps2Panes.begin(),Ps2Panes.end(),e.pane)-Ps2Panes.begin());
                     e.pane=EngineSettingsPane::Ps2;
-                }else {e.row=e.pane==EngineSettingsPane::Ps2?1:e.pane==EngineSettingsPane::Xenia?2:3;e.pane=EngineSettingsPane::List;}
+                }else {e.row=e.pane==EngineSettingsPane::Switch?0:e.pane==EngineSettingsPane::Ps2?1:e.pane==EngineSettingsPane::Xenia?2:3;e.pane=EngineSettingsPane::List;}
                 configuration.selected=HomeGraphics;
                 configuration.notice.clear();
             } else if (configuration.files) { configuration.files = false; configuration.selected = HomeFiles; }
@@ -404,7 +406,7 @@ void LibrarySession::HandleConfigurationPage() {
             }else if(wizard.phase==Phase::Cancelled){wizard={};dirty=true;}
             actions=0;return;
         }
-        if(e.pane!=EngineSettingsPane::Closed && !graphics_page.open){
+        if(e.pane!=EngineSettingsPane::Closed && !graphics_page.open && !configuration.files){
             const auto count=EngineSettingsCount(e.pane);
             e.row=std::min(e.row,count-1);
             if(actions&Up)e.row=(e.row+count-1)%count;
@@ -412,7 +414,7 @@ void LibrarySession::HandleConfigurationPage() {
             if(e.pane==EngineSettingsPane::List && (actions&(Play|Right))){
                 configuration.notice.clear();
                 if(e.row==0){
-                    graphics_page.open=true;graphics_page.cursor={};system_page.notice.clear();
+                    e.pane=EngineSettingsPane::Switch;e.row=0;
                 }else{
                     e.pane=e.row==1?EngineSettingsPane::Ps2:e.row==2?EngineSettingsPane::Xenia:EngineSettingsPane::Gow3;
                     e.row=0;e.loaded=false;
@@ -422,6 +424,13 @@ void LibrarySession::HandleConfigurationPage() {
                         else e.gow3=ReadGlobalGow3Settings();
                         e.loaded=true;
                     }catch(...){configuration.notice=Tr(T::SystemSaveFailed);}
+                }
+            }else if(e.pane==EngineSettingsPane::Switch){
+                if(actions&(Play|Right)){
+                    if(e.row==0){graphics_page.open=true;graphics_page.cursor={};system_page.notice.clear();}
+                    else if(e.row==1){settings=true;return_to_configuration=true;setting_row=0;controller_section=0;}
+                    else {configuration.files=true;configuration.selected=1;}
+                    dirty=true;
                 }
             }else if(e.pane==EngineSettingsPane::Ps2 && (actions&(Play|Right))){
                 e.pane=Ps2Panes[e.row];e.row=0;
@@ -513,7 +522,7 @@ void LibrarySession::HandleConfigurationPage() {
         if (actions & Down) configuration.selected = (configuration.selected + 1) % count;
         if (actions & (Up | Down)) dirty = true;
         if (configuration.files && actions & Left) {
-            configuration.files = false; configuration.selected = HomeFiles; dirty = true;
+            configuration.files = false; configuration.selected = configuration.engines.pane==EngineSettingsPane::Switch?HomeGraphics:HomeFiles; dirty = true;
         } else if (actions & Play || (!configuration.files && actions & Right)) {
             if (!configuration.files) OpenHomeCategory();
             else ActivateFilesRow();
@@ -523,10 +532,65 @@ void LibrarySession::HandleConfigurationPage() {
     }
 }
 
+void LibrarySession::OpenFirstUse(){
+    configuration.first_use={};
+    configuration.first_use.open=true;
+    configuration.notice.clear();
+    RefreshSetup();
+    dirty=true;
+}
+
+void LibrarySession::FinishFirstUse(){
+    const auto marker=Common::FS::GetEdenPath(Common::FS::EdenPath::EdenDir)/L"arara-first-use-v1";
+    bool saved=false;
+    try{saved=WriteFileAtomically(marker,"completed\n");}catch(...){}
+    if(!saved){configuration.first_use.persist_failed=true;dirty=true;return;}
+    configuration.first_use={};
+    configuration.notice.clear();
+    configuration.open=configuration.files=false;
+    configuration.engines={};
+    tab=LibraryTab::Home;
+    actions=0;dirty=true;
+}
+
+void LibrarySession::HandleFirstUse(){
+    auto& w=configuration.first_use;
+    const bool checking=setup_future.valid()||loading;
+    if(w.checking!=checking){w.checking=checking;dirty=true;}
+    if(w.step==1){
+        bool present=false;
+        try{present=!Ps2LocalFiles(true).empty();}catch(...){}
+        if(present!=w.bios_present){w.bios_present=present;dirty=true;}
+    }
+    if(actions&Up)w.choice=(w.choice+w.Count()-1)%w.Count();
+    if(actions&Down)w.choice=(w.choice+1)%w.Count();
+    if(actions&Quit){
+        if(w.step>0){--w.step;w.choice=0;configuration.notice.clear();}
+        else FinishFirstUse();
+    }else if(actions&Play){
+        if(w.persist_failed&&w.choice==w.Count()-1){
+            // Explicit exit even on a read-only installation; next launch may offer setup again.
+            w={};configuration.open=configuration.files=false;configuration.engines={};tab=LibraryTab::Home;
+        }else if(w.choice==w.Count()-1||w.step==3){
+            FinishFirstUse();
+        }else if(w.step==0||w.choice==1){
+            ++w.step;w.choice=0;configuration.notice.clear();
+        }else if(!checking&&!picker&&!validation.valid()){
+            configuration.notice.clear();
+            configuration.network_update=false;
+            configuration.network_screen=network_portal.Status().running||StartPortal();
+            configuration.network=network_portal.Status();
+            configuration.network_action=1;
+        }
+    }
+    if(actions)dirty=true;
+    actions=0;
+}
+
 void LibrarySession::OpenHomeCategory() {
     switch (configuration.selected) {
     case HomeFiles: configuration.files = true; configuration.selected = 0; break;
-    case HomeControllers: settings = true; return_to_configuration = true; setting_row = 0; controller_section = 0; break;
+    case HomeControllers: OpenFirstUse(); break;
     case HomeGraphics:
         configuration.engines = {};
         configuration.engines.pane = EngineSettingsPane::List;

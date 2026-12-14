@@ -227,6 +227,9 @@ private:
     void HandlePageShortcuts();
     void HandleConfigurationPage();
     void OpenHomeCategory();
+    void OpenFirstUse();
+    void HandleFirstUse();
+    void FinishFirstUse();
     void ActivateFilesRow();
     void HandleControllerPanel();
     void HandleNavigation();

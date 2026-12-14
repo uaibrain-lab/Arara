@@ -20,7 +20,17 @@ struct FileSetupStatus {
     InstalledSystemVersions versions;
     std::vector<GameFolderSource> sources;
 };
+// Onboarding is independent of any emulator and never gates the library.
+struct FirstUsePage {
+    bool open{};
+    unsigned step{}, choice{};
+    bool bios_present{};
+    bool checking{};
+    bool persist_failed{};
+    unsigned Count() const { return step==1||step==2?3:2; }
+};
 struct ConfigurationPanel {
+    FirstUsePage first_use;
     bool open{};
     bool files{};
     EngineSettingsPage engines;

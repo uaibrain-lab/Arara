@@ -113,6 +113,11 @@ LibrarySession::LibrarySession(void* window_abi, unsigned swap_width, unsigned s
     pointer = window.PointerPressed(winrt::auto_revoke, [this](auto&&, PointerEventArgs const& e) { OnPointerPressed(e); });
     wheel = window.PointerWheelChanged(winrt::auto_revoke, [this](auto&&, PointerEventArgs const& e) { OnWheel(e); });
     StartScan();
+    // Do not interrupt a direct launch or an App-mode memory warning.
+    std::error_code onboarding_error;
+    const auto onboarding_marker=Common::FS::GetEdenPath(Common::FS::EdenPath::EdenDir)/L"arara-first-use-v1";
+    if(!app_mode&&auto_pick.empty()&&!std::filesystem::exists(onboarding_marker,onboarding_error)&&!onboarding_error)
+        OpenFirstUse();
 }
 
 std::optional<std::string> LibrarySession::Run() {
@@ -185,6 +190,18 @@ std::optional<std::string> LibrarySession::Run() {
         if (PollValidation()) return launch;
         PollSetup();
         PollImport();
+        if(configuration.first_use.open){
+            // Portal and its import confirmation remain usable during onboarding.
+            if(!configuration.network_screen&&!configuration.confirm_import&&!configuration.busy)
+                HandleFirstUse();
+            else actions=0;
+            pressed_tab.reset();requested_game_option.reset();requested_manager_tab.reset();
+            FinishScan();
+            if(resize){canvas.reset();canvas=std::make_unique<LibraryCanvas>(core_window,width,height);resize=false;dirty=true;}
+            if(dirty||canvas->Animating())Draw();
+            else std::this_thread::sleep_for(std::chrono::milliseconds{8});
+            continue;
+        }
         // Windows can replace us after accepting a deployment. Do not launch a game or
         // begin another storage operation while the old process is waiting to close.
         if (updater.CurrentPhase() == Updates::Phase::Preparing || updater.CurrentPhase() == Updates::Phase::Requested) {

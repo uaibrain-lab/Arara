@@ -311,6 +311,13 @@ void LibrarySession::OnPointerPressed(PointerEventArgs const& e) {
     const auto scale = std::max(0.01f, std::min(width / 1280.0f, height / 720.0f));
     const float x = static_cast<float>((p.X * dpi - (width - 1280 * scale) / 2) / scale);
     const float y = static_cast<float>((p.Y * dpi - (height - 720 * scale) / 2) / scale);
+    if(configuration.first_use.open&&!configuration.network_screen&&!configuration.confirm_import){
+        const auto hit=canvas->HitAt(x,y);
+        if(hit.hit==LibraryHit::FirstUseChoice&&hit.index<configuration.first_use.Count()){
+            configuration.first_use.choice=static_cast<unsigned>(hit.index);actions|=Play;dirty=true;
+        }
+        e.Handled(true);return;
+    }
 #ifdef ARARA_ACHIEVEMENTS_ENABLED
     if(profile_navigation.route!=AchievementView::ProfileRoute::closed&&!configuration.confirm_import){
         if(system_page.name_editor){PressDialog(x,y);e.Handled(true);return;}
@@ -554,11 +561,11 @@ bool LibrarySession::PressConfiguration(float x, float y) {
             if (system_page.open && system_page.stats_open) system_page.stats_selected = target.index;
             else if (system_page.open) system_page.selected = target.index;
             else if (graphics_page.open) graphics_page.cursor.selected = target.index;
+            else if(configuration.files) configuration.selected = target.index;
             else if(configuration.engines.pane!=EngineSettingsPane::Closed){
                 if(target.index>=EngineSettingsCount(configuration.engines.pane))return true;
                 configuration.engines.row=target.index;
             }
-            else if (configuration.files) configuration.selected = target.index;
             else setting_row = static_cast<unsigned>(target.index);
             actions |= Play;
             dirty = true;

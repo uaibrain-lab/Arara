@@ -183,6 +183,12 @@ public:
         swap_prompt_faces = false;
         if (const auto active = SelectController(panel.devices, options.controller_id))
             swap_prompt_faces = SwapControllerFaceButtons(panel.devices[*active], options.swap_face_buttons);
+        if(configuration.first_use.open&&!configuration.network_screen&&!configuration.confirm_import&&!view.app_mode){
+            intro_chime.Stop();startup_intro.reset();
+            hits.clear();ambient=false;target->BeginDraw();target->Clear(D2D1::ColorF(Palette::Canvas));
+            DrawFirstUse(view);
+            winrt::check_hresult(target->EndDraw());winrt::check_hresult(swapchain->Present(1,0));animating=false;return;
+        }
         if (view.app_mode) {
             intro_chime.Stop();
             DrawAppMode(view.app_memory_mib);
@@ -1537,6 +1543,45 @@ private:
     /// Pin and Rescan are the library's Y and X (Refresh and AddFolder elsewhere).
     enum class Navigation : unsigned { Play, Explore, Settings, Options, Back, AddFolder, Space, Refresh, Tabs, Pin, Rescan,
                                        Triggers }; ///< Triggers: LT/RT (PgUp/PgDn), a page's own views.
+    void DrawFirstUse(const LibraryView& view){
+        const auto& w=view.configuration.first_use;
+        const auto tag=I18n::CurrentUiLanguage().tag;
+        const bool pt=tag.starts_with(L"pt"),es=tag.starts_with(L"es");
+        const auto tr=[&](const wchar_t* br,const wchar_t* en,const wchar_t* sp){return pt?br:es?sp:en;};
+        Type(L"ARARA",TypeRole::Caps,88,60,900,Palette::Accent);
+        const std::wstring progress=std::to_wstring(w.step+1)+L" / 4";
+        Type(progress,TypeRole::LabelLarge,1030,60,162,Palette::TextSecondary,1,TextAlign::Trailing);
+        for(unsigned i=0;i<4;++i)Round(88+i*279.f,100,266,5,2,i<=w.step?Palette::Accent:Palette::Surface);
+        const wchar_t* titles[]{tr(L"Bem-vindo ao Arara",L"Welcome to Arara",L"Bienvenido a Arara"),L"PlayStation 2",L"Nintendo Switch",tr(L"Tudo pronto para começar",L"Ready to get started",L"Todo listo para empezar")};
+        const wchar_t* body[]{
+            tr(L"Uma biblioteca para todos os seus jogos. Use o Portal Arara pelo celular ou computador para importar arquivos. As configurações de cada plataforma ficam em Emuladores.",L"One library for all your games. Use Arara Portal on your phone or computer to import files. Each platform has its own emulator settings.",L"Una biblioteca para tus juegos. Usa el Portal Arara para importar archivos. Cada plataforma tiene sus propios ajustes."),
+            tr(L"Importe a BIOS extraída do seu próprio PlayStation 2 pelo Portal. O Arara usa os padrões do console e permite configurar imagem, controles e memory cards separadamente.",L"Import the BIOS dumped from your own PlayStation 2 through the Portal. Arara uses console defaults and provides individual display, control and memory card settings.",L"Importa la BIOS de tu propia PlayStation 2 mediante el Portal. Ajusta imagen, mandos y tarjetas por separado."),
+            tr(L"Importe as chaves e o firmware do seu próprio Nintendo Switch pelo Portal. Você pode importar jogos na mesma sessão ou fazer isso mais tarde.",L"Import the keys and firmware from your own Nintendo Switch through the Portal. Import games in the same session or later.",L"Importa las claves y el firmware de tu propia Nintendo Switch mediante el Portal. Puedes importar juegos ahora o después."),
+            tr(L"Abra a Biblioteca para jogar ou adicionar jogos. Volte a este assistente em Configurações quando quiser.",L"Open Library to play or add games. Return to this assistant from Settings any time.",L"Abre Biblioteca para jugar o añadir juegos. Vuelve al asistente desde Ajustes cuando quieras.")};
+        const unsigned step=std::min(w.step,3u);
+        Type(titles[step],TypeRole::HeadlineLarge,88,148,1104,Palette::Text);
+        Type(body[step],TypeRole::BodyLarge,88,218,1104,Palette::TextSecondary,1,TextAlign::Leading,4);
+        if(step==1||step==2){
+            const auto status=step==1?(w.bios_present?tr(L"BIOS encontrada",L"BIOS found",L"BIOS encontrada"):tr(L"BIOS não encontrada",L"BIOS not found",L"BIOS no encontrada")):
+                (view.configuration.status.keys_ready&&view.configuration.status.firmware_files?tr(L"Chaves e arquivos de firmware encontrados",L"Keys and firmware files found",L"Claves y firmware encontrados"):tr(L"Chaves ou firmware pendentes",L"Keys or firmware missing",L"Claves o firmware pendientes"));
+            Chip(w.checking?tr(L"Verificando arquivos…",L"Checking files…",L"Comprobando archivos…"):status,88,326,Palette::Text);
+        }
+        for(unsigned i=0;i<w.Count();++i){
+            const wchar_t* label=i==w.Count()-1?tr(L"Configurar depois",L"Set up later",L"Configurar después"):
+                step==0?tr(L"Começar",L"Get started",L"Comenzar"):
+                step==3?tr(L"Ir para a biblioteca",L"Go to library",L"Ir a biblioteca"):
+                i==0?tr(L"Abrir Portal Arara",L"Open Arara Portal",L"Abrir Portal Arara"):tr(L"Continuar",L"Continue",L"Continuar");
+            if(w.persist_failed&&i==w.Count()-1)label=tr(L"Sair sem salvar",L"Exit without saving",L"Salir sin guardar");
+            const float y=382+i*74.f;const bool focus=i==w.choice;
+            Round(88,y,1104,64,14,focus?Palette::RowActive:Palette::Surface);
+            if(focus)FocusGlow(88,y,1104,64,14,1);
+            Type(label,TypeRole::LabelLarge,110,y+20,1050,Palette::Text);
+            AddHit(88,y,1104,64,LibraryHit::FirstUseChoice,i);
+        }
+        if(w.persist_failed)Type(tr(L"Não foi possível salvar a conclusão.",L"Could not save completion.",L"No se pudo guardar."),TypeRole::Label,88,616,1104,Palette::Warning);
+        else if(!view.configuration.notice.empty())Type(view.configuration.notice,TypeRole::Label,88,616,1104,Palette::Warning);
+        ControlPrompt(Navigation::Back,Tr(T::Back),88,670);
+    }
     using ConfigurationIcon = UiIcon;
     /// One row of a settings category, as the right side of the Settings tab shows it.
     struct SettingsRow {
@@ -1593,7 +1638,11 @@ private:
             const auto& e=view.configuration.engines;
             const auto tag=I18n::CurrentUiLanguage().tag;
             const bool pt=tag.starts_with(L"pt"),es=tag.starts_with(L"es");
-            if(e.pane==EngineSettingsPane::Ps2){
+            if(e.pane==EngineSettingsPane::Switch){
+                rows.push_back({Kind::Open,pt?L"Gráficos":es?L"Gráficos":L"Graphics"});
+                rows.push_back({Kind::Open,pt?L"Controles":es?L"Mandos":L"Controls"});
+                rows.push_back({Kind::Open,pt?L"Arquivos do sistema":es?L"Archivos del sistema":L"System files",{},KeysValue(view.configuration.status)+L" · "+FirmwareValue(view.configuration.status)});
+            }else if(e.pane==EngineSettingsPane::Ps2){
                 const std::wstring_view names[]{pt?L"Gráficos":es?L"Gráficos":L"Graphics",
                     pt?L"Áudio":es?L"Audio":L"Audio",pt?L"Controles":es?L"Mandos":L"Controls",
                     pt?L"Sistema":es?L"Sistema":L"System",pt?L"Salvamentos":es?L"Guardados":L"Saves"};
@@ -1700,6 +1749,9 @@ private:
                 if (row == GraphicsRow::FixedCoreMap) { item.kind = Kind::Toggle; item.on = settings.fixed_core_map; }
                 rows.push_back(std::move(item));
             }
+        } else if (category == HomeControllers && !view.controller_panel) {
+            const auto tag=I18n::CurrentUiLanguage().tag;
+            rows.push_back({Kind::Open,tag.starts_with(L"pt")?L"Iniciar assistente":tag.starts_with(L"es")?L"Iniciar asistente":L"Start setup assistant"});
         } else if (category == HomeControllers) {
             if (view.controller_section == 0) {
                 // As the controller panel: device, type, A/B/X/Y, dead zone, keyboard, controller mapping,
@@ -2825,7 +2877,7 @@ private:
         for (std::size_t i = 0; i < HomeRowCount; ++i) {
             const float x = SettingsListX, y = SettingsListTop + i * SettingsListStride;
             const float w = SettingsListWidth, h = SettingsListHeight;
-            const bool chosen = i == category;
+            const bool chosen = i == ((view.controller_panel||configuration.files)&&configuration.engines.pane==EngineSettingsPane::Switch?HomeGraphics:category);
             if (chosen && !in_pane) FocusGlow(x, y, w, h, 14, 1);
             Round(x, y, w, h, 14, chosen ? Palette::RowActive : Palette::Surface,
                   chosen ? 0.95f : 0.44f);
@@ -2839,55 +2891,31 @@ private:
             } else if (i == HomeGraphics) {
                 summary = L"Switch · PS2 · Xbox 360 · GoW III";
             } else if (i == HomeControllers) {
-                const auto label = ControllerLabel(view.panel.devices, view.options.controller_id);
-                summary = view.options.controller_id.empty() ? I18n::Format(T::AutomaticValue, {label}) : label;
+                const auto tag=I18n::CurrentUiLanguage().tag;
+                summary=tag.starts_with(L"pt")?L"Configuração inicial":tag.starts_with(L"es")?L"Configuración inicial":L"Initial setup";
             } else {
-                // Firmware newer than the keys: the version first, then the warning in place of the keys.
-                summary = status.keys_ready && status.versions.KeysOlderThanFirmware() ?
-                    FirmwareValue(status) + L" · " + std::wstring{Tr(T::KeysOutdated)} :
-                    KeysValue(status) + L" · " + FirmwareValue(status);
+                summary = L"Portal Arara";
             }
             const unsigned color = chosen ? Palette::Text : Palette::TextSecondary;
             Round(x + 12, y + (h - 36) / 2, 36, 36, 10, Palette::Graphite, 0.85f);
             Icon(icons[i], x + 19, y + (h - 22) / 2, color, 22);
             // Focus only brightens the entry: its text keeps its size and place.
-            Type(Tr(titles[i]), TypeRole::LabelLarge, x + 56, y + 10, w - 92, chosen ? Palette::Text : Palette::TextHint);
+            const auto ui=I18n::CurrentUiLanguage().tag;
+            const std::wstring_view title=i==HomeControllers?(ui.starts_with(L"pt")?L"Assistente":ui.starts_with(L"es")?L"Asistente":L"Setup assistant"):std::wstring_view{Tr(titles[i])};
+            Type(title, TypeRole::LabelLarge, x + 56, y + 10, w - 92, chosen ? Palette::Text : Palette::TextHint);
             Type(summary, TypeRole::Label, x + 56, y + 31, w - 92, chosen ? Palette::TextHint : Palette::TextSecondary,
                  chosen ? 0.85f : 0.7f);
             Chevron(x + w - 22, y + h / 2, color);
             AddHit(x, y, w, h, LibraryHit::Category, i);
         }
-        // The emulator's data: what the files on the console add up to.
+        // Platform-neutral library status; firmware information belongs to Switch.
         {
-            const float x = SettingsListX, w = SettingsListWidth;
-            const float y = SettingsListTop + static_cast<float>(HomeRowCount) * SettingsListStride + 18;
-            Round(x, y, w, 204, 18, Palette::Surface, 0.82f);
-            Outline(x + 0.5f, y + 0.5f, w - 1, 203, 18, 0xffffff, 0.06f);
-            Type(Tr(T::EmulatorData), TypeRole::Caps, x + 20, y + 20, 200, Palette::TextSecondary);
-            // Keys older than the firmware still run games, but part of the firmware stays sealed.
-            const bool outdated = status.keys_ready && status.versions.KeysOlderThanFirmware();
-            const auto keys = Tr(!status.keys_ready ? T::KeysMissing : outdated ? T::KeysOutdated : T::KeysReady);
-            const float chip = MeasureType(keys, TypeRole::Label) + 24;
-            Chip(keys, x + w - 20 - chip, y + 15, status.keys_ready && !outdated ? Palette::Text : Palette::Warning);
-            const float tile_w = (w - 40 - 12) / 2;
-            const auto tile = [&](float tx, std::wstring_view label, const std::wstring& value) {
-                Round(tx, y + 54, tile_w, 68, 12, Palette::Canvas, 0.7f);
-                Type(label, TypeRole::Label, tx + 12, y + 64, tile_w - 24, Palette::TextSecondary);
-                Type(value, TypeRole::HeadlineSmall, tx + 12, y + 84, tile_w - 24, Palette::Text);
-            };
-            // The version once it has been read; until then (or when unreadable) the file count.
-            const auto& firmware = status.versions.firmware;
-            tile(x + 20, Tr(firmware.empty() ? T::SettingsFirmwareFiles : T::SettingsFirmwareVersion),
-                 firmware.empty() ? std::to_wstring(status.firmware_files) : std::wstring{winrt::to_hstring(firmware)});
-            const int generation = status.keys_ready ? status.versions.key_generation : -1;
-            tile(x + 20 + tile_w + 12, Tr(T::SettingsKeyGeneration), generation < 0 ? std::wstring{L"—"} : std::to_wstring(generation));
-            const auto line = [&](float ly, std::wstring_view label, const std::wstring& value) {
-                Type(label, TypeRole::Label, x + 20, ly, w - 120, Palette::TextSecondary);
-                Type(value, TypeRole::Label, x + w - 120, ly, 100, Palette::Text, 1, TextAlign::Trailing);
-            };
-            line(y + 140, Tr(T::SettingsGameFolders), std::to_wstring(status.sources.size()));
-            line(y + 168, Tr(T::SettingsLibraryGames),
-                 view.loading ? std::wstring{L"…"} : std::to_wstring(view.scan.entries.size()));
+            const float x=SettingsListX,w=SettingsListWidth,y=SettingsListTop+HomeRowCount*SettingsListStride+18;
+            Round(x,y,w,128,18,Palette::Surface,0.82f);
+            Type(Tr(T::SettingsLibraryGames),TypeRole::LabelLarge,x+20,y+18,w-40,Palette::TextSecondary);
+            Type(view.loading?L"…":std::to_wstring(view.scan.entries.size()),TypeRole::HeadlineLarge,x+20,y+48,w-40,Palette::Text);
+            Type(Tr(T::SettingsGameFolders),TypeRole::Label,x+138,y+52,w-158,Palette::TextSecondary);
+            Type(std::to_wstring(status.sources.size()),TypeRole::HeadlineSmall,x+138,y+77,w-158,Palette::Text);
         }
         // The category's page.
         static constexpr std::array<T, HomeRowCount> pages{T::SettingsGeneral, T::SettingsEmulators, T::ControllersAndKeyboard,
@@ -2922,6 +2950,11 @@ private:
             category==HomeGraphics && !view.graphics.open && engine==EngineSettingsPane::Xenia?std::wstring_view{L"Xbox 360"}:
             category==HomeGraphics && !view.graphics.open && engine==EngineSettingsPane::Gow3?std::wstring_view{L"God of War III"}:std::wstring_view{Tr(page_title)};
         std::wstring page_name{title};
+        const auto ui=I18n::CurrentUiLanguage().tag;
+        if(category==HomeControllers&&!view.controller_panel)page_name=ui.starts_with(L"pt")?L"Assistente de primeiro uso":ui.starts_with(L"es")?L"Asistente de inicio":L"First-use assistant";
+        if(engine==EngineSettingsPane::Switch&&!view.graphics.open&&!view.controller_panel&&!configuration.files)page_name=L"Nintendo Switch";
+        if(engine==EngineSettingsPane::Switch&&view.controller_panel)page_name=L"Nintendo Switch · "+page_name;
+        if(engine==EngineSettingsPane::Switch&&configuration.files)page_name=L"Nintendo Switch · "+page_name;
         if(category==HomeGraphics && !view.graphics.open && IsPs2Settings(engine)){
             const auto tag=I18n::CurrentUiLanguage().tag;
             const bool pt=tag.starts_with(L"pt"),es=tag.starts_with(L"es");
@@ -2936,7 +2969,8 @@ private:
         Type(page_name, TypeRole::HeadlineLarge, px, 122, pw, Palette::Text);
         const auto locale=I18n::CurrentUiLanguage().tag;
         const std::wstring_view busy_text=locale.starts_with(L"pt")?L"Salvando memory card…":locale.starts_with(L"es")?L"Guardando memory card…":L"Saving memory card…";
-        Type(configuration.engines.card_busy?busy_text:std::wstring_view{Tr(page_about)}, TypeRole::Body, px, 176, pw, Palette::TextSecondary);
+        const std::wstring_view page_hint=category==HomeControllers&&!view.controller_panel?(ui.starts_with(L"pt")?L"Configure as plataformas no seu ritmo.":ui.starts_with(L"es")?L"Configura las plataformas a tu ritmo.":L"Set up platforms at your own pace."):std::wstring_view{Tr(page_about)};
+        Type(configuration.engines.card_busy?busy_text:page_hint, TypeRole::Body, px, 176, pw, Palette::TextSecondary);
         const auto rows = SettingsRows(view, category);
         if (rows.empty()) return;
         std::size_t selected = !in_pane ? SIZE_MAX :
