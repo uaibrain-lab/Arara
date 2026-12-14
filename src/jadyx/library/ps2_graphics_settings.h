@@ -1953,11 +1953,10 @@ inline std::wstring Ps2UsbEndpointLabel(const Ps2GraphicsSettings& current,const
 }
 inline std::vector<int> Ps2UsbBindingChoices(int kind) {
     std::vector<int> choices{-1,24};
-    if(kind==1) {for(int i=0;i<24;++i) choices.push_back(i);for(int i=33;i<=35;++i) choices.push_back(i);}
+    if(kind==1) {for(int i=0;i<24;++i) choices.push_back(i);}
     else if(kind==2) {choices.push_back(6);choices.push_back(7);for(int i=25;i<=28;++i) choices.push_back(i);}
     else if(kind==3) {choices.push_back(29);choices.push_back(30);}
-    else if(kind==4) choices.push_back(31);
-    else if(kind==5) choices.push_back(32);
+
     return choices;
 }
 inline int Ps2UsbBindingChoice(std::string_view token,const Ps2UsbBindingInfo& info) {
