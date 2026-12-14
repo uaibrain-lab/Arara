@@ -96,6 +96,64 @@ struct LibraryEntry {
     bool pinned{};                ///< Pinned by the player (favorites.h).
     GamePlatform platform{GamePlatform::Switch}; ///< Existing catalog entries remain Switch.
 };
+// Presentation only: never use this label as a storage, save, cover or launch key.
+inline std::wstring LibraryDisplayTitle(const LibraryEntry& entry) {
+    std::wstring title = entry.name;
+    if (entry.platform != GamePlatform::PS2 && entry.platform != GamePlatform::Xbox360)
+        return title;
+    const auto trim = [](std::wstring& s) {
+        while (!s.empty() && (s.back() == L' ' || s.back() == L'\t')) s.pop_back();
+    };
+    const auto lower = [](std::wstring s) {
+        for (auto& c : s) if (c >= L'A' && c <= L'Z') c += L'a' - L'A';
+        return s;
+    };
+    trim(title);
+    // The scanner removes only the final extension, leaving the explicit ISO routing suffix.
+    const auto strip_suffix = [&](std::wstring_view suffix) {
+        if (lower(title).ends_with(suffix)) {
+            title.resize(title.size() - suffix.size());
+            trim(title);
+            return true;
+        }
+        return false;
+    };
+    if (entry.platform == GamePlatform::PS2) {
+        if (!strip_suffix(L".ps2.iso")) {
+            strip_suffix(L".iso"); strip_suffix(L".ps2"); strip_suffix(L".chd");
+        }
+    } else {
+        if (!strip_suffix(L".x360.iso")) {
+            strip_suffix(L".iso"); strip_suffix(L".x360"); strip_suffix(L".xex");
+        }
+    }
+    // Strip only recognized trailing release annotations, not arbitrary parenthetical subtitles.
+    constexpr std::wstring_view tags[] = {
+        L"usa", L"europe", L"japan", L"world", L"asia", L"australia", L"korea",
+        L"brazil", L"uk", L"germany", L"france", L"spain", L"italy",
+        L"greatest hits", L"platinum", L"essentials", L"ntsc-u", L"ntsc-j", L"pal"
+    };
+    while (!title.empty() && (title.back() == L')' || title.back() == L']')) {
+        const auto open = title.find_last_of(title.back() == L')' ? L'(' : L'[');
+        if (open == std::wstring::npos || open == 0 || title[open-1] != L' ') break;
+        const auto tag = lower(title.substr(open+1, title.size()-open-2));
+        if (std::find(std::begin(tags), std::end(tags), std::wstring_view{tag}) == std::end(tags)) break;
+        title.resize(open);
+        trim(title);
+    }
+    return title.empty() ? entry.name : title;
+}
+
+inline constexpr std::wstring_view LibraryPlatformLabel(GamePlatform platform) {
+    switch (platform) {
+    case GamePlatform::PS2: return L"PlayStation 2";
+    case GamePlatform::Xbox360: return L"Xbox 360";
+    case GamePlatform::NativePort: return L"Port nativo";
+    case GamePlatform::Switch: return L"Nintendo Switch";
+    }
+    return {};
+}
+
 /// The extensions the library lists, lower case with the dot: packages (also compressed),
 /// homebrew, and a loose program NCA.
 inline bool IsGameExtension(std::string_view ext) {
