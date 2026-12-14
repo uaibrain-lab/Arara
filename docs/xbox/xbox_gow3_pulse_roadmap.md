@@ -53,7 +53,7 @@ tests, DLL linking and hardware gameplay are separate evidence levels.
 
 ## 2026-12-13 consolidated lifecycle candidate
 
-Motor revision: `8fa7e78df274bdc2388a0e5ec0bf1004e6683dbe`. This candidate contains the successive G0
+Motor revision: `15d486e535427c4d640f04eda18cd9d18db572df`. This candidate contains the successive G0
 changes through checked synchronous exception recovery, swap failure handling,
 cooperative save admission, thread admission, HLE native startup, per-descriptor
 I/O serialization, and pager lock ownership. It is **not a validated G0.1 gate**.
@@ -188,3 +188,5 @@ failure recovery, incompatibility and hardware gameplay verification.
 Guest-window teardown now records monotonic page and reservation cursors; a retry never queries already released addresses. Partial NX revocation continues within a failing range, and the synthetic regression case covers two regions in one registered range. Both changes require validation. The NX path remains experimental and disabled by default; arbitrary host corruption and permanently dirty save transactions remain outside the proven recovery contract.
 
 Alias promotion now preallocates rollback storage and preserves a lazy private page when canonical mapping fails. Promotion is preflighted before destination replacement. Page-fault placeholder splitting re-queries partially split reservations and returns checked failures. Destination remap and protection rollback failures still fail closed; multi-page replacement is not fully transactional. No new build or console validation.
+
+Guest mprotect now journals logical and actual OS permissions before changing them, restores earlier changes on partial failure, and may leave a swap view absent for lazy remapping while retaining its frame. GPU temporary protection retains its existing fast path. Discard reclaims unviewed resident frames. Non-recoverable protection rollback and multi-page replacement remain fail-closed. Not compiled or executed in this revision.
