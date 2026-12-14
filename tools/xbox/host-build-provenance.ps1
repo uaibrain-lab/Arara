@@ -30,7 +30,7 @@ foreach ($asset in @('JadyxLogo.png','LaunchLogo.png','SplashScreen.scale-200.pn
 }
 if ($Verify) {
     $record = Get-Content -LiteralPath $proof -Raw | ConvertFrom-Json
-    if ($record.schema -ne 1 -or $record.commit -ne $commit -or $record.files.PSObject.Properties.Count -ne $files.Count) { throw 'Host proof is stale or invalid' }
+    if ($record.schema -ne 1 -or $record.commit -ne $commit -or @($record.files.PSObject.Properties).Count -ne $files.Count) { throw 'Host proof is stale or invalid' }
     foreach ($file in $files.Keys) {
         $item = $record.files.PSObject.Properties[$file]
         if (!$item -or $item.Value -ne $files[$file]) { throw "Host proof mismatch: $file" }
