@@ -322,15 +322,29 @@ inline int RunNativeXenia(const winrt::Windows::UI::Core::CoreWindow& window,
                 }
                 // Keep both focus loss and the shared menu as independent pause
                 // reasons. Resume only after the triggering buttons are released.
-                const bool want_pause = !focused || menu.has_value() || resume_gate;
+                bool neutral = false;
+                if (state == 1 && focused && !menu && resume_gate) {
+                    neutral = true;
+                    for (const auto& pad : Gamepad::Gamepads()) {
+                        const auto reading = pad.GetCurrentReading();
+                        if (reading.Buttons != GamepadButtons::None ||
+                            reading.LeftTrigger > 0.12 || reading.RightTrigger > 0.12 ||
+                            std::hypot(reading.LeftThumbstickX, reading.LeftThumbstickY) > controls.deadzone ||
+                            std::hypot(reading.RightThumbstickX, reading.RightThumbstickY) > controls.deadzone)
+                            neutral = false;
+                    }
+                }
+                const bool want_pause = !focused || menu.has_value() || (resume_gate && !neutral);
                 if (state == 1 && guest_paused != want_pause) {
                     if (set_paused(handle, want_pause ? 1 : 0) != 1) {
                         WriteDiag("Xenia: guest pause/resume failed");
                         break;
                     }
                     guest_paused = want_pause;
+                    if (!want_pause) resume_gate = false;
                     if (closed) { result = 0; break; }
                 }
+                if (state == 1 && !want_pause && !guest_paused) resume_gate = false;
                 if (focused && state == 1) {
                     const auto pads = Gamepad::Gamepads();
                     if (menu) {
@@ -402,19 +416,7 @@ inline int RunNativeXenia(const winrt::Windows::UI::Core::CoreWindow& window,
                             WriteDiag("Xenia: shared menu redraw failed");
                             break;
                         }
-                    } else if (resume_gate) {
-                        // Do not inject held gameplay buttons or triggers on resume.
-                        bool neutral = true;
-                        for (const auto& pad : pads) {
-                            const auto reading = pad.GetCurrentReading();
-                            if (reading.Buttons != GamepadButtons::None ||
-                                reading.LeftTrigger > 0.12 || reading.RightTrigger > 0.12 ||
-                                std::hypot(reading.LeftThumbstickX, reading.LeftThumbstickY) > controls.deadzone ||
-                                std::hypot(reading.RightThumbstickX, reading.RightThumbstickY) > controls.deadzone)
-                                neutral = false;
-                        }
-                        if (neutral) resume_gate = false;
-                    } else {
+                    } else if (!resume_gate) {
                         std::vector<Gamepad> next_released;
                         Gamepad held{nullptr};
                         for (const auto& pad : pads) {
