@@ -716,7 +716,8 @@ async function testPs2Batch(editor,batch){
 const ps2Batch=vm.runInNewContext(ps2EditorSource+'\nps2ImportBatch');
 testPs2Batch(ps2Editor,ps2Batch).then(n=>assert.equal(n,9)).catch(error=>{console.error(error);process.exitCode=1;});
 
-assert.ok(script.includes('actions.append(button,manage)'));
+assert.ok(script.includes("if(mode!=='import')actions.append(button)"));
+assert.ok(script.includes('if(card.folder||card.bytes!==131072)actions.append(manage)'));
 assert.ok(script.includes("blob.type.includes('zip')"));
 
 async function testFolderCards(api){
