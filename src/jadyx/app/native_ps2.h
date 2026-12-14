@@ -231,8 +231,8 @@ inline int RunNativePs2(const winrt::Windows::UI::Core::CoreWindow& window,
             bool quick_settings = false;
             unsigned quick_bank=0;
             // The command IDs remain stable across the ABI. Only their presentation changes.
-            constexpr int pause_groups[6][6]={{0,1,11,14,3,5},{1,2,10,9},{11,7,8},{14,15,13},{3,4,12},{5,6}};
-            constexpr int pause_lengths[6]={6,4,3,3,3,2};
+            constexpr int pause_groups[6][6]={{0,1,11,13,3,5},{1,2,10,9},{11,7,8},{13},{3,4,12},{5,6}};
+            constexpr int pause_lengths[6]={6,4,3,1,3,2};
             unsigned pause_category=0;
             unsigned detail_page=0, detail_offset=0, rank_offset=0;
             bool rank_entries=false, rank_top=false;
