@@ -162,7 +162,7 @@ inline constexpr std::array<Ps2Row, 1616> Ps2Rows{
     Ps2Row{Ps2Page::Audio,"Audio","StretchOverlapMS",L"Time stretch overlap",L"Sobreposição time-stretch",Ps2Value::Milliseconds,5,15,1},
     Ps2Row{Ps2Page::Audio,"Audio","StretchUseQuickSeek",L"Time stretch quick seek",L"Busca rápida time-stretch",Ps2Value::Toggle,0,1,1},
     Ps2Row{Ps2Page::Audio,"Audio","StretchUseAAFilter",L"Time stretch anti-alias filter",L"Filtro antialias time-stretch",Ps2Value::Toggle,0,1,1},
-    Ps2Row{Ps2Page::Audio,"Audio","ExpandBlockSize",L"Surround processing block",L"Bloco de processamento surround",Ps2Value::AudioBlock,0,6,1},
+    Ps2Row{Ps2Page::Audio,"Audio","ExpandBlockSize",L"Surround processing block",L"Bloco de processamento surround",Ps2Value::AudioBlock,1,5,1},
     Ps2Row{Ps2Page::Audio,"Audio","ExpandCircularWrap",L"Surround circular wrap (degrees)",L"Expansão circular surround (graus)",Ps2Value::Integer,0,360,5},
     Ps2Row{Ps2Page::Audio,"Audio","ExpandShift",L"Surround shift",L"Deslocamento surround",Ps2Value::AudioSignedPercent,0,200,5},
     Ps2Row{Ps2Page::Audio,"Audio","ExpandDepth",L"Surround depth",L"Profundidade surround",Ps2Value::Percent,0,500,5},
@@ -1631,14 +1631,14 @@ inline constexpr std::array<Ps2Row, 1616> Ps2Rows{
     Ps2Row{Ps2Page::Saves,"Saves","Card8File",L"Card 2D file",L"Arquivo memory card 2D",Ps2Value::File,0,0,1},
     Ps2Row{Ps2Page::Saves,"Saves","Slot8",L"Memory card 2D",L"Memory card 2D",Ps2Value::Toggle,0,1,1},
     Ps2Row{Ps2Page::Saves,"Saves","BackupSavestate",L"Create save state backups",L"Criar cópias de save states",Ps2Value::Toggle,0,1,1},
-    Ps2Row{Ps2Page::Saves,"Saves","EjectSlot1",L"Eject card 1 on boot",L"Ejetar cartão 1 ao iniciar",Ps2Value::Toggle,0,1,1},
-    Ps2Row{Ps2Page::Saves,"Saves","EjectSlot2",L"Eject card 2 on boot",L"Ejetar cartão 2 ao iniciar",Ps2Value::Toggle,0,1,1},
-    Ps2Row{Ps2Page::Saves,"Saves","EjectSlot3",L"Eject card 3 on boot",L"Ejetar cartão 3 ao iniciar",Ps2Value::Toggle,0,1,1},
-    Ps2Row{Ps2Page::Saves,"Saves","EjectSlot4",L"Eject card 4 on boot",L"Ejetar cartão 4 ao iniciar",Ps2Value::Toggle,0,1,1},
-    Ps2Row{Ps2Page::Saves,"Saves","EjectSlot5",L"Eject card 5 on boot",L"Ejetar cartão 5 ao iniciar",Ps2Value::Toggle,0,1,1},
-    Ps2Row{Ps2Page::Saves,"Saves","EjectSlot6",L"Eject card 6 on boot",L"Ejetar cartão 6 ao iniciar",Ps2Value::Toggle,0,1,1},
-    Ps2Row{Ps2Page::Saves,"Saves","EjectSlot7",L"Eject card 7 on boot",L"Ejetar cartão 7 ao iniciar",Ps2Value::Toggle,0,1,1},
-    Ps2Row{Ps2Page::Saves,"Saves","EjectSlot8",L"Eject card 8 on boot",L"Ejetar cartão 8 ao iniciar",Ps2Value::Toggle,0,1,1},
+    Ps2Row{Ps2Page::Saves,"Saves","EjectSlot1",L"Start without card 1",L"Iniciar sem cartão 1",Ps2Value::Toggle,0,1,1},
+    Ps2Row{Ps2Page::Saves,"Saves","EjectSlot2",L"Start without card 2",L"Iniciar sem cartão 2",Ps2Value::Toggle,0,1,1},
+    Ps2Row{Ps2Page::Saves,"Saves","EjectSlot3",L"Start without card 3",L"Iniciar sem cartão 3",Ps2Value::Toggle,0,1,1},
+    Ps2Row{Ps2Page::Saves,"Saves","EjectSlot4",L"Start without card 4",L"Iniciar sem cartão 4",Ps2Value::Toggle,0,1,1},
+    Ps2Row{Ps2Page::Saves,"Saves","EjectSlot5",L"Start without card 5",L"Iniciar sem cartão 5",Ps2Value::Toggle,0,1,1},
+    Ps2Row{Ps2Page::Saves,"Saves","EjectSlot6",L"Start without card 6",L"Iniciar sem cartão 6",Ps2Value::Toggle,0,1,1},
+    Ps2Row{Ps2Page::Saves,"Saves","EjectSlot7",L"Start without card 7",L"Iniciar sem cartão 7",Ps2Value::Toggle,0,1,1},
+    Ps2Row{Ps2Page::Saves,"Saves","EjectSlot8",L"Start without card 8",L"Iniciar sem cartão 8",Ps2Value::Toggle,0,1,1},
     Ps2Row{Ps2Page::Saves,"Saves","SwapPrimaryCards",L"Swap cards 1 and 2 on boot",L"Inverter cartões 1 e 2 ao iniciar",Ps2Value::Toggle,0,1,1},
     Ps2Row{Ps2Page::Saves,"Saves","SaveOnShutdown",L"Save state on shutdown",L"Salvar estado ao sair",Ps2Value::Toggle,0,1,1},
     Ps2Row{Ps2Page::Saves,"Saves","ResumeOnBoot",L"Resume last session",L"Retomar última sessão",Ps2Value::Toggle,0,1,1},
@@ -1652,7 +1652,7 @@ struct Ps2UsbBindingInfo {
     int kind=0;
 };
 using Ps2UsbBindings=std::map<std::size_t,Ps2UsbBindingInfo>;
-inline constexpr std::array<std::string_view,6> Ps2SystemBanks{"System","Network","USB","Hotkeys","Achievements","USBBindings"};
+inline constexpr std::array<std::string_view,5> Ps2SystemBanks{"System","Network","USB","Hotkeys","USBBindings"};
 // Presentation-only groups. Preserve every Ps2Rows index and persisted key.
 inline constexpr unsigned Ps2GraphicsBankCount=6;
 // Only decision-relevant caveats. The setting name already explains its purpose.
