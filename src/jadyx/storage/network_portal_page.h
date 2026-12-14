@@ -227,6 +227,13 @@ a.pill#nx-open{color:var(--canvas);background:var(--text);border-color:transpare
 <div class="panel"><h3 id="ps2-step-one">1. System setup</h3><p id="ps2-bios-status" role="status"></p><p id="ps2-cards-status"></p><div class="actions"><button id="ps2-choose-bios">Import BIOS</button><button id="ps2-choose-card">Import memory card</button><button id="ps2-cards-list">Export memory cards</button></div><div id="ps2-card-export" class="ps2-card-manager" hidden><ul id="ps2-card-items" class="items"></ul><p id="ps2-card-note" role="status" aria-live="polite"></p></div></div></section>
 <section id="library" class="card" hidden><p id="library-note" role="status" aria-live="polite"></p>
 <div id="library-list"><div class="head-row"><div class="head"><h2 id="library-title">Your library</h2><p id="library-intro">Open a game to manage its updates, DLC and save, or to delete it.</p></div><div class="head-actions"><button id="library-ps2" hidden>PlayStation 2</button><button class="primary" id="library-add" hidden></button></div></div>
+<details class="panel" id="save-batch"><summary id="save-batch-title"></summary>
+<p id="save-batch-hint"></p><label class="folder"><input id="save-batch-folder" type="file" webkitdirectory multiple><span id="save-batch-pick"></span></label>
+<div id="save-batch-review" hidden><ul class="items" id="save-batch-list"></ul><p id="save-batch-summary"></p>
+<label><input id="save-batch-confirm" type="checkbox"> <span id="save-batch-confirm-label"></span></label>
+<div class="actions"><button class="primary" id="save-batch-send"></button><button id="save-batch-stop" hidden></button></div></div>
+<p id="save-batch-note" role="status" aria-live="polite"></p><progress id="save-batch-progress" max="1" value="0" hidden></progress>
+<p id="save-batch-rate"></p><p id="save-batch-eta"></p></details>
 <div class="grid" id="games"></div><p id="library-empty" hidden>No games yet.</p></div>
 <div id="game" hidden><button class="back" id="game-back">← Library</button>
 <div class="hero"><div class="art" id="game-art"></div><div><h2 id="game-name"></h2><p id="game-meta"></p></div><button class="danger" id="game-remove">Delete game</button></div>
@@ -922,6 +929,26 @@ function planSaveFolder(files,id){
  if(entries.length>8192||total>1073741824)throw Error('save_limit');
  return {root,entries,total,title};
 }
+// Plan a whole backup without merging profiles. A device save or an ambiguous
+// game stays excluded; no choice made by the browser can override server validation.
+function planSaveBatch(files,games){
+ const titles=new Set(),byTitle=new Map(),results=[];
+ for(const g of games){const id=String(g.id).toUpperCase();if(/^[0-9A-F]{16}$/.test(id))titles.add(id);}
+ for(const file of files){
+  const parts=(file.webkitRelativePath||'').split('/');
+  const id=parts.slice(0,-1).map(p=>p.toUpperCase()).find(p=>titles.has(p));
+  if(!id)continue;
+  if(!byTitle.has(id))byTitle.set(id,[]);
+  byTitle.get(id).push(file);
+ }
+ for(const g of games){
+  const id=String(g.id).toUpperCase(),group=byTitle.get(id);
+  if(!group||results.some(row=>row.id===id))continue;
+  try{results.push({id,name:g.name,plan:planSaveFolder(group,id),error:''});}
+  catch(error){results.push({id,name:g.name,plan:null,error:error.message});}
+ }
+ return results;
+}
 // Standard stored ZIP. CRC is calculated in bounded chunks; original File blobs
 // are used as ZIP parts, so the whole backup is not read into an ArrayBuffer.
 async function packSaveFolder(plan){
@@ -1015,7 +1042,7 @@ function renderGames(){
  $('games').replaceChildren(...shown.map(game=>{
   const tile=node('button','tile'),art=node('div','art');tile.type='button';showCover(art,game.id);
   tile.append(art,node('b','',game.name),node('small','',[game.developer,game.version].filter(Boolean).join(' · ')));
-  tile.addEventListener('click',()=>openGame(game.id,true));return tile;
+  tile.addEventListener('click',()=>{if(!batchRunning)openGame(game.id,true);});return tile;
  }));
  $('library-empty').hidden=shown.length>0;
 }
@@ -1127,6 +1154,69 @@ function renderMove(){
  const label=$('move-label');label.textContent=libraryWords[(label.dataset.verb||'moving_to_')+r.destination]+(install.total?' · '+percent(install.done||0,install.total):'');
 }
 let lastBusy=false,lastMove='',lastRoom='';
+const batchWords=pt?{title:'Recuperar saves',hint:'Selecione a pasta do backup e escolha quais jogos recuperar.',pick:'Selecionar pasta de backup',confirm:'Restaurar os jogos escolhidos e preservar uma cópia dos saves atuais.',send:'Restaurar selecionados',stop:'Parar após este jogo',none:'Nenhum save compatível com os jogos da biblioteca foi encontrado.',ready:'Pronto',done:'Restaurado',working:'Restaurando',skipped:'Não importado',complete:'Recuperação concluída.',stopped:'Recuperação interrompida. Os jogos já restaurados foram mantidos.',pending:'Conclua ou descarte a transferência pendente antes de iniciar.',selected:'selecionados',failed:'A recuperação parou. Os jogos anteriores foram mantidos.'}:es?{title:'Recuperar partidas',hint:'Selecciona la carpeta de copia y elige los juegos.',pick:'Seleccionar carpeta de copia',confirm:'Restaurar los juegos elegidos y conservar las partidas actuales.',send:'Restaurar seleccionados',stop:'Parar después de este juego',none:'No se encontraron partidas compatibles.',ready:'Listo',done:'Restaurado',working:'Restaurando',skipped:'No importado',complete:'Recuperación completada.',stopped:'Recuperación interrumpida. Se conservan los juegos restaurados.',pending:'Finaliza o descarta la transferencia pendiente.',selected:'seleccionados',failed:'La recuperación se detuvo. Se conservan los juegos anteriores.'}:{title:'Recover saves',hint:'Choose a backup folder and select the games to restore.',pick:'Choose backup folder',confirm:'Restore selected games and keep a copy of current saves.',send:'Restore selected',stop:'Stop after this game',none:'No compatible saves for library games were found.',ready:'Ready',done:'Restored',working:'Restoring',skipped:'Not imported',complete:'Recovery completed.',stopped:'Recovery stopped. Previously restored games were kept.',pending:'Finish or discard the pending transfer first.',selected:'selected',failed:'Recovery stopped. Previously restored games were kept.'};
+let batchRows=[],batchRunning=false,batchStop=false;
+for(const [id,key] of [['title','title'],['hint','hint'],['pick','pick'],['confirm-label','confirm'],['send','send'],['stop','stop']])$('save-batch-'+id).textContent=batchWords[key];
+function batchPending(){
+ const c=state.content||{};return !!c.id&&c.phase!=='complete';
+}
+function renderSaveBatch(){
+ const count=batchRows.filter(r=>r.checked&&r.plan&&!r.done).length;
+ $('save-batch-folder').disabled=batchRunning||libraryBusy();
+ $('save-batch-confirm').disabled=batchRunning;
+ $('save-batch-send').disabled=batchRunning||libraryBusy()||batchPending()||!state.content?.available||!count||!$('save-batch-confirm').checked;
+ $('save-batch-stop').hidden=!batchRunning;$('save-batch-stop').disabled=batchStop;
+ $('save-batch-review').hidden=!batchRows.length;
+ $('save-batch-summary').textContent=count+' '+batchWords.selected;
+}
+function drawSaveBatchRows(){
+ $('save-batch-list').replaceChildren(...batchRows.map(row=>{
+  const label=node('label','item'),input=node('input');input.type='checkbox';input.checked=!!row.checked;
+  input.disabled=batchRunning||!row.plan||!!row.done;
+  input.addEventListener('change',()=>{row.checked=input.checked;$('save-batch-confirm').checked=false;renderSaveBatch();});
+  const status=row.done?batchWords.done:row.working?batchWords.working:row.error?(saveWords[row.error]||batchWords.skipped):batchWords.ready;
+  const info=node('span','');info.append(node('b','',row.name||row.id),node('small','',status+(row.plan?' · '+row.plan.entries.length+' '+saveFolderWords.files:'')));
+  label.append(input,info);return label;
+ }));
+ renderSaveBatch();
+}
+$('save-batch-folder').addEventListener('change',()=>{
+ if(batchRunning||libraryBusy())return;
+ $('save-batch-confirm').checked=false;$('save-batch-progress').hidden=true;
+ $('save-batch-rate').textContent=$('save-batch-eta').textContent='';
+ batchRows=planSaveBatch(Array.from($('save-batch-folder').files),games.filter(g=>!gone.has(g.id))).map(row=>({...row,checked:!!row.plan}));
+ $('save-batch-note').textContent=batchRows.length?'':batchWords.none;drawSaveBatchRows();
+});
+$('save-batch-confirm').addEventListener('change',renderSaveBatch);
+$('save-batch-stop').addEventListener('click',()=>{batchStop=true;renderSaveBatch();});
+$('save-batch-send').addEventListener('click',async()=>{
+ if(batchRunning||libraryBusy()||!$('save-batch-confirm').checked)return;
+ if(batchPending()){$('save-batch-note').textContent=batchWords.pending;return;}
+ const chosen=batchRows.filter(r=>r.plan&&r.checked&&!r.done);
+ if(!chosen.length||!state.content?.available)return;
+ batchRunning=contentRunning=true;batchStop=stopped=false;rates=[];let completed=0;
+ $('save-batch-progress').hidden=false;$('save-batch-progress').value=0;drawSaveBatchRows();render();
+ try{
+  for(const row of chosen){
+   if(batchStop)break;
+   row.working=true;$('save-batch-note').textContent=batchWords.working+': '+row.name;drawSaveBatchRows();
+   try{
+    const file=await packSaveFolder(row.plan),problem=await checkSave(file);
+    if(problem)throw Error(problem);
+    const target={key:'content',base:'/api/v1/content/uploads',tag:'save:'+row.id,metadata:{kind:'save',application:row.id},rate:'save-batch-rate',eta:'save-batch-eta'};
+    rates=[];await sendFile(file,file.name,target);
+    row.done=true;row.checked=false;row.error='';completed++;
+    $('save-batch-progress').value=completed/chosen.length;
+   }catch(error){row.error=String(error.message||error).split(':')[0];throw error;}
+   finally{row.working=false;drawSaveBatchRows();}
+  }
+  $('save-batch-note').textContent=batchStop?batchWords.stopped:batchWords.complete;
+ }catch(error){$('save-batch-note').textContent=batchWords.failed+' '+(saveWords[String(error.message||error).split(':')[0]]||libraryReason(error));}
+ finally{
+  batchRunning=contentRunning=false;currentXHR=null;$('save-batch-confirm').checked=false;
+  try{await refresh();}catch{}drawSaveBatchRows();render();
+ }
+});
 function renderLibrary(){
  const on=!!session&&!!state.library;
  $('library').hidden=!on||pane!=='library';if($('library').hidden)return;
@@ -1134,6 +1224,7 @@ function renderLibrary(){
  $('library-list').hidden=!!game;$('game').hidden=!game;
  const r=state.removal||{};
  if(r.phase==='pending'||r.phase==='running')$('library-note').textContent=r.destination?libraryWords.moving:libraryWords.removing;
+ renderSaveBatch();
  if(!game)return;
  const busy=libraryBusy(),content=state.content||{},s=content.phase==='complete'&&!contentRunning?{}:content;
  const install=state.install||{},installing=s.phase==='validating';
