@@ -24,19 +24,19 @@ inline constexpr auto Ps2BindingRows(unsigned port) {
 static_assert([]{for(unsigned p=1;p<=8;++p)if(Ps2BindingRows(p).back()==Ps2Rows.size())return false;return true;}());
 struct Ps2BindingWizard {
     using Clock=std::chrono::steady_clock;
-    enum class Phase {Idle, Neutral, Capture, Release, Complete, CancelRelease, Cancelled};
+    enum class Phase {Idle, Neutral, Capture, Release, Review, ReviewRelease, Complete, CancelRelease, Cancelled};
     Phase phase{Phase::Idle};
     unsigned port{1};
     std::size_t step{};
     std::array<int,Ps2BindingCount> inputs{};
-    int candidate{-1};
+    int candidate{-1}, review_action{-1};
     bool blink{true}, duplicate{}, ambiguous{};
     std::wstring device_id;
     Clock::time_point deadline{};
     bool Active() const {return phase!=Phase::Idle;}
     void Start(unsigned p,std::wstring id,Clock::time_point now) {
         *this={}; port=p;device_id=std::move(id);inputs.fill(-1);
-        phase=Phase::Neutral;deadline=now+std::chrono::seconds(30);
+        phase=p>=1&&p<=8?Phase::Neutral:Phase::Cancelled;deadline=now+std::chrono::seconds(30);
     }
     void Cancel(){if(Active())phase=Phase::CancelRelease;}
     bool Update(const std::array<double,Ps2BindingCount>& values,Clock::time_point now) {
@@ -62,12 +62,44 @@ struct Ps2BindingWizard {
                 }else{duplicate=false;candidate=found;}
                 phase=Phase::Release;
             }
+        }else if(phase==Phase::Release&&!neutral){
+            if(candidate>=0)for(std::size_t i=0;i<values.size();++i)
+                if(static_cast<int>(i)!=candidate&&values[i]>.75){candidate=-1;ambiguous=true;break;}
         }else if(phase==Phase::Release&&neutral){
             if(candidate>=0){
                 inputs[step++]=candidate;candidate=-1;
-                if(step==inputs.size())phase=Phase::Complete;
+                if(step==inputs.size()){phase=Phase::Review;deadline=now+std::chrono::minutes(2);}
                 else{phase=Phase::Capture;deadline=now+std::chrono::seconds(30);}
             }else phase=Phase::Capture;
+        }
+        else if(phase==Phase::Review){
+            if(now>=deadline)Cancel();
+            else {
+                int found=-1;
+                for(std::size_t i=0;i<values.size();++i)if(values[i]>.75){
+                    if(found>=0){found=-2;break;}found=static_cast<int>(i);
+                }
+                if(found>=0||found==-2){
+                    // Physical A confirms, B cancels, X repeats the last mapping.
+                    // Invalid/chorded presses must be released before retrying.
+                    review_action=found>=0&&found<=2?found:-1;
+                    phase=Phase::ReviewRelease;
+                }
+            }
+        }else if(phase==Phase::ReviewRelease){
+            if(now>=deadline)Cancel();
+            else if(!neutral){
+                if(review_action>=0)for(std::size_t i=0;i<values.size();++i)
+                    if(static_cast<int>(i)!=review_action&&values[i]>.75){review_action=-1;break;}
+            }else{
+                if(review_action==0)phase=Phase::Complete;
+                else if(review_action==1)phase=Phase::Cancelled;
+                else if(review_action==2){
+                    inputs[--step]=-1;candidate=-1;duplicate=false;ambiguous=false;
+                    phase=Phase::Capture;deadline=now+std::chrono::seconds(30);
+                }else phase=Phase::Review;
+                review_action=-1;
+            }
         }
         return old!=phase||prior_step!=step||prior_blink!=blink||prior_duplicate!=duplicate||prior_ambiguous!=ambiguous;
     }

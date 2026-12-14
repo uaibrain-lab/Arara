@@ -3498,6 +3498,18 @@ private:
         Round(80,196,1120,8,4,Palette::Row);
         Round(80,196,1120*static_cast<float>(wizard.step)/Ps2BindingCount,8,4,Palette::Accent);
         const auto rows=Ps2BindingRows(wizard.port);
+        if(wizard.phase==Phase::Review||wizard.phase==Phase::ReviewRelease){
+            Type(pt?L"Revise os comandos antes de salvar":L"Review bindings before saving",TypeRole::BodyLarge,80,216,1120,Palette::TextSecondary);
+            for(std::size_t i=0;i<rows.size();++i){
+                const auto index=rows[i];if(index>=Ps2Rows.size())continue;
+                const float x=80+static_cast<float>(i/8)*376,y=260+static_cast<float>(i%8)*42;
+                Round(x,y,360,36,8,Palette::Surface);
+                Type(pt?Ps2Rows[index].pt:Ps2Rows[index].en,TypeRole::LabelLarge,x+10,y+8,220,Palette::Text);
+                Type(Ps2SettingLabel(index,wizard.inputs[i],pt),TypeRole::LabelLarge,x+214,y+8,136,Palette::Accent,1,TextAlign::Trailing);
+            }
+            Type(wizard.phase==Phase::ReviewRelease?(pt?L"Solte o botão para continuar":L"Release the button to continue"):(pt?L"A · Salvar     X · Refazer último     B · Descartar":L"A · Save     X · Redo last     B · Discard"),TypeRole::BodyLarge,80,644,1120,Palette::TextSecondary);
+            return;
+        }
         const auto idx=rows[std::min(wizard.step,Ps2BindingCount-1)];
         if(idx>=Ps2Rows.size())return;
         const auto& def=Ps2Rows[idx];
