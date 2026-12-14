@@ -53,7 +53,7 @@ tests, DLL linking and hardware gameplay are separate evidence levels.
 
 ## 2026-12-13 consolidated lifecycle candidate
 
-Motor revision: `1fdb92f561e91d969effc1f43e93c732955a2f9e`. This candidate contains the successive G0
+Motor revision: `b2814b48cadd1addb14931cc54944f486b169564`. This candidate contains the successive G0
 changes through checked synchronous exception recovery, swap failure handling,
 cooperative save admission, thread admission, HLE native startup, per-descriptor
 I/O serialization, and pager lock ownership. It is **not a validated G0.1 gate**.
@@ -198,3 +198,5 @@ Occupied mapping replacement now journals destination page identity and protecti
 Guest VMA mutations and hook dispatch now share a transaction gate outside the VM table lock. Failed early GPU unmap re-registers the exact previous intervals; notifications have dynamic preflighted capacity and active-dispatch tracking for teardown. Occupied mapping journals are sparse; large unpinned private snapshots prefer existing checked temporary swap backing rather than duplicate RAM. If swap is unavailable the RAM fallback remains, so there is no universal peak-memory bound yet. Validate renderer callback reentrancy, disk pressure, and cross-thread ordering before gate acceptance. Partial physical release across independent intervals and full save-directory transaction protection remain open. No new compilation or execution.
 
 Physical release now preflights metadata and journals all aliases across disjoint virtual intervals, detaching them as a single host transaction before committing the VMA and physical block tables. The renderer drains affected ranges before detach and re-registers them on rejection. Physical allocation shares the VMA transaction gate. Rollback failure remains fail-closed, and renderer reentrancy, concurrent guest access and memory pressure require execution tests. Save-directory transactions and genuine pause remain open. No new compilation or execution.
+
+Embedded save-directory mounts now stage data and metadata together in private `.arara-save` generations. The current marker selects the committed generation; a checked dirty unmount publishes only after guest descriptors close durably, and failed publication retains the mount lease. Read-only mounts, search and dialog metadata resolve the marker; legacy saves are retained, logical deletion publishes a tombstone. Unpublished stages are invisible; clean stages are removed on normal unmount. Prior committed and abandoned generations are retained pending verified retention/recovery policy. Validate UWP filesystem semantics, path boundaries, external/import interoperability, disk use, concurrent I/O, and interruption at each publish step. No new build or hardware test; atomic durability on Xbox is not yet proven. Remaining G0: retention and interrupted-mount cleanup, safe terminal drain, genuine pause, teardown/rearm and grouped validation.
