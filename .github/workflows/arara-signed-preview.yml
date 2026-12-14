@@ -1,0 +1,142 @@
+name: Arara central signed Xbox test preview
+on:
+  push:
+    branches: [test/arara-central-preview-20261214]
+    paths: ['.github/workflows/arara-signed-preview.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  preview:
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - name: Verify central source run and artifact provenance
+        shell: powershell
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $headers = @{ Authorization = "Bearer $env:GH_TOKEN"; Accept = 'application/vnd.github+json' }
+          $run = Invoke-RestMethod -Headers $headers -Uri "$env:GITHUB_API_URL/repos/$env:GITHUB_REPOSITORY/actions/runs/49211016276"
+          if ($run.head_sha -ne '3ce18634a80a68633e3e5a3c82c1ba52f89073f0' -or $run.head_branch -ne 'staging/universal-hub-static-20261202' -or $run.conclusion -ne 'success') { throw 'Central source run did not pass' }
+          $list = Invoke-RestMethod -Headers $headers -Uri "$env:GITHUB_API_URL/repos/$env:GITHUB_REPOSITORY/actions/runs/49211016276/artifacts"
+          $expected = @{ 'jadyx-build' = 16717277819; 'spirv-to-dxil' = 16716886965; 'ps2-runtime' = 16717253428; 'ps2-integration-unsigned' = 16717743081 }
+          foreach ($name in $expected.Keys) {
+            $artifact = @($list.artifacts | Where-Object { $_.name -eq $name -and $_.id -eq $expected[$name] -and !$_.expired })
+            if ($artifact.Count -ne 1) { throw "Missing expected central artifact $name" }
+          }
+      - uses: actions/checkout@v7
+        with:
+          ref: 3ce18634a80a68633e3e5a3c82c1ba52f89073f0
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          repository: uaibrain-lab/XBSX2test
+          ref: 66f5835993f34de44f44a3c4b12dee50a2d5c28e
+          path: _ps2-source
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          github-token: ${{ github.token }}
+          run-id: 49211016276
+          name: jadyx-build
+          path: build-uwp/bin
+      - uses: actions/download-artifact@v8
+        with:
+          github-token: ${{ github.token }}
+          run-id: 49211016276
+          name: spirv-to-dxil
+          path: mesa-out
+      - uses: actions/download-artifact@v8
+        with:
+          github-token: ${{ github.token }}
+          run-id: 49211016276
+          name: ps2-runtime
+          path: ps2-runtime
+      - uses: actions/download-artifact@v8
+        with:
+          github-token: ${{ github.token }}
+          run-id: 49211016276
+          name: ps2-integration-unsigned
+          path: verified-central
+      - name: Pack isolated central preview and sign with a dedicated test certificate
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $mfPath = (Resolve-Path dist/uwp/AppxManifest.xml).Path
+          [xml]$mf = Get-Content $mfPath -Raw
+          if ($mf.Package.Properties.DisplayName -ne 'Arara' -or $mf.Package.Applications.Application.VisualElements.DisplayName -ne 'Arara') { throw 'Wrong source branding' }
+          if ((& git rev-parse HEAD).Trim() -ne '3ce18634a80a68633e3e5a3c82c1ba52f89073f0') { throw 'Wrong source checkout' }
+          $mf.Package.Identity.Name = 'Arara.Test.Central.20261214'
+          $mf.Package.Identity.Publisher = 'CN=AraraCentralTest20261214'
+          $mf.Package.Properties.DisplayName = 'Arara Test'
+          $mf.Package.Properties.PublisherDisplayName = 'Arara Test'
+          $mf.Package.Applications.Application.VisualElements.DisplayName = 'Arara Test'
+          $mf.Save($mfPath)
+          $packArgs = @{
+            Library = $true
+            RequireShaders = $true
+            Unsigned = $true
+            PublisherCN = 'CN=AraraCentralTest20261214'
+            Ps2RuntimeDir = (Resolve-Path ps2-runtime).Path
+            Ps2ForkSourceDir = (Resolve-Path _ps2-source).Path
+            SpirvToDxil = (Resolve-Path mesa-out/spirv_to_dxil.dll).Path
+          }
+          & tools/xbox/package-appx.ps1 @packArgs
+          # Compare the repacked executable, native PS2 DLL and every packaged asset against
+          # the unsigned APPX that actually passed central integration, before signing.
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $original = [IO.Compression.ZipFile]::OpenRead((Resolve-Path verified-central/jadyx.appx).Path)
+          $candidate = [IO.Compression.ZipFile]::OpenRead((Resolve-Path build-uwp/package/jadyx.appx).Path)
+          $sha = [Security.Cryptography.SHA256]::Create()
+          function EntryDigest($entry) {
+            if (!$entry) { throw 'Missing archive entry' }
+            $stream = $entry.Open()
+            try { [BitConverter]::ToString($sha.ComputeHash($stream)).Replace('-', '').ToLowerInvariant() }
+            finally { $stream.Dispose() }
+          }
+          try {
+            $names = @('jadyx.exe','uaibrain_ps2_embedded.dll','PS2-Build-Provenance.json','spirv_to_dxil.dll')
+            $assets = @($original.Entries | Where-Object { $_.FullName.Replace('\','/') -like 'Assets/*' -and $_.Name } | ForEach-Object { $_.FullName.Replace('\','/') })
+            if ($assets.Count -lt 7) { throw 'Arara branding assets absent in central artifact' }
+            $a = @{}; $b = @{}
+            foreach ($entry in $original.Entries) { $a[$entry.FullName.Replace('\','/')] = $entry }
+            foreach ($entry in $candidate.Entries) { $b[$entry.FullName.Replace('\','/')] = $entry }
+            foreach ($name in ($names + $assets)) {
+              if ((EntryDigest $a[$name]) -ne (EntryDigest $b[$name])) { throw "Central package mismatch: $name" }
+            }
+          } finally { $sha.Dispose(); $candidate.Dispose(); $original.Dispose() }
+          Write-Host 'CENTRAL_EXECUTABLE_ENGINES_AND_ASSETS_MATCH'
+          $cert = New-SelfSignedCertificate -Type CodeSigningCert -Subject 'CN=AraraCentralTest20261214' -CertStoreLocation Cert:\CurrentUser\My -KeyAlgorithm RSA -KeyLength 2048 -HashAlgorithm SHA256 -NotAfter (Get-Date).AddYears(1)
+          $sdk = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\signtool.exe" -File | Sort-Object FullName -Descending | Select-Object -First 1
+          if (!$sdk) { throw 'SignTool missing' }
+          $out = New-Item -ItemType Directory -Force out
+          $appx = (Resolve-Path build-uwp/package/jadyx.appx).Path
+          & $sdk.FullName sign /fd SHA256 /sha1 $cert.Thumbprint $appx
+          if ($LASTEXITCODE -ne 0) { throw 'Signing failed' }
+          Export-Certificate -Cert $cert -FilePath out/Arara-Central-Test.cer -Type CERT | Out-Null
+          # The CurrentUser root store prompts interactively on Windows; use the
+          # elevated, ephemeral runner's machine store instead, with force.
+          & certutil.exe -f -addstore Root out/Arara-Central-Test.cer
+          if ($LASTEXITCODE -ne 0) { throw 'Runner test certificate trust failed' }
+          & $sdk.FullName verify /pa /v $appx
+          if ($LASTEXITCODE -ne 0) { throw 'Signature verification failed' }
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $archive = [IO.Compression.ZipFile]::OpenRead($appx)
+          try {
+            foreach ($entry in @('AppxManifest.xml','AppxSignature.p7x','jadyx.exe','uaibrain_ps2_embedded.dll','PS2-Build-Provenance.json','PS2-Native-Dependencies.json','resources.pri')) {
+              if (!$archive.GetEntry($entry)) { throw "APPX entry missing: $entry" }
+            }
+          } finally { $archive.Dispose() }
+          Copy-Item $appx out/Arara-Central-Test-x64.appx
+          Copy-Item build-uwp/package/Microsoft.VCLibs.x64.14.00.appx out/
+          @('Isolated test identity: Arara.Test.Central.20261214; no existing Jadyx data is replaced.', 'Includes PS2 and Eden; universal achievements Store, Xenia and GoW III not enabled in this preview.', 'Host: 3ce18634a80a68633e3e5a3c82c1ba52f89073f0 (central; verified against the original integration APPX)', 'PS2: 66f5835993f34de44f44a3c4b12dee50a2d5c28e', 'Source CI: 49211016276; Xbox gameplay not validated.', 'Install APPX, CER and VCLibs via Xbox Device Portal in Dev Mode; set app type Game.') | Set-Content out/README.txt
+          [ordered]@{ centralCommit = '3ce18634a80a68633e3e5a3c82c1ba52f89073f0'; sourceRun = 49211016276; unsignedArtifact = 16717743081; identity = 'Arara.Test.Central.20261214'; scope = @('Eden','PS2'); hardwareValidated = $false } | ConvertTo-Json | Set-Content out/BUILD-INFO.json
+          Get-ChildItem out -File | Sort-Object Name | ForEach-Object { "$((Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower())  $($_.Name)" } | Set-Content out/SHA256SUMS.txt
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Arara-Central-Test-Xbox-x64
+          path: out/*
+          if-no-files-found: error
+          retention-days: 7
