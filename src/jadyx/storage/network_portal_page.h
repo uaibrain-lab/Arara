@@ -1474,6 +1474,10 @@ function ps2PrepareBlankCard(input){
  u16(root,0,0x8427);u32(root,4,2);root.set(date,8);root.set(date,24);root[64]=46;
  u16(root,512,0xa426);root.set(date,520);root.set(date,536);root.set([46,46],576);
  clusterWrite(offset,root);
+ // MCMAN interprets the first two pages of backup block 2 as a pending
+ // write journal. Our card flags use FF erasure, not zero erasure.
+ // Leave the entire journal erased (including spare bytes), as mymc does.
+ bytes.fill(255,good2*16*stride,(good2+1)*16*stride);
  return bytes;
 }
 function ps2CardEditor(input) {
@@ -1635,6 +1639,12 @@ function ps2CardEditor(input) {
   return importTree({e:d,children:files});
  }
  function importTree(tree){
+  // Do not modify a card awaiting MCMAN recovery. In particular, an old
+  // portal-formatted card may have zero-filled journal pages.
+  const journal=u32(bytes,68),page=journal*erase*stride;
+  const erased=(value)=>value===end||((bytes[337]&0x10)!==0&&value===0);
+  if(journal>=clusters*2/erase||page+2*stride>bytes.length||
+     !erased(u32(bytes,page))||!erased(u32(bytes,page+stride)))fail('ps2_card_journal');
   const d=tree.e.slice(),n=name(d);
   function measure(node,depth){
    if(depth>10||!safe(name(node.e)))fail('ps2_save_format');
@@ -2103,6 +2113,7 @@ const ps2EditError=error=>{
   ps2_card_badblocks:pt?'Cartão com blocos defeituosos; edição recusada.':es?'Tarjeta con bloques dañados.':'Card has bad blocks; editing refused.',
   ps2_card_fat:pt?'Estrutura do cartão inválida.':es?'Estructura de tarjeta inválida.':'Invalid card filesystem.',
   ps2_card_ecc:pt?'Erro de integridade ECC no cartão.':es?'Error de integridad ECC.':'Card ECC integrity error.',
+  ps2_card_journal:pt?'O cartão precisa de recuperação. A importação foi bloqueada para preservar os dados.':es?'La tarjeta necesita recuperación. Se bloqueó la importación para proteger los datos.':'The card needs recovery. Import was blocked to protect your data.',
   ps2_card_changed:pt?'O cartão mudou. Feche e abra novamente a lista de saves.':es?'La tarjeta cambió. Vuelve a abrir la lista de partidas.':'The card changed. Reopen the save list.',
   ps2_save_format:pt?'Save inválido ou incompatível.':es?'Partida PSU inválida o incompatible.':'Invalid or unsupported save.',
   ps2_save_exists:pt?'Esse save já existe no cartão; nada foi substituído.':es?'La partida ya existe; no se ha reemplazado.':'Save already exists; nothing was replaced.',

@@ -214,12 +214,29 @@ inline std::string ReplacePs2CardWithImportedSaves(const std::filesystem::path& 
     if(!ReadPs2CardImage(source,original))return "busy";
     if(original.size()!=payload->size())return "ps2_card_format";
     std::vector<std::uint8_t> edited(payload->begin(),payload->end());
+    if(!Ps2SaveDelete::HasCleanJournal(edited))return "ps2_card_journal";
     if(original==edited)return {};
     if(Ps2CardRevision(original)!=revision)return "ps2_card_changed";
     const auto after=Ps2SaveDelete::Inspect(edited);
     if(!after.error.empty())return after.error;
     const bool blank=std::all_of(original.begin(),original.end(),[](auto byte){return byte==255;});
     if(!blank){
+        if(!Ps2SaveDelete::HasCleanJournal(original))return "ps2_card_journal";
+        // Importing a save never needs to rewrite the original superblock or
+        // recovery blocks. Check the geometry and both blocks byte-for-byte.
+        const auto word=[&](std::size_t at){return std::uint32_t(original[at])|
+            (std::uint32_t(original[at+1])<<8)|(std::uint32_t(original[at+2])<<16)|
+            (std::uint32_t(original[at+3])<<24);};
+        const auto clusters=word(48);
+        const auto stride=original.size()==std::uint64_t(clusters)*1056?528u:512u;
+        const auto erase=std::uint32_t(original[44])|(std::uint32_t(original[45])<<8);
+        if(!std::equal(original.begin(),original.begin()+stride,edited.begin()))return "ps2_card_format";
+        for(auto at:{64u,68u}){
+            const auto first=std::uint64_t(word(at))*erase*stride;
+            const auto last=first+std::uint64_t(erase)*stride;
+            if(last>original.size()||!std::equal(original.begin()+first,original.begin()+last,edited.begin()+first))
+                return "ps2_card_journal";
+        }
         const auto before=Ps2SaveDelete::Inspect(original);
         if(!before.error.empty())return before.error;
         if(after.saves.size()<=before.saves.size())return "ps2_save_format";

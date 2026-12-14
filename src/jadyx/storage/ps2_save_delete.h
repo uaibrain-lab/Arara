@@ -179,6 +179,19 @@ private:
     }
 public:
     struct Result {std::string error;std::vector<std::string> saves;std::size_t freed{};std::vector<Record> records;};
+    // Independent server-side gate for the MCMAN write-recovery markers.
+    // An offline save import must never publish a card with an active journal.
+    static bool HasCleanJournal(const std::vector<Byte>& bytes){
+        if(bytes.size()<512)return false;
+        const auto* sb=bytes.data();
+        const auto clusters=read32(sb+48),erase=read16(sb+44),backup=read32(sb+68);
+        const auto stride=bytes.size()==std::uint64_t(clusters)*1056?528u:
+                          bytes.size()==std::uint64_t(clusters)*1024?512u:0u;
+        if(!stride||erase<2||std::uint64_t(backup)*erase+erase>std::uint64_t(clusters)*2)return false;
+        const auto page=std::uint64_t(backup)*erase*stride;
+        const auto erased=[&](U32 value){return value==End||((sb[337]&0x10)&&value==0);};
+        return erased(read32(sb+page))&&erased(read32(sb+page+stride));
+    }
     static Result Inspect(std::vector<Byte>& image,bool icons=false){
         try{Ps2SaveDelete fs(image,{},icons);return {{},std::move(fs.names),0,std::move(fs.records)};}
         catch(const Failure& e){return {e.reason,{},0};}

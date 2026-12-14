@@ -523,6 +523,7 @@ function testPs2CardEditor(editor){
   const b=new Uint8Array(8192*stride*2),v=new DataView(b.buffer),put16=(o,n)=>v.setUint16(o,n,true),put32=(o,n)=>v.setUint32(o,n,true);
   b.set(Array.from('Sony PS2 Memory Card Format ',c=>c.charCodeAt(0)));put16(40,512);put16(42,2);put16(44,16);put32(48,8192);put32(52,41);put32(56,8135);put32(60,0);put32(64,1023);put32(68,1022);put32(80,8);
   for(let i=0;i<32;i++)put32(208+i*4,0xffffffff);
+  b.fill(255,1022*16*stride,1023*16*stride);
   const pos=(c,o)=>c*stride*2+Math.floor(o/512)*stride+o%512;
   for(let i=0;i<32;i++){put32(pos(8,i*4),9+i);for(let j=0;j<256;j++)put32(pos(9+i,j*4),full||i===0&&j===0?0xffffffff:0x7fffffff);}
   for(let i=0;i<2;i++){const at=pos(41,i*512);put16(at,0x8427);put32(at+4,i===0?2:0);b.set(i===0?[46]:[46,46],at+64);}
@@ -630,12 +631,24 @@ function testBlankCards(editor){
   const next=ed.importPsu(save);assert(next.bytes.length===blank.length,"size preserved");
   assert(editor(next.bytes).exportPsu("BASLUS-99999").slice(2048,2052).join()==="9,8,7,6","roundtrip");
   assert(blank.every(x=>x===255),"original unchanged");
+  const rawStride=stride/2,header=new DataView(next.bytes.buffer);
+  const journal=header.getUint32(68,true)*header.getUint16(44,true)*rawStride;
+  // Independent MCMAN marker check: FF, not the zeroes of the old formatter.
+  assert(next.bytes.subarray(journal,journal+16*rawStride).every(x=>x===255),"erased recovery block");
+ }
+ for(const stride of [1024,1056]){
+  const blank=new Uint8Array(8192*stride);blank.fill(255);
+  const raw=editor(blank).importPsu(save).bytes,header=new DataView(raw.buffer);
+  const start=header.getUint32(68,true)*header.getUint16(44,true)*(stride/2);
+  raw.fill(0,start,start+16*(stride/2));
+  let error;try{editor(raw).importPsu(save)}catch(e){error=e.message;}
+  assert(error==="ps2_card_journal","old dirty journal must block import");
  }
  const damaged=new Uint8Array(8192*1024);damaged.fill(255);damaged[4096]=0;
  let rejected=false;try{editor(damaged)}catch(e){rejected=e.message==="ps2_card_format"}assert(rejected,"partially erased card rejected");
  return count;
 }
-assert.equal(testBlankCards(ps2Editor),33);
+assert.equal(testBlankCards(ps2Editor),43);
 
 function testCardDetails(editor){
  let count=0;const ok=(value,what)=>{if(!value)throw Error(what);count++;};

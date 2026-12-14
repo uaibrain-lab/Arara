@@ -121,7 +121,17 @@ static void test_icon_animation(){
 int main(){
     test_icon();test_icon_animation();
     for(unsigned stride:{512u,528u}){
-        auto b=make(stride),original=b;
+        auto b=make(stride);
+        const auto journal=std::size_t(1022)*16*stride;
+        assert(!Jadyx::Ps2SaveDelete::HasCleanJournal(b));
+        std::fill_n(b.begin()+journal,16*stride,Byte(255));
+        assert(Jadyx::Ps2SaveDelete::HasCleanJournal(b));
+        auto interrupted=b;put(interrupted,journal+stride,0);
+        assert(!Jadyx::Ps2SaveDelete::HasCleanJournal(interrupted));
+        auto zero_erased=b;zero_erased[337]=0x10;
+        put(zero_erased,journal,0);put(zero_erased,journal+stride,0);
+        assert(Jadyx::Ps2SaveDelete::HasCleanJournal(zero_erased));
+        auto original=b;
         auto before=Jadyx::Ps2SaveDelete::Inspect(b);
         assert(before.error.empty()&&before.saves==std::vector<std::string>({"A","AB"}));
         assert(before.records.size()==2);
