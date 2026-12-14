@@ -139,7 +139,7 @@ button.link{height:auto;padding:0;border:0;background:none;color:var(--cyan);tex
 #save-help{margin:0 0 20px;padding:14px 16px;border-radius:12px;background:var(--row);border:1px solid var(--line)}#save-help.flash{border-color:var(--cyan)}
 #save-help pre{margin:0 0 10px;font:13px/1.5 ui-monospace,Consolas,monospace;overflow-x:auto;color:var(--text)}#save-help p{font-size:13px;margin-top:6px}
 footer{display:flex;align-items:center;justify-content:center;gap:8px;padding:24px 16px 32px;font-size:13px;color:var(--muted)}footer .ico{width:16px;height:16px}
-body.updating .tabs{visibility:hidden}body.updating #view-content,body.updating #view-amiibo,body.updating #view-system{display:none!important}
+body.updating .tabs{visibility:hidden}body.updating #view-content,body.updating #view-amiibo,body.updating #view-system,body.updating #view-profiles{display:none!important}
 #view-update{display:none;max-width:760px;margin:0 auto}body.updating #view-update{display:block}
 .update-top{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;margin-bottom:32px}.update-top h1{margin-top:8px}.update-top p{margin-top:6px}
 .badge{display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 12px;border-radius:999px;font-size:12px;font-weight:600;white-space:nowrap;
@@ -172,7 +172,7 @@ a.pill#nx-open{color:var(--canvas);background:var(--text);border-color:transpare
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 <body><header class="bar"><div class="brand"><img src="/logo.png" alt="Arara" width="44" height="44"><span class="word">ARARA</span><span class="caps">Portal</span></div>
-<nav class="tabs" role="tablist"><button id="tab-games" role="tab" aria-selected="true">Games</button><button id="tab-amiibo" role="tab" aria-selected="false" hidden>Amiibo</button><button id="tab-nextendo" role="tab" aria-selected="false" hidden>Nextendo</button><button id="tab-system" role="tab" aria-selected="false">System</button></nav>
+<nav class="tabs" role="tablist"><button id="tab-games" role="tab" aria-selected="true">Games</button><button id="tab-amiibo" role="tab" aria-selected="false" hidden>Amiibo</button><button id="tab-nextendo" role="tab" aria-selected="false" hidden>Nextendo</button><button id="tab-profiles" role="tab" aria-selected="false" hidden>Profiles</button><button id="tab-system" role="tab" aria-selected="false">System</button></nav>
 <span class="link" role="status"><i></i><span class="status-off" id="status-off">Not connected</span><span class="status-on" id="status-on">Connected</span></span></header>
 <div class="shell"><p id="message" role="alert"></p>
 <main class="gate"><img src="/logo.png" alt="" width="132" height="132"><p class="kicker" id="kicker">Local network portal</p><h1 id="title">Connect to your console</h1>
@@ -255,6 +255,21 @@ a.pill#nx-open{color:var(--canvas);background:var(--text);border-color:transpare
 <div class="field"><label id="nx-label" for="nx-url"></label><input id="nx-url" maxlength="2048" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" inputmode="url" placeholder="http://127.0.0.1/callback?code=…"></div>
 <div class="actions"><button class="primary" id="nx-send"></button></div></div></li>
 </ol><p id="nx-note" role="status" aria-live="polite"></p></section></div>
+<div class="view" id="view-profiles" hidden><section class="card"><h1 id="profile-title">Profiles</h1><p id="profile-intro"></p>
+<article class="sub" id="profile-avatar-pane" hidden>
+<h2 id="avatar-title">Profile photo</h2><p id="avatar-intro"></p>
+<div style="display:flex;gap:24px;flex-wrap:wrap;align-items:center">
+<canvas id="avatar-preview" width="256" height="256" style="width:160px;height:160px;border-radius:50%;background:#25282c;max-width:100%"></canvas>
+<div style="flex:1;min-width:180px"><label class="drop"><input type="file" id="avatar-file" accept="image/jpeg,image/png,image/webp"><strong id="avatar-pick">Choose photo</strong></label>
+<label for="avatar-zoom" id="avatar-zoom-label">Zoom</label><input id="avatar-zoom" type="range" min="1" max="3" step="0.05" value="1" style="width:100%">
+<label for="avatar-x" id="avatar-x-label">Horizontal</label><input id="avatar-x" type="range" min="0" max="100" value="50" style="width:100%">
+<label for="avatar-y" id="avatar-y-label">Vertical</label><input id="avatar-y" type="range" min="0" max="100" value="50" style="width:100%"></div></div>
+<div class="actions"><button class="primary" id="avatar-send" disabled>Send photo</button><button id="avatar-cancel" disabled>Cancel</button></div>
+<p id="avatar-note" role="status" aria-live="polite"></p></article>
+<div class="actions"><button class="primary" id="profile-export">Export active profile</button></div>
+<label class="drop"><input type="file" accept=".araraprofile" id="profile-file"><strong id="profile-pick">Choose profile backup</strong></label>
+<div class="actions"><button class="primary" id="profile-import">Send backup</button><button id="profile-cancel">Cancel</button></div>
+<progress id="profile-progress" max="1" value="0"></progress><p id="profile-note" role="status" aria-live="polite"></p></section></div>
 <div class="view" id="view-system" hidden><nav class="seg" role="tablist"><button id="cat-keys" role="tab" aria-selected="true">Keys</button><button id="cat-firmware" role="tab" aria-selected="false">Firmware</button><button id="cat-logs" role="tab" aria-selected="false" hidden>Logs</button></nav>
 <section id="system-upload" class="card" hidden><div class="head"><h2 id="system-title">Keys and firmware</h2><p id="system-intro">Everything is checked before installing. Your current files stay until you confirm.</p></div>
 <article class="sub" id="keys-pane"><h3 id="keys-title">Import keys</h3><p id="keys-help">ZIP or prod.keys / title.keys.</p>
@@ -330,11 +345,12 @@ const nav=pt?{add:'Adicionar jogos',uploading:'Envio em andamento'}:es?{add:'Añ
 for(const [id,text]of Object.entries(labels))$(id).textContent=text;
 if(es||pt)document.title='Portal Arara';
 // The header's tabs, one view each; one is shown.
-const tabs=[['tab-games','view-content'],['tab-amiibo','view-amiibo'],['tab-nextendo','view-nextendo'],['tab-system','view-system']];
+const tabs=[['tab-games','view-content'],['tab-amiibo','view-amiibo'],['tab-nextendo','view-nextendo'],['tab-system','view-system'],['tab-profiles','view-profiles']];
 function choose(group,chosen){for(const [button,view]of group){$(button).ariaSelected=String(button===chosen);$(view).hidden=button!==chosen;}}
 for(const [button]of tabs)$(button).addEventListener('click',()=>{
  const again=$(button).ariaSelected==='true';choose(tabs,button);$('message').textContent='';
  if(button==='tab-amiibo')loadAmiibo();
+ if(button==='tab-profiles')refreshProfiles();
  // A finished sign-in's answer stays until the player moves on.
  if(button!=='tab-nextendo'&&nxDone){nxDone=false;renderNextendo();}
  // Games pressed again, from a game or from importing, is the way back to the library.
@@ -365,7 +381,113 @@ async function api(path,options={}){
  if(!response.ok){let error='interrupted';try{error=(await response.json()).error||error;}catch{}throw Error(error);}
  return response;
 }
+const profileWords=pt?{title:'Perfis',intro:'Exporte conquistas, imagens e histórico. Saves e Pulse são separados.',download:'Exportar perfil ativo',pick:'Selecionar backup',send:'Enviar backup',cancel:'Cancelar',review:'Confirme a restauração no console.',complete:'Perfil restaurado.',failed:'Backup recusado. Confira o arquivo.',receiving:'Enviando…',applying:'Restaurando…',idle:'',choose:'Selecione um backup de até 64 MiB.'}:
+es?{title:'Perfiles',intro:'Exporta logros, imágenes e historial. Las partidas y Pulse son independientes.',download:'Exportar perfil activo',pick:'Seleccionar copia',send:'Enviar copia',cancel:'Cancelar',review:'Confirma la restauración en la consola.',complete:'Perfil restaurado.',failed:'Copia rechazada. Comprueba el archivo.',receiving:'Enviando…',applying:'Restaurando…',idle:'',choose:'Selecciona una copia de hasta 64 MiB.'}:
+{title:'Profiles',intro:'Export achievements, images and history. Saves and Pulse are separate.',download:'Export active profile',pick:'Choose backup',send:'Send backup',cancel:'Cancel',review:'Confirm the restore on your console.',complete:'Profile restored.',failed:'Backup refused. Check the file.',receiving:'Sending…',applying:'Restoring…',idle:'',choose:'Choose a backup up to 64 MiB.'};
+for(const [id,key] of [['tab-profiles','title'],['profile-title','title'],['profile-intro','intro'],['profile-export','download'],['profile-pick','pick'],['profile-import','send'],['profile-cancel','cancel']])$(id).textContent=profileWords[key];
+const avatarWords=pt?{title:'Foto de perfil',intro:'Escolha e ajuste a foto. Confirme no Arara para aplicar ao perfil ativo.',pick:'Escolher foto',zoom:'Zoom',x:'Horizontal',y:'Vertical',send:'Enviar foto',cancel:'Cancelar',review:'Confirme a foto no console.',complete:'Foto atualizada.',failed:'Não foi possível enviar a foto.',invalid:'Escolha JPG, PNG ou WebP de até 10 MB.'}:es?{title:'Foto de perfil',intro:'Ajusta la foto y confirma en Arara para aplicarla al perfil activo.',pick:'Elegir foto',zoom:'Zoom',x:'Horizontal',y:'Vertical',send:'Enviar foto',cancel:'Cancelar',review:'Confirma la foto en la consola.',complete:'Foto actualizada.',failed:'No se pudo enviar la foto.',invalid:'Elige JPG, PNG o WebP de hasta 10 MB.'}:{title:'Profile photo',intro:'Choose and crop a photo. Confirm on Arara to apply to the active profile.',pick:'Choose photo',zoom:'Zoom',x:'Horizontal',y:'Vertical',send:'Send photo',cancel:'Cancel',review:'Confirm the photo on your console.',complete:'Photo updated.',failed:'Could not send photo.',invalid:'Choose a JPG, PNG or WebP up to 10 MB.'};
+for(const [id,key] of [['avatar-title','title'],['avatar-intro','intro'],['avatar-pick','pick'],['avatar-zoom-label','zoom'],['avatar-x-label','x'],['avatar-y-label','y'],['avatar-send','send'],['avatar-cancel','cancel']])$(id).textContent=avatarWords[key];
+let avatarBitmap=null,avatarBusy=false,avatarPhase='idle',avatarGeneration=0;
+function drawAvatar(){
+ const ctx=$('avatar-preview').getContext('2d',{willReadFrequently:true});
+ ctx.fillStyle='#25282c';ctx.fillRect(0,0,256,256);
+ if(!avatarBitmap)return;
+ const z=Number($('avatar-zoom').value),side=Math.min(avatarBitmap.width,avatarBitmap.height)/z;
+ const x=(avatarBitmap.width-side)*Number($('avatar-x').value)/100;
+ const y=(avatarBitmap.height-side)*Number($('avatar-y').value)/100;
+ ctx.drawImage(avatarBitmap,x,y,side,side,0,0,256,256);
+}
+function renderAvatar(){
+ $('profile-avatar-pane').hidden=!state.profile_avatar||!session;
+ $('avatar-send').disabled=avatarBusy||!avatarBitmap||avatarPhase==='review';
+ $('avatar-cancel').disabled=avatarBusy||avatarPhase!=='review';
+}
+$('avatar-file').addEventListener('change',async()=>{
+ const gen=++avatarGeneration;const file=$('avatar-file').files[0];
+ if(avatarBitmap){avatarBitmap.close();avatarBitmap=null;}drawAvatar();renderAvatar();
+ if(!file)return;
+ if(file.size>10*1048576||!['image/jpeg','image/png','image/webp'].includes(file.type)){$('avatar-note').textContent=avatarWords.invalid;return;}
+ try{
+  const image=await createImageBitmap(file,{imageOrientation:'from-image'});
+  if(gen!==avatarGeneration){image.close();return;}
+  if(!image.width||!image.height||image.width*image.height>40000000){image.close();throw Error('dimensions');}
+  avatarBitmap=image;$('avatar-zoom').value=1;$('avatar-x').value=50;$('avatar-y').value=50;
+  $('avatar-note').textContent='';drawAvatar();
+ }catch{if(gen===avatarGeneration)$('avatar-note').textContent=avatarWords.invalid;}
+ renderAvatar();
+});
+for(const id of ['avatar-zoom','avatar-x','avatar-y'])$(id).addEventListener('input',drawAvatar);
+$('avatar-send').addEventListener('click',async()=>{
+ if(avatarBusy||!avatarBitmap||avatarPhase==='review')return;
+ avatarBusy=true;renderAvatar();
+ try{
+  drawAvatar();const data=$('avatar-preview').getContext('2d').getImageData(0,0,256,256).data;
+  await api('/api/v1/profiles/avatar',{method:'POST',headers:{'Content-Type':'application/octet-stream'},body:data});
+  avatarPhase='review';$('avatar-note').textContent=avatarWords.review;
+ }catch{$('avatar-note').textContent=avatarWords.failed;}
+ finally{avatarBusy=false;renderAvatar();}
+});
+$('avatar-cancel').addEventListener('click',async()=>{
+ if(avatarBusy)return;avatarBusy=true;renderAvatar();
+ try{await api('/api/v1/profiles/avatar',{method:'DELETE'});avatarPhase='idle';$('avatar-note').textContent='';}
+ catch{$('avatar-note').textContent=avatarWords.failed;}
+ finally{avatarBusy=false;renderAvatar();}
+});
+async function refreshAvatar(){
+ if(!session||!state.profile_avatar||avatarBusy)return;
+ try{
+  const next=(await(await api('/api/v1/profiles/avatar')).json()).phase;
+  if(next!==avatarPhase){avatarPhase=next;$('avatar-note').textContent=avatarWords[next]||'';}
+  renderAvatar();
+ }catch{}
+}
+let profileBusy=false,profileState={};
+function renderProfiles(){
+ $('tab-profiles').hidden=!session||!state.profiles;
+ if($('tab-profiles').hidden&&!$('view-profiles').hidden)choose(tabs,'tab-games');
+ const pending=['receiving','review','applying'].includes(profileState.phase);
+ $('profile-import').disabled=profileBusy||pending;
+ $('profile-export').disabled=profileBusy||pending;
+ $('profile-cancel').disabled=profileBusy||!['receiving','review','failed'].includes(profileState.phase);
+ $('profile-progress').value=profileState.total?Math.min(1,profileState.received/profileState.total):0;
+ $('profile-note').textContent=profileWords[profileState.phase]||'';
+ renderAvatar();
+}
+async function refreshProfiles(){
+ if(!session||!state.profiles)return;
+ try{profileState=await(await api('/api/v1/profiles/status')).json();renderProfiles();await refreshAvatar();}catch{}
+}
+$('profile-export').addEventListener('click',async()=>{
+ if(profileBusy)return;profileBusy=true;renderProfiles();
+ try{
+  const blob=await(await api('/api/v1/profiles/export')).blob();
+  const url=URL.createObjectURL(blob),link=document.createElement('a');
+  link.href=url;link.download='arara-profile.araraprofile';document.body.append(link);link.click();link.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),60000);
+ }catch{ $('message').textContent=profileWords.failed; }
+ finally{profileBusy=false;renderProfiles();}
+});
+$('profile-import').addEventListener('click',async()=>{
+ if(profileBusy)return;const file=$('profile-file').files[0];
+ if(!file||!file.size||file.size>64*1048576){$('message').textContent=profileWords.choose;return;}
+ profileBusy=true;renderProfiles();
+ try{
+  await api('/api/v1/profiles/import',{method:'POST',headers:{'Upload-Length':String(file.size)}});
+  for(let offset=0;offset<file.size;){
+   const part=file.slice(offset,Math.min(file.size,offset+262144));
+   await api('/api/v1/profiles/import',{method:'PATCH',headers:{'Upload-Offset':String(offset),'Content-Type':'application/octet-stream'},body:part});
+   offset+=part.size;profileState={phase:'receiving',received:offset,total:file.size};renderProfiles();
+  }
+ }catch{ $('message').textContent=profileWords.failed; }
+ finally{profileBusy=false;await refreshProfiles();renderProfiles();}
+});
+$('profile-cancel').addEventListener('click',async()=>{
+ if(profileBusy)return;
+ try{await api('/api/v1/profiles/import',{method:'DELETE'});}catch{ $('message').textContent=profileWords.failed; }
+ await refreshProfiles();
+});
 function render(){
+ renderProfiles();if(!$('view-profiles').hidden&&!profileBusy)refreshProfiles();
  const ps2Transfer=state.content||{}, ps2Own=["ps2bios","ps2card","ps2hdd","ps2usb"].includes(ps2Transfer.tag);
  $('ps2-import').hidden=!session || !state.uploads;
  $('ps2-import-send').disabled=running||contentRunning||systemRunning||state.system?.busy||state.transfer?.busy||!ps2Transfer.available||(ps2Transfer.id&&ps2Transfer.phase!=='complete'&&ps2Transfer.tag!==$('ps2-import-kind').value);

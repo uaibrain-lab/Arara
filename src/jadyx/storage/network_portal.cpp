@@ -469,6 +469,7 @@ struct NetworkPortal::Impl {
     std::unique_ptr<SystemUpload> system;
     PortalLibrary library;
     PortalAmiibo amiibo;
+    PortalProfiles profiles;
     PortalNextendo nextendo;
     bool storage_failed{};
 
@@ -506,6 +507,7 @@ struct NetworkPortal::Impl {
         if (server) { server->stop(); server->CancelClients(); server->decommission(); }
         if (listener.joinable()) listener.join();
         server.reset();
+        if(profiles.disconnect)profiles.disconnect();
         if (upload) upload->Suspend();
         if (content) content->Suspend();
         if (system) system->Suspend();
@@ -546,7 +548,7 @@ struct NetworkPortal::Impl {
             if (request.has_header("Transfer-Encoding") || request.has_header("Content-Encoding") ||
                 (request.has_header("Content-Length") &&
                  (!Unsigned(request.get_header_value("Content-Length"), length) || length > (patch ? NspUpload::MaxChunk :
-                     request.path == "/api/v1/pair" ? 1024 : 4096)))) {
+                     request.path == "/api/v1/pair" ? 1024 : request.path == "/api/v1/profiles/avatar" && request.method == "POST" ? 262144 : 4096)))) {
                 response.set_header("Connection", "close");
                 Reply(response, 413, {{"error", "chunk"}});
                 return httplib::Server::HandlerResponse::Handled;
@@ -599,6 +601,7 @@ struct NetworkPortal::Impl {
             auto next = RandomSession();
             if (next.empty()) { Reply(response, 503, {{"error", "random"}}); return; }
             // A code pairs one browser once. Existing sessions are invalidated on re-pairing.
+            if(profiles.disconnect)profiles.disconnect();
             session = std::move(next);
             logs_ticket.clear();
             update_ticket.clear(); ticket_package.reset();
@@ -610,6 +613,8 @@ struct NetworkPortal::Impl {
             Reply(response, 200, {{"running", true}, {"page", PortalWeb::PageVersion()}, {"stage", upload ? "nsp" : "connection-test"},
                 {"uploads", bool(upload)}, {"transfer", upload ? UploadJson(upload->Snapshot()) : Json::object()},
                 {"library", bool(library.games)}, {"amiibo", bool(amiibo.list)},
+                {"profiles",bool(profiles.export_active)&&bool(profiles.status)},
+                {"profile_avatar",bool(profiles.stage_avatar)&&bool(profiles.avatar_phase)},
                 {"ps2_card_export",!ps2_cards_root.empty()}, {"ps2_card_export_busy",ps2_export_active.load()},
                 {"nextendo", nextendo.sign_in_url ? !nextendo.sign_in_url().empty() : false},
                 {"content", content ? UploadJson(content->Snapshot()) : Json::object()},
@@ -674,6 +679,7 @@ struct NetworkPortal::Impl {
         UploadRoutes("/api/v1/content/uploads", content.get(), upload.get());
         LibraryRoutes();
         Ps2CardRoutes();
+        ProfileRoutes();
         AmiiboRoutes();
         NextendoRoutes();
         SystemRoutes();
@@ -856,6 +862,82 @@ struct NetworkPortal::Impl {
                         return true;
                     });
             }catch(...){Reply(res,500,{{"error","disk"}});}
+        });
+    }
+
+    // Authenticate again while holding the session lock: a concurrent
+    // re-pair must not allow an old request to start a new transfer.
+    void ProfileRoutes() {
+        auto auth=[this](const auto& req,auto& res){
+            if(!status.running||session.empty()||req.get_header_value_count("Authorization")!=1||
+               !EqualSecret(req.get_header_value("Authorization"),"Bearer "+session)){
+                Reply(res,401,{{"error","session"}});return false;
+            }
+            if(!profiles.status||!profiles.export_active||!profiles.begin||!profiles.append||!profiles.cancel){
+                Reply(res,503,{{"error","unavailable"}});return false;
+            }
+            return true;
+        };
+        server->Get("/api/v1/profiles/status",[this,auth](const auto& req,auto& res){
+            std::lock_guard lock{mutex};if(!auth(req,res))return;
+            try{auto s=profiles.status();Reply(res,200,{{"phase",s.phase},{"received",s.received},{"total",s.total},{"error",s.error}});}
+            catch(...){Reply(res,500,{{"error","profile"}});}
+        });
+        server->Get("/api/v1/profiles/avatar",[this,auth](const auto& req,auto& res){
+            std::lock_guard lock{mutex};if(!auth(req,res))return;
+            if(!profiles.avatar_phase){Reply(res,503,{{"error","unavailable"}});return;}
+            try{Reply(res,200,{{"phase",profiles.avatar_phase()}});}
+            catch(...){Reply(res,500,{{"error","profile"}});}
+        });
+        server->Post("/api/v1/profiles/avatar",[this,auth](const auto& req,auto& res){
+            std::lock_guard admission_lock{admission};
+            std::lock_guard lock{mutex};if(!auth(req,res))return;
+            if(!profiles.stage_avatar){Reply(res,503,{{"error","unavailable"}});return;}
+            if(req.body.size()!=256u*256u*4u){Reply(res,400,{{"error","length"}});return;}
+            try{if(!profiles.stage_avatar(session,req.body)){Reply(res,409,{{"error","busy"}});return;}res.status=204;}
+            catch(...){Reply(res,500,{{"error","profile"}});}
+        });
+        server->Delete("/api/v1/profiles/avatar",[this,auth](const auto& req,auto& res){
+            std::lock_guard lock{mutex};if(!auth(req,res))return;
+            if(!profiles.cancel_avatar){Reply(res,503,{{"error","unavailable"}});return;}
+            try{if(!profiles.cancel_avatar(session)){Reply(res,409,{{"error","busy"}});return;}res.status=204;}
+            catch(...){Reply(res,500,{{"error","profile"}});}
+        });
+        server->Get("/api/v1/profiles/export",[this,auth](const auto& req,auto& res){
+            std::lock_guard admission_lock{admission};
+            std::lock_guard lock{mutex};if(!auth(req,res))return;
+            try{
+                auto bytes=profiles.export_active();
+                if(bytes.empty()||bytes.size()>64u*1024u*1024u){Reply(res,409,{{"error","profile"}});return;}
+                res.set_header("Content-Disposition","attachment; filename=\"arara-profile.araraprofile\"");
+                res.set_content(std::move(bytes),"application/octet-stream");
+            }catch(...){Reply(res,500,{{"error","profile"}});}
+        });
+        server->Post("/api/v1/profiles/import",[this,auth](const auto& req,auto& res){
+            std::lock_guard admission_lock{admission};
+            std::lock_guard lock{mutex};if(!auth(req,res))return;
+            std::uint64_t size{};
+            if(!req.body.empty()||req.get_header_value_count("Upload-Length")!=1||
+               !Unsigned(req.get_header_value("Upload-Length"),size)||!size||size>64u*1024u*1024u){
+                Reply(res,400,{{"error","length"}});return;
+            }
+            try{if(!profiles.begin(session,size)){Reply(res,409,{{"error","busy"}});return;}res.status=204;}
+            catch(...){Reply(res,500,{{"error","profile"}});}
+        });
+        server->Patch("/api/v1/profiles/import",[this,auth](const auto& req,auto& res){
+            std::lock_guard lock{mutex};if(!auth(req,res))return;
+            std::uint64_t offset{};
+            if(req.get_header_value_count("Upload-Offset")!=1||
+               !Unsigned(req.get_header_value("Upload-Offset"),offset)||req.body.empty()||req.body.size()>256u*1024u){
+                Reply(res,400,{{"error","chunk"}});return;
+            }
+            try{if(!profiles.append(session,offset,req.body)){Reply(res,409,{{"error","profile"}});return;}res.status=204;}
+            catch(...){Reply(res,500,{{"error","profile"}});}
+        });
+        server->Delete("/api/v1/profiles/import",[this,auth](const auto& req,auto& res){
+            std::lock_guard lock{mutex};if(!auth(req,res))return;
+            try{if(!profiles.cancel(session)){Reply(res,409,{{"error","busy"}});return;}res.status=204;}
+            catch(...){Reply(res,500,{{"error","profile"}});}
         });
     }
 
@@ -1347,6 +1429,11 @@ void NetworkPortal::SetAmiibo(PortalAmiibo amiibo) {
     std::lock_guard lock{impl->lifecycle};
     if (impl->server) throw std::logic_error{"SetAmiibo must precede Start"};
     impl->amiibo = std::move(amiibo);
+}
+void NetworkPortal::SetProfiles(PortalProfiles profiles) {
+    std::lock_guard lock{impl->lifecycle};
+    if(impl->server)throw std::logic_error{"SetProfiles must precede Start"};
+    impl->profiles=std::move(profiles);
 }
 void NetworkPortal::SetNextendo(PortalNextendo nextendo) {
     std::lock_guard lock{impl->lifecycle};
