@@ -96,23 +96,27 @@ Audit baseline: motor 0de3c32; current source pin b76edff14fda8922a241325212bb35
 | STOP-002 | P0 | Source fix 66f2453 + regression 8ef2145: unknown low executable mapping disables NX, not cooperative cancellation; active save lease still defers. Test not run. |
 | STOP-003 | P0 (NX) | Open: redirect rejection may become unhandled fault. Audit ownership, all entry boundaries and cross-page fetch; do NOT blindly regrant execution or skip locks. NX remains OFF until safe. |
 | BOOT2-001 | P0 risk | Audit every release/rearm subsystem; verify clean state and ownership before second boot, include cross-engine cycles. |
-| PAUSE-001 | P1 release blocker | Implement reversible request/ack/resume via safe points and honest capabilities; track running/parking/paused/terminal, block new work, drain device queues, preserve UI and native View pause. Never claim paused when a worker is active. |
-| CLOCK-001 | P1 | Virtual guest monotonic clock frozen during confirmed pause; audit timer domains, timed waits, media clocks, resume and suspend; keep wall time distinct. |
+| PAUSE-001 | Native pause validation for G0; engine pause deferred to G1 | Preserve the game's existing pause/menu button and resume behavior. Verify control routing, gameplay and audio while paused. Do not implement a duplicate engine-wide pause for G0 unless a concrete blocking defect cannot be solved by the native menu. |
+| CLOCK-001 | Conditional G0 defect / G1 prerequisite | Do not virtualize clocks merely for the game's native menu. Fix demonstrated clock-related defects on Xbox suspend/resume if they block gameplay; defer a global checkpoint clock and timed-wait contract to G1. |
 | UI-001 | P1 risk | Verify CoreWindow and presenter handoff; dispatcher completion before recreation, no arbitrary sleep as proof. |
 | EXIT-001 | P1 | Contain explicit guest failures at proven entry boundaries; preserve negative failure status, never claim arbitrary stack/host corruption recoverable. Audit exit/abort paths. |
 | THR-001 | P1 | Separate actual native termination from clean release; prove lock reclamation and no live owners before reuse. |
 | TLS-001 | P1 risk | Verify low TLS slot contract across engines; consider lifetime reservation only after auditing all users and cleanup. |
 | LOCK-001 | P2 | Source fix b76edff: nonblocking exit-menu coordinator acquisition; verify UI remains responsive under stop/pager load. |
-| MENU-001 | P2 | Unified Arara menu, input capture, focus, safe pause/resume and consistent design; preserve native View. |
+| MENU-001 | P2 | Arara overlay for host actions and exit, consistent design and input ownership; preserve the game's native pause/menu control. Do not claim the overlay freezes simulation unless confirmed. |
 | SAVE-001 | P2 risk | Safe retention only after durable publication and verified ownership; never delete ambiguous generations. Measure disk/latency. |
 | SAVE-002 | P2 risk | Diagnose stuck leases/IO; do not clear failed accounting or override active writes unless quiescence and ownership proved. |
 | ABI-001 | P2 | Reconcile HUD export with host and report capabilities truthfully; preserve other agents' HUD work. |
 | ENV-001 | P3 | Session-scoped config; audit restoration on all paths; avoid process-global cross-engine contamination. |
 | FOCUS-001 | P3 risk | Audit activation and suspend callbacks; do not leak menu requests into subsequent sessions. |
 
-Execution order: (1) STOP-001/003, EXIT-001, THR-001 and save-safe cancellation; (2) PAUSE-001/CLOCK-001 and explicit capability/clock contracts, then MENU-001; (3) BOOT2-001/TLS-001/UI-001/FOCUS-001 and ABI; (4) complete missing GPU/pager/VM/audio/AV/file/save/sync/upstream review and fix confirmed defects continuously, including SAVE-001/002 and ENV-001; (5) grouped current-revision build, isolated regression tests and staging; (6) hardware acceptance. Parallelize independent source fixes but do not start Pulse before G0 passes. No repeated report-only rounds or rebuilding unchanged known-broken candidates.
+Execution order: (1) STOP-001/003, EXIT-001, THR-001 and save-safe cancellation; (2) BOOT2-001/TLS-001/UI-001/FOCUS-001 and ABI; (3) preserve native pause/menu input and host overlay/exit usability (MENU-001), address only confirmed blocking suspend/clock defects; (4) complete missing GPU/pager/VM/audio/AV/file/save/sync/upstream review and fix confirmed defects continuously, including SAVE-001/002 and ENV-001; (5) grouped current-revision build, isolated regression tests and staging; (6) hardware acceptance. Defer independent engine pause and checkpoint clock to G1. Parallelize independent source fixes but do not start Pulse before G0 passes. No repeated report-only rounds or rebuilding unchanged known-broken candidates.
 
-Hardware acceptance targets: exit <5 s in normal exploration/combat/loading/cutscene (active durable save may defer explicitly); pause 10 min and resume with guest virtual time advancing <100 ms during confirmed pause; 50 boot/play/return cycles, measure handle/memory deltas after warmup (target private memory within 64 MiB, no accumulating handles); 100 injected save-publication failures preserving old/new valid version; cross-engine launch and USB removal, Series S memory headroom, render/audio/input, suspend/resume. These are proposed targets, not measured results. A first consolidated user test is not the full soak certification.
+Hardware acceptance targets: exit <5 s in normal exploration/combat/loading/cutscene (active durable save may defer explicitly); pause via the game's native menu for 10 min and resume without unwanted gameplay progression, input/audio failures or crashes (no requirement to freeze all guest clocks during native menu); 50 boot/play/return cycles, measure handle/memory deltas after warmup (target private memory within 64 MiB, no accumulating handles); 100 injected save-publication failures preserving old/new valid version; cross-engine launch and USB removal, Series S memory headroom, render/audio/input, suspend/resume. These are proposed targets, not measured results. A first consolidated user test is not the full soak certification.
+
+## Scope correction — native game pause first
+
+User decision: the game already provides its own pause menu. Do not spend G0 on duplicate pause ABI, global guest clock virtualization, forced guest suspension or a checkpoint barrier. Preserve and validate native pause; keep Xbox lifecycle suspend/resume distinct and address concrete stability defects. Engine-wide reversible quiescence is a G1/Pulse prerequisite, not a prerequisite for ordinary play and safe exit. This supersedes older historical notes demanding a custom pause before G0 acceptance.
 
 ## Mandatory execution order
 
@@ -127,19 +131,18 @@ in parallel; do not change the running motor for Pulse before G0 passes.
 | G0.1 | Finish terminal guest execution boundaries and NX coverage | All native entries, HLE callbacks, hooks/stubs, static/dynamic executable mappings and lazy pages accounted for. Safe owner-thread exit, no host frames/locks skipped; no late execution reactivation. Handle partial arming without false success. |
 | G0.2 | Finish save-safe terminal admission and native worker drainage | File/save mutations cannot be interrupted; no timeout override; prevent new guest/HLE starts; audit AV callbacks, GPU/pager/service waits, owner locks, TLS and native handle joins. No orphan worker or live producer at release. |
 | G0.3 | Close stack, address and ABI contracts | Verify actual 40-bit guest-visible addresses, committed stack sizes, TLS, calling conventions, imports and host policy. No silent fallback or impact on other engines. |
-| G0.4 | Implement reversible gameplay pause/resume | Preserve guest contexts; stop progression, input and audio appropriately; drain/hold GPU at a safe boundary while presenter/UI remains responsive. Resume identical live session, no terminal NX jump or arbitrary OS-thread suspend. Native View pause remains available. |
+| G0.4 | Preserve native game pause/menu and host input ownership | Verify that the existing pause control opens the game menu and resumes normally. Host exit overlay remains responsive and does not steal or leak input. Fix actual suspend/resume failures if found. Independent engine pause/clock virtualization is deferred to G1 unless proven necessary for G0. |
 | G0.5 | Complete terminal teardown and rearm review | Correct dependency order, failure retains ownership, all callbacks/resources closed, loader/VM/pager/TLS/session reset, return library only after verified release. Fresh second boot uses no stale state. |
 | G0.6 | Integrated code review and candidate build/link | First resolve known basic-flow implementation defects. Then grouped build of latest engine and host, necessary free isolated automated tests, PE/import/export and dependency collision checks. Verify final pin and preserve PS2/Eden/Xenia. |
-| G0.7 | Consolidated Series S validation | Only offer user test when integral linked candidate has no known basic-flow gaps. With specific packaging authorization: boot directly, play, audio/video/input, normal save, pause/resume, confirm exit, return to library, second boot and repeated cycles; inspect memory and handles. No gameplay claim without hardware. |
+| G0.7 | Consolidated Series S validation | Only offer user test when integral linked candidate has no known basic-flow gaps. With specific packaging authorization: boot directly, play, audio/video/input, normal save, native pause/resume, confirm exit, return to library, second boot and repeated cycles; inspect memory and handles. No gameplay claim without hardware. |
 
 G0.1 is first unfinished gate. G0.2/G0.3/G0.5 have partial implementations, not
-accepted gates. G0.4 reversible pause is not implemented; the existing exit menu
-is not proof of pause. Earlier DLL and synthetic results are useful engineering
+accepted gates. G0.4 now validates native game pause rather than requiring a second pause implementation; the existing host exit overlay is not proof of simulation pause. Earlier DLL and synthetic results are useful engineering
 evidence but do not satisfy G0.6 or G0.7 for the current candidate.
 
 ### G1 — Non-destructive checkpoint barrier
 
-Build on G0.4: inventory all reachable PS4 HLE resources and safe guest x64
+Implement the independent reversible engine pause/checkpoint clock here if needed for Pulse: inventory all reachable PS4 HLE resources and safe guest x64
 continuations. Freeze all guest threads and producer activity without discarding
 guest frames or retaining host stack dependencies. Define how to resume a live
 game after capture rejection. Identify unsupported states (including active save
