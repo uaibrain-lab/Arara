@@ -303,7 +303,7 @@ void LibrarySession::OnPointerPressed(PointerEventArgs const& e) {
     }
     if(CanOpenProfile()&&canvas->HitAt(x,y).hit==LibraryHit::ProfileHeader){
         profile_navigation.header_focus=true;profile_navigation.route=AchievementView::ProfileRoute::menu;
-        profile_navigation.menu_focus=0;actions=0;dirty=true;e.Handled(true);return;
+        profile_navigation.menu_focus=0;profile_navigation.refresh_identity=true;actions=0;dirty=true;e.Handled(true);return;
     }
 #endif
     const bool handled = PressDialog(x, y) || PressGameOptions(x, y) || PressUpdatePage(x, y) || PressHeader(x, y) ||
