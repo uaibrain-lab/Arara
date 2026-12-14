@@ -2,11 +2,12 @@
 #pragma once
 #include "jadyx/storage/ps2_card_export.h"
 #include "jadyx/storage/ps2_save_delete.h"
+#include "jadyx/storage/ps2_folder_snapshot.h"
 #include <openssl/sha.h>
 #include <chrono>
 
 namespace Jadyx {
-inline std::string Ps2CardRevision(const std::vector<std::uint8_t>& bytes){
+inline std::string Ps2CardRevision(std::span<const std::uint8_t> bytes){
     std::array<unsigned char,SHA256_DIGEST_LENGTH> hash{};
     if(!SHA256(bytes.data(),bytes.size(),hash.data()))return {};
     constexpr char digits[]="0123456789abcdef";
@@ -79,5 +80,82 @@ inline Ps2CardEditResult DeletePs2SaveFromFile(const std::filesystem::path& root
     }
     // The original filename remains selected in every global/game profile.
     return {{},name,new_revision,changed.freed};
+}
+inline std::string Ps2FolderRevision(std::string_view zip){
+    return Ps2CardRevision({reinterpret_cast<const std::uint8_t*>(zip.data()),zip.size()});
+}
+inline bool Ps2FolderCard(const std::filesystem::path& path){
+    const auto attr=Ps2FileAttributes(path);
+    return attr!=INVALID_FILE_ATTRIBUTES&&(attr&FILE_ATTRIBUTE_DIRECTORY)&&!(attr&FILE_ATTRIBUTE_REPARSE_POINT)&&IsPs2FolderMarker(path);
+}
+// Preserve a full, verified backup card before moving a single save root
+// out of the live card. Never rewrite the superblock or any other save.
+inline Ps2CardEditResult DeletePs2SaveFromFolder(const std::filesystem::path& root,
+    std::string_view card_name,std::string_view save_id,std::string_view revision){
+    namespace fs=std::filesystem;
+    if(!SafePs2CardName(card_name)||!Ps2FolderPath(save_id)||save_id.find('/')!=std::string_view::npos||
+       save_id.starts_with("_pcsx2_")||revision.size()!=64||!Ps2ExportDirectory(root))return {"file"};
+    const auto card=root/fs::path(std::u8string(card_name.begin(),card_name.end()));
+    if(!Ps2FolderCard(card))return {"file"};
+    std::string original;
+    if(auto error=ExportPs2FolderBackup(card,original);!error.empty())return {error};
+    if(Ps2FolderRevision(original)!=revision)return {"ps2_card_changed"};
+    const auto snap=Ps2FolderSnapshot::Parse(original);
+    if(!snap)return {"ps2_card_format"};
+    const auto saves=snap->Saves();
+    if(std::find(saves.begin(),saves.end(),save_id)==saves.end())return {"ps2_save_format"};
+    const auto stamp=std::chrono::system_clock::now().time_since_epoch().count();
+    const auto name=std::string("Arara-Backup-")+std::to_string(stamp)+".ps2";
+    const auto backup=root/fs::path(name),tmp=root/(L".arara-folder-backup-"+std::to_wstring(stamp)+L".tmp");
+    const auto quarantine=root/(L".arara-folder-delete-"+std::to_wstring(stamp));
+    std::error_code ec;
+    if(fs::exists(backup,ec)||ec)return {"disk"};
+    // The existing restore path validates archive names, metadata and file
+    // sizes. Its result is a selectable backup card, not an orphan ZIP.
+    std::vector<std::uint8_t> zip(original.begin(),original.end());
+    if(!WritePs2CardImageNew(tmp,zip))return {"disk"};
+    struct Temp{fs::path path;~Temp(){DeleteFileFromAppW(path.c_str());}} temp{tmp};
+    if(auto error=ImportPs2FolderBackup(tmp,root.parent_path(),name+".zip",{});!error.empty())return {error};
+    std::string verified;
+    if(!Ps2FolderCard(backup)||!ExportPs2FolderBackup(backup,verified).empty()||verified!=original)return {"disk",name};
+    std::string latest;
+    if(auto error=ExportPs2FolderBackup(card,latest);!error.empty())return {error,name};
+    if(latest!=original)return {"ps2_card_changed",name};
+    const auto selected=card/fs::path(std::u8string(save_id.begin(),save_id.end()));
+    const auto attr=Ps2FileAttributes(selected);
+    if(attr==INVALID_FILE_ATTRIBUTES||!(attr&FILE_ATTRIBUTE_DIRECTORY)||(attr&FILE_ATTRIBUTE_REPARSE_POINT))return {"ps2_card_changed",name};
+    if(!fs::create_directory(quarantine,ec)||ec)return {"disk",name};
+    const auto moved=quarantine/L"save";
+    if(!MoveFileFromAppW(selected.c_str(),moved.c_str())){
+        fs::remove(quarantine,ec);return {"disk",name};
+    }
+    // Verify the remaining tree byte-for-byte before discarding the moved
+    // directory. The full backup remains available even if cleanup fails.
+    std::string edited;
+    auto error=ExportPs2FolderBackup(card,edited);
+    auto after=error.empty()?Ps2FolderSnapshot::Parse(edited):std::optional<Ps2FolderSnapshot>{};
+    std::size_t freed=0,remaining=0;
+    const std::string prefix=std::string(save_id)+"/";
+    bool valid=after.has_value();
+    for(const auto& e:snap->entries){
+        if(e.path==save_id||e.path.starts_with(prefix)){freed+=e.data.size();continue;}
+        ++remaining;
+        const auto* other=after?after->Find(e.path):nullptr;
+        if(!other||other->directory!=e.directory||other->data.size()!=e.data.size()||
+           !std::equal(e.data.begin(),e.data.end(),other->data.begin()))valid=false;
+    }
+    if(!valid||after->entries.size()!=remaining){
+        if(MoveFileFromAppW(moved.c_str(),selected.c_str()))fs::remove(quarantine,ec);
+        return {"disk",name};
+    }
+    fs::remove_all(quarantine,ec); // backup is already verified and retained
+    return {{},name,Ps2FolderRevision(edited),freed};
+}
+inline Ps2CardEditResult DeletePs2ManagedSave(const std::filesystem::path& root,
+    std::string_view card_name,std::string_view save_id,std::string_view revision){
+    if(!SafePs2CardName(card_name))return {"file"};
+    const auto path=root/std::filesystem::path(std::u8string(card_name.begin(),card_name.end()));
+    if(Ps2FolderCard(path))return DeletePs2SaveFromFolder(root,card_name,save_id,revision);
+    return DeletePs2SaveFromFile(root,card_name,save_id,revision);
 }
 } // namespace Jadyx
