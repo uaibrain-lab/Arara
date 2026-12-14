@@ -4,7 +4,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/uaibrain-lab/jadyxtest/feature/universal-hub/dist/uwp/Assets/AraraLockup.svg" alt="Arara" width="300">
+  <img src="https://raw.githubusercontent.com/uaibrain-lab/Arara/feature/universal-hub/dist/uwp/Assets/AraraLockup.svg" alt="Arara" width="300">
 </p>
 
 <h1 align="center">Arara</h1>
@@ -15,11 +15,11 @@ SPDX-License-Identifier: GPL-3.0-or-later
 </p>
 
 <p align="center">
-  <a href="https://github.com/uaibrain-lab/jadyxtest/tree/feature/universal-hub">Source code</a> ·
-  <a href="https://github.com/uaibrain-lab/jadyxtest/releases">Releases</a> ·
-  <a href="https://github.com/uaibrain-lab/jadyxtest/actions">Development builds</a> ·
-  <a href="https://github.com/uaibrain-lab/jadyxtest/issues">Issues</a> ·
-  <a href="https://github.com/uaibrain-lab/jadyxtest/blob/feature/universal-hub/docs/arara-navigation-roadmap.md">Roadmap</a>
+  <a href="https://github.com/uaibrain-lab/Arara/tree/feature/universal-hub">Source code</a> ·
+  <a href="https://github.com/uaibrain-lab/Arara/releases">Releases</a> ·
+  <a href="https://github.com/uaibrain-lab/Arara/actions">Development builds</a> ·
+  <a href="https://github.com/uaibrain-lab/Arara/issues">Issues</a> ·
+  <a href="https://github.com/uaibrain-lab/Arara/blob/feature/universal-hub/docs/arara-navigation-roadmap.md">Roadmap</a>
 </p>
 
 > **Active development — experimental builds.** Arara is not a finished multi-platform emulator. Support, performance and session features vary by engine, game and build. Xbox hardware validation remains necessary.
@@ -52,7 +52,7 @@ The project evolves from the original Jadyx/Eden Xbox port, but its scope is now
 ## Getting started on Xbox
 
 1. Enable Developer Mode on an Xbox Series X or Series S and open Dev Home.
-2. Obtain a compatible, signed Arara UWP package produced by this repository. Check [Releases](https://github.com/uaibrain-lab/jadyxtest/releases) or the artifacts of the relevant [Actions build](https://github.com/uaibrain-lab/jadyxtest/actions). Preview artifacts may expire or require repository access.
+2. Obtain a compatible, signed Arara UWP package produced by this repository. Check [Releases](https://github.com/uaibrain-lab/Arara/releases) or the artifacts of the relevant [Actions build](https://github.com/uaibrain-lab/Arara/actions). Preview artifacts may expire or require repository access.
 3. From a computer on the same network, open the Xbox Device Portal using the address shown in Dev Home and install the package with its required dependencies.
 4. Set the application type to **Game** in Dev Home when required by the build, then launch Arara.
 5. Configure the desired engine using your own legally obtained games and any required BIOS, firmware or keys. Import supported files through Arara Portal or supported local-storage options.
@@ -63,28 +63,28 @@ There is no guarantee that an upstream Jadyx package or a package with a differe
 
 ## Development
 
-The active integration branch is [`feature/universal-hub`](https://github.com/uaibrain-lab/jadyxtest/tree/feature/universal-hub). The repository's default `main` branch still contains the historical upstream foundation; use the integration branch for current Arara source. Packaging and experimental engine work may be maintained in separate branches.
+The active integration branch is [`feature/universal-hub`](https://github.com/uaibrain-lab/Arara/tree/feature/universal-hub). The repository's default `main` branch still contains the historical upstream foundation; use the integration branch for current Arara source. Packaging and experimental engine work may be maintained in separate branches.
 
 Arara targets x64 UWP and uses C++ with CMake, Visual Studio 2022 and the Windows SDK. The engines share the front end and storage workflows while retaining their own runtime and graphics implementations.
 
 | Component | Location |
 | --- | --- |
-| Shared front end, library and settings | [src/jadyx](https://github.com/uaibrain-lab/jadyxtest/tree/feature/universal-hub/src/jadyx) |
-| Engine boot and session integration | [src/jadyx/app](https://github.com/uaibrain-lab/jadyxtest/tree/feature/universal-hub/src/jadyx/app) |
-| Portal and storage | [src/jadyx/storage](https://github.com/uaibrain-lab/jadyxtest/tree/feature/universal-hub/src/jadyx/storage) |
-| Profiles and achievements | [src/jadyx/achievements](https://github.com/uaibrain-lab/jadyxtest/tree/feature/universal-hub/src/jadyx/achievements) |
-| Switch Direct3D 12 renderer | [src/video_core/renderer_d3d12](https://github.com/uaibrain-lab/jadyxtest/tree/feature/universal-hub/src/video_core/renderer_d3d12) |
-| UWP build and packaging | [tools/xbox](https://github.com/uaibrain-lab/jadyxtest/tree/feature/universal-hub/tools/xbox) |
+| Shared front end, library and settings | [src/jadyx](https://github.com/uaibrain-lab/Arara/tree/feature/universal-hub/src/jadyx) |
+| Engine boot and session integration | [src/jadyx/app](https://github.com/uaibrain-lab/Arara/tree/feature/universal-hub/src/jadyx/app) |
+| Portal and storage | [src/jadyx/storage](https://github.com/uaibrain-lab/Arara/tree/feature/universal-hub/src/jadyx/storage) |
+| Profiles and achievements | [src/jadyx/achievements](https://github.com/uaibrain-lab/Arara/tree/feature/universal-hub/src/jadyx/achievements) |
+| Switch Direct3D 12 renderer | [src/video_core/renderer_d3d12](https://github.com/uaibrain-lab/Arara/tree/feature/universal-hub/src/video_core/renderer_d3d12) |
+| UWP build and packaging | [tools/xbox](https://github.com/uaibrain-lab/Arara/tree/feature/universal-hub/tools/xbox) |
 
-For local builds, see [build-arara-local.ps1](https://github.com/uaibrain-lab/jadyxtest/blob/feature/universal-hub/tools/xbox/build-arara-local.ps1), [UWP build documentation](https://github.com/uaibrain-lab/jadyxtest/blob/feature/universal-hub/docs/xbox/uwp_build.md) and [deployment documentation](https://github.com/uaibrain-lab/jadyxtest/blob/feature/universal-hub/docs/xbox/xbox_deploy.md). Follow the instructions and dependency requirements of the selected branch; upstream-only commands do not necessarily build every embedded engine.
+For local builds, see [build-arara-local.ps1](https://github.com/uaibrain-lab/Arara/blob/feature/universal-hub/tools/xbox/build-arara-local.ps1), [UWP build documentation](https://github.com/uaibrain-lab/Arara/blob/feature/universal-hub/docs/xbox/uwp_build.md) and [deployment documentation](https://github.com/uaibrain-lab/Arara/blob/feature/universal-hub/docs/xbox/xbox_deploy.md). Follow the instructions and dependency requirements of the selected branch; upstream-only commands do not necessarily build every embedded engine.
 
 ## Documentation
 
-- [Arara navigation and profile roadmap](https://github.com/uaibrain-lab/jadyxtest/blob/feature/universal-hub/docs/arara-navigation-roadmap.md)
-- [God of War III Pulse roadmap](https://github.com/uaibrain-lab/jadyxtest/blob/feature/universal-hub/docs/xbox/xbox_gow3_pulse_roadmap.md)
-- [Xbox / UWP technical documentation](https://github.com/uaibrain-lab/jadyxtest/blob/feature/universal-hub/docs/xbox/README.md)
-- [Switch compatibility reports](https://github.com/uaibrain-lab/jadyxtest/blob/feature/universal-hub/docs/xbox/xbox_compatibility.md) — historical upstream results, not a new Arara compatibility certification.
-- [Original Jadyx technical README](https://github.com/uaibrain-lab/jadyxtest/blob/a6fadc661d5ca260f3adfcd97e356f37f3fe4ed2/README.md) — preserved reference for the inherited renderer, shader translation, memory management, Pulse and upstream attribution.
+- [Arara navigation and profile roadmap](https://github.com/uaibrain-lab/Arara/blob/feature/universal-hub/docs/arara-navigation-roadmap.md)
+- [God of War III Pulse roadmap](https://github.com/uaibrain-lab/Arara/blob/feature/universal-hub/docs/xbox/xbox_gow3_pulse_roadmap.md)
+- [Xbox / UWP technical documentation](https://github.com/uaibrain-lab/Arara/blob/feature/universal-hub/docs/xbox/README.md)
+- [Switch compatibility reports](https://github.com/uaibrain-lab/Arara/blob/feature/universal-hub/docs/xbox/xbox_compatibility.md) — historical upstream results, not a new Arara compatibility certification.
+- [Original Jadyx technical README](https://github.com/uaibrain-lab/Arara/blob/a6fadc661d5ca260f3adfcd97e356f37f3fe4ed2/README.md) — preserved reference for the inherited renderer, shader translation, memory management, Pulse and upstream attribution.
 
 ## Acknowledgements
 
@@ -95,7 +95,7 @@ Arara is an independent project by [uaibrain-lab](https://github.com/uaibrain-la
 - [Xenia](https://github.com/xenia-project/xenia) and [Xenia Canary](https://github.com/xenia-canary/xenia-canary) — Xbox 360 emulation.
 - [Mesa](https://gitlab.freedesktop.org/mesa/mesa), [AMD FidelityFX FSR](https://github.com/GPUOpen-Effects/FidelityFX-FSR), [Inter](https://rsms.me/inter/) and [Kenney's Input Prompts](https://kenney.nl/assets/input-prompts) — shader, graphics and interface technologies.
 
-Additional credits, original artwork attribution and third-party notices are preserved in the [historical README](https://github.com/uaibrain-lab/jadyxtest/blob/a6fadc661d5ca260f3adfcd97e356f37f3fe4ed2/README.md) and the corresponding source files and license directories.
+Additional credits, original artwork attribution and third-party notices are preserved in the [historical README](https://github.com/uaibrain-lab/Arara/blob/a6fadc661d5ca260f3adfcd97e356f37f3fe4ed2/README.md) and the corresponding source files and license directories.
 
 Arara is not affiliated with or endorsed by the upstream projects, Nintendo, Sony or Microsoft. Report Arara-specific issues to this repository, not to upstream maintainers.
 
