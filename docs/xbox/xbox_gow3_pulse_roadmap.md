@@ -265,3 +265,7 @@ Consolidated CI started: isolated NX run 49208054950, DLL compile/link plus sema
 ### Windows truncate compile gate — 2026-12-14
 
 Motor 4c0da88d668e69c9b6027a01d3ab68a64ef9634d fixes the duplicate local status declaration in src/runtime_file.c, do_truncate_impl, reported by job 151380985748 (run 49208046889). Access translation error remains separate from resize/flush/close status; durability failure handling unchanged. G0.6 source fix only, compile/link not rerun. Isolated NX run 49208054950 passed; production NX remains OFF. STOP-001/003 and BOOT2-001 remain unvalidated. Native pause unchanged.
+
+### Semaphore lifecycle negative regression (EXIT-001 / STOP-001 / BOOT2-001)
+
+Motor bcc74e84eaba91c575c2f9cad5df54c35a0593dc extends the actual embedded semaphore fixture: flag-only cancellation must not authorize release/reset, creation is rejected during terminal stop, reset cannot skip release, and a fresh session rejects stale IDs while accepting a new semaphore. Windows execution remains pending; no build or console evidence. Native pause and NX default unchanged.
