@@ -135,7 +135,7 @@ inline std::string UpdateGlobalPs2File(std::string_view text,std::size_t index,s
 }
 inline std::string UpdatePs2ImageProfile(std::string_view text,unsigned profile){
     std::string updated{text};
-    if(profile>=3)return updated;
+    if(profile>=4)return updated;
     for(const auto& choice:Ps2ImageProfileChoices)
         updated=UpdateGlobalPs2Scalar(updated,Ps2ImageProfileIndex(choice.key),choice.values[profile]);
     return updated;

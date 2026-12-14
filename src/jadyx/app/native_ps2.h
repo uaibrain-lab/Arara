@@ -490,7 +490,7 @@ inline int RunNativePs2(const winrt::Windows::UI::Core::CoreWindow& window,
                             quick_bank=(quick_bank+(pressed(GamepadButtons::LeftShoulder)?2u:1u))%3u;
                             selected=0;confirm=false;notice=0;refresh_menu();
                         } else if (pressed(GamepadButtons::DPadUp) || pressed(GamepadButtons::DPadDown)) {
-                            const int count = quick_settings ? (quick_bank==1?14:12) : pause_lengths[pause_category];
+                            const int count = quick_settings ? (quick_bank==1?16:12) : pause_lengths[pause_category];
                             const int delta=pressed(GamepadButtons::DPadUp)?count-1:1;
                             if(quick_settings) selected=(selected+delta)%count;
                             else {
@@ -510,13 +510,16 @@ inline int RunNativePs2(const winrt::Windows::UI::Core::CoreWindow& window,
                         } else if (pressed(GamepadButtons::A)) {
                             if (quick_settings) continue;
                             if (!pause_category && selected!=0) {
+                                if(selected==11){
+                                    pause_category=2;quick_settings=true;quick_bank=1;selected=1;confirm=false;notice=0;refresh_menu();continue;
+                                }
                                 for(unsigned i=1;i<6;++i) if(pause_groups[0][i]==selected) {
                                     pause_category=i;selected=pause_groups[i][0];break;
                                 }
                                 confirm=false;notice=0;refresh_menu();continue;
                             }
                             if (selected == 0) request_resume();
-                            else if (selected == 11) { quick_settings = true; quick_bank=0; selected = 0; notice = 0; refresh_menu(); }
+                            else if (selected == 11) { quick_settings = true; quick_bank=1; selected = 1; notice = 0; refresh_menu(); }
                             else if (selected >= 13 && selected <= 15) { detail_page=static_cast<unsigned>(selected-12); detail_offset=0; notice=0; refresh_menu(); }
                             else if (selected == 7) submit(UAIBRAIN_PS2_MENU_TOGGLE_LIMITER);
                             else if (selected == 8) submit(UAIBRAIN_PS2_MENU_TOGGLE_RENDERER);

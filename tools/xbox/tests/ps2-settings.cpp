@@ -50,17 +50,24 @@ int main() {
     assert(MergePs2Settings(effective,Ps2GraphicsSettings{}).values[resolution]==1);
     raw.values[resolution]=-1;
     CyclePs2GlobalChoice(raw,resolution,false);assert(raw.values[resolution]==3);
+    for(int expected=4;expected<=8;++expected){CyclePs2GlobalChoice(raw,resolution,false);assert(raw.values[resolution]==expected);}
     CyclePs2GlobalChoice(raw,resolution,false);assert(raw.values[resolution]==1);
-    CyclePs2GlobalChoice(raw,resolution,true);assert(raw.values[resolution]==3);
+    CyclePs2GlobalChoice(raw,resolution,true);assert(raw.values[resolution]==8);
+    for(int scale=1;scale<=8;++scale){
+        raw.values[resolution]=scale;
+        assert(ParsePs2Graphics(SerializePs2Graphics(raw)).values[resolution]==scale);
+    }
+    assert(ParsePs2Graphics("[Graphics]\nResolution=9\n").values[resolution]==-1);
     assert(ParsePs2Graphics(SerializePs2Graphics(defaults)).values==defaults.values);
     assert(DetectPs2ImageProfile(Ps2GraphicsSettings{})==1);
     assert(NextPs2ImageProfile(Ps2GraphicsSettings{},false)==2);
     const std::string profile_ini="[System]\nBiosFile=my-bios.bin\n[Graphics]\nAspect=2\nResolution=1\n[Custom]\nKeep=yes\n";
-    for(unsigned profile=0;profile<3;++profile){
+    for(unsigned profile=0;profile<4;++profile){
         const auto updated=UpdatePs2ImageProfile(profile_ini,profile);
         const auto selected=ParsePs2Graphics(updated);
         assert(DetectPs2ImageProfile(selected)==static_cast<int>(profile));
-        assert(selected.values[resolution]==static_cast<int>(profile+1));
+        constexpr int scales[]{1,2,3,6};
+        assert(selected.values[resolution]==scales[profile]);
         assert(selected.values[find("Graphics","Aspect")]==2);
         assert(selected.files[bios]=="my-bios.bin");
         assert(updated.find("Keep=yes")!=std::string::npos);

@@ -35,7 +35,7 @@ inline constexpr std::array<Ps2Row, 1616> Ps2Rows{
     Ps2Row{Ps2Page::Graphics,"Graphics","UseDebugDevice",L"Graphics debug device",L"Dispositivo gráfico de depuração",Ps2Value::Toggle,0,1,1},
     Ps2Row{Ps2Page::Graphics,"Graphics","UseDebugBlend",L"Debug blending",L"Blending de depuração",Ps2Value::Toggle,0,1,1},
     Ps2Row{Ps2Page::Graphics,"Graphics","FMVAspectRatioSwitch",L"FMV aspect override",L"Proporção de vídeos FMV",Ps2Value::FmvAspect,0,4,1},
-    Ps2Row{Ps2Page::Graphics,"Graphics","Resolution",L"Internal resolution",L"Resolução interna",Ps2Value::Resolution,1,3,1},
+    Ps2Row{Ps2Page::Graphics,"Graphics","Resolution",L"Internal resolution",L"Resolução interna",Ps2Value::Resolution,1,8,1},
     Ps2Row{Ps2Page::Graphics,"Graphics","Vsync",L"VSync",L"VSync",Ps2Value::Toggle,0,1,1},
     Ps2Row{Ps2Page::Graphics,"Graphics","Aspect",L"Aspect ratio",L"Proporção de tela",Ps2Value::Aspect,0,3,1},
     Ps2Row{Ps2Page::Graphics,"Graphics","Widescreen",L"Widescreen patches",L"Patches widescreen",Ps2Value::Toggle,0,1,1},
@@ -2125,15 +2125,15 @@ inline Ps2GraphicsSettings ApplyPs2InitialChoices(Ps2GraphicsSettings settings) 
 }
 // These profiles change only image-quality controls. Aspect ratio, widescreen
 // patches, timings, BIOS, cards and every per-game override remain untouched.
-struct Ps2ImageProfileChoice { std::string_view key; std::array<int,3> values; };
+struct Ps2ImageProfileChoice { std::string_view key; std::array<int,4> values; };
 inline constexpr Ps2ImageProfileChoice Ps2ImageProfileChoices[]{
-    {"Resolution",{1,2,3}},
-    {"TextureFilter",{2,2,2}},
-    {"Anisotropy",{0,2,3}},
-    {"PresentFilter",{1,1,2}},
-    {"FXAA",{0,0,0}},
-    {"CAS",{0,0,0}},
-    {"CASSharpness",{50,50,50}}
+    {"Resolution",{1,2,3,6}},
+    {"TextureFilter",{2,2,2,2}},
+    {"Anisotropy",{0,2,3,3}},
+    {"PresentFilter",{1,1,2,2}},
+    {"FXAA",{0,0,0,0}},
+    {"CAS",{0,0,0,0}},
+    {"CASSharpness",{50,50,50,50}}
 };
 constexpr std::size_t Ps2ImageProfileIndex(std::string_view key){
     for(std::size_t k=0;k<Ps2Rows.size();++k)
@@ -2151,7 +2151,7 @@ static_assert([]{
 }());
 inline int DetectPs2ImageProfile(const Ps2GraphicsSettings& settings){
     const auto effective=ApplyPs2InitialChoices(settings);
-    for(int profile=0;profile<3;++profile){
+    for(int profile=0;profile<4;++profile){
         bool matches=true;
         for(const auto& choice:Ps2ImageProfileChoices)
             if(effective.values[Ps2ImageProfileIndex(choice.key)]!=choice.values[profile]){matches=false;break;}
@@ -2161,13 +2161,13 @@ inline int DetectPs2ImageProfile(const Ps2GraphicsSettings& settings){
 }
 inline unsigned NextPs2ImageProfile(const Ps2GraphicsSettings& settings,bool previous){
     const int current=DetectPs2ImageProfile(settings);
-    return current<0?1u:static_cast<unsigned>((current+(previous?2:1))%3);
+    return current<0?1u:static_cast<unsigned>((current+(previous?3:1))%4);
 }
 inline std::wstring_view Ps2ImageProfileLabel(int profile,bool pt,bool es=false){
-    constexpr std::array br{L"Desempenho · 1x",L"Equilíbrio · 2x",L"Qualidade · 3x"};
-    constexpr std::array en{L"Performance · 1x",L"Balanced · 2x",L"Quality · 3x"};
-    constexpr std::array spanish{L"Rendimiento · 1x",L"Equilibrado · 2x",L"Calidad · 3x"};
-    if(profile<0||profile>2)return pt?L"Personalizado":es?L"Personalizado":L"Custom";
+    constexpr std::array br{L"Desempenho · 1x",L"Equilíbrio · 2x",L"Qualidade · 3x",L"4K · 6x"};
+    constexpr std::array en{L"Performance · 1x",L"Balanced · 2x",L"Quality · 3x",L"4K · 6x"};
+    constexpr std::array spanish{L"Rendimiento · 1x",L"Equilibrado · 2x",L"Calidad · 3x",L"4K · 6x"};
+    if(profile<0||profile>3)return pt?L"Personalizado":es?L"Personalizado":L"Custom";
     return (pt?br:es?spanish:en)[static_cast<std::size_t>(profile)];
 }
 
