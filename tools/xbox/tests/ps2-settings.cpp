@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "jadyx/library/engine_settings.h"
+#include "jadyx/app/ps2_pause_navigation.h"
 #include "jadyx/ui/arara_startup_chime.h"
 #include <cassert>
 #include <iostream>
@@ -7,6 +8,15 @@
 #include <utility>
 using namespace Jadyx;
 int main() {
+    assert(Ps2Pause::Categories[0][2]==11);
+    assert(Ps2Pause::Lengths[2]==5);
+    for(unsigned bank=0;bank<3;++bank){
+        const auto row=Ps2Pause::SettingsRow(bank);
+        assert(Ps2Pause::SettingsBank(row)==static_cast<int>(bank));
+        assert(std::find(std::begin(Ps2Pause::Categories[2]),std::begin(Ps2Pause::Categories[2])+Ps2Pause::Lengths[2],row)!=std::begin(Ps2Pause::Categories[2])+Ps2Pause::Lengths[2]);
+        assert(bank*16+Ps2Pause::BankLength(bank)-1<48);
+    }
+    assert(Ps2Pause::SettingsBank(7)==-1&&Ps2Pause::SettingsBank(8)==-1);
     const auto chime=Startup::MakeChime();
     assert(chime.size()==Startup::SampleCount);
     assert(chime.front()==0&&chime.back()==0);

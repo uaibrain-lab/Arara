@@ -14,7 +14,7 @@ import subprocess
 from pathlib import Path
 
 REQUIRED = ("uaibrain_ps2_embedded.dll",)
-PS2_SOURCE_REVISION = "6c024694837dd33c74bff5df20ca7d7d279ffeee"
+PS2_SOURCE_REVISION = "64255c3021d7fd4a666ae18d8c0e1be789ef6c16"
 _PE_AMD64 = 0x8664
 _ALLOWED_DLL = re.compile(r"[a-zA-Z0-9_.+-]+[.]dll", re.IGNORECASE)
 # Known D3D12 redistributable side-by-side DLLs from the native engine build.

@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: Copyright 2026 Jadyx Project
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
+#include "jadyx/app/ps2_pause_navigation.h"
 #include <algorithm>
 #include <chrono>
 #include <filesystem>
@@ -231,8 +232,8 @@ inline int RunNativePs2(const winrt::Windows::UI::Core::CoreWindow& window,
             bool quick_settings = false;
             unsigned quick_bank=0;
             // The command IDs remain stable across the ABI. Only their presentation changes.
-            constexpr int pause_groups[6][6]={{0,1,11,13,3,5},{1,2,10,9},{11,7,8},{13},{3,4,12},{5,6}};
-            constexpr int pause_lengths[6]={6,4,3,1,3,2};
+            constexpr auto& pause_groups=Ps2Pause::Categories;
+            constexpr auto& pause_lengths=Ps2Pause::Lengths;
             unsigned pause_category=0;
             unsigned detail_page=0, detail_offset=0, rank_offset=0;
             bool rank_entries=false, rank_top=false;
@@ -468,7 +469,7 @@ inline int RunNativePs2(const winrt::Windows::UI::Core::CoreWindow& window,
                             continue;
                         }
                         if (quick_settings && !chord_edge && pressed(GamepadButtons::B)) {
-                            quick_settings = false; selected = 11; notice = 0; refresh_menu();
+                            quick_settings = false; selected = Ps2Pause::SettingsRow(quick_bank); notice = 0; refresh_menu();
                             continue;
                         }
                         if (!quick_settings && !detail_page && pause_category && !confirm && !chord_edge && pressed(GamepadButtons::B)) {
@@ -490,7 +491,7 @@ inline int RunNativePs2(const winrt::Windows::UI::Core::CoreWindow& window,
                             quick_bank=(quick_bank+(pressed(GamepadButtons::LeftShoulder)?2u:1u))%3u;
                             selected=0;confirm=false;notice=0;refresh_menu();
                         } else if (pressed(GamepadButtons::DPadUp) || pressed(GamepadButtons::DPadDown)) {
-                            const int count = quick_settings ? (quick_bank==1?16:12) : pause_lengths[pause_category];
+                            const int count = quick_settings ? Ps2Pause::BankLength(quick_bank) : pause_lengths[pause_category];
                             const int delta=pressed(GamepadButtons::DPadUp)?count-1:1;
                             if(quick_settings) selected=(selected+delta)%count;
                             else {
@@ -501,7 +502,7 @@ inline int RunNativePs2(const winrt::Windows::UI::Core::CoreWindow& window,
                             confirm = false; notice = 0; refresh_menu();
                         } else if (quick_settings && (pressed(GamepadButtons::A) || pressed(GamepadButtons::DPadLeft) || pressed(GamepadButtons::DPadRight))) {
                             if (selected == 0) {
-                                if (pressed(GamepadButtons::A)) { quick_settings = false; selected = 11; notice = 0; refresh_menu(); }
+                                if (pressed(GamepadButtons::A)) { quick_settings = false; selected = Ps2Pause::SettingsRow(quick_bank); notice = 0; refresh_menu(); }
                             } else submit(UAIBRAIN_PS2_MENU_ADJUST_SETTING, (static_cast<int>(quick_bank)*16+selected)*2 + (pressed(GamepadButtons::DPadLeft) ? 0 : 1));
                         } else if (!quick_settings && pause_category==1 && (selected == 1 || selected == 2 || selected == 10) &&
                                    (pressed(GamepadButtons::DPadLeft) || pressed(GamepadButtons::DPadRight))) {
@@ -510,16 +511,15 @@ inline int RunNativePs2(const winrt::Windows::UI::Core::CoreWindow& window,
                         } else if (pressed(GamepadButtons::A)) {
                             if (quick_settings) continue;
                             if (!pause_category && selected!=0) {
-                                if(selected==11){
-                                    pause_category=2;quick_settings=true;quick_bank=1;selected=1;confirm=false;notice=0;refresh_menu();continue;
-                                }
                                 for(unsigned i=1;i<6;++i) if(pause_groups[0][i]==selected) {
                                     pause_category=i;selected=pause_groups[i][0];break;
                                 }
                                 confirm=false;notice=0;refresh_menu();continue;
                             }
+                            if(pause_category==2&&Ps2Pause::SettingsBank(selected)>=0){
+                                quick_settings=true;quick_bank=static_cast<unsigned>(Ps2Pause::SettingsBank(selected));selected=1;notice=0;refresh_menu();continue;
+                            }
                             if (selected == 0) request_resume();
-                            else if (selected == 11) { quick_settings = true; quick_bank=1; selected = 1; notice = 0; refresh_menu(); }
                             else if (selected >= 13 && selected <= 15) { detail_page=static_cast<unsigned>(selected-12); detail_offset=0; notice=0; refresh_menu(); }
                             else if (selected == 7) submit(UAIBRAIN_PS2_MENU_TOGGLE_LIMITER);
                             else if (selected == 8) submit(UAIBRAIN_PS2_MENU_TOGGLE_RENDERER);
