@@ -430,9 +430,9 @@ void LibrarySession::HandleConfigurationPage() {
                     try{e.card_files=Ps2LocalFiles(false);e.backup_card=0;}
                     catch(...){e.card_files.clear();configuration.notice=Tr(T::SystemSaveFailed);}
                 }
-            }else if(e.pane==EngineSettingsPane::Ps2Controls && e.row>=EnginePs2Controls.size()){
+            }else if(e.pane==EngineSettingsPane::Ps2Controls && e.row<2){
                 if(actions&(Play|Right)){
-                    if(e.loaded&&pad)wizard.Start(static_cast<unsigned>(e.row-EnginePs2Controls.size()+1),pad->id,std::chrono::steady_clock::now());
+                    if(e.loaded&&pad)wizard.Start(static_cast<unsigned>(e.row+1),pad->id,std::chrono::steady_clock::now());
                     else configuration.notice=Tr(T::SystemSaveFailed);
                     dirty=true;
                 }
@@ -493,7 +493,7 @@ void LibrarySession::HandleConfigurationPage() {
                         configuration.notice=Tr(T::NetworkBusy);dirty=true;actions=0;return;
                     }
                     if(e.loaded)saved=IsPs2Settings(e.pane)?
-                        ChangeGlobalPs2Setting(e.ps2,e.pane,e.row,(actions&Left)!=0):
+                        ChangeGlobalPs2Setting(e.ps2,e.pane,e.row-(e.pane==EngineSettingsPane::Ps2Controls?2:0),(actions&Left)!=0):
                         e.pane==EngineSettingsPane::Xenia?ChangeGlobalXeniaDisplay(e.xenia,e.row,(actions&Left)!=0):
                         ChangeGlobalGow3Setting(e.gow3,e.row,(actions&Left)!=0);
                     else {

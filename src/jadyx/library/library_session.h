@@ -237,6 +237,7 @@ private:
     // library_session_game_options.cpp: a game's options and the managers inside them.
     void Notify(TimePoint now, T text);
     void OpenGameOptions(bool on_game);
+    void ReturnToGameOptionsOverview();
     void HandleGameOptions(TimePoint now);
     void ActivateGameOption(TimePoint now);
     void HandleContentPane();

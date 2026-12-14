@@ -845,7 +845,13 @@ void LibrarySession::ReadMapTarget(TimePoint now) {
                 if(blink!=editor.blink){editor.blink=blink;dirty=true;}
             }
             if(editor.release_gate){
-                if(!PadSnapshotReleased(snapshot,editor.rest))return;
+                if(!PadSnapshotReleased(snapshot,editor.rest)){
+                    if(!editor.cancelled||editor.standard||snapshot.buttons||
+                        std::any_of(snapshot.switches.begin(),snapshot.switches.end(),[](auto v){return v!=0;}))return;
+                    const auto read=ReadMenuController(*map_target).gamepad;
+                    if(read.Buttons!=GamepadButtons::None||std::abs(read.LeftThumbstickX)>.25||std::abs(read.LeftThumbstickY)>.25||
+                        std::abs(read.RightThumbstickX)>.25||std::abs(read.RightThumbstickY)>.25||read.LeftTrigger>.25||read.RightTrigger>.25)return;
+                }
                 editor.release_gate=false;
                 if(editor.guided&&editor.advance){
                     editor.advance=false;

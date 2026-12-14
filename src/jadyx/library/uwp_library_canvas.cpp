@@ -1585,6 +1585,10 @@ private:
                     pt?L"Sistema":es?L"Sistema":L"System",pt?L"Salvamentos":es?L"Guardados":L"Saves"};
                 for(auto name:names)rows.push_back({Kind::Open,std::wstring{name}, {},{}});
             }else if(IsPs2Settings(e.pane)){
+                if(e.pane==EngineSettingsPane::Ps2Controls){
+                    rows.push_back({Kind::Open,pt?L"Mapear controle 1":es?L"Asignar mando 1":L"Map controller 1",{},L""});
+                    rows.push_back({Kind::Open,pt?L"Mapear controle 2":es?L"Asignar mando 2":L"Map controller 2",{},L""});
+                }
                 const auto defs=EnginePs2Rows(e.pane);
                 for(std::size_t k=0;k<defs.size();++k){
                     const auto index=EnginePs2Index(e.pane,k);
@@ -1613,10 +1617,6 @@ private:
                         }
                     }
                     rows.push_back({Kind::Choice,std::move(name), {},std::move(value)});
-                }
-                if(e.pane==EngineSettingsPane::Ps2Controls){
-                    rows.push_back({Kind::Open,pt?L"Mapear controle 1":es?L"Asignar mando 1":L"Map controller 1",{},L""});
-                    rows.push_back({Kind::Open,pt?L"Mapear controle 2":es?L"Asignar mando 2":L"Map controller 2",{},L""});
                 }
                 if(HasPs2ImportRow(e.pane)){
                     const auto label=e.pane==EngineSettingsPane::Ps2System?
@@ -3285,8 +3285,7 @@ private:
         const auto label=wizard.candidate>=0?Ps2SettingLabel(idx,wizard.candidate,pt):std::wstring{L"—"};
         DrawPs2BindingDiagram(&def,label,pt,wizard.blink||wizard.phase==Phase::Release);
         const bool release=wizard.phase==Phase::Neutral||wizard.phase==Phase::Release||wizard.phase==Phase::CancelRelease;
-        Type(pt?L"Controle ":L"Controller ",TypeRole::LabelLarge,630,315,400,Palette::TextHint);
-        Type(std::to_wstring(wizard.port),TypeRole::LabelLarge,740,315,100,Palette::TextHint);
+        Type(std::wstring{pt?L"Controle ":L"Controller "}+std::to_wstring(wizard.port),TypeRole::LabelLarge,630,315,550,Palette::TextHint);
         Type(pt?def.pt:def.en,TypeRole::HeadlineMedium,630,356,550,Palette::Text);
         Type(wizard.duplicate?(pt?L"Botão já usado. Tente outro.":L"Input already used. Try another."):
              release?(pt?L"Solte os botões":L"Release the inputs"):
@@ -3294,8 +3293,45 @@ private:
              TypeRole::BodyLarge,630,405,550,Palette::Accent,1,TextAlign::Leading,2);
         Type(pt?L"Menu + View  ·  Cancelar":L"Menu + View  ·  Cancel",TypeRole::LabelLarge,80,644,1120,Palette::TextSecondary);
     }
+    void DrawGameOptionsOverview(const GameOptionsView& view) {
+        hits.clear();
+        const auto& game=*view.game;
+        const bool pt=I18n::CurrentUiLanguage().tag.starts_with(L"pt");
+        Round(0,94,1280,626,0,Palette::Canvas,.96f);
+        Round(56,124,272,492,20,Palette::Surface,.85f);
+        Cover(game,80,148,224);
+        Type(game.name,TypeRole::HeadlineSmall,80,390,224,Palette::Text,1,TextAlign::Leading,3);
+        const std::wstring_view platform=game.platform==GamePlatform::PS2?L"PlayStation 2":
+            game.platform==GamePlatform::Xbox360?L"Xbox 360":game.platform==GamePlatform::NativePort?L"God of War III":L"Nintendo Switch";
+        Type(platform,TypeRole::LabelLarge,80,510,224,Palette::TextSecondary);
+        Type(pt?L"Opções do jogo":L"Game options",TypeRole::HeadlineLarge,360,128,864,Palette::Text);
+        const auto options=GameOptions(view.page.foreign,view.page.ps2,view.page.gow3);
+        for(std::size_t i=0;i<options.size();++i){
+            const float x=360+static_cast<float>(i%2)*432,y=192+static_cast<float>(i/2)*104;
+            constexpr float w=416,h=88;
+            const bool focused=i==view.page.selected;
+            if(focused)FocusGlow(x,y,w,h,16,1);
+            Round(x,y,w,h,16,focused?Palette::RowActive:Palette::Surface,.94f);
+            Outline(x+.5f,y+.5f,w-1,h-1,15.5f,focused?Palette::Accent:0xffffff,focused?.95f:.06f,focused?2.f:1.f);
+            Round(x+16,y+16,56,56,14,Palette::Canvas);
+            Icon(GameOptionIcon(options[i]),x+28,y+28,focused?Palette::Accent:Palette::TextSecondary);
+            auto label=Tr(GameOptionTitle(options[i]));
+            if(const auto ps2=Ps2OptionPage(options[i])){
+                constexpr std::array br{L"Gráficos",L"Áudio",L"Controles",L"Sistema",L"Salvamentos"};
+                constexpr std::array en{L"Graphics",L"Audio",L"Controls",L"System",L"Saves"};
+                label=(pt?br:en)[static_cast<std::size_t>(*ps2)];
+            }else if(options[i]==GameOption::Favorite)label=Tr(game.pinned?T::Unpin:T::Pin);
+            Type(label,TypeRole::BodyLarge,x+88,y+30,w-112,Palette::Text,1,TextAlign::Leading,2);
+            AddHit(x,y,w,h,LibraryHit::GameOptionSelect,i);
+        }
+        Round(56,644,1168,1,0,Palette::Graphite);
+        ControlPrompt(Navigation::Play,Tr(T::Open),56,660);
+        const auto back=Tr(T::Back);
+        ControlPrompt(Navigation::Back,back,1224-PromptWidth(Navigation::Back,back)+28,660);
+    }
     void DrawGameOptions(const GameOptionsView& view) {
         hits.clear();
+        if(view.page.overview&&view.game){DrawGameOptionsOverview(view);return;}
         manager_targets = (view.page.page == GameOption::Cheats && view.cheats) ||
             (view.page.page == GameOption::Mods && view.mods && view.mods_page &&
             view.mods_page->screen == Mods::ModsScreen::List && !view.mods->Busy());

@@ -161,11 +161,13 @@ struct GameOptionsPage {
     bool gow3{};
     Gow3GraphicsSettings gow3_graphics;
     std::size_t gow3_graphics_row{};
+    bool overview{};
 };
 
 inline void SelectGameOption(GameOptionsPage& options, std::size_t index) {
     if (index >= GameOptions(options.foreign, options.ps2, options.gow3).size()) return;
     options.selected = index;
+    options.overview=false;
     options.ps2_graphics_row = 0;
     options.ps2_wizard={};
     options.ps2_binding_picker.reset();
