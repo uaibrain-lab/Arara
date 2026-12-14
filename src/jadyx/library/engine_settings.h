@@ -159,7 +159,7 @@ inline constexpr std::size_t Ps2BackupCardRow=EnginePs2Saves.size()+2;
 inline constexpr std::array<std::wstring_view,6> Ps2CardKindLabels{L"PS2 8 MB",L"PS2 16 MB",L"PS2 32 MB",L"PS2 64 MB",L"PS1 128 KB",L"Folder"};
 inline constexpr std::size_t EngineSettingsCount(EngineSettingsPane p) {
     switch(p){case EngineSettingsPane::List:return 4;
-    case EngineSettingsPane::Switch:return 3;
+    case EngineSettingsPane::Switch:return 4;
     case EngineSettingsPane::Xenia:return XeniaDisplayRows;
     case EngineSettingsPane::Ps2:return Ps2Panes.size();
     case EngineSettingsPane::Gow3:return Gow3GraphicsKeys.size();

@@ -541,7 +541,7 @@ bool LibrarySession::PressConfiguration(float x, float y) {
         const auto target = canvas->HitAt(x, y);
         const bool in_page = system_page.open || graphics_page.open || configuration.files || settings ||
                              configuration.engines.pane != EngineSettingsPane::Closed;
-        const size_t shown = system_page.open ? HomeSystem :
+        const size_t shown = system_page.open ? (system_page.scope==SystemScope::Switch?HomeGraphics:HomeSystem) :
                              (graphics_page.open||configuration.engines.pane!=EngineSettingsPane::Closed)?HomeGraphics:
                              configuration.files ? HomeFiles : settings ? HomeControllers : configuration.selected;
         auto category = target.hit == LibraryHit::Category ? std::optional<size_t>{target.index} :
@@ -553,6 +553,7 @@ bool LibrarySession::PressConfiguration(float x, float y) {
         } else if (category && !(in_page && *category == shown)) {
             // Another category: leave the open page and enter it.
             system_page.open = graphics_page.open = configuration.files = settings = return_to_configuration = false;
+            system_page.scope=SystemScope::General;
             configuration.engines = {};
             panel.notice.clear();
             configuration.selected = *category;
@@ -560,7 +561,7 @@ bool LibrarySession::PressConfiguration(float x, float y) {
             dirty = true;
         } else if (target.hit == LibraryHit::SettingRow) {
             if (system_page.open && system_page.stats_open) system_page.stats_selected = target.index;
-            else if (system_page.open) system_page.selected = target.index;
+            else if (system_page.open) {if(!SelectSystemVisibleRow(system_page,target.index))return true;}
             else if (graphics_page.open) graphics_page.cursor.selected = target.index;
             else if(configuration.files) configuration.selected=ActualFileRow(configuration,target.index);
             else if(settings)setting_row=static_cast<unsigned>(target.index);

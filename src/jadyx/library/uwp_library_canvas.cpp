@@ -1616,8 +1616,8 @@ private:
                 rows.push_back(std::move(item));
             }
         } else if (category == HomeSystem) {
-            for (std::size_t i = 0; i < SystemPage::RowCount; ++i) {
-                const auto row = static_cast<SystemPage::Row>(i);
+            const auto scope=view.system.open?view.system.scope:SystemScope::General;
+            for(const auto row:SystemRows(scope)){
                 const auto& settings = view.system.settings;
                 SettingsRow item{Kind::Choice, std::wstring{Tr(SystemRowTitle(row))},
                                  std::wstring{Tr(SystemRowHint(row))}, SystemRowValue(view.system, row)};
@@ -1644,6 +1644,7 @@ private:
                 rows.push_back({Kind::Open,pt?L"Gráficos":es?L"Gráficos":L"Graphics"});
                 rows.push_back({Kind::Open,pt?L"Controles":es?L"Mandos":L"Controls"});
                 rows.push_back({Kind::Open,pt?L"Arquivos do sistema":es?L"Archivos del sistema":L"System files",{},KeysValue(view.configuration.status)+L" · "+FirmwareValue(view.configuration.status)});
+                rows.push_back({Kind::Open,pt?L"Sistema":es?L"Sistema":L"System"});
             }else if(e.pane==EngineSettingsPane::Ps2){
                 const std::wstring_view names[]{pt?L"Gráficos":es?L"Gráficos":L"Graphics",
                     pt?L"Áudio":es?L"Audio":L"Audio",pt?L"Controles":es?L"Mandos":L"Controls",
@@ -2881,7 +2882,7 @@ private:
         for (std::size_t i = 0; i < HomeRowCount; ++i) {
             const float x = SettingsListX, y = SettingsListTop + i * SettingsListStride;
             const float w = SettingsListWidth, h = SettingsListHeight;
-            const bool chosen = i == ((view.controller_panel||configuration.files)&&configuration.engines.pane==EngineSettingsPane::Switch?HomeGraphics:category);
+            const bool chosen = i == ((view.controller_panel||configuration.files||view.system.open)&&configuration.engines.pane==EngineSettingsPane::Switch?HomeGraphics:category);
             if (chosen && !in_pane) FocusGlow(x, y, w, h, 14, 1);
             Round(x, y, w, h, 14, chosen ? Palette::RowActive : Palette::Surface,
                   chosen ? 0.95f : 0.44f);
@@ -2956,7 +2957,9 @@ private:
         std::wstring page_name{title};
         const auto ui=I18n::CurrentUiLanguage().tag;
         if(category==HomeControllers&&!view.controller_panel)page_name=ui.starts_with(L"pt")?L"Assistente de primeiro uso":ui.starts_with(L"es")?L"Asistente de inicio":L"First-use assistant";
-        if(engine==EngineSettingsPane::Switch&&!view.graphics.open&&!view.controller_panel&&!configuration.files)page_name=L"Nintendo Switch";
+        if(engine==EngineSettingsPane::Switch&&!view.graphics.open&&!view.controller_panel&&!configuration.files&&!view.system.open)page_name=L"Nintendo Switch";
+        if(view.system.open&&view.system.scope==SystemScope::Switch)
+            page_name=ui.starts_with(L"es")||ui.starts_with(L"pt")?L"Nintendo Switch · Sistema":L"Nintendo Switch · System";
         if(engine==EngineSettingsPane::Switch&&view.controller_panel)page_name=L"Nintendo Switch · "+page_name;
         if(engine==EngineSettingsPane::Switch&&configuration.files)page_name=L"Nintendo Switch · "+page_name;
         if(category==HomeGraphics && !view.graphics.open && IsPs2Settings(engine)){
@@ -2973,12 +2976,12 @@ private:
         Type(page_name, TypeRole::HeadlineLarge, px, 122, pw, Palette::Text);
         const auto locale=I18n::CurrentUiLanguage().tag;
         const std::wstring_view busy_text=locale.starts_with(L"pt")?L"Salvando memory card…":locale.starts_with(L"es")?L"Guardando memory card…":L"Saving memory card…";
-        const std::wstring_view page_hint=category==HomeControllers&&!view.controller_panel?(ui.starts_with(L"pt")?L"Configure as plataformas no seu ritmo.":ui.starts_with(L"es")?L"Configura las plataformas a tu ritmo.":L"Set up platforms at your own pace."):std::wstring_view{Tr(page_about)};
+        const std::wstring_view page_hint=view.system.open&&view.system.scope==SystemScope::Switch?(ui.starts_with(L"pt")?L"Preferências do sistema emulado.":ui.starts_with(L"es")?L"Preferencias del sistema emulado.":L"Emulated system preferences."):category==HomeControllers&&!view.controller_panel?(ui.starts_with(L"pt")?L"Configure as plataformas no seu ritmo.":ui.starts_with(L"es")?L"Configura las plataformas a tu ritmo.":L"Set up platforms at your own pace."):std::wstring_view{Tr(page_about)};
         Type(configuration.engines.card_busy?busy_text:page_hint, TypeRole::Body, px, 176, pw, Palette::TextSecondary);
         const auto rows = SettingsRows(view, category);
         if (rows.empty()) return;
         std::size_t selected = !in_pane ? SIZE_MAX :
-            category == HomeSystem ? (view.system.stats_open ? view.system.stats_selected : view.system.selected) :
+            category == HomeSystem ? (view.system.stats_open ? view.system.stats_selected : SystemVisibleRow(view.system.scope,view.system.selected)) :
             category == HomeGraphics ? (view.graphics.open?view.graphics.cursor.selected:configuration.engines.row) :
             category == HomeFiles ? VisibleFileRow(configuration,configuration.selected) : view.controller_row;
         // A live list (the DSU page's) can shrink between the session's step and this draw.

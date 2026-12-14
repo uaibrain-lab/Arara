@@ -113,6 +113,7 @@ void LibrarySession::SwitchTab(LibraryTab to) {
     }
     if (tab == LibraryTab::Settings) {
         system_page.open = graphics_page.open = false;
+        system_page.scope=SystemScope::General;
         configuration.open = configuration.files = false;
         configuration.engines = {};
         settings = return_to_configuration = false;
@@ -189,7 +190,7 @@ bool LibrarySession::HandleHeaderNavigation(TimePoint now){
             SwitchTab(LibraryTab::Settings);
             configuration.open=true;configuration.files=false;configuration.selected=HomeSystem;
             configuration.engines={};graphics_page.open=false;
-            system_page.open=true;system_page.stats_open=false;system_page.selected=SystemPage::UserName;
+            system_page.open=true;system_page.scope=SystemScope::General;system_page.stats_open=false;system_page.selected=SystemPage::UserName;
             system_page.notice.clear();
             ApplySystemEffect(HandleSystemInput(system_page,SystemInput::Confirm),now);
         }
@@ -272,7 +273,11 @@ bool LibrarySession::HandleSystemPage(TimePoint now) {
 #endif
             send(Play, SystemInput::Confirm);
             send(Quit, SystemInput::Back);
-            if (!system_page.open) configuration.selected = HomeSystem;
+            if(!system_page.open){
+                configuration.selected=system_page.scope==SystemScope::Switch?HomeGraphics:HomeSystem;
+                system_page.scope=SystemScope::General;
+                system_page.selected=SystemPage::UserName;
+            }
         }
         actions = 0;
         if (open_mii_editor) {
@@ -429,7 +434,13 @@ void LibrarySession::HandleConfigurationPage() {
                 if(actions&(Play|Right)){
                     if(e.row==0){graphics_page.open=true;graphics_page.cursor={};system_page.notice.clear();}
                     else if(e.row==1){settings=true;return_to_configuration=true;setting_row=0;controller_section=0;}
-                    else {configuration.files=true;configuration.selected=1;}
+                    else if(e.row==2){configuration.files=true;configuration.selected=1;}
+                    else {
+                        system_page.scope=SystemScope::Switch;
+                        system_page.open=true;system_page.stats_open=false;
+                        system_page.selected=SystemPage::GameLanguage;
+                        system_page.locale=DetectSystemLocale();system_page.notice.clear();
+                    }
                     dirty=true;
                 }
             }else if(e.pane==EngineSettingsPane::Ps2 && (actions&(Play|Right))){
@@ -610,6 +621,7 @@ void LibrarySession::OpenHomeCategory() {
         break;
     default:
         system_page.open = true;
+        system_page.scope=SystemScope::General;
         system_page.selected = SystemPage::UserName;
         system_page.stats_open = false;
         system_page.notice.clear();

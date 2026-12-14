@@ -51,3 +51,5 @@ Responsabilidades: Integração central possui cabeçalho, navegação, bibliote
 - Switch now has its own engine submenu (graphics, controls, system files); global settings summary shows library counts, not Switch firmware/key status. Legacy general system rows and global file manager still need deeper separation of platform-specific operations.
 
 - Global files now show only game folders and portal/network actions; Switch keys, firmware, updates and DLC remain available under Nintendo Switch > System files. Back navigation retains platform context and setup may skip PS2 and Switch independently.
+
+- General settings now contain only hub-level preferences; Switch System owns game language, region, emulated date, surround audio, mod filtering and Mii editor. Stable persisted settings keys retained; navigation and pointer mapping use one scoped row projection. Regression coverage checks complete disjoint row sets and wraparound.

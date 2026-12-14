@@ -77,6 +77,7 @@ LibrarySession::LibrarySession(void* window_abi, unsigned swap_width, unsigned s
             network_portal.Stop();
         });
     system_page.updated = updater.CurrentPhase() == Updates::Phase::Confirmed;
+    system_page.scope=SystemScope::General;
     system_page.settings = LoadSystemSettings();
     graphics_page.settings = LoadGraphicsSettings();
     online_page.fields = Online::LoadSavedFields();

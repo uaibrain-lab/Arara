@@ -7,6 +7,8 @@
 // draws from the same state and the layout below, which pointer hit tests share.
 
 #include <algorithm>
+#include <array>
+#include <span>
 #include <cstdint>
 #include <optional>
 #include "jadyx/updates/updater.h"
@@ -34,9 +36,11 @@ constexpr bool NumericEditor(EditorPurpose purpose) {
            purpose == EditorPurpose::NextendoServer || purpose == EditorPurpose::NextendoNat;
 }
 
+enum class SystemScope { Legacy, General, Switch };
 struct SystemPage {
     enum Row : std::size_t { UserName, InterfaceLanguage, GameLanguage, Region, ClockFormat, GameDate, DateYear, DateMonth, DateDay, SurroundSound, AdultMods, PerformanceStats, PulseSessions, PlayTime, OfflineMode, MiiEditor, ClearCache, RowCount, Updates }; // Legacy updater is not a visible row.
 
+    SystemScope scope{SystemScope::Legacy};
     bool updates_open{};
     /// Performance statistics' own rows (StatsRows), opened from its row.
     bool stats_open{};
@@ -53,6 +57,39 @@ struct SystemPage {
     EditorPurpose editor_purpose{EditorPurpose::UserName};
     std::wstring editor_notice;
 };
+
+// Keep the persisted row identifiers stable. Both input and the canvas use this
+// projection, so hidden platform options cannot be reached accidentally.
+inline constexpr std::array GeneralSystemRows{
+    SystemPage::UserName,SystemPage::InterfaceLanguage,SystemPage::ClockFormat,
+    SystemPage::PerformanceStats,SystemPage::PulseSessions,SystemPage::PlayTime,
+    SystemPage::OfflineMode,SystemPage::ClearCache};
+inline constexpr std::array SwitchSystemRows{
+    SystemPage::GameLanguage,SystemPage::Region,SystemPage::GameDate,SystemPage::DateYear,
+    SystemPage::DateMonth,SystemPage::DateDay,SystemPage::SurroundSound,SystemPage::AdultMods,
+    SystemPage::MiiEditor};
+inline constexpr auto LegacySystemRows=[]{
+    std::array<SystemPage::Row,SystemPage::RowCount> rows{};
+    for(std::size_t i=0;i<rows.size();++i)rows[i]=static_cast<SystemPage::Row>(i);
+    return rows;
+}();
+inline constexpr std::span<const SystemPage::Row> SystemRows(SystemScope scope){
+    switch(scope){
+    case SystemScope::General:return GeneralSystemRows;
+    case SystemScope::Switch:return SwitchSystemRows;
+    default:return LegacySystemRows;
+    }
+}
+inline std::size_t SystemVisibleRow(SystemScope scope,std::size_t actual){
+    const auto rows=SystemRows(scope);
+    const auto it=std::find(rows.begin(),rows.end(),actual);
+    return it==rows.end()?0:static_cast<std::size_t>(it-rows.begin());
+}
+inline bool SelectSystemVisibleRow(SystemPage& page,std::size_t index){
+    const auto rows=SystemRows(page.scope);
+    if(index>=rows.size())return false;
+    page.selected=rows[index];return true;
+}
 
 enum class SystemPageEffect : std::uint8_t {
     None,
@@ -114,13 +151,15 @@ inline SystemPageEffect HandleStatsInput(SystemPage& page, SystemInput input) {
 inline SystemPageEffect HandleSystemInput(SystemPage& page, SystemInput input) {
     using Row = SystemPage::Row;
     if (page.stats_open) return HandleStatsInput(page, input);
-    if (page.selected >= Row::RowCount) page.selected = Row::UserName;
+    const auto rows=SystemRows(page.scope);
+    const auto visible=SystemVisibleRow(page.scope,page.selected);
+    page.selected=rows[visible];
     switch (input) {
     case SystemInput::Up:
-        page.selected = (page.selected + Row::RowCount - 1) % Row::RowCount;
+        page.selected=rows[(visible+rows.size()-1)%rows.size()];
         return SystemPageEffect::None;
     case SystemInput::Down:
-        page.selected = (page.selected + 1) % Row::RowCount;
+        page.selected=rows[(visible+1)%rows.size()];
         return SystemPageEffect::None;
     case SystemInput::Back:
         page.open = false;
