@@ -21,6 +21,10 @@
 #include "core/pulse_checkpoint.h"
 #include "jadyx/i18n/localization.h"
 #include "jadyx/pulse/pulse_sessions.h"
+#ifdef ARARA_ACHIEVEMENTS_ENABLED
+#include "jadyx/achievements/achievement_runtime.h"
+#include "core/hle/service/acc/arara_display_profile.h"
+#endif
 #include "jadyx/settings/system_settings.h"
 #include "jadyx/settings/uwp_system_settings.h"
 
@@ -71,6 +75,18 @@ std::uint64_t Slot(std::string_view launch_path) {
     return slot;
 }
 
+#ifdef ARARA_ACHIEVEMENTS_ENABLED
+std::optional<std::array<std::uint8_t,16>> ActivePulseUser(){
+    if(const auto pinned=Service::Account::AraraActiveDisplay())return pinned->uuid.uuid;
+    const auto identity=AchievementView::GetRuntime().store.active_identity();
+    if(!identity)return {};
+    for(const auto& native:identity->native)if(native.platform=="switch"){
+        Common::UUID uuid(native.account);
+        if(uuid.IsValid())return uuid.uuid;
+    }
+    return {};
+}
+#endif
 // Who hears the publication steps of the save in progress (Save sets it).
 const std::function<void(const char*)>* save_phase{};
 
@@ -219,7 +235,13 @@ std::optional<Kept> Find(std::string_view launch_path) {
     const auto slot = Slot(launch_path);
     std::optional<Kept> kept;
     try {
+#ifdef ARARA_ACHIEVEMENTS_ENABLED
+        const auto user=ActivePulseUser();if(!user)return {};
+#endif
         for (const auto& entry : Sessions().List()) {
+#ifdef ARARA_ACHIEVEMENTS_ENABLED
+            if(entry.identity.user!=*user)continue;
+#endif
             if (entry.state != Common::Pulse::EntryState::Available || !entry.header_valid ||
                 entry.identity.program_id != slot) {
                 continue;
@@ -239,7 +261,13 @@ std::optional<Kept> Find(std::string_view launch_path) {
 bool Discard(std::string_view launch_path) {
     const auto slot = Slot(launch_path);
     try {
+#ifdef ARARA_ACHIEVEMENTS_ENABLED
+        const auto user=ActivePulseUser();if(!user)return false;
+#endif
         for (const auto& entry : Sessions().List()) {
+#ifdef ARARA_ACHIEVEMENTS_ENABLED
+            if(!entry.header_valid||entry.identity.user!=*user)continue;
+#endif
             if (entry.identity.program_id == slot) Sessions().Discard(entry.key);
         }
         return true;

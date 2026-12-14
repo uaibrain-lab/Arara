@@ -112,6 +112,14 @@ Common::UUID ProfileManager::CreateFirstRegisteredUser(const ProfileUsername& na
 ProfileManager::ProfileManager() {
     ParseUserSaveFile();
 
+    if(const auto active=AraraActiveDisplay()){
+        // Filter at construction, before either manager serves IPC. Never
+        // serialize this single-user projection over the full account file.
+        if(user_count!=1||!GetUserIndex(active->uuid))
+            throw std::runtime_error("bound native account unavailable");
+        Settings::values.current_user=0;
+        OpenUser(active->uuid);return;
+    }
     // Create an user if none are present
     if (user_count == 0) {
         CreateNewUser(UUID::MakeRandom(), "Eden");
@@ -144,6 +152,7 @@ std::optional<std::size_t> ProfileManager::AddToProfiles(const ProfileInfo& prof
 
 /// Deletes a specific profile based on it's profile index
 bool ProfileManager::RemoveProfileAtIndex(std::size_t index) {
+    if(AraraActiveDisplay())return false;
     if (index >= MAX_USERS || index >= user_count) {
         return false;
     }
@@ -175,6 +184,7 @@ Result ProfileManager::AddUser(const ProfileInfo& user) {
 /// Create a new user on the system. If the uuid of the user already exists, the user is not
 /// created.
 Result ProfileManager::CreateNewUser(UUID uuid, const ProfileUsername& username) {
+    if(AraraActiveDisplay())return ERROR_TOO_MANY_USERS;
     if (user_count == MAX_USERS) {
         return ERROR_TOO_MANY_USERS;
     }
@@ -408,8 +418,8 @@ bool ProfileManager::GetProfileBaseAndData(const ProfileInfo& user, ProfileBase&
 
 /// Returns if the system is allowing user registrations or not
 bool ProfileManager::CanSystemRegisterUser() const {
-    // TODO: Both games and applets can register users. Determine when this condition is not meet.
-    return true;
+    // A scoped account is managed only by the Arara profile editor.
+    return !AraraActiveDisplay();
 }
 
 bool ProfileManager::RemoveUser(UUID uuid) {
@@ -422,6 +432,7 @@ bool ProfileManager::RemoveUser(UUID uuid) {
 }
 
 bool ProfileManager::SetProfileBase(UUID uuid, const ProfileBase& profile_new) {
+    if(AraraActiveDisplay())return false;
     const auto index = GetUserIndex(uuid);
     if (!index || profile_new.user_uuid.IsInvalid()) {
         return false;
@@ -472,8 +483,9 @@ void ProfileManager::ParseUserSaveFile() {
         return;
     }
 
+    const auto active=AraraActiveDisplay();
     for (const auto& user : data.users) {
-        if (user.uuid.IsInvalid()) {
+        if (user.uuid.IsInvalid()||(active&&user.uuid!=active->uuid)) {
             continue;
         }
 
@@ -491,6 +503,7 @@ void ProfileManager::ParseUserSaveFile() {
 }
 
 void ProfileManager::WriteUserSaveFile() {
+    if(AraraActiveDisplay())return; // never persist a filtered account list
     if (!is_save_needed) {
         return;
     }
@@ -543,6 +556,7 @@ void ProfileManager::WriteUserSaveFile() {
 
 void ProfileManager::ResetUserSaveFile()
 {
+    if(AraraActiveDisplay())return;
     RemoveAllProfiles();
     ParseUserSaveFile();
 }
@@ -666,6 +680,7 @@ std::vector<std::string> ProfileManager::FindOrphanedProfiles()
 }
 
 void ProfileManager::SetUserPosition(u64 position, Common::UUID uuid) {
+    if(AraraActiveDisplay())return;
     auto idxOpt = GetUserIndex(uuid);
     if (!idxOpt)
         return;

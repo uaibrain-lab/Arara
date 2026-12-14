@@ -15,6 +15,18 @@ struct AraraDisplayProfile {
 };
 inline std::mutex arara_display_mutex;
 inline std::shared_ptr<const AraraDisplayProfile> arara_display;
+inline std::shared_ptr<const AraraDisplayProfile> AraraActiveDisplay(){
+    std::lock_guard lock{arara_display_mutex};return arara_display;
+}
+inline bool AraraAccountSaveAllowed(const u128& user){
+    const auto active=AraraActiveDisplay();
+    if(!active)return true;
+    // Same byte order as SaveDataFactory::GetFutureSaveDataPath.
+    Common::UUID uuid{};
+    for(std::size_t i=0;i<sizeof(uuid.uuid);++i)
+        uuid.uuid[i]=reinterpret_cast<const u8*>(user.data())[i];
+    return uuid==active->uuid;
+}
 inline std::shared_ptr<const AraraDisplayProfile> AraraDisplayFor(Common::UUID uuid){
     std::lock_guard lock{arara_display_mutex};
     if(arara_display&&arara_display->uuid==uuid)return arara_display;

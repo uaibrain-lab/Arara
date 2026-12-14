@@ -1003,9 +1003,9 @@ int RunHeadlessBoot(const std::string& launch_path, const BootSurface& surface,
         if(mapped_uid){
             auto& profiles=system.GetProfileManager();
             const auto index=profiles.GetUserIndex(*mapped_uid);
-            // Until account visibility/save isolation is implemented, permit
-            // only the sole registered matching account. Never silently use
-            // another player's NAND account or Pulse snapshot.
+            // Core's two managers now expose only the selected account.
+            // Keep the preflight single-account gate until frontend save
+            // management and explicit multiple-account adoption are ready.
             if(!index||profiles.GetUserCount()!=1){
                 WriteDiag("Switch profile admission refused: missing or multiple native accounts");
                 return 16;

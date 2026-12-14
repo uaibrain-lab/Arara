@@ -660,6 +660,9 @@ protected:
     }
 
     void StoreWithImage(HLERequestContext& ctx) {
+        if(AraraActiveDisplay()){
+            IPC::ResponseBuilder rb{ctx,2};rb.Push(Account::ResultAccountUpdateFailed);return;
+        }
         IPC::RequestParser rp{ctx};
         const auto base = rp.PopRaw<ProfileBase>();
 

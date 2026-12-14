@@ -10,6 +10,7 @@
 #include "common/uuid.h"
 #include "core/core.h"
 #include "core/file_sys/savedata_factory.h"
+#include "core/hle/service/acc/arara_display_profile.h"
 #include "core/file_sys/vfs/vfs.h"
 
 namespace FileSys {
@@ -62,6 +63,7 @@ SaveDataFactory::SaveDataFactory(Core::System& system_, ProgramId program_id_,
 SaveDataFactory::~SaveDataFactory() = default;
 
 VirtualDir SaveDataFactory::Create(SaveDataSpaceId space, const SaveDataAttribute& meta) const {
+    if(meta.type==SaveDataType::Account&&!Service::Account::AraraAccountSaveAllowed(meta.user_id))return {};
     const auto save_directory = GetFullPath(program_id, dir, space, meta.type, meta.program_id,
                                             meta.user_id, meta.system_save_data_id);
 
@@ -69,6 +71,7 @@ VirtualDir SaveDataFactory::Create(SaveDataSpaceId space, const SaveDataAttribut
 }
 
 VirtualDir SaveDataFactory::Open(SaveDataSpaceId space, const SaveDataAttribute& meta) const {
+    if(meta.type==SaveDataType::Account&&!Service::Account::AraraAccountSaveAllowed(meta.user_id))return {};
 
     const auto save_directory = GetFullPath(program_id, dir, space, meta.type, meta.program_id,
                                             meta.user_id, meta.system_save_data_id);
@@ -154,6 +157,7 @@ std::string SaveDataFactory::GetUserGameSaveDataRoot(u128 user_id, bool future) 
 
 SaveDataSize SaveDataFactory::ReadSaveDataSize(SaveDataType type, u64 title_id,
                                                u128 user_id) const {
+    if(type==SaveDataType::Account&&!Service::Account::AraraAccountSaveAllowed(user_id))return {0,0};
     const auto path =
         GetFullPath(program_id, dir, SaveDataSpaceId::User, type, title_id, user_id, 0);
     const auto relative_dir = GetOrCreateDirectoryRelative(dir, path);
@@ -173,6 +177,7 @@ SaveDataSize SaveDataFactory::ReadSaveDataSize(SaveDataType type, u64 title_id,
 
 void SaveDataFactory::WriteSaveDataSize(SaveDataType type, u64 title_id, u128 user_id,
                                         SaveDataSize new_value) const {
+    if(type==SaveDataType::Account&&!Service::Account::AraraAccountSaveAllowed(user_id))return;
     const auto path =
         GetFullPath(program_id, dir, SaveDataSpaceId::User, type, title_id, user_id, 0);
     const auto relative_dir = GetOrCreateDirectoryRelative(dir, path);
