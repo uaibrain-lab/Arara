@@ -1,0 +1,91 @@
+name: Arara signed Xbox test preview
+on:
+  push:
+    branches: [test/arara-signed-preview-20261213]
+    paths: ['.github/workflows/arara-signed-preview.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  preview:
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: 7aa24d3e3943719ef34959506365981c315abe3e
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          repository: uaibrain-lab/XBSX2test
+          ref: 66f5835993f34de44f44a3c4b12dee50a2d5c28e
+          path: _ps2-source
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          github-token: ${{ github.token }}
+          run-id: 49191198801
+          name: jadyx-build
+          path: build-uwp/bin
+      - uses: actions/download-artifact@v8
+        with:
+          github-token: ${{ github.token }}
+          run-id: 49191198801
+          name: spirv-to-dxil
+          path: mesa-out
+      - uses: actions/download-artifact@v8
+        with:
+          github-token: ${{ github.token }}
+          run-id: 49191198801
+          name: ps2-runtime
+          path: ps2-runtime
+      - name: Pack isolated preview and sign with a dedicated test certificate
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $mfPath = (Resolve-Path dist/uwp/AppxManifest.xml).Path
+          [xml]$mf = Get-Content $mfPath -Raw
+          $mf.Package.Identity.Name = 'Arara.Test.20261213'
+          $mf.Package.Identity.Publisher = 'CN=AraraTest20261213'
+          $mf.Package.Properties.DisplayName = 'Arara Test'
+          $mf.Package.Properties.PublisherDisplayName = 'Arara Test'
+          $mf.Package.Applications.Application.VisualElements.DisplayName = 'Arara Test'
+          $mf.Save($mfPath)
+          $packArgs = @{
+            Library = $true
+            RequireShaders = $true
+            Unsigned = $true
+            PublisherCN = 'CN=AraraTest20261213'
+            Ps2RuntimeDir = (Resolve-Path ps2-runtime).Path
+            Ps2ForkSourceDir = (Resolve-Path _ps2-source).Path
+            SpirvToDxil = (Resolve-Path mesa-out/spirv_to_dxil.dll).Path
+          }
+          & tools/xbox/package-appx.ps1 @packArgs
+          $cert = New-SelfSignedCertificate -Type CodeSigningCert -Subject 'CN=AraraTest20261213' -CertStoreLocation Cert:\CurrentUser\My -KeyAlgorithm RSA -KeyLength 2048 -HashAlgorithm SHA256 -NotAfter (Get-Date).AddYears(1)
+          $sdk = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\signtool.exe" -File | Sort-Object FullName -Descending | Select-Object -First 1
+          if (!$sdk) { throw 'SignTool missing' }
+          $out = New-Item -ItemType Directory -Force out
+          $appx = (Resolve-Path build-uwp/package/jadyx.appx).Path
+          & $sdk.FullName sign /fd SHA256 /sha1 $cert.Thumbprint $appx
+          if ($LASTEXITCODE -ne 0) { throw 'Signing failed' }
+          Export-Certificate -Cert $cert -FilePath out/Arara-Test.cer -Type CERT | Out-Null
+          Import-Certificate -FilePath out/Arara-Test.cer -CertStoreLocation Cert:\CurrentUser\Root | Out-Null
+          & $sdk.FullName verify /pa /v $appx
+          if ($LASTEXITCODE -ne 0) { throw 'Signature verification failed' }
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $archive = [IO.Compression.ZipFile]::OpenRead($appx)
+          try {
+            foreach ($entry in @('AppxManifest.xml','AppxSignature.p7x','jadyx.exe','uaibrain_ps2_embedded.dll','PS2-Build-Provenance.json','PS2-Native-Dependencies.json','resources.pri')) {
+              if (!$archive.GetEntry($entry)) { throw "APPX entry missing: $entry" }
+            }
+          } finally { $archive.Dispose() }
+          Copy-Item $appx out/Arara-Test-x64.appx
+          Copy-Item build-uwp/package/Microsoft.VCLibs.x64.14.00.appx out/
+          @('Isolated test identity: Arara.Test.20261213; no existing Jadyx data is replaced.', 'Includes PS2 and inherited Eden; not a complete four-engine package.', 'Host: 7aa24d3e3943719ef34959506365981c315abe3e', 'PS2: 66f5835993f34de44f44a3c4b12dee50a2d5c28e', 'Source CI: 49191198801; Xbox gameplay not validated.', 'Install APPX, CER and VCLibs via Xbox Device Portal in Dev Mode; set app type Game.') | Set-Content out/README.txt
+          Get-ChildItem out -File | Sort-Object Name | ForEach-Object { "$((Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower())  $($_.Name)" } | Set-Content out/SHA256SUMS.txt
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Arara-Test-Xbox-x64
+          path: out/*
+          if-no-files-found: error
+          retention-days: 7
