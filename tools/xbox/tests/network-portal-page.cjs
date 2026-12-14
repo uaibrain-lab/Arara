@@ -747,3 +747,38 @@ async function testNestedImport(api){
 }
 const ps2NestedImportApi=vm.runInNewContext(ps2EditorSource+'\n({ps2FolderEditor,ps2BuildStoredZip,ps2CardEditor,ps2PrepareBlankCard,ps2PartsToPsu,ps2ImportBatch})',{TextEncoder,TextDecoder});
 testNestedImport(ps2NestedImportApi).then(n=>assert.equal(n,10)).catch(error=>{console.error(error);process.exitCode=1;});
+
+
+function testPs2Delete(api){
+ const {ps2CardEditor,ps2FolderEditor,ps2PrepareBlankCard,ps2PartsToPsu,ps2BuildStoredZip,ps2DeleteOne}=api;
+ let count=0;const ok=(v,m)=>{if(!v)throw Error(m);count++;};
+ const ascii=s=>Uint8Array.from(s,c=>c.charCodeAt(0));
+ const save=(id,byte)=>ps2PartsToPsu({name:ascii(id),mode:0x8427,files:[{name:ascii('DATA'),mode:0x8497,data:new Uint8Array([byte])}]});
+ const id='BASLUS-A',other='BASLUS-AB';
+ for(const stride of [512,528]){
+  const blank=new Uint8Array(8192*2*stride).fill(255);
+  const source=ps2CardEditor(ps2CardEditor(blank).importPsu(save(id,42)).bytes).importPsu(save(other,99)).bytes;
+  const before=source.slice(),ed=ps2CardEditor(source),space=ed.space().free;
+  const result=ps2DeleteOne(ed,id),reopen=ps2CardEditor(result.bytes);
+  ok(reopen.list().join()===other,'exact save only');
+  ok(reopen.exportPsu(other)[2048]===99,'other payload intact');
+  ok(reopen.space().free===space+3072,'reclaimed clusters');
+  ok(source.every((n,i)=>n===before[i]),'original untouched');
+  let error;try{ps2DeleteOne(reopen,id);}catch(e){error=e.message;}
+  ok(error==='ps2_save_format','missing save rejected');
+  const empty=ps2CardEditor(ps2DeleteOne(reopen,other).bytes);
+  ok(empty.list().length===0,'last save removal');
+  const restored=ps2CardEditor(empty.importPsu(save(id,7)).bytes);
+  ok(restored.exportPsu(id)[2048]===7,'reused entry and clusters');
+ }
+ const marker=ps2PrepareBlankCard(new Uint8Array(8192*1024).fill(255)).slice(0,8192);
+ const zip=ps2BuildStoredZip(new Map([['_pcsx2_superblock',{data:marker}],[id+'/SUB/DATA',{data:new Uint8Array([42])}],[other+'/DATA',{data:new Uint8Array([99])}]]));
+ const original=zip.slice(),folder=ps2FolderEditor(zip),result=ps2DeleteOne(folder,id,true),reopen=ps2FolderEditor(result.bytes);
+ ok(reopen.list().join()===other,'folder exact prefix');
+ ok(reopen.exportPsu(other)[2048]===99,'folder other payload intact');
+ ok(zip.every((v,i)=>v===original[i]),'folder original intact');
+ ok(ps2FolderEditor(ps2DeleteOne(reopen,other,true).bytes).list().length===0,'folder last save');
+ return count;
+}
+const ps2DeleteApi=vm.runInNewContext(ps2EditorSource+'\n({ps2CardEditor,ps2FolderEditor,ps2PrepareBlankCard,ps2PartsToPsu,ps2BuildStoredZip,ps2DeleteOne})',{TextEncoder,TextDecoder});
+assert.equal(testPs2Delete(ps2DeleteApi),18);
