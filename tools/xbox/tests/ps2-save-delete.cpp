@@ -120,6 +120,32 @@ static void test_icon_animation(){
 }
 int main(){
     test_icon();test_icon_animation();
+    for(unsigned src_stride:{512u,528u})for(unsigned dst_stride:{512u,528u}){
+        auto src=make(src_stride),dst=make(dst_stride),original=src;
+        assert(Jadyx::Ps2SaveDelete::Apply(dst,"A").error.empty());
+        auto old=dst;
+        assert(Jadyx::Ps2SaveDelete::CopySave(src,dst,"A").empty());
+        assert(src==original);
+        const auto state=Jadyx::Ps2SaveDelete::Inspect(dst);
+        assert(state.error.empty()&&state.saves==std::vector<std::string>({"A","AB"}));
+        assert(state.records[0].bytes==5*1024&&state.records[1].bytes==3*1024);
+        assert(std::equal(dst.begin()+at(dst_stride,48),dst.end(),old.begin()+at(dst_stride,48)));
+        auto copied=dst;
+        assert(Jadyx::Ps2SaveDelete::CopySave(src,dst,"A")=="ps2_save_exists"&&dst==copied);
+        assert(!Jadyx::Ps2SaveDelete::CopySave(src,dst,"missing").empty()&&dst==copied);
+        assert(Jadyx::Ps2SaveDelete::Apply(dst,"A").error.empty());
+        // No deleted root slot: copy forces root directory growth.
+        dst=make(dst_stride);auto other=src;
+        put(other,at(src_stride,42)+64,'C',1);ecc(other,src_stride,42);
+        assert(Jadyx::Ps2SaveDelete::CopySave(other,dst,"C").empty());
+        assert(Jadyx::Ps2SaveDelete::Inspect(dst).saves==std::vector<std::string>({"A","AB","C"}));
+        auto full=make(dst_stride);assert(Jadyx::Ps2SaveDelete::Apply(full,"A").error.empty());
+        for(unsigned n=1;n<8135;++n)if(get(full,at(dst_stride,9+n/256,(n%256)*4))==0x7fffffff)
+            put(full,at(dst_stride,9+n/256,(n%256)*4),0x80000000);
+        for(unsigned n=9;n<=40;++n)ecc(full,dst_stride,n);
+        auto unchanged=full;
+        assert(Jadyx::Ps2SaveDelete::CopySave(src,full,"A")=="ps2_card_full"&&full==unchanged);
+    }
     for(unsigned stride:{512u,528u}){
         auto b=make(stride),original=b;
         auto before=Jadyx::Ps2SaveDelete::Inspect(b);
