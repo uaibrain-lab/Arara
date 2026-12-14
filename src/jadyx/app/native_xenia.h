@@ -403,11 +403,16 @@ inline int RunNativeXenia(const winrt::Windows::UI::Core::CoreWindow& window,
                             break;
                         }
                     } else if (resume_gate) {
-                        // Do not pass the menu's final A/B/chord into guest input.
+                        // Do not inject held gameplay buttons or triggers on resume.
                         bool neutral = true;
-                        for (const auto& pad : pads)
-                            if ((pad.GetCurrentReading().Buttons & menu_buttons) != GamepadButtons::None)
+                        for (const auto& pad : pads) {
+                            const auto reading = pad.GetCurrentReading();
+                            if (reading.Buttons != GamepadButtons::None ||
+                                reading.LeftTrigger > 0.12 || reading.RightTrigger > 0.12 ||
+                                std::hypot(reading.LeftThumbstickX, reading.LeftThumbstickY) > controls.deadzone ||
+                                std::hypot(reading.RightThumbstickX, reading.RightThumbstickY) > controls.deadzone)
                                 neutral = false;
+                        }
                         if (neutral) resume_gate = false;
                     } else {
                         std::vector<Gamepad> next_released;
