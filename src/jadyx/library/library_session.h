@@ -13,6 +13,9 @@
 #include "jadyx/library/game_removal.h"
 #include "jadyx/library/library_layout.h"
 #include "jadyx/library/uwp_library_canvas.h"
+#ifdef ARARA_ACHIEVEMENTS_ENABLED
+#include "jadyx/achievements/profile_navigation.h"
+#endif
 #include "jadyx/storage/uwp_rom_storage.h"
 #include "jadyx/storage/storage_path.h"
 #include "jadyx/storage/storage_location.h"
@@ -172,6 +175,15 @@ private:
     void OpenUpdateGuide();
     void PollNetwork(TimePoint now);
     void StartStorageJob(StorageJob next, const PortalStatus& state);
+#ifdef ARARA_ACHIEVEMENTS_ENABLED
+    bool HandleAchievementTransfer();
+    bool HandleProfileNavigation();
+    bool CanOpenProfile() const;
+    void OpenProfileRoute(AchievementView::ProfileRoute route,std::string game={});
+    bool AchievementTransferBusy() const {return achievement_review_serial!=0||achievement_review_work.valid();}
+    bool ProfileLocalBusy() const {return profile_work.valid()||profile_switch_work.valid()||profile_edit_work.valid()||
+        profile_navigation.route!=AchievementView::ProfileRoute::closed;}
+#endif
     void HandleImportConfirm();
     void HandleNetworkScreen();
     void PollImport();
@@ -270,7 +282,21 @@ private:
     Updates::Updater updater;
     // Declared before the portal: its workers read this view until the portal is destroyed.
     PortalLibrarySource portal_library{root, DefaultLibraryCacheDirectory()};
+#ifdef ARARA_ACHIEVEMENTS_ENABLED
+    AchievementView::Runtime* achievement_runtime{};
+    std::unique_ptr<AchievementView::ProfilePortal> achievement_portal;
+#endif
     NetworkPortal network_portal{root,DefaultSystemImportBackend()};
+#ifdef ARARA_ACHIEVEMENTS_ENABLED
+    std::uint64_t achievement_review_serial{};
+    std::future<bool> achievement_review_work;
+    bool achievement_review_approved{};
+    AchievementView::ProfileNavigation profile_navigation;
+    std::future<AchievementView::NavigationData> profile_work;
+    std::future<AchievementView::ProfileMutation> profile_switch_work;
+    std::future<AchievementView::ProfileMutation> profile_edit_work;
+    bool profile_photo_review{},profile_portal_return{};
+#endif
     PortalFaultLog portal_faults{Common::FS::GetEdenPath(Common::FS::EdenPath::LogDir)};
     PortalAddress portal_address;   // Where the running portal listens.
     TimePoint portal_check_at{};

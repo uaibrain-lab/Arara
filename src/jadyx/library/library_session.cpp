@@ -58,6 +58,14 @@ LibrarySession::LibrarySession(void* window_abi, unsigned swap_width, unsigned s
     network_portal.SetLogDirectory(Common::FS::GetEdenPath(Common::FS::EdenPath::LogDir));
     network_portal.SetLibrary(portal_library.View());
     network_portal.SetAmiibo(AmiiboForPortal());
+#ifdef ARARA_ACHIEVEMENTS_ENABLED
+    try {
+        achievement_runtime=&AchievementView::GetRuntime();
+        achievement_portal=std::make_unique<AchievementView::ProfilePortal>(achievement_runtime->store);
+        AchievementView::ApplyProfile(profile_navigation,AchievementView::ReadProfile(*achievement_runtime));
+        network_portal.SetProfiles(achievement_portal->View());
+    }catch(...){achievement_portal.reset();achievement_runtime=nullptr;}
+#endif
     network_portal.SetNextendo({.sign_in_url = [] { return Network::Nextendo::SignInUrl(); },
                                 .finish = [](const std::string& pasted) {
                                     return Network::Nextendo::CompleteSignIn(pasted);
@@ -110,6 +118,9 @@ std::optional<std::string> LibrarySession::Run() {
         const auto now = std::chrono::steady_clock::now();
         network_portal.SetUploadsAvailable(!configuration.busy && !global_ps2_card_task.valid() && !ps2_storage_task.valid() && !picker && !validation.valid() &&
             !game_options.open && !content_session && !settings && !system_page.open &&
+#ifdef ARARA_ACHIEVEMENTS_ENABLED
+            !AchievementTransferBusy() && !ProfileLocalBusy() &&
+#endif
             updater.CurrentPhase() != Updates::Phase::Downloading && updater.CurrentPhase() != Updates::Phase::Verifying &&
             updater.CurrentPhase() != Updates::Phase::Preparing && updater.CurrentPhase() != Updates::Phase::Requested);
         PollNetwork(now);
@@ -136,6 +147,14 @@ std::optional<std::string> LibrarySession::Run() {
             actions = 0;
         }
         if (actions && system_page.updated) { system_page.updated = false; dirty = true; }
+#ifdef ARARA_ACHIEVEMENTS_ENABLED
+        if(HandleAchievementTransfer()||HandleProfileNavigation()){
+            if(resize){canvas.reset();canvas=std::make_unique<LibraryCanvas>(core_window,width,height);resize=false;dirty=true;}
+            if(dirty||canvas->Animating())Draw();
+            else std::this_thread::sleep_for(std::chrono::milliseconds{8});
+            continue;
+        }
+#endif
         HandleImportConfirm();
         HandleNetworkScreen();
         if (finish_name_editor) {

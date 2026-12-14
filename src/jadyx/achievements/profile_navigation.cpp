@@ -2,14 +2,7 @@
 #include "jadyx/library/library_session.h"
 namespace Jadyx {
 using namespace AchievementView;
-bool LibrarySession::CanOpenProfile()const{
-    return achievement_runtime&&!app_mode&&!loading&&!configuration.busy&&!configuration.open&&
-        !configuration.network_screen&&!configuration.confirm_import&&!settings&&!game_options.open&&
-        !content_session&&!picker&&!validation.valid()&&!setup_future.valid()&&!missing_content&&
-        !system_page.open&&!graphics_page.open&&!panel.BindingEditorOpen()&&!panel.expanded&&
-        updater.CurrentPhase()!=Updates::Phase::Preparing&&updater.CurrentPhase()!=Updates::Phase::Requested&&
-        (tab==LibraryTab::Home||tab==LibraryTab::Library);
-}
+bool LibrarySession::CanOpenProfile()const{return achievement_runtime&&HeaderAvailable();}
 void LibrarySession::OpenProfileRoute(ProfileRoute route,std::string game){
     if(profile_work.valid()||!achievement_runtime)return;
     profile_navigation.route=route;profile_navigation.failed=false;
@@ -98,23 +91,12 @@ bool LibrarySession::HandleProfileNavigation(){
         catch(...){n.failed=true;}
         n.loading=false;dirty=true;return true;
     }
-    if(n.route==ProfileRoute::closed){
-        if(!CanOpenProfile()){n.header_focus=false;return false;}
-        // Above the first library row/filter or the Home rail: enter the
-        // header instead of stealing an existing shortcut.
-        const bool at_top=tab==LibraryTab::Home?
-            (rail||(selected<LibraryLayout::Columns&&!LibraryLayout::RailCount(scan.entries))):filter_focus;
-        if(!n.header_focus&&(actions&Up)&&at_top){n.header_focus=true;actions=0;dirty=true;return true;}
-        if(!n.header_focus)return false;
-        if(actions&(Down|Quit|PreviousTab|NextTab)){n.header_focus=false;actions=0;pressed_tab.reset();dirty=true;return true;}
-        if(actions&Play){n.route=ProfileRoute::menu;n.menu_focus=0;}
-        dirty|=actions!=0;actions=0;pressed_tab.reset();return true;
-    }
+    if(n.route==ProfileRoute::closed)return false; // central header owns focus
     if(n.loading){actions=0;pressed_tab.reset();return true;}
     const auto keys=actions;actions=0;pressed_tab.reset();
     if(n.failed){if(keys&Quit){n.failed=false;n.route=ProfileRoute::menu;dirty=true;}return true;}
     if(n.route==ProfileRoute::menu){
-        if(keys&Quit){n.route=ProfileRoute::closed;n.header_focus=true;}
+        if(keys&Quit){n.route=ProfileRoute::closed;header_focus=0;}
         else if(keys&Up)n.menu_focus=(n.menu_focus+4)%5;
         else if(keys&Down)n.menu_focus=(n.menu_focus+1)%5;
         else if(keys&Play){
@@ -126,6 +108,7 @@ bool LibrarySession::HandleProfileNavigation(){
         else if(keys&Up)n.edit_focus=(n.edit_focus+3)%4;
         else if(keys&Down)n.edit_focus=(n.edit_focus+1)%4;
         else if(keys&Play&&!n.active.id.empty()){
+            if(n.edit_focus<2&&network_portal.Status().running){n.failed=true;dirty=true;return true;}
             if(n.edit_focus==0){
                 system_page.name_editor.emplace(Utf8ToUtf16(n.active.name),32);
                 system_page.editor_purpose=EditorPurpose::UserName;
@@ -137,7 +120,8 @@ bool LibrarySession::HandleProfileNavigation(){
                 if(n.profiles.OpenAvatar())n.route=ProfileRoute::avatar;
             }else{
                 if(network_portal.Status().running||StartPortal()){
-                    profile_portal_return=true;n.route=ProfileRoute::closed;n.header_focus=false;
+                    profile_portal_return=true;n.route=ProfileRoute::closed;header_focus.reset();
+                    SwitchTab(LibraryTab::Home);
                     configuration.network_screen=true;configuration.network_update=false;configuration.network_action=1;
                     configuration.network=network_portal.Status();
                 }else n.failed=true;
@@ -153,7 +137,8 @@ bool LibrarySession::HandleProfileNavigation(){
             auto choice=n.profiles.ConfirmAvatar();
             if(choice.action==AvatarAction::portal){
                 if(network_portal.Status().running||StartPortal()){
-                    n.profiles.CloseAvatar();profile_portal_return=true;n.route=ProfileRoute::closed;n.header_focus=false;
+                    n.profiles.CloseAvatar();profile_portal_return=true;n.route=ProfileRoute::closed;header_focus.reset();
+                    SwitchTab(LibraryTab::Home);
                     configuration.network_screen=true;configuration.network_update=false;configuration.network_action=1;
                     configuration.network=network_portal.Status();
                 }else n.failed=true;

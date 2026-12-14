@@ -204,7 +204,13 @@ bool LibrarySession::HandleHeaderNavigation(TimePoint now){
     else if(actions&Right){if(*header_focus<static_cast<std::size_t>(LibraryTab::Count))++*header_focus;}
     else if(actions&Play){
         const auto index=*header_focus;
-        if(index==0)profile_menu=true;
+        if(index==0){
+#ifdef ARARA_ACHIEVEMENTS_ENABLED
+            if(achievement_runtime){profile_navigation.menu_focus=0;OpenProfileRoute(AchievementView::ProfileRoute::menu);}
+            else
+#endif
+            profile_menu=true;
+        }
         else {SwitchTab(static_cast<LibraryTab>(index-1));header_focus.reset();}
     }
     dirty|=actions!=0;actions=0;return true;
@@ -259,6 +265,11 @@ bool LibrarySession::HandleSystemPage(TimePoint now) {
                                system_page.selected == SystemPage::MiiEditor);
             send(Left, opens ? SystemInput::Back : SystemInput::Left);
             send(Right, SystemInput::Right);
+#ifdef ARARA_ACHIEVEMENTS_ENABLED
+            if(achievement_runtime&&(actions&Play)&&!system_page.stats_open&&system_page.selected==SystemPage::UserName){
+                OpenProfileRoute(AchievementView::ProfileRoute::edit);actions=0;return false;
+            }
+#endif
             send(Play, SystemInput::Confirm);
             send(Quit, SystemInput::Back);
             if (!system_page.open) configuration.selected = HomeSystem;
@@ -820,7 +831,11 @@ void LibrarySession::Draw() {
                   .app_mode = app_mode,
                   .app_memory_mib = app_memory_limit >> 20,
                   .header_focus = header_focus,
-                  .profile_menu = profile_menu});
+                  .profile_menu = profile_menu
+#ifdef ARARA_ACHIEVEMENTS_ENABLED
+                  , .profile_navigation=achievement_runtime?&profile_navigation:nullptr
+#endif
+                  });
     dirty = false;
 }
 

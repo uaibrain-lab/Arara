@@ -280,6 +280,30 @@ void LibrarySession::OnPointerPressed(PointerEventArgs const& e) {
     const auto scale = std::max(0.01f, std::min(width / 1280.0f, height / 720.0f));
     const float x = static_cast<float>((p.X * dpi - (width - 1280 * scale) / 2) / scale);
     const float y = static_cast<float>((p.Y * dpi - (height - 720 * scale) / 2) / scale);
+#ifdef ARARA_ACHIEVEMENTS_ENABLED
+    if(profile_navigation.route!=AchievementView::ProfileRoute::closed&&!configuration.confirm_import){
+        if(system_page.name_editor){PressDialog(x,y);e.Handled(true);return;}
+        auto& nav=profile_navigation;
+        const auto hit=canvas->HitAt(x,y);
+        if(!nav.loading&&!nav.failed){
+            using AchievementView::ProfileRoute;
+            if(nav.route==ProfileRoute::menu){
+                if(hit.hit==LibraryHit::ProfileRoute&&hit.index<5){nav.menu_focus=hit.index;actions|=Play;}
+                else actions|=Quit;
+            }else if(nav.route==ProfileRoute::edit&&hit.hit==LibraryHit::ProfileRoute&&hit.index<4){
+                nav.edit_focus=hit.index;actions|=Play;
+            }else if(nav.route==ProfileRoute::profiles&&hit.hit==LibraryHit::ProfileRoute){
+                const auto count=nav.profiles.Profiles().size();
+                if(hit.index==count){nav.create_focus=true;actions|=Play;}
+                else if(hit.index<count){nav.create_focus=false;
+                    while(nav.profiles.Focus()<hit.index)nav.profiles.Move(1);
+                    while(nav.profiles.Focus()>hit.index)nav.profiles.Move(-1);
+                    actions|=Play;}
+            }
+        }
+        dirty=true;e.Handled(true);return;
+    }
+#endif
     // A click outside the open popover dismisses it without activating the content behind.
     if(profile_menu){
         const auto target=canvas->HitAt(x,y);
@@ -398,7 +422,11 @@ bool LibrarySession::PressHeader(float x, float y) {
         !missing_content && !configuration.busy) {
         const auto target = canvas->HitAt(x, y);
         if(target.hit==LibraryHit::Profile && HeaderAvailable()){
-            header_focus=0;profile_menu=true;actions=0;dirty=true;return true;
+            header_focus=0;actions=0;dirty=true;
+#ifdef ARARA_ACHIEVEMENTS_ENABLED
+            if(achievement_runtime){profile_navigation.menu_focus=0;OpenProfileRoute(AchievementView::ProfileRoute::menu);return true;}
+#endif
+            profile_menu=true;return true;
         }
         if (target.hit == LibraryHit::Tab) {
             header_focus.reset();profile_menu=false;
