@@ -23,7 +23,7 @@ function Assert-CleanRevision([string] $root, [string] $expected) {
     Assert-Exit 'Check tracked source changes'
 }
 $ps2Source = (Resolve-Path -LiteralPath $Ps2ForkSourceDir).Path
-$ps2Pin = '66f5835993f34de44f44a3c4b12dee50a2d5c28e'
+$ps2Pin = '43f2da483215a3d28de23487ab7b9d3e8818fcfe'
 Assert-CleanRevision $repo $ExpectedCommit
 Assert-CleanRevision $ps2Source $ps2Pin
 # This revision contains the Arara shell, portal and consolidated PS2 integration.
