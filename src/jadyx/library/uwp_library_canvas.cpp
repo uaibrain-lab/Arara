@@ -39,6 +39,7 @@
 #include "jadyx/ui/ui_painter.h"
 #include "jadyx/ui/text_entry_panel.h"
 #include "jadyx/ui/tween.h"
+#include "jadyx/ui/uwp_startup_chime.h"
 #include "jadyx/ui/ui_text.h"
 #include "jadyx/input/uwp_input.h"
 #include "jadyx/input/dsu_client.h"
@@ -161,6 +162,7 @@ public:
             D2D1::Matrix3x2F::Translation((width - 1280 * scale) / 2, (height - 720 * scale) / 2));
     }
     ~Impl() {
+        intro_chime.Stop();
         target->SetTarget(nullptr);
         target.Reset();
         swapchain.Reset();
@@ -182,6 +184,7 @@ public:
         if (const auto active = SelectController(panel.devices, options.controller_id))
             swap_prompt_faces = SwapControllerFaceButtons(panel.devices[*active], options.swap_face_buttons);
         if (view.app_mode) {
+            intro_chime.Stop();
             DrawAppMode(view.app_memory_mib);
             return;
         }
@@ -189,6 +192,7 @@ public:
         if(view.profile_navigation&&view.profile_navigation->route!=AchievementView::ProfileRoute::closed&&
            !view.configuration.confirm_import){
             if(view.profile_navigation->route!=AchievementView::ProfileRoute::menu){
+                intro_chime.Stop();startup_intro.reset();
                 hits.clear();ambient=false;target->BeginDraw();target->Clear(D2D1::ColorF(Palette::Canvas));
                 const auto& n=*view.profile_navigation;
                 AchievementView::DrawProfileRoute(*this,n,I18n::CurrentUiLanguage().tag,
@@ -356,6 +360,11 @@ public:
                 intro_logo = LoadAssetBitmap(L"LaunchLogo.png");
             }
             if (intro_logo) {
+                if (!intro_chime_tried) {
+                    intro_chime_tried=true;
+                    // An unavailable audio endpoint must never prevent opening the library.
+                    (void)intro_chime.Start();
+                }
                 const float p = std::clamp(intro_time / 0.85f, 0.0f, 1.0f);
                 const float ease = 1 - (1 - p) * (1 - p) * (1 - p);
                 const float fade = std::clamp((1.85f - intro_time) / 0.38f, 0.0f, 1.0f);
@@ -367,6 +376,11 @@ public:
                 target->DrawBitmap(intro_logo.Get(), D2D1::RectF((1280-w)/2, y, (1280+w)/2, y+h),
                                    ease * fade, D2D1_INTERPOLATION_MODE_LINEAR);
             }
+            if(intro_time>=1.5f)intro_chime.Stop();
+        }else{
+            // A navigation action can dismiss the intro; never restart it on return.
+            intro_chime.Stop();
+            if(startup_intro)startup_intro.reset();
         }
         // A text whose fallback font the system cannot read (0x8007067D, now and then on the
         // console) fails the frame, not the library: the next frame draws again.
@@ -4069,6 +4083,8 @@ private:
     std::optional<Tween::Clock::time_point> startup_intro;
     ComPtr<ID2D1Bitmap1> intro_logo;
     bool intro_logo_tried{};
+    bool intro_chime_tried{};
+    Startup::ChimePlayer intro_chime;
     bool animating{};
     bool ambient{}; ///< The backdrop shows, so it drifts.
     Tween::Clock::time_point ambient_epoch{Tween::Clock::now()}, last_frame{};

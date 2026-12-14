@@ -1,11 +1,18 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "jadyx/library/ps2_graphics_settings.h"
+#include "jadyx/ui/arara_startup_chime.h"
 #include <cassert>
 #include <iostream>
 #include <set>
 #include <utility>
 using namespace Jadyx;
 int main() {
+    const auto chime=Startup::MakeChime();
+    assert(chime.size()==Startup::SampleCount);
+    assert(chime.front()==0&&chime.back()==0);
+    assert(std::any_of(chime.begin(),chime.end(),[](auto s){return s>1000;}));
+    assert(std::all_of(chime.begin(),chime.end(),[](auto s){return s>-16000&&s<16000;}));
+    assert(chime==Startup::MakeChime());
     std::set<std::pair<std::string_view,std::string_view>> keys;
     std::size_t bindings=0, tested=0;
     Ps2GraphicsSettings settings;
