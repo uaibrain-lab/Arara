@@ -1776,6 +1776,85 @@ inline bool SafePs2Filename(std::string_view name) {
         name.find_first_of("/\\:<>\"|?*\r\n") == std::string_view::npos &&
         std::none_of(name.begin(),name.end(),[](unsigned char ch){return ch < 32;});
 }
+// Translate only acknowledged native graphics values, never requested/unverified ones.
+// The native aspect enum and anisotropy multiplier are not Arara profile indices.
+inline bool CollectPs2QuickGraphics(std::map<std::string,int>& edits, int encoded) {
+    if (encoded < 0) return false;
+    const int id = encoded / 256;
+    int value = encoded % 256;
+    constexpr const char* keys[] = {"Resolution","Aspect","Vsync","TextureFilter","PresentFilter",
+        "Deinterlace","Anisotropy","BlendAccuracy","TexturePreload","FXAA","IntegerScale",
+        "pcrtc_antiblur","SkipDuplicate","CAS","CASSharpness"};
+    if (id < 17 || id > 31) return false;
+    if (id == 18) {
+        constexpr int indices[] = {3,0,1,2,4,5};
+        if (value >= 6) return false;
+        value = indices[value];
+    } else if (id == 23) {
+        constexpr int multipliers[] = {0,2,4,8,16};
+        const auto it = std::find(std::begin(multipliers),std::end(multipliers),value);
+        if (it == std::end(multipliers)) return false;
+        value = static_cast<int>(it-std::begin(multipliers));
+    }
+    const std::string_view key=keys[id-17];
+    for (const auto& row:Ps2Rows) {
+        if (std::string_view(row.section)=="Graphics" && key==row.key &&
+            value>=row.min && value<=row.max) {
+            edits[std::string(key)]=value;
+            return true;
+        }
+    }
+    return false;
+}
+
+// Update only the requested scalar keys, preserving comments, unknown options,
+// files, other sections and future profile settings verbatim.
+inline std::string PatchPs2QuickGraphics(std::string_view text, std::map<std::string,int> edits) {
+    std::string out;
+    bool graphics=false;
+    const auto insert_missing=[&] {
+        if(edits.empty()) return;
+        if(!out.empty() && out.back()!='\n') out+='\n';
+        for(const auto& [key,value]:edits) out+=key+"="+std::to_string(value)+"\n";
+        edits.clear();
+    };
+    // Existing matching keys are replaced in every Graphics section, including
+    // duplicates, so a later definition cannot undo the acknowledged value.
+    const auto all=edits;
+    while(!text.empty()) {
+        const auto end=text.find('\n');
+        const auto raw=text.substr(0,end==std::string_view::npos?text.size():end+1);
+        text.remove_prefix(raw.size());
+        auto line=raw;
+        if(line.ends_with('\n')) line.remove_suffix(1);
+        if(line.ends_with('\r')) line.remove_suffix(1);
+        if(line.starts_with('[')&&line.ends_with(']')) {
+            graphics=line=="[Graphics]";
+        }
+        if(graphics) {
+            const auto eq=line.find('=');
+            if(eq!=std::string_view::npos) {
+                const std::string key{line.substr(0,eq)};
+                if(const auto it=all.find(key);it!=all.end()) {
+                    out+=key+"="+std::to_string(it->second);
+                    out+=raw.ends_with("\r\n")?"\r\n":raw.ends_with('\n')?"\n":"";
+                    edits.erase(key);
+                    continue;
+                }
+            }
+        }
+        out+=raw;
+    }
+    if(!edits.empty()) {
+        // A trailing Graphics section is accepted by the existing parser and
+        // native INI reader; avoid altering intervening sections.
+        if(!out.empty()&&out.back()!='\n') out+='\n';
+        if(!graphics) out+="[Graphics]\n";
+        insert_missing();
+    }
+    return out;
+}
+
 struct Ps2GraphicsSettings {
     std::array<int, Ps2Rows.size()> values{};
     std::array<std::string, Ps2Rows.size()> files{};
