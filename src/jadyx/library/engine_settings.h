@@ -6,7 +6,8 @@
 
 namespace Jadyx {
 enum class EngineSettingsPane { Closed, List, Ps2, Xenia, Gow3, Ps2Graphics, Ps2Audio, Ps2Controls, Ps2System, Ps2Saves, Ps2ManageCards, Ps2ManageSaves, Ps2ConfirmDelete };
-struct Ps2ManagedSave {std::string id;std::wstring title;std::size_t bytes{};};
+struct Ps2ManagedSave {std::string id;std::wstring title;std::size_t bytes{};std::vector<std::uint32_t> icon;};
+inline constexpr std::size_t Ps2SaveGridColumns=5,Ps2SaveGridRows=3;
 struct Ps2SaveManagerResult {
     std::string error,revision,backup;
     std::vector<Ps2ManagedSave> saves;
