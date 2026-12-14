@@ -311,6 +311,15 @@ inline int RunNativeXenia(const winrt::Windows::UI::Core::CoreWindow& window,
                     WriteDiag("Xenia: guest running (not first-frame proof)");
                     try { history.emplace(path, 0); } catch (...) {}
                 }
+                if (input_focus_lost || !focused) {
+                    // Require neutral input before resuming after reactivation.
+                    if (!menu) resume_gate = true;
+                    released_pads.clear();
+                    chord_pad = nullptr;
+                    menu_ready = false;
+                    previous_buttons = GamepadButtons::None;
+                    input_focus_lost = false;
+                }
                 // Keep both focus loss and the shared menu as independent pause
                 // reasons. Resume only after the triggering buttons are released.
                 const bool want_pause = !focused || menu.has_value() || resume_gate;
@@ -321,13 +330,6 @@ inline int RunNativeXenia(const winrt::Windows::UI::Core::CoreWindow& window,
                     }
                     guest_paused = want_pause;
                     if (closed) { result = 0; break; }
-                }
-                if (input_focus_lost || !focused) {
-                    released_pads.clear();
-                    chord_pad = nullptr;
-                    menu_ready = false;
-                    previous_buttons = GamepadButtons::None;
-                    input_focus_lost = false;
                 }
                 if (focused && state == 1) {
                     const auto pads = Gamepad::Gamepads();
