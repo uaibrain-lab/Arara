@@ -10,9 +10,11 @@ import json
 import re
 import shutil
 import struct
+import subprocess
 from pathlib import Path
 
 REQUIRED = ("uaibrain_ps2_embedded.dll",)
+PS2_SOURCE_REVISION = "66f5835993f34de44f44a3c4b12dee50a2d5c28e"
 _PE_AMD64 = 0x8664
 _ALLOWED_DLL = re.compile(r"[a-zA-Z0-9_.+-]+[.]dll", re.IGNORECASE)
 # Known D3D12 redistributable side-by-side DLLs from the native engine build.
@@ -28,84 +30,112 @@ def _validate_x64_dll(path: Path) -> None:
     if header[:2] != b"MZ" or len(header) < 64:
         raise ValueError(f"Not a Windows DLL: {path.name}")
     offset = struct.unpack_from("<I", header, 0x3C)[0]
-    if offset < 64 or offset + 26 > len(header) or header[offset:offset + 4] != b"PE" + bytes((0, 0)):
+    if offset < 64 or offset + 24 > len(header) or header[offset:offset + 4] != b"PE" + bytes((0, 0)):
         raise ValueError(f"Malformed PE header: {path.name}")
     machine = struct.unpack_from("<H", header, offset + 4)[0]
     if machine != _PE_AMD64:
         raise ValueError(f"Engine DLL must be x64: {path.name} machine=0x{machine:04x}")
     characteristics = struct.unpack_from("<H", header, offset + 22)[0]
-    optional_size = struct.unpack_from("<H", header, offset + 20)[0]
-    if optional_size < 2:
-        raise ValueError(f"Missing PE optional header: {path.name}")
     magic = struct.unpack_from("<H", header, offset + 24)[0]
     if not characteristics & 0x2000 or magic != 0x20B:
         raise ValueError(f"Native PS2 dependency is not a 64-bit Windows DLL: {path.name}")
 
 
-def verify_core_exports(path, required, engine_name):
-    """Validate the real PE export names before allowing the host to load it."""
+
+_REQUIRED_EXPORTS = frozenset("uaibrain_ps2_core_" + name + "_v2" for name in (
+    "api", "session_state", "release", "menu_submit", "menu_result",
+    "menu_paused", "menu_overlay", "menu_disc", "menu_exit_save",
+    "create_hdd", "create_card", "backup_card", "audio_options",
+    "usb_subtypes", "usb_options", "usb_binding",
+)) | {"uaibrain_ps2_core_bind_achievement_memory_v1"}
+
+
+def _validate_core_exports(path: Path) -> None:
+    """Reject older ABI v2 binaries that lack the additive Arara functions."""
+    if path.stat().st_size > 512 * 1024 * 1024:
+        raise ValueError("Unexpected embedded PS2 DLL size")
     data = path.read_bytes()
-    def read(fmt, offset):
+    def unpack(fmt, offset):
         if offset < 0 or offset + struct.calcsize(fmt) > len(data):
-            raise ValueError(f"Truncated {engine_name} PE export table")
+            raise ValueError("Truncated PS2 PE export table")
         return struct.unpack_from(fmt, data, offset)
-    pe, = read("<I", 0x3c)
-    count, = read("<H", pe + 6)
-    optional_size, = read("<H", pe + 20)
+    pe, = unpack("<I", 0x3c)
+    sections, = unpack("<H", pe + 6)
+    optional_size, = unpack("<H", pe + 20)
     optional = pe + 24
-    if optional_size < 120 or read("<H", optional)[0] != 0x20b or read("<I", optional + 108)[0] < 1:
-        raise ValueError(f"Missing {engine_name} PE32+ export directory")
-    export_rva, export_size = read("<II", optional + 112)
-    if not export_rva or export_size < 40 or not 0 < count <= 96:
-        raise ValueError(f"Invalid {engine_name} export directory")
-    sections = []
-    for i in range(count):
-        virtual_size, address, raw_size, raw = read("<IIII", optional + optional_size + i * 40 + 8)
-        sections.append((address, raw_size, raw))
+    if not 1 <= sections <= 96 or optional_size < 120:
+        raise ValueError("Invalid PS2 PE sections")
+    directories, = unpack("<I", optional + 108)
+    export_rva, export_size = unpack("<II", optional + 112)
+    if not directories or not export_rva or export_size < 40:
+        raise ValueError("PS2 DLL has no export table")
+    spans = []
+    for i in range(sections):
+        virtual_size, rva, raw_size, raw = unpack("<IIII", optional + optional_size + i * 40 + 8)
+        if raw + raw_size > len(data):
+            raise ValueError("Invalid PS2 PE section")
+        spans.append((rva, raw_size, raw))
     def locate(rva, size):
-        for address, raw_size, raw in sections:
-            delta = rva - address
-            if 0 <= delta and delta + size <= raw_size and raw + delta + size <= len(data):
-                return raw + delta, min(raw + raw_size, len(data))
-        raise ValueError(f"Unmapped {engine_name} PE export RVA")
-    directory, _ = locate(export_rva, 40)
-    functions, names, func_rva, name_rva, ordinal_rva = read("<IIIII", directory + 20)
-    if not 0 < names <= 65536 or not 0 < functions <= 65536:
-        raise ValueError(f"Invalid {engine_name} export counts")
-    name_table, _ = locate(name_rva, names * 4)
-    ord_table, _ = locate(ordinal_rva, names * 2)
-    func_table, _ = locate(func_rva, functions * 4)
+        for base, raw_size, raw in spans:
+            delta = rva - base
+            if 0 <= delta <= raw_size and size <= raw_size - delta:
+                return raw + delta
+        raise ValueError("PS2 PE export RVA out of bounds")
+    exp = locate(export_rva, 40)
+    functions, names, function_rva, name_rva, ordinal_rva = unpack("<IIIII", exp + 20)
+    if not 1 <= names <= 65536 or not 1 <= functions <= 65536:
+        raise ValueError("Invalid PS2 PE export count")
+    name_table = locate(name_rva, names * 4)
+    ordinal_table = locate(ordinal_rva, names * 2)
+    function_table = locate(function_rva, functions * 4)
     found = set()
     for i in range(names):
-        rva, = read("<I", name_table + i * 4)
-        start, end = locate(rva, 1)
-        stop = data.find(b"\x00", start, min(end, start + 512))
-        if stop < 0:
-            raise ValueError(f"Invalid {engine_name} export name")
-        name = data[start:stop].decode("ascii", errors="replace")
-        if name not in required:
+        name_ptr, = unpack("<I", name_table + i * 4)
+        start = locate(name_ptr, 1)
+        end = data.find(b"\0", start, min(start + 256, len(data)))
+        if end < 0:
+            raise ValueError("Invalid PS2 export name")
+        try:
+            name = data[start:end].decode("ascii")
+        except UnicodeError:
             continue
-        ordinal, = read("<H", ord_table + i * 2)
+        if name not in _REQUIRED_EXPORTS:
+            continue
+        ordinal, = unpack("<H", ordinal_table + i * 2)
         if ordinal >= functions:
-            raise ValueError(f"Invalid {engine_name} export ordinal: " + name)
-        target, = read("<I", func_table + ordinal * 4)
-        if not target or export_rva <= target < export_rva + export_size:
-            raise ValueError(f"Missing or forwarded {engine_name} export: " + name)
-        locate(target, 1)
+            raise ValueError("Invalid PS2 export ordinal")
+        address, = unpack("<I", function_table + ordinal * 4)
+        if not address or export_rva <= address < export_rva + export_size:
+            raise ValueError("Missing or forwarded PS2 native export: " + name)
+        locate(address, 1)
         found.add(name)
-    if found != required:
-        raise ValueError(f"Missing {engine_name} ABI exports: " + ", ".join(sorted(required - found)))
-
+    missing = _REQUIRED_EXPORTS - found
+    if missing:
+        raise ValueError("Stale PS2 core, required exports missing: " + ", ".join(sorted(missing)))
 
 
 def stage(engine_dir: Path, layout: Path, source_dir: Path) -> list[str]:
-    if not engine_dir.is_dir() or engine_dir.is_symlink():
+    if not engine_dir.is_dir():
         raise FileNotFoundError(f"Engine output directory does not exist: {engine_dir}")
     license_file = source_dir / "COPYING.GPLv3"
     if not license_file.is_file():
         raise FileNotFoundError(f"GPL license missing from PCSX2 source: {license_file}")
-    if layout.is_symlink() or (layout / "PS2-Native-Dependencies.json").is_symlink() or (layout / "PS2-Native-Dependencies.json").exists():
-        raise ValueError("Unsafe or already staged PS2 layout")
+    # A valid ABI alone does not identify the source revision. Require the
+    # build receipt, exact locked source checkout and matching binary digest.
+    revision = subprocess.check_output(["git", "-C", str(source_dir), "rev-parse", "HEAD"], text=True).strip()
+    if revision != PS2_SOURCE_REVISION:
+        raise ValueError("Wrong PS2 source revision: " + revision + "; expected " + PS2_SOURCE_REVISION)
+    if subprocess.check_output(["git", "-C", str(source_dir), "status", "--porcelain", "--untracked-files=no"], text=True).strip():
+        raise ValueError("PS2 source checkout is dirty")
+    receipt = engine_dir / "PS2-Build-Provenance.json"
+    if not receipt.is_file() or receipt.is_symlink() or receipt.stat().st_size > 4096:
+        raise ValueError("PS2 build provenance missing")
+    provenance = json.loads(receipt.read_text(encoding="utf-8"))
+    if provenance.get("schema") != 1 or provenance.get("revision") != revision:
+        raise ValueError("PS2 build provenance revision mismatch")
+    if provenance.get("sha256") != hashlib.sha256((engine_dir / REQUIRED[0]).read_bytes()).hexdigest():
+        raise ValueError("PS2 runtime digest mismatch")
+    layout.mkdir(parents=True, exist_ok=True)
     for filename in REQUIRED:
         if not (engine_dir / filename).is_file():
             raise FileNotFoundError(f"Embedded PS2 engine not built: {engine_dir / filename}")
@@ -131,21 +161,9 @@ def stage(engine_dir: Path, layout: Path, source_dir: Path) -> list[str]:
             raise ValueError(f"Case-colliding native DLLs: {file.name}")
         seen.add(folded)
         _validate_x64_dll(file)
-    verify_core_exports(engine_dir / REQUIRED[0], {
-        "uaibrain_ps2_core_api_v2",
-        "uaibrain_ps2_core_session_state_v2",
-        "uaibrain_ps2_core_release_v2",
-        "uaibrain_ps2_core_menu_submit_v2",
-        "uaibrain_ps2_core_menu_result_v2",
-        "uaibrain_ps2_core_menu_paused_v2",
-        "uaibrain_ps2_core_menu_overlay_v2",
-        "uaibrain_ps2_core_menu_disc_v2",
-        "uaibrain_ps2_core_menu_exit_save_v2",
-        "uaibrain_ps2_core_create_card_v2",
-        "uaibrain_ps2_core_create_hdd_v2",
-        "uaibrain_ps2_core_backup_card_v2",
-    }, "PS2")
-    # Validate the entire payload before writing into the shared layout.
+        if file.name == REQUIRED[0]:
+            _validate_core_exports(file)
+    # Validate the entire replacement before removing any old payload.
     for file in resources.rglob("*"):
         if file.is_symlink():
             raise ValueError(f"Symlink in PCSX2 resources: {file}")
@@ -169,7 +187,6 @@ def stage(engine_dir: Path, layout: Path, source_dir: Path) -> list[str]:
             raise ValueError(f"Conflicting native dependency: {dest.name}")
     if (layout / "D3D12").is_symlink() or (layout / "Licenses").is_symlink():
         raise ValueError("Unsafe package destination")
-    layout.mkdir(parents=True, exist_ok=True)
     copied = []
     checksums = {}
     for file in dlls:
@@ -198,6 +215,7 @@ def stage(engine_dir: Path, layout: Path, source_dir: Path) -> list[str]:
                 shutil.copy2(src, dest)
             checksums[nested] = hashlib.sha256(src.read_bytes()).hexdigest()
             copied.append(nested)
+    (layout / "PS2-Build-Provenance.json").write_text(json.dumps(provenance, indent=2) + "\n", encoding="utf-8")
     (layout / "PS2-Native-Dependencies.json").write_text(
         json.dumps(checksums, indent=2, sort_keys=True) + chr(10), encoding="utf-8")
     return copied

@@ -59,7 +59,13 @@ typedef enum UaiBrainPs2MenuCommandV2 {
  UAIBRAIN_PS2_MENU_SAVE_SLOT=3,
  UAIBRAIN_PS2_MENU_LOAD_SLOT=4,
  UAIBRAIN_PS2_MENU_RESET=5,
- UAIBRAIN_PS2_MENU_CHANGE_DISC=6 // use menu_disc_v2, not menu_submit_v2
+ UAIBRAIN_PS2_MENU_CHANGE_DISC=6, // use menu_disc_v2, not menu_submit_v2
+ UAIBRAIN_PS2_MENU_TOGGLE_LIMITER=7,
+ UAIBRAIN_PS2_MENU_TOGGLE_RENDERER=8,
+ UAIBRAIN_PS2_MENU_SWAP_CARDS=9,
+ UAIBRAIN_PS2_MENU_LOAD_BACKUP=10,
+ UAIBRAIN_PS2_MENU_ADJUST_SETTING=11, // slot = quick row * 2 + direction (0 left, 1 right)
+ UAIBRAIN_PS2_MENU_EJECT_DISC=12
 } UaiBrainPs2MenuCommandV2;
 typedef enum UaiBrainPs2MenuResultV2 {
  UAIBRAIN_PS2_MENU_IDLE=0,
@@ -77,19 +83,47 @@ UAIBRAIN_PS2_CORE_ENTRY int uaibrain_ps2_core_menu_result_v2(void);
 UAIBRAIN_PS2_CORE_ENTRY int uaibrain_ps2_core_menu_paused_v2(void);
 // Packed overlay snapshot: bit 0 visible; bits 1..3 row; 4..7 slot;
 // 8..10 notice (0 none,1 working,2 success,3 failure,4 confirm,5 pausing,6 hardcore restriction);
-// 11..12 language (0 English,1 Portuguese,2 Spanish). Zero hides.
+// 11..12 language (0 English,1 Portuguese,2 Spanish); bit 13 is the high row bit.
+// Bit 14 selects session quick settings. Main rows 0..15.
+// Quick settings: bits 17..18 select bank 0 general (12 rows), 1 graphics (14), 2 OSD (12).
+// ADJUST_SETTING argument = (bank * 16 + row) * 2 + direction.
+// Bits 15..16 select detail page (1 properties, 2 achievements, 3 leaderboards).
+// Bits 17..31 are the detail list offset, except leaderboard entry mode:
+// bit 31 opens entries, bit 30 selects top scores, bits 17..24 board index,
+// bits 25..29 entry scroll offset. Zero hides.
 UAIBRAIN_PS2_CORE_ENTRY int uaibrain_ps2_core_menu_overlay_v2(uint32_t snapshot);
 // Same pending/result protocol. Caller supplies a user-selected native path;
 // the engine verifies accessibility and disc format, then uses ChangeDisc.
 UAIBRAIN_PS2_CORE_ENTRY int uaibrain_ps2_core_menu_disc_v2(const wchar_t* absolute_disc_path);
 // Set the explicit exit preference while paused; request_exit still performs shutdown.
 UAIBRAIN_PS2_CORE_ENTRY int uaibrain_ps2_core_menu_exit_save_v2(int save_state);
+// Library-only USB subtype metadata: index -1 returns count, otherwise copies
+// the native UTF-16 subtype label to a caller-owned buffer (1 = success).
+// -1 = unavailable/invalid. Does not initialize the VM or change settings.
+UAIBRAIN_PS2_CORE_ENTRY int uaibrain_ps2_core_usb_subtypes_v2(int type, int index, wchar_t* label, uint32_t capacity);
+// Library-only native audio catalogue: kind 0 drivers, 1 output devices.
+// index -1 returns count. Entries contain a stable encoded id and UTF-16 label.
+UAIBRAIN_PS2_CORE_ENTRY int uaibrain_ps2_core_audio_options_v2(int backend, int kind, const char* driver_token, int index, char* token, uint32_t token_capacity, wchar_t* label, uint32_t label_capacity);
+// Native USB dynamic string options for the selected device and subtype.
+// index -1 returns count; -2 means setting is not applicable, -1 failure.
+// Each entry returns a stable encoded id and UTF-16 display label.
+UAIBRAIN_PS2_CORE_ENTRY int uaibrain_ps2_core_usb_options_v2(int type, int subtype, const char* setting_name, int index, char* token, uint32_t token_capacity, wchar_t* label, uint32_t label_capacity);
+// Native USB binding catalogue. index -1 returns count; entries return
+// 1 button/half-axis, 2 axis, 3 motor, 4 pointer, 5 keyboard,
+// 6 unsupported/special binding, or -1 failure.
+// Identity includes device type, subtype and native binding name.
+UAIBRAIN_PS2_CORE_ENTRY int uaibrain_ps2_core_usb_binding_v2(int type, int subtype, int index, char* identity, uint32_t identity_capacity, wchar_t* label, uint32_t label_capacity);
 // Library-only native card creation: kinds 0..5 (8/16/32/64MB, PS1, folder).
 UAIBRAIN_PS2_CORE_ENTRY int uaibrain_ps2_core_create_card_v2(const wchar_t* filename, int kind);
 // Library-only sparse image creation. Refuses non-sparse filesystems and overwrites.
 UAIBRAIN_PS2_CORE_ENTRY int uaibrain_ps2_core_create_hdd_v2(const wchar_t* filename, unsigned gib);
 // Non-destructive card duplication while no VM is attached.
 UAIBRAIN_PS2_CORE_ENTRY int uaibrain_ps2_core_backup_card_v2(const wchar_t* source_name, const wchar_t* destination_name);
+// Optional local achievements service binding; no account or native unlock import.
+typedef void (*UaiBrainPs2AchievementMemorySink)(void*,uint64_t,const uint32_t*,uint32_t);
+UAIBRAIN_PS2_CORE_ENTRY int uaibrain_ps2_core_bind_achievement_memory_v1(
+ const char* hash,uint32_t crc,const uint32_t* addresses,const uint32_t* widths,
+ uint32_t count,UaiBrainPs2AchievementMemorySink sink,void* context);
 #ifdef __cplusplus
 }
 #endif

@@ -476,3 +476,193 @@ async function navigationScenario(language){
 function delay(){return new Promise(resolve=>setImmediate(resolve));}
 // What the page touches on any element beyond its own fields.
 function dom(){return{style:{},dataset:{},classList:{add(){},remove(){},toggle(){},contains:()=>false},setAttribute(){},removeAttribute(){},focus(){},append(){},replaceChildren(){},querySelector:()=>null};}
+
+const ps2EditorSource=script.slice(script.indexOf('function ps2ParseSaveEntries('),script.indexOf('let ps2ExportBusy=false;'));
+const ps2Editor=vm.runInNewContext(ps2EditorSource+'\nps2CardEditor');
+assert.equal(testPs2CardEditor(ps2Editor),22);
+
+/* MAX and CodeBreaker fixture checks: independent arithmetic encoder and Node zlib. */
+function encodeLzariTokens(tokens){
+ const N=314,Q1=32768,Q2=65536,Q3=98304,Q4=131072;
+ const chars=Array.from({length:N+1},(_,i)=>i-1),freq=Array(N+1).fill(1),cum=Array.from({length:N+1},(_,i)=>N-i),pos=Array(4097).fill(0);freq[0]=0;
+ for(let i=4096;i>0;i--)pos[i-1]=pos[i]+Math.floor(10000/(200+i));
+ let low=0,high=Q4,shifts=0,bits=[];
+ const emit=b=>{bits.push(b);while(shifts>0){bits.push(b^1);shifts--;}};
+ function encode(s,t){const range=high-low;high=low+Math.floor(range*t[s-1]/t[0]);low+=Math.floor(range*t[s]/t[0]);
+ for(;;){if(high<=Q2)emit(0);else if(low>=Q2){emit(1);low-=Q2;high-=Q2;}else if(low>=Q1&&high<=Q3){shifts++;low-=Q1;high-=Q1;}else break;low*=2;high*=2;}}
+ for(const token of tokens){const ch=Array.isArray(token)?253+token[0]:token,s=chars.indexOf(ch);encode(s,cum);
+  if(cum[0]>=Q1-1){cum[N]=0;for(let i=N;i>0;i--){freq[i]=Math.floor((freq[i]+1)/2);cum[i-1]=cum[i]+freq[i];}}
+  let n=s;while(n>1&&freq[n-1]===freq[s])n--;[chars[n],chars[s]]=[chars[s],chars[n]];freq[n]++;for(let i=0;i<n;i++)cum[i]++;
+  if(Array.isArray(token))encode(token[1]+1,pos);
+ }
+ shifts++;emit(low<Q1?0:1);const out=new Uint8Array(Math.ceil(bits.length/8));bits.forEach((b,i)=>out[i>>3]|=b<<(7-i%8));return out;
+}
+const ps2Codecs=vm.runInNewContext(ps2EditorSource+'\n({ps2LzariDecode,ps2MaxToPsuParts,ps2PartsToPsu,ps2SaveCrc32,ps2NormalizeSave,ps2CbsToPsuParts})',{Blob,DecompressionStream});
+assert.equal(Buffer.from(ps2Codecs.ps2LzariDecode(encodeLzariTokens([65,66,67,[6,2]]),9)).toString(),'ABCABCABC');
+assert.equal(Buffer.from(ps2Codecs.ps2LzariDecode(encodeLzariTokens([[60,0]]),60)).toString(),' '.repeat(60));
+assert.equal(ps2Codecs.ps2SaveCrc32(Buffer.from('123456789')),0xcbf43926);
+const maxBody=new Uint8Array(40);new DataView(maxBody.buffer).setUint32(0,4,true);maxBody.set(Buffer.from('data'),4);maxBody.set([1,2,3,4],36);
+const maxCompressed=encodeLzariTokens([...maxBody]),maxSave=new Uint8Array(92+maxCompressed.length),maxView=new DataView(maxSave.buffer);
+maxSave.set(Buffer.from('Ps2PowerSave'));maxSave.set(Buffer.from('BASLUS-12345'),16);maxView.setUint32(80,maxCompressed.length+4,true);maxView.setUint32(84,1,true);maxView.setUint32(88,40,true);maxSave.set(maxCompressed,92);maxView.setUint32(12,ps2Codecs.ps2SaveCrc32(maxSave,12,16),true);
+assert.equal(ps2Codecs.ps2PartsToPsu(ps2Codecs.ps2MaxToPsuParts(maxSave)).slice(2048,2052).join(),'1,2,3,4');
+maxSave[maxSave.length-1]^=1;assert.throws(()=>ps2Codecs.ps2MaxToPsuParts(maxSave),/ps2_save_format/);
+(async()=>{
+ const body=Buffer.alloc(68);body.writeUInt32LE(4,16);body.writeUInt16LE(0x8417,20);body.write('data',32);body.set([5,6,7,8],64);
+ const compressed=require('node:zlib').deflateSync(body);
+ // Same published CodeBreaker permutation as mymc; independent Node fixture producer.
+ const key=Uint8Array.from(script.match(/const state=new Uint8Array\(\[([0-9,]+)\]\),encrypted/)[1].split(',').map(Number));
+ let j=0;for(let k=0;k<compressed.length;k++){const i=(k+1)&255;j=(j+key[i])&255;[key[i],key[j]]=[key[j],key[i]];compressed[k]^=key[(key[i]+key[j])&255];}
+ const save=Buffer.alloc(124+compressed.length);save.write('CFU\0');save.writeUInt32LE(124,8);save.writeUInt32LE(68,12);save.writeUInt32LE(compressed.length,16);save.write('BASLUS-12345',20);save.writeUInt32LE(0x8427,76);compressed.copy(save,124);
+ assert.equal((await ps2Codecs.ps2NormalizeSave(save)).slice(2048,2052).join(),'5,6,7,8');
+ save.writeUInt32LE(67,12);await assert.rejects(()=>ps2Codecs.ps2NormalizeSave(save),/ps2_save_format/);
+})().catch(error=>{console.error(error);process.exitCode=1;});
+assert.ok(header.includes('class="ps2-card-manager"'));
+assert.ok(script.includes("actions.className='row-actions'")&&script.includes("drop.className='drop'")&&script.includes("add.className='primary'"));
+
+function testBlankCards(editor){
+ let count=0;const assert=(v,m)=>{if(!v)throw Error(m);count++};
+ const save=new Uint8Array(3072),v=new DataView(save.buffer);
+ for(const [i,n,mode,len] of [[0,"BASLUS-99999",0x8427,3],[1,".",0x8427,0],[2,"..",0x8427,0],[3,"DATA",0x8497,4]]){
+  v.setUint16(i*512,mode,true);v.setUint32(i*512+4,len,true);save.set(Array.from(n,c=>c.charCodeAt(0)),i*512+64);
+ }save.set([9,8,7,6],2048);
+ for(const clusters of [8192,16384,32768,65536])for(const stride of [1024,1056]){
+  const blank=new Uint8Array(clusters*stride);blank.fill(255);
+  const ed=editor(blank);assert(ed.list().length===0,"blank card");
+  const next=ed.importPsu(save);assert(next.bytes.length===blank.length,"size preserved");
+  assert(editor(next.bytes).exportPsu("BASLUS-99999").slice(2048,2052).join()==="9,8,7,6","roundtrip");
+  assert(blank.every(x=>x===255),"original unchanged");
+ }
+ const damaged=new Uint8Array(8192*1024);damaged.fill(255);damaged[4096]=0;
+ let rejected=false;try{editor(damaged)}catch(e){rejected=e.message==="ps2_card_format"}assert(rejected,"partially erased card rejected");
+ return count;
+}
+assert.equal(testBlankCards(ps2Editor),33);
+
+function testCardDetails(editor){
+ let count=0;const ok=(value,what)=>{if(!value)throw Error(what);count++;};
+ const blank=new Uint8Array(8192*1056).fill(255),ed=editor(blank),initial=ed.space();
+ const icon=new Uint8Array(964);icon.set([80,83,50,68]);icon.set([71,114,97,110,32,84,117,114,105,115,109,111,32,52],192);
+ const save=new Uint8Array(1536+512+1024+512+1024),v=new DataView(save.buffer);
+ for(const [at,n,mode,len] of [[0,"BASCUS-97328",0x8427,4],[512,".",0x8427,0],[1024,"..",0x8427,0],[1536,"icon.sys",0x8497,icon.length],[3072,"DATA",0x8497,4]]){
+  v.setUint16(at,mode,true);v.setUint32(at+4,len,true);save.set(Array.from(n,c=>c.charCodeAt(0)),at+64);
+ }save.set([0,1,2,3,12,11,0xea,7],24);save.set(icon,2048);save.set([1,2,3,4],3584);
+ const next=editor(ed.importPsu(save).bytes),record=next.details()[0];
+ ok(record.id==="BASCUS-97328","id");ok(record.title==="Gran Turismo 4","native title");ok(record.modified==="2026-11-12","date");ok(record.bytes===4096,"allocated bytes");ok(record.files===2,"file count");ok(initial.free-next.space().free===5120,"capacity includes root expansion");ok(initial.total===next.space().total,"capacity stable");
+ const changed=save.slice();changed[2048]=0;changed[29]=13;const fallback=editor(editor(blank).importPsu(changed).bytes).details()[0];
+ ok(fallback.title===record.id,"title fallback");ok(fallback.modified==="","date fallback");
+ // Japanese icon.sys title ("テスト") encoded as Shift-JIS.
+ const japanese=save.slice();japanese.fill(0,2048+192,2048+260);japanese.set([0x83,0x65,0x83,0x58,0x83,0x67],2048+192);
+ ok(editor(editor(blank).importPsu(japanese).bytes).details()[0].title==="\u30c6\u30b9\u30c8","Shift-JIS title");
+ return count;
+}
+const ps2DetailsEditor=vm.runInNewContext(ps2EditorSource+'\nps2CardEditor',{TextDecoder});
+assert.equal(testCardDetails(ps2DetailsEditor),10);
+
+async function testPs2Batch(editor,batch){
+ let count=0;const ok=(v,m)=>{if(!v)throw Error(m);count++;};
+ const blank=new Uint8Array(8192*1056).fill(255);
+ function psu(n,byte){const b=new Uint8Array(3072),v=new DataView(b.buffer);for(const [i,name,mode,len] of [[0,n,0x8427,3],[1,'.',0x8427,0],[2,'..',0x8427,0],[3,'DATA',0x8497,1]]){v.setUint16(i*512,mode,true);v.setUint32(i*512+4,len,true);b.set(Array.from(name,c=>c.charCodeAt(0)),i*512+64);}b[2048]=byte;return {size:b.length,arrayBuffer:async()=>b.buffer};}
+ const a=psu("BASLUS-11111",19),b=psu("BASLUS-22222",37),progress=[];
+ const r=await batch(editor(blank),[a,b],(i,n)=>progress.push([i,n].join('/'))),check=editor(r.bytes);
+ ok(r.names.join()==="BASLUS-11111,BASLUS-22222","batch names");
+ ok(check.list().length===2,"single card");
+ ok(check.exportPsu(r.names[0])[2048]===19&&check.exportPsu(r.names[1])[2048]===37,"both payloads");
+ ok(progress.join()==="0/2,1/2","progress");
+ ok(blank.every(n=>n===255),"original unchanged");
+ let err;try{await batch(editor(blank),[a,a]);}catch(e){err=e.message;}ok(err==="ps2_save_exists","duplicate batch rejected");
+ err='';try{await batch(editor(blank),Array(17).fill(a));}catch(e){err=e.message;}ok(err==="ps2_save_format","limit");
+ err='';try{await batch(editor(blank),[a,{size:2,arrayBuffer:async()=>new Uint8Array([1,2]).buffer}]);}catch(e){err=e.message;}ok(err==="ps2_save_format","bad second save rejected");
+ ok(blank.every(n=>n===255),"failed batch preserved original");
+ return count;
+}
+const ps2Batch=vm.runInNewContext(ps2EditorSource+'\nps2ImportBatch');
+testPs2Batch(ps2Editor,ps2Batch).then(n=>assert.equal(n,9)).catch(error=>{console.error(error);process.exitCode=1;});
+
+assert.ok(script.includes('actions.append(button,manage)'));
+assert.ok(script.includes("blob.type.includes('zip')"));
+
+async function testFolderCards(api){
+ const {ps2FolderEditor,ps2PartsToPsu,ps2ImportBatch,ps2SaveCrc32,ps2ParseSaveEntries}=api;let count=0;const ok=(v,m)=>{if(!v)throw Error(m);count++;};
+ // Independent minimal ZIP fixture with one zero-byte marker.
+ const name="_pcsx2_superblock",n=name.length,zip=new Uint8Array(30+n+46+n+22),v=new DataView(zip.buffer),w16=(o,x)=>v.setUint16(o,x,true),w32=(o,x)=>v.setUint32(o,x,true),str=(o,s)=>zip.set(Array.from(s,c=>c.charCodeAt(0)),o);
+ w32(0,0x04034b50);w16(4,20);w16(6,0x800);w16(26,n);str(30,name);
+ const c=30+n;w32(c,0x02014b50);w16(c+4,20);w16(c+6,20);w16(c+8,0x800);w16(c+28,n);str(c+46,name);
+ const e=c+46+n;w32(e,0x06054b50);w16(e+8,1);w16(e+10,1);w32(e+12,46+n);w32(e+16,c);
+ const original=zip.slice(),ed=ps2FolderEditor(zip);ok(ed.list().length===0&&ed.space()===null,"empty folder");
+ function save(id,value){
+  const data=ps2PartsToPsu({name:Uint8Array.from(id,c=>c.charCodeAt(0)),mode:0x8427,files:[{name:Uint8Array.from([68,65,84,65]),mode:0x8497,data:new Uint8Array([value])}]});
+  new DataView(data.buffer).setUint32(1536+32,0x12345678,true);
+  return {size:data.length,arrayBuffer:async()=>data.buffer};
+ }
+ const a=save("BASLUS-12345",9),b=save("BASLUS-12346",8);
+ const r=await ps2ImportBatch(ed,[a,b],()=>{},true),reopen=ps2FolderEditor(r.bytes);
+ ok(reopen.list().length===2,"two saves");
+ ok(reopen.exportPsu("BASLUS-12345")[2048]===9,"first data");
+ ok(reopen.exportPsu("BASLUS-12346")[2048]===8,"second data");
+ ok(new DataView(reopen.exportPsu("BASLUS-12345").buffer).getUint32(1536+32,true)===0x12345678,"raw attributes");
+ ok(reopen.details().every(x=>x.files===1),"metadata hidden");
+ ok(zip.every((x,i)=>x===original[i]),"original preserved");
+ let error;try{reopen.importPsu(await a.arrayBuffer())}catch(e){error=e.message}ok(error==="ps2_save_exists","duplicate");
+ const corrupt=r.bytes.slice();corrupt[50]^=1;error='';try{ps2FolderEditor(corrupt)}catch(e){error=e.message}ok(error==="ps2_save_format","CRC rejects");
+ const unsafe=save("CON",7);error='';try{reopen.importPsu(await unsafe.arrayBuffer())}catch(e){error=e.message}ok(error==="ps2_save_format","reserved name rejects");
+ const utf8save=ps2PartsToPsu({name:new Uint8Array([66,65,83,76,85,83,45,85,84,70,56]),mode:0x8427,files:[{name:new Uint8Array([0xe3,0x83,0x86,0xe3,0x82,0xb9,0xe3,0x83,0x88]),mode:0x8497,data:new Uint8Array([42])}]});
+ const unicode=ps2FolderEditor(ps2FolderEditor(zip).importPsu(utf8save).bytes).exportPsu('BASLUS-UTF8');
+ ok(unicode.slice(1600,1609).join()==='227,131,134,227,130,185,227,131,136','UTF-8 preserved');
+ const legacy=utf8save.slice();legacy.fill(0,1600,1632);legacy.set([0x83,0x65,0x83,0x58,0x83,0x67],1600);
+ error='';try{ps2FolderEditor(zip).importPsu(legacy)}catch(e){error=e.message}ok(error==='ps2_filename_encoding','legacy non-UTF-8 rejected explicitly');
+ const long=utf8save.slice();long.fill(65,1600,1632);
+ error='';try{ps2FolderEditor(zip).importPsu(long)}catch(e){error=e.message}ok(error==='ps2_save_format','native unterminated filename rejected');
+ return count;
+}
+const ps2FolderApi=vm.runInNewContext(ps2EditorSource+'\n({ps2FolderEditor,ps2PartsToPsu,ps2ImportBatch,ps2SaveCrc32,ps2ParseSaveEntries})',{TextEncoder,TextDecoder});
+testFolderCards(ps2FolderApi).then(n=>assert.equal(n,13)).catch(error=>{console.error(error);process.exitCode=1;});
+
+function testNestedExport(api){
+ const {ps2FolderEditor,ps2BuildStoredZip,ps2CardEditor,ps2PrepareBlankCard,ps2PartsToPsu}=api;
+ let count=0;const ok=(x,m)=>{if(!x)throw Error(m);count++;};
+ const b=new Uint8Array(8192*1024).fill(255),marker=ps2PrepareBlankCard(b).slice(0,8192),id='BASLUS-NESTED';
+ const tree=new Map([['_pcsx2_superblock',{data:marker}], [id+'/SUB/',{data:new Uint8Array(0),directory:true}], [id+'/SUB/DATA',{data:new Uint8Array([9,7])}], ['BASLUS-OTHER/DATA',{data:new Uint8Array([1])}]]);
+ const folder=ps2FolderEditor(ps2BuildStoredZip(tree)),result=folder.exportSave(id),copy=ps2FolderEditor(result.bytes);
+ ok(result.extension==='.ps2.zip','nested ZIP');ok(copy.list().join()===id,'single save only');ok(copy.details()[0].bytes===2,'nested contents retained');ok(folder.list().length===2,'original preserved');
+ const simple=folder.exportSave('BASLUS-OTHER');ok(simple.extension==='.psu'&&simple.bytes[2048]===1,'flat PSU unchanged');
+ const ascii=s=>Uint8Array.from(s,c=>c.charCodeAt(0)),psu=ps2PartsToPsu({name:ascii(id),mode:0x8427,files:[{name:ascii('SUB'),mode:0x8497,data:new Uint8Array(1536)},{name:ascii('DATA'),mode:0x8497,data:new Uint8Array([42])}]});
+ const raw=ps2CardEditor(b).importPsu(psu).bytes,v=new DataView(raw.buffer),u32=o=>v.getUint32(o,true),p32=(o,x)=>v.setUint32(o,x,true),p16=(o,x)=>v.setUint16(o,x,true);
+ const offset=u32(52),fat=u32(u32(80)*1024)*1024,rootNext=u32(fat)&0x7fffffff,rootEntry=(offset+rootNext)*1024;
+ const saveCluster=u32(rootEntry+16),saveNext=u32(fat+saveCluster*4)&0x7fffffff,first=(offset+saveNext)*1024,second=first+512;
+ const subCluster=u32(first+16),subNext=u32(fat+subCluster*4)&0x7fffffff,sub=(offset+subCluster)*1024,sub2=(offset+subNext)*1024;
+ const child=raw.slice(second,second+512);p16(first,0x8427);p32(first+4,3);p16(second,0);
+ for(const [at,name] of [[sub,'.'],[sub+512,'..']]){p16(at,0x8427);raw.set(ascii(name),at+64);}
+ raw.set(child,sub2);
+ const rawEditor=ps2CardEditor(raw),rawResult=rawEditor.exportSave(id),rawFolder=ps2FolderEditor(rawResult.bytes);
+ ok(rawResult.extension==='.ps2.zip','raw nested ZIP');ok(rawFolder.list().join()===id,'raw single save');ok(rawFolder.details()[0].bytes===1,'raw nested data');ok(rawFolder.exportSave(id).bytes.length===rawResult.bytes.length,'roundtrip ZIP size');
+ return count;
+}
+const ps2NestedApi=vm.runInNewContext(ps2EditorSource+'\n({ps2FolderEditor,ps2BuildStoredZip,ps2CardEditor,ps2PrepareBlankCard,ps2PartsToPsu})',{TextEncoder,TextDecoder});
+assert.equal(testNestedExport(ps2NestedApi),9);
+
+async function testNestedImport(api){
+ const {ps2FolderEditor,ps2BuildStoredZip,ps2CardEditor,ps2PrepareBlankCard,ps2PartsToPsu,ps2ImportBatch}=api;
+ let count=0;const ok=(x,m)=>{if(!x)throw Error(m);count++;};
+ const blank=new Uint8Array(8192*1024).fill(255),marker=ps2PrepareBlankCard(blank).slice(0,8192),id='BASLUS-NESTED';
+ const empty=new Uint8Array(0),payload=new Uint8Array([23,45,67]);
+ const zip=ps2BuildStoredZip(new Map([['_pcsx2_superblock',{data:marker}],[id+'/SUB/EMPTY/',{data:empty,directory:true}],[id+'/SUB/DATA',{data:payload}]]));
+ const file={size:zip.length,arrayBuffer:async()=>zip.buffer};
+ const base=ps2PartsToPsu({name:new Uint8Array([66,65,83,69]),mode:0x8427,files:[{name:new Uint8Array([68,65,84,65]),mode:0x8497,data:new Uint8Array([88])}]});
+ const original=ps2CardEditor(blank).importPsu(base).bytes;
+ for(const folder of [false,true]){
+  const initial=folder?ps2FolderEditor(ps2BuildStoredZip(new Map([['_pcsx2_superblock',{data:marker}],['BASE/DATA',{data:new Uint8Array([88])}]]))):ps2CardEditor(original);
+  const result=await ps2ImportBatch(initial,[file],()=>{},folder);
+  const reopened=folder?ps2FolderEditor(result.bytes):ps2CardEditor(result.bytes);
+  ok(reopened.list().includes('BASE')&&reopened.list().includes(id),'existing save preserved');
+  const exported=ps2FolderEditor(reopened.exportSave(id).bytes).readTree(id);
+  const sub=exported.children[0],child=sub.children.find(x=>x.data),emptyDir=sub.children.find(x=>x.children);
+  ok(child.data.join()===payload.join(),'nested payload');
+  ok(emptyDir.children.length===0,'empty directory');
+  ok(reopened.exportPsu('BASE')[2048]===88,'prior save intact');
+  let err;try{await ps2ImportBatch(reopened,[file],()=>{},folder)}catch(e){err=e.message}
+  ok(err==='ps2_save_exists','duplicate rejected');
+ }
+ return count;
+}
+const ps2NestedImportApi=vm.runInNewContext(ps2EditorSource+'\n({ps2FolderEditor,ps2BuildStoredZip,ps2CardEditor,ps2PrepareBlankCard,ps2PartsToPsu,ps2ImportBatch})',{TextEncoder,TextDecoder});
+testNestedImport(ps2NestedImportApi).then(n=>assert.equal(n,10)).catch(error=>{console.error(error);process.exitCode=1;});

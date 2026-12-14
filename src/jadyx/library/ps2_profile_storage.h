@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 #include "jadyx/library/ps2_performance_defaults.h"
-#include "jadyx/storage/atomic_file.h"
 #include "jadyx/settings/uwp_system_settings.h"
+#include "jadyx/storage/atomic_file.h"
 #include <openssl/sha.h>
 #include <winrt/Windows.Storage.h>
 #include <filesystem>
@@ -40,8 +40,12 @@ inline Ps2GraphicsSettings ReadPs2Settings(const std::filesystem::path& path) {
     if (!in) throw std::runtime_error("PS2 profile open failed");
     std::string bytes;
     char buffer[4096];
-    while (in.read(buffer, sizeof(buffer)) || in.gcount() != 0)
-        bytes.append(buffer, static_cast<std::size_t>(in.gcount()));
+    constexpr std::size_t MaxProfileBytes=2u*1024u*1024u;
+    while (in.read(buffer, sizeof(buffer)) || in.gcount() != 0) {
+        const auto count=static_cast<std::size_t>(in.gcount());
+        if(count>MaxProfileBytes-bytes.size()) throw std::runtime_error("PS2 profile exceeds size limit");
+        bytes.append(buffer,count);
+    }
     if (in.bad() || !in.eof()) throw std::runtime_error("PS2 profile read failed");
     return ParsePs2Graphics(bytes);
 }
@@ -49,8 +53,7 @@ inline std::filesystem::path Ps2SessionSettingsPath() { return Ps2LocalRoot() / 
 inline bool PreparePs2SessionSettings(std::string_view path, bool& resume) {
     auto effective = MergePs2Settings(ReadPs2Settings(Ps2GlobalSettingsPath()),ReadPs2Settings(Ps2GameSettingsPath(path)));
     const auto preferences = LoadSystemSettings();
-    ApplyPs2PerformanceDefaults(effective, preferences.show_performance_stats,
-                                OverlayMask(preferences.stats));
+    ApplyPs2PerformanceDefaults(effective, preferences.show_performance_stats, OverlayMask(preferences.stats));
     resume = false;
     for (std::size_t k=0; k<Ps2Rows.size(); ++k)
         if (Ps2Rows[k].page == Ps2Page::Saves && std::string_view(Ps2Rows[k].key) == "ResumeOnBoot")

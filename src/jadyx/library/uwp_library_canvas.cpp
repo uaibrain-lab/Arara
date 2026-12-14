@@ -3124,6 +3124,129 @@ private:
         return tween.Value(now);
     }
     /// The game's options, and the option page open over them.
+    void DrawPs2BindingDiagram(const Ps2Row* selected, std::wstring_view assigned, bool pt) {
+        Round(80,300,500,274,16,Palette::Row);
+        std::string_view key=selected ? selected->key : "";
+        const auto prefix=key.find("Bind_");
+        key=selected && selected->type==Ps2Value::Binding && prefix!=std::string_view::npos ?
+            key.substr(prefix+5) : std::string_view{};
+        const auto active=[&](std::string_view part){return key==part;};
+        if (!ps2_pad_outline) {
+            ComPtr<ID2D1Factory> factory;
+            target->GetFactory(&factory);
+            ComPtr<ID2D1PathGeometry> geometry;
+            ComPtr<ID2D1GeometrySink> sink;
+            winrt::check_hresult(factory->CreatePathGeometry(&geometry));
+            winrt::check_hresult(geometry->Open(&sink));
+            sink->BeginFigure(D2D1::Point2F(330,345),D2D1_FIGURE_BEGIN_FILLED);
+            const auto curve=[&](float x1,float y1,float x2,float y2,float x3,float y3) {
+                sink->AddBezier(D2D1::BezierSegment(D2D1::Point2F(x1,y1),D2D1::Point2F(x2,y2),D2D1::Point2F(x3,y3)));
+            };
+            curve(290,345,275,338,250,338);
+            curve(208,330,177,330,156,350);
+            curve(136,372,126,437,128,475);
+            curve(129,507,151,519,169,500);
+            curve(192,474,202,450,222,451);
+            curve(239,483,280,484,297,455);
+            curve(305,441,355,441,363,455);
+            curve(380,484,421,483,438,451);
+            curve(458,450,468,474,491,500);
+            curve(509,519,531,507,532,475);
+            curve(534,437,524,372,504,350);
+            curve(483,330,452,330,410,338);
+            curve(385,338,370,345,330,345);
+            sink->EndFigure(D2D1_FIGURE_END_CLOSED);
+            winrt::check_hresult(sink->Close());
+            ps2_pad_outline=std::move(geometry);
+        }
+        const auto pill=[&](float x,float y,float w,float h,const wchar_t* label,std::string_view id) {
+            const bool lit=active(id);
+            Round(x,y+3,w,h,7,0x101218);
+            Round(x,y,w,h,7,lit?Palette::Accent:0x454951);
+            Outline(x+.5f,y+.5f,w-1,h-1,6.5f,lit?Palette::Text:0x777e89,lit?.9f:.45f);
+            Text(label,x,y,13,lit?Palette::OnAccent:Palette::Text,w,h,true,false,true);
+        };
+        // Soft grounding shadow, drawn once per frame with the shared brush.
+        brush->SetColor(D2D1::ColorF(0x000000,.20f));
+        target->FillEllipse(D2D1::Ellipse(D2D1::Point2F(330,501),197,12),brush.Get());
+        pill(158,304,98,23,L"L2","L2"); pill(404,304,98,23,L"R2","R2");
+        if (!ps2_pad_shading) {
+            const D2D1_GRADIENT_STOP stops[]={
+                {0,D2D1::ColorF(0x69707a)},{.13f,D2D1::ColorF(0x494e57)},
+                {.42f,D2D1::ColorF(0x30343b)},{.82f,D2D1::ColorF(0x202329)},
+                {1,D2D1::ColorF(0x13161b)}};
+            ComPtr<ID2D1GradientStopCollection> collection;
+            if (SUCCEEDED(target->CreateGradientStopCollection(stops,5,&collection)))
+                target->CreateLinearGradientBrush(D2D1::LinearGradientBrushProperties({180,340},{310,510}),collection.Get(),&ps2_pad_shading);
+        }
+        if (ps2_pad_shading)
+            target->FillGeometry(ps2_pad_outline.Get(),ps2_pad_shading.Get());
+        else {
+            brush->SetColor(D2D1::ColorF(0x343943)); target->FillGeometry(ps2_pad_outline.Get(),brush.Get());
+        }
+        brush->SetColor(D2D1::ColorF(0x79808a,.7f));
+        target->DrawGeometry(ps2_pad_outline.Get(),brush.Get(),1.5f);
+        // Draw bumpers above the shell so their independent highlights are never obscured.
+        pill(148,328,112,20,L"L1","L1"); pill(400,328,112,20,L"R1","R1");
+        const auto disc=[&](float x,float y,float r,unsigned fill,unsigned edge) {
+            const auto shape=D2D1::Ellipse(D2D1::Point2F(x,y),r,r);
+            brush->SetColor(D2D1::ColorF(fill)); target->FillEllipse(shape,brush.Get());
+            brush->SetColor(D2D1::ColorF(edge)); target->DrawEllipse(shape,brush.Get(),1.1f);
+        };
+        // Recessed wells and raised caps, using the same highlight for every physical part.
+        disc(218,383,37,0x242830,0x505660);
+        disc(440,385,38,0x272b32,0x515762);
+        const auto button=[&](float x,float y,const wchar_t* label,std::string_view id,unsigned ink) {
+            const bool lit=active(id);
+            disc(x,y+1,14,0x111419,lit?Palette::Accent:0x414750);
+            if(lit) disc(x,y,15,Palette::Accent,Palette::Text);
+            disc(x,y-1,11.5f,lit?Palette::Accent:0x292d34,lit?Palette::Text:0x656b74);
+            if(!lit) {
+                brush->SetColor(D2D1::ColorF(0xaab0b9,.20f));
+                target->FillEllipse(D2D1::Ellipse(D2D1::Point2F(x,y-6),7,2),brush.Get());
+            }
+            Text(label,x-12,y-12,17,lit?Palette::OnAccent:ink,24,24,true,false,true);
+        };
+        button(440,409,L"×","Cross",0x8ca5f1); button(466,383,L"○","Circle",0xe49499);
+        button(414,383,L"□","Square",0xd3a2d9); button(440,362,L"△","Triangle",0x9bd1bd);
+        // Individual D-pad arms, not a single highlighted cross.
+        const auto arm=[&](float x,float y,float w,float h,const wchar_t* label,std::string_view id) {
+            const bool lit=active(id);
+            Round(x,y,w,h,4,lit?Palette::Accent:0x181b21);
+            Text(label,x,y,13,lit?Palette::OnAccent:Palette::TextHint,w,h,true,false,true);
+        };
+        // DualShock-style separate directional caps with a visible gap.
+        arm(208,352,20,24,L"↑","Up"); arm(208,390,20,24,L"↓","Down");
+        arm(187,373,24,20,L"←","Left"); arm(225,373,24,20,L"→","Right");
+        pill(287,376,37,19,L"−","Select"); pill(336,376,37,19,L"+","Start");
+        const auto stick=[&](float x,float y,bool left) {
+            const auto press=left?"L3":"R3";
+            const bool lit=active(press);
+            disc(x,y+2,34,0x101318,0x535963);
+            disc(x,y-1,29,0x252930,0x16191e);
+            disc(x,y-3,25,lit?Palette::Accent:0x424751,lit?Palette::Text:0x727987);
+            disc(x,y-3,20,lit?Palette::Accent:0x282c33,lit?Palette::Text:0x606670);
+            if(!lit) {
+                brush->SetColor(D2D1::ColorF(0xaab0b9,.13f));
+                target->FillEllipse(D2D1::Ellipse(D2D1::Point2F(x,y-13),12,3),brush.Get());
+            }
+            Text(left?L"L3":L"R3",x-18,y-10,12,lit?Palette::OnAccent:Palette::TextHint,36,20,true,false,true);
+            constexpr std::array<std::string_view,4> left_ids{"LUp","LDown","LLeft","LRight"},right_ids{"RUp","RDown","RLeft","RRight"};
+            constexpr std::array<const wchar_t*,4> arrows{L"↑",L"↓",L"←",L"→"};
+            constexpr std::array<D2D1_POINT_2F,4> offsets{{{0,-34},{0,34},{-34,0},{34,0}}};
+            for(std::size_t i=0;i<4;++i) if(active((left?left_ids:right_ids)[i])) {
+                const float ax=x+offsets[i].x,ay=y+offsets[i].y;
+                disc(ax,ay,12,Palette::Accent,Palette::Text);
+                Text(arrows[i],ax-12,ay-12,16,Palette::OnAccent,24,24,true,false,true);
+            }
+        };
+        stick(264,432,true); stick(396,432,false);
+        Round(94,521,472,43,10,Palette::Canvas);
+        if(!key.empty() && selected) {
+            Type(pt?selected->pt:selected->en,TypeRole::LabelLarge,106,530,228,Palette::Text);
+            Type(assigned,TypeRole::LabelLarge,342,530,210,Palette::Accent,1,TextAlign::Trailing);
+        }
+    }
     void DrawGameOptions(const GameOptionsView& view) {
         hits.clear();
         manager_targets = (view.page.page == GameOption::Cheats && view.cheats) ||
@@ -3270,44 +3393,86 @@ private:
                 row(3, pt ? L"Reutilizar leitura da GPU" : L"Stale readback", toggle(3));
                 Prompt(PromptKey(Navigation::Play).letters, Palette::Text, Tr(T::Change), 80, 542);
             } else if (const auto page = Ps2OptionPage(option)) {
-                const auto tag = I18n::CurrentUiLanguage().tag;
-                const bool pt = tag.starts_with(L"pt"), es = tag.starts_with(L"es");
+                const bool pt = I18n::CurrentUiLanguage().tag.starts_with(L"pt");
                 const auto& settings = view.page.ps2_graphics;
                 Card(56, 214, 1168, 392, 24);
                 Icon(GameOptionIcon(option), 80, 234, Palette::Text);
                 constexpr std::array en_titles{L"Graphics", L"Audio", L"Controls", L"System", L"Saves"};
                 constexpr std::array pt_titles{L"Gráficos", L"Áudio", L"Controles", L"Sistema", L"Saves"};
                 const auto n = static_cast<std::size_t>(*page);
-                constexpr std::array es_titles{L"Gráficos", L"Audio", L"Controles", L"Sistema", L"Guardados"};
-                Type(pt ? pt_titles[n] : es ? es_titles[n] : en_titles[n], TypeRole::HeadlineMedium, 132, 232, 1056, Palette::Text);
-                const auto scope = view.page.ps2_per_game ? (pt ? L"PS2 · este jogo · Y/R: global" : L"PS2 · this game · Y/R: global") :
-                    (pt ? L"PS2 · global · Y/R: este jogo" : L"PS2 · global · Y/R: this game");
-                const auto count = Ps2RowCount(*page, view.page.ps2_pad_port, view.page.ps2_macro_bank, view.page.ps2_system_bank);
+                Type(pt ? pt_titles[n] : en_titles[n], TypeRole::HeadlineMedium, 132, 232, 1056, Palette::Text);
+                const auto scope = view.page.ps2_per_game ? (pt ? L"Este jogo" : L"This game") :
+                    (pt ? L"Global" : L"Global");
+                const auto count = Ps2RowCount(*page, view.page.ps2_pad_port, view.page.ps2_macro_bank, view.page.ps2_system_bank,&view.page.ps2_usb_bindings,view.page.ps2_graphics_bank);
                 std::wstring scope_label = view.page.ps2_settings_loaded ?
-                    std::wstring{scope} + L"  ·  " + std::to_wstring(view.page.ps2_graphics_row + 1) + L"/" + std::to_wstring(count) :
-                    (pt ? L"Falha ao ler perfil · Y/R: tentar novamente" : L"Profile read failed · Y/R: retry");
+                    std::wstring{scope} :
+                    (pt ? L"Falha ao ler perfil" : L"Profile read failed");
+                std::wstring subgroup;
+                if (*page == Ps2Page::Graphics) {
+                    constexpr std::array en{L"Display",L"Image quality",L"Performance",L"On-screen display",L"Textures and captures",L"Advanced"};
+                    constexpr std::array br{L"Tela e resolução",L"Qualidade de imagem",L"Desempenho",L"Indicadores na tela",L"Texturas e capturas",L"Avançado"};
+                    subgroup=(pt ? br : en)[view.page.ps2_graphics_bank];
+                }
                 if (*page == Ps2Page::Controls) {
                     constexpr std::array ports{L"1A",L"2A",L"1B",L"1C",L"1D",L"2B",L"2C",L"2D"};
-                    scope_label += L"  ·  LT/RT: ";
-                    scope_label += ports[view.page.ps2_pad_port-1];
+                    subgroup=std::wstring(pt?L"Controle ":L"Controller ")+ports[view.page.ps2_pad_port-1];
+                    if(view.page.ps2_macro_bank) subgroup+=L" · Macro "+std::to_wstring(view.page.ps2_macro_bank);
                 }
                 if (*page == Ps2Page::System) {
-                    constexpr std::array en{L"Emulation",L"Network and HDD",L"USB",L"Hotkeys",L"RetroAchievements"};
-                    constexpr std::array br{L"Emulação",L"Rede e HDD",L"USB",L"Atalhos",L"RetroAchievements"};
-                    scope_label += L"  ·  LT/RT: ";
-                    scope_label += (pt ? br : en)[view.page.ps2_system_bank];
+                    constexpr std::array en{L"Emulation",L"Network and HDD",L"USB",L"Hotkeys",L"USB bindings"};
+                    constexpr std::array br{L"Emulação",L"Rede e HDD",L"USB",L"Atalhos",L"Controles USB"};
+                    subgroup=(pt ? br : en)[view.page.ps2_system_bank];
                 }
                 if (view.page.ps2_storage_busy) scope_label = pt ? L"Criando armazenamento..." : L"Creating storage...";
-                Type(scope_label, TypeRole::Label, 80, 272, 1120, Palette::TextHint);
+                Type(scope_label,TypeRole::Label,80,272,260,Palette::TextHint);
+                if(!subgroup.empty()) Type(subgroup,TypeRole::LabelLarge,350,268,600,Palette::Text,1,TextAlign::Center);
+                const std::wstring position=std::to_wstring(count?std::min(view.page.ps2_graphics_row+1,count):0)+L" / "+std::to_wstring(count);
+                Type(position,TypeRole::Label,960,272,240,Palette::TextHint,1,TextAlign::Trailing);
+                if(count==0 && *page==Ps2Page::System && view.page.ps2_system_bank==4)
+                    Type(pt?L"Selecione um periférico USB com controles configuráveis":L"Select a USB peripheral with configurable controls",TypeRole::BodyLarge,100,330,1080,Palette::TextHint);
+                const bool diagram=*page==Ps2Page::Controls && view.page.ps2_macro_bank==0;
+                if(diagram) {
+                    const Ps2Row* selected=nullptr;
+                    std::wstring binding;
+                    if(view.page.ps2_graphics_row<count) {
+                        const auto k=Ps2RowIndex(*page,view.page.ps2_graphics_row,view.page.ps2_pad_port,view.page.ps2_macro_bank,view.page.ps2_system_bank,&view.page.ps2_usb_bindings,view.page.ps2_graphics_bank);
+                        if(k<Ps2Rows.size()) {
+                            selected=&Ps2Rows[k];
+                            const int v=settings.values[k];
+                            binding=!view.page.ps2_settings_loaded?L"—":v<0?
+                                (view.page.ps2_per_game?(pt?L"Seguir global":L"Follow global"):(pt?L"Seguir padrão":L"Follow default")):
+                                Ps2SettingLabel(k,v,pt);
+                        }
+                    }
+                    DrawPs2BindingDiagram(selected,binding,pt);
+                }
+                const float rx=diagram?600.0f:80.0f, rw=diagram?600.0f:1120.0f;
+                const float label_width=diagram?330.0f:720.0f, value_x=diagram?958.0f:840.0f, value_width=diagram?220.0f:336.0f;
                 constexpr std::size_t visible = 5;
-                const auto first = view.page.ps2_graphics_row >= visible ? view.page.ps2_graphics_row-visible+1 : 0;
+                const auto focus=count?std::min(view.page.ps2_graphics_row,count-1):0;
+                const auto first=std::min(focus>visible/2?focus-visible/2:0,count>visible?count-visible:0);
+                if(count) {
+                    const auto selected_key=Ps2RowIndex(*page,focus,view.page.ps2_pad_port,view.page.ps2_macro_bank,view.page.ps2_system_bank,&view.page.ps2_usb_bindings,view.page.ps2_graphics_bank);
+                    if(selected_key!=ps2_focus_key) {
+                        ps2_focus_key=selected_key;
+                        ps2_focus_in.Snap(.65f);
+                        ps2_focus_in.Set(1,now);
+                    }
+                }
+                const float focus_alpha=ps2_focus_in.Value(now);
                 for (std::size_t index = first; index < count && index < first+visible; ++index) {
-                    const auto k = Ps2RowIndex(*page, index, view.page.ps2_pad_port, view.page.ps2_macro_bank, view.page.ps2_system_bank);
+                    const auto k = Ps2RowIndex(*page, index, view.page.ps2_pad_port, view.page.ps2_macro_bank, view.page.ps2_system_bank,&view.page.ps2_usb_bindings,view.page.ps2_graphics_bank);
+                    if(k>=Ps2Rows.size()) continue;
                     const auto& row = Ps2Rows[k];
                     const float y = 300 + static_cast<float>(index-first) * 56;
-                    const bool active = index == view.page.ps2_graphics_row;
-                    Round(80, y, 1120, 48, 12, active ? Palette::RowActive : Palette::Surface);
-                    Type(pt ? row.pt : row.en, TypeRole::BodyLarge, 100, y + 10, 720, Palette::Text);
+                    const bool active = index == focus;
+                    if(active) FocusGlow(rx,y,rw,48,12,focus_alpha);
+                    Round(rx,y,rw,48,12,active?Palette::RowActive:Palette::Canvas,active?0.95f:0.48f);
+                    Outline(rx+.5f,y+.5f,rw-1,47,11.5f,0xffffff,active?0.15f:0.04f);
+                    if(active) Round(rx+3,y+10,3,28,1.5f,Palette::Accent);
+                    if(row.type==Ps2Value::UsbBinding)
+                        Type(view.page.ps2_usb_bindings.at(k).label,TypeRole::BodyLarge,rx+20,y+10,label_width,Palette::Text);
+                    else Type(pt ? row.pt : row.en,TypeRole::BodyLarge,rx+20,y+10,label_width,Palette::Text);
                     auto value = Ps2SettingLabel(k, settings.values[k], pt);
                     if (view.page.ps2_per_game && settings.values[k] == -1 && row.type != Ps2Value::File)
                         value = pt ? L"Seguir global" : L"Follow global";
@@ -3323,6 +3488,14 @@ private:
                             (pt ? L"Importar pelo Portal" : L"Import via Portal")) :
                             view.page.ps2_per_game ? (pt ? L"Seguir global" : L"Follow global") : (pt ? L"Manter atual" : L"Keep current");
                     }
+                    if(row.type==Ps2Value::AudioEndpoint)
+                        value=Ps2AudioEndpointLabel(settings,view.page.ps2_global_graphics,view.page.ps2_per_game,view.page.ps2_audio_catalogue,k,pt);
+                    if(row.type==Ps2Value::UsbBinding)
+                        value=Ps2UsbBindingLabel(settings,view.page.ps2_global_graphics,view.page.ps2_per_game,view.page.ps2_usb_bindings,k,pt);
+                    if(row.type==Ps2Value::UsbEndpoint)
+                        value=Ps2UsbEndpointLabel(settings,view.page.ps2_global_graphics,view.page.ps2_per_game,view.page.ps2_usb_endpoints,k,pt);
+                    if (row.type == Ps2Value::UsbSubtype)
+                        value = Ps2UsbSubtypeLabel(settings,view.page.ps2_global_graphics,view.page.ps2_per_game,view.page.ps2_usb_catalogue,k,pt);
                     if (row.type == Ps2Value::MacroBank) value = Ps2SettingLabel(k, static_cast<int>(view.page.ps2_macro_bank), pt);
                     else if (row.type == Ps2Value::CreateCard) value = Ps2SettingLabel(k, static_cast<int>(view.page.ps2_card_create_type), pt);
                     else if (row.type == Ps2Value::CreateHdd) value = Ps2SettingLabel(k, static_cast<int>(view.page.ps2_hdd_create_type), pt);
@@ -3334,15 +3507,22 @@ private:
                         }
                     }
                     else if (!view.page.ps2_settings_loaded) value = L"—";
-                    Type(value, TypeRole::BodyLarge, 840, y + 10, 336,
-                         Palette::Text, 1, TextAlign::Center);
-                    AddHit(80, y, 1120, 48, LibraryHit::ManagerRow, index);
+                    if(row.type==Ps2Value::Toggle && view.page.ps2_settings_loaded && settings.values[k]>=0) {
+                        Type(value,TypeRole::LabelLarge,value_x,y+13,value_width-74,Palette::TextSecondary,1,TextAlign::Trailing);
+                        Switch(1124,y+10,settings.values[k]!=0,active);
+                    } else Type(value,TypeRole::BodyLarge,value_x,y+10,value_width,
+                         Palette::Text,1,TextAlign::Trailing);
+                    AddHit(rx,y,rw,48,LibraryHit::ManagerRow,index);
                 }
-                const auto selected_index = Ps2RowIndex(*page, view.page.ps2_graphics_row, view.page.ps2_pad_port, view.page.ps2_macro_bank, view.page.ps2_system_bank);
-                const auto selected_type = selected_index < Ps2Rows.size() ? Ps2Rows[selected_index].type : Ps2Value::Toggle;
-                const bool storage_action = selected_type == Ps2Value::CreateCard || selected_type == Ps2Value::CreateHdd || selected_type == Ps2Value::BackupCard;
-                Prompt(PromptKey(Navigation::Play).letters, Palette::Text, storage_action ? (pt ? L"Executar" : es ? L"Ejecutar" : L"Run") : Tr(T::Change), 80, 590);
-                Type(storage_action ? (pt ? L"←/→: escolher" : es ? L"←/→: elegir" : L"←/→: select") : (pt ? L"←/→: alterar" : es ? L"←/→: cambiar" : L"←/→: change"), TypeRole::Label, 600, 590, 600, Palette::TextHint);
+                if(count>visible) ScrollIndicator(1208,300,272,first,visible,count);
+                if(*page==Ps2Page::Graphics && count) {
+                    const auto selected_row=Ps2RowIndex(*page,focus,view.page.ps2_pad_port,view.page.ps2_macro_bank,view.page.ps2_system_bank,&view.page.ps2_usb_bindings,view.page.ps2_graphics_bank);
+                    if(selected_row<Ps2Rows.size()) {
+                        const auto hint=Ps2GraphicsHint(Ps2Rows[selected_row].key,pt);
+                        if(!hint.empty()) Type(hint,TypeRole::Label,100,580,1080,Palette::TextHint);
+                    }
+                }
+                // Keep action hints in the shared footer, not inside the settings card.
             } else if (option == GameOption::Favorite) {
                 const auto& source = game.source_name;
                 const std::wstring body = game.developer + (source.empty() ? L"" : L" · " + source);
@@ -3450,9 +3630,7 @@ private:
             if (const auto page = Ps2OptionPage(options[i])) {
                 constexpr std::array en{L"Graphics", L"Audio", L"Controls", L"System", L"Saves"};
                 constexpr std::array pt{L"Gráficos", L"Áudio", L"Controles", L"Sistema", L"Saves"};
-                constexpr std::array es{L"Gráficos", L"Audio", L"Controles", L"Sistema", L"Guardados"};
-                const auto tag = I18n::CurrentUiLanguage().tag;
-                tab_label = (tag.starts_with(L"pt") ? pt : tag.starts_with(L"es") ? es : en)[static_cast<std::size_t>(*page)];
+                tab_label = I18n::CurrentUiLanguage().tag.starts_with(L"pt") ? pt[static_cast<std::size_t>(*page)] : en[static_cast<std::size_t>(*page)];
             }
             Type(tab_label, TypeRole::LabelLarge, left + 6, sections + 12,
                 tab_width - 16, active && (view.page.focus == GameOptionsFocus::Sections) ? Palette::OnAccent :
@@ -3465,7 +3643,18 @@ private:
                  1168, Palette::Warning);
         // The panes that act in place have no prompts of their own; on the manager's tabs (a
         // pointer put the focus there), the bar's prompts speak over the pane's.
-        if (view.page.focus != GameOptionsFocus::Content || !view.page.page) {
+        if(view.page.focus==GameOptionsFocus::Content && view.page.ps2 && Ps2OptionPage(options[view.page.selected])) {
+            const bool pt=I18n::CurrentUiLanguage().tag.starts_with(L"pt");
+            const auto current_page=*Ps2OptionPage(options[view.page.selected]);
+            Round(0,G::FooterLine+1,1280,720-G::FooterLine-1,0,Palette::Canvas);
+            float next=56;
+            next+=ControlPrompt(Navigation::Play,Tr(T::Change),next,footer);
+            next+=Prompt(L"←/→",Palette::Text,pt?L"Ajustar":L"Adjust",next,footer);
+            if(current_page==Ps2Page::Graphics || current_page==Ps2Page::Controls || current_page==Ps2Page::System)
+                next+=internal_prompt(pt?L"Seção":L"Section",next);
+            ControlPrompt(Navigation::Refresh,view.page.ps2_settings_loaded?(pt?L"Perfil":L"Profile"):(pt?L"Tentar novamente":L"Retry"),next,footer);
+            back_prompt(Tr(T::Back));
+        } else if (view.page.focus != GameOptionsFocus::Content || !view.page.page) {
             Round(0, G::FooterLine + 1, 1280, 720 - G::FooterLine - 1, 0, Palette::Canvas);
             float next = 56;
             next += view.page.focus == GameOptionsFocus::ManagerTabs ? internal_prompt(Tr(T::Category), next) :
@@ -3475,6 +3664,44 @@ private:
             back_prompt(Tr(T::Back));
         }
 
+        if(view.page.ps2_binding_picker && *view.page.ps2_binding_picker<Ps2Rows.size()) {
+            hits.clear();
+            const auto index=*view.page.ps2_binding_picker;
+            const bool pt=I18n::CurrentUiLanguage().tag.starts_with(L"pt");
+            const auto& setting=Ps2Rows[index];
+            Round(0,0,1280,720,0,Palette::Canvas,.92f);
+            Card(210,42,860,636,24);
+            Type(pt?L"Escolher botão do Xbox":L"Choose Xbox button",TypeRole::HeadlineLarge,250,66,780,Palette::Text);
+            const auto phase=view.page.ps2_binding_capture;
+            const wchar_t* capture_hint=phase==1?(pt?L"Solte todos os botões":L"Release all buttons"):
+                phase==2?(pt?L"Pressione o botão desejado":L"Press the desired input"):
+                phase==3?(pt?L"Solte o botão":L"Release the input"):
+                phase==4?(pt?L"Solte os botões":L"Release the inputs"):nullptr;
+            Type(capture_hint?capture_hint:(pt?setting.pt:setting.en),TypeRole::BodyLarge,250,116,780,
+                phase?Palette::Accent:Palette::TextSecondary);
+            constexpr float cell_w=183,cell_h=54,gap=10;
+            for(int cell=0;cell<26;++cell) {
+                const int value=cell-1;
+                const float x=250+float(cell%4)*(cell_w+gap),y=162+float(cell/4)*(cell_h+gap);
+                const bool active=value==view.page.ps2_binding_choice;
+                const bool saved=value==view.page.ps2_graphics.values[index];
+                if(active) FocusGlow(x,y,cell_w,cell_h,12,1);
+                Round(x,y,cell_w,cell_h,12,active?Palette::RowActive:Palette::Row);
+                if(active) Outline(x+.5f,y+.5f,cell_w-1,cell_h-1,11.5f,Palette::Accent,1,2);
+                const auto name=value<0?
+                    std::wstring(view.page.ps2_per_game?(pt?L"Seguir global":L"Follow global"):(pt?L"Padrão":L"Default")):
+                    Ps2SettingLabel(index,value,pt);
+                Type(name,TypeRole::LabelLarge,x+6,y+12,cell_w-12,active?Palette::Text:Palette::TextSecondary,1,TextAlign::Center);
+                if(saved) Round(x+cell_w/2-12,y+cell_h-8,24,3,1.5f,Palette::Accent);
+            }
+            if(!view.notice.empty()) Type(I18n::Format(view.notice,{PromptKey(Navigation::Play).letters}),
+                TypeRole::Label,250,606,780,Palette::Warning);
+            if(!phase) {
+                ControlPrompt(Navigation::Play,Tr(T::Select),250,638);
+                ControlPrompt(Navigation::AddFolder,pt?L"Capturar botão":L"Capture input",470,638);
+                ControlPrompt(Navigation::Back,Tr(T::Back),850,638);
+            }
+        }
     }
     /// A picture file in memory (PNG, JPEG...) decoded to side x side; null when it is not one.
     ComPtr<ID2D1Bitmap1> DecodeSquare(const void* data, std::size_t size, UINT side) {

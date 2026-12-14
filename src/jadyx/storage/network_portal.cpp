@@ -30,6 +30,7 @@
 #include <winrt/Windows.Storage.h>
 #include "jadyx/storage/ps2_import.h"
 #include "jadyx/storage/ps2_card_export.h"
+#include "jadyx/library/save_transfer.h"
 
 namespace Jadyx {
 namespace {
@@ -37,6 +38,87 @@ using Clock = std::chrono::steady_clock;
 using Json = nlohmann::json;
 /// The largest save archive a game's Save tab takes (SaveMaxImportBytes in save_transfer.h).
 constexpr std::uint64_t SaveUploadLimit = 1ull << 30;
+
+// Lock every source file against writes/deletion throughout ZIP creation, and
+// reject reparse points and any change to the directory tree during the export.
+std::string ExportPs2FolderBackup(const std::filesystem::path& root,std::string& zip){
+    namespace fs=std::filesystem;
+    struct Handles{
+        std::vector<HANDLE> items;
+        ~Handles(){for(auto h:items)CloseHandle(h);}
+        bool Lock(const fs::path& path,bool directory,std::uint64_t& bytes){
+            HANDLE h=CreateFileFromAppW(path.c_str(),GENERIC_READ,FILE_SHARE_READ,nullptr,OPEN_EXISTING,
+                FILE_FLAG_OPEN_REPARSE_POINT|(directory?FILE_FLAG_BACKUP_SEMANTICS:0),nullptr);
+            if(h==INVALID_HANDLE_VALUE)return false;
+            FILE_STANDARD_INFO info{};FILE_BASIC_INFO basic{};
+            if(!GetFileInformationByHandleEx(h,FileStandardInfo,&info,sizeof(info))||
+               !GetFileInformationByHandleEx(h,FileBasicInfo,&basic,sizeof(basic))||
+               bool(info.Directory)!=directory||(basic.FileAttributes&FILE_ATTRIBUTE_REPARSE_POINT)||
+               info.EndOfFile.QuadPart<0){CloseHandle(h);return false;}
+            try{items.push_back(h);}catch(...){CloseHandle(h);throw;}
+            bytes=directory?0:static_cast<std::uint64_t>(info.EndOfFile.QuadPart);return true;
+        }
+    } locks;
+    std::uint64_t unused=0;
+    if(!locks.Lock(root,true,unused))return "busy";
+    using Tree=std::map<std::wstring,std::pair<bool,std::uint64_t>>;
+    const auto scan=[&](Tree& tree,bool lock)->std::string{
+        std::error_code ec;std::uint64_t total=0;
+        fs::recursive_directory_iterator it(root,ec),end;
+        if(ec)return "disk";
+        for(;it!=end;it.increment(ec)){
+            if(ec)return "disk";
+            const auto relative=it->path().lexically_relative(root);
+            const auto encoded=relative.generic_u8string();
+            const std::string name(encoded.begin(),encoded.end());
+            if(tree.size()>=4096||!Ps2FolderPath(name))return "save_limit";
+            const auto attr=Ps2FileAttributes(it->path());
+            if(attr==INVALID_FILE_ATTRIBUTES||(attr&FILE_ATTRIBUTE_REPARSE_POINT))return "file";
+            const bool directory=(attr&FILE_ATTRIBUTE_DIRECTORY)!=0;
+            std::uint64_t bytes=0;
+            if(lock){if(!locks.Lock(it->path(),directory,bytes))return "busy";}
+            else if(!directory){bytes=it->file_size(ec);if(ec)return "disk";}
+            if(bytes>Ps2FolderBackupLimit-total)return "save_limit";
+            total+=bytes;tree.emplace(relative.generic_wstring(),std::pair{directory,bytes});
+        }
+        return ec?"disk":std::string{};
+    };
+    Tree before,after;
+    if(auto error=scan(before,true);!error.empty())return error;
+    if(!IsPs2FolderMarker(root))return "file";
+    if(auto error=ExportSaveFolder(root,zip);!error.empty())return error;
+    if(auto error=scan(after,false);!error.empty())return error;
+    if(before!=after){zip.clear();return "busy";}
+    if(zip.size()>72ull*1024*1024){zip.clear();return "save_limit";}
+    return {};
+}
+// Presence only, not a claim that the native BIOS loader accepts every file.
+// Polling the portal never reads the ROM contents or exports any filenames.
+Json Ps2SetupStatus(const std::filesystem::path& root) {
+    Json result={{"known",false},{"bios",0},{"cards",0}};
+    try {
+        namespace fs=std::filesystem;
+        if(root.empty()) return result;
+        const auto count=[&](const wchar_t* folder,bool bios) {
+            unsigned total=0;
+            std::error_code ec;
+            const auto dir=root/folder;
+            if(!fs::exists(dir,ec)) { if(ec) throw std::runtime_error("ps2_status"); return total; }
+            for(fs::directory_iterator it{dir,ec},end; !ec && it!=end;it.increment(ec)) {
+                auto ext=it->path().extension().wstring();
+                for(auto& ch:ext) if(ch>=L'A'&&ch<=L'Z') ch=static_cast<wchar_t>(ch-L'A'+L'a');
+                if(it->is_regular_file(ec)){
+                    if(bios?(ext==L".bin"||ext==L".rom"):(ext==L".ps2"||ext==L".mcd"||ext==L".mc2"||ext==L".mcr"||ext==L".bin"))++total;
+                }else if(!ec&&!bios&&it->is_directory(ec)&&!ec&&ext==L".ps2"&&IsPs2FolderMarker(it->path()))++total;
+                if(ec)break;
+            }
+            if(ec) throw std::runtime_error("ps2_status");
+            return total;
+        };
+        result={{"known",true},{"bios",count(L"bios",true)},{"cards",count(L"memcards",false)}};
+    } catch(...) {}
+    return result;
+}
 
 // Keep short OS polling intervals for cancellation, but tolerate 30s idle LAN retransmits.
 // Windows WSAPoll may not wake on local shutdown, so a 30s kernel timeout is not suitable.
@@ -615,6 +697,7 @@ struct NetworkPortal::Impl {
                 {"library", bool(library.games)}, {"amiibo", bool(amiibo.list)},
                 {"profiles",bool(profiles.export_active)&&bool(profiles.status)},
                 {"profile_avatar",bool(profiles.stage_avatar)&&bool(profiles.avatar_phase)},
+                {"ps2_setup",ps2_cards_root.empty()?Json::object():Ps2SetupStatus(ps2_cards_root.parent_path())},
                 {"ps2_card_export",!ps2_cards_root.empty()}, {"ps2_card_export_busy",ps2_export_active.load()},
                 {"nextendo", nextendo.sign_in_url ? !nextendo.sign_in_url().empty() : false},
                 {"content", content ? UploadJson(content->Snapshot()) : Json::object()},
@@ -819,7 +902,19 @@ struct NetworkPortal::Impl {
                 std::lock_guard lock{admission};
                 auto list=Json::array();
                 for(const auto& card:ListPs2ExportCards(ps2_cards_root))
-                    list.push_back({{"name",card.name},{"bytes",card.size}});
+                    if(Ps2CardSize(card.size))list.push_back({{"name",card.name},{"bytes",card.size},{"folder",false}});
+                if(Ps2ExportDirectory(ps2_cards_root)){
+                    std::error_code ec;
+                    for(std::filesystem::directory_iterator it(ps2_cards_root,ec),end;!ec&&it!=end;it.increment(ec)){
+                        const auto encoded=it->path().filename().u8string();
+                        std::string name(encoded.begin(),encoded.end());
+                        const auto attr=Ps2FileAttributes(it->path());
+                        if(SafePs2CardName(name)&&attr!=INVALID_FILE_ATTRIBUTES&&(attr&FILE_ATTRIBUTE_DIRECTORY)&&
+                           !(attr&FILE_ATTRIBUTE_REPARSE_POINT)&&IsPs2FolderMarker(it->path()))
+                            list.push_back({{"name",name},{"folder",true}});
+                    }
+                    if(ec){Reply(res,500,{{"error","disk"}});return;}
+                }
                 Reply(res,200,{{"cards",std::move(list)}});
             }catch(...){Reply(res,500,{{"error","disk"}});}
         });
@@ -834,8 +929,26 @@ struct NetworkPortal::Impl {
                    (content&&content->Snapshot().busy)){
                     Reply(res,409,{{"error","busy"}});return;
                 }
-                reader=OpenPs2ExportCard(ps2_cards_root,req.get_param_value("name"));
-                if(!reader){Reply(res,404,{{"error","file"}});return;}
+                const auto name=req.get_param_value("name");
+                if(!SafePs2CardName(name)||!Ps2ExportDirectory(ps2_cards_root)){Reply(res,404,{{"error","file"}});return;}
+                const auto path=ps2_cards_root/std::filesystem::path(std::u8string(name.begin(),name.end()));
+                const auto attr=Ps2FileAttributes(path);
+                if(attr!=INVALID_FILE_ATTRIBUTES&&(attr&FILE_ATTRIBUTE_DIRECTORY)&&!(attr&FILE_ATTRIBUTE_REPARSE_POINT)){
+                    if(system&&!system->BlockForLocalOperation()){Reply(res,409,{{"error","busy"}});return;}
+                    if(!BlockUploads()){
+                        if(system)system->SetAvailable(imports_available);
+                        Reply(res,409,{{"error","busy"}});return;
+                    }
+                    std::string zip;
+                    const auto error=ExportPs2FolderBackup(path,zip);
+                    if(!error.empty()){Reply(res,error=="busy"?409:error=="save_limit"?413:400,{{"error",error}});return;}
+                    res.set_header("Cache-Control","no-store");
+                    res.set_header("Content-Disposition","attachment; filename=\"memory-card.zip\"");
+                    res.set_content(std::move(zip),"application/zip");
+                    return;
+                }
+                reader=OpenPs2ExportCard(ps2_cards_root,name);
+                if(!reader||!Ps2CardSize(reader->size)){Reply(res,404,{{"error","file"}});return;}
                 if(!system||system->BlockForLocalOperation()){
                     if(!BlockUploads()){
                         if(system)system->SetAvailable(imports_available);

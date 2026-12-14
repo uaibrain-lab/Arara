@@ -7,6 +7,7 @@
 
 #include <array>
 #include <cstddef>
+#include <chrono>
 #include <cstdint>
 #include <optional>
 #include <span>
@@ -132,6 +133,11 @@ struct GameOptionsPage {
     bool foreign{}; ///< Foreign engines must never open Switch-specific managers.
     bool ps2{};
     Ps2GraphicsSettings ps2_graphics;
+    Ps2GraphicsSettings ps2_global_graphics;
+    Ps2UsbCatalogue ps2_usb_catalogue;
+    Ps2AudioCatalogue ps2_audio_catalogue;
+    Ps2UsbEndpoints ps2_usb_endpoints;
+    Ps2UsbBindings ps2_usb_bindings;
     bool ps2_per_game{};
     bool ps2_settings_loaded{}; ///< Do not persist defaults after a failed read.
     std::vector<std::string> ps2_bios_files;
@@ -141,6 +147,12 @@ struct GameOptionsPage {
     unsigned ps2_pad_port{1};
     unsigned ps2_macro_bank{};
     unsigned ps2_system_bank{};
+    unsigned ps2_graphics_bank{};
+    std::optional<std::size_t> ps2_binding_picker;
+    int ps2_binding_choice{-1};
+    // 0: chooser, 1: wait neutral, 2: capture, 3: release after capture, 4: release after timeout.
+    unsigned ps2_binding_capture{};
+    std::chrono::steady_clock::time_point ps2_capture_deadline{};
     unsigned ps2_card_create_type{};
     unsigned ps2_hdd_create_type{};
     std::size_t ps2_backup_card_index{};
@@ -154,6 +166,8 @@ inline void SelectGameOption(GameOptionsPage& options, std::size_t index) {
     if (index >= GameOptions(options.foreign, options.ps2, options.gow3).size()) return;
     options.selected = index;
     options.ps2_graphics_row = 0;
+    options.ps2_binding_picker.reset();
+    options.ps2_binding_capture=0;
     options.gow3_graphics_row = 0;
     options.page = GameOptionHasManager(GameOptions(options.foreign, options.ps2, options.gow3)[index]) ? std::optional{GameOptions(options.foreign, options.ps2, options.gow3)[index]} :
                    std::nullopt;
