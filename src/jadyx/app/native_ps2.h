@@ -295,7 +295,7 @@ inline int RunNativePs2(const winrt::Windows::UI::Core::CoreWindow& window,
                         const int finished = pending;
                         pending = 0;
                         const bool success = outcome == UAIBRAIN_PS2_MENU_SUCCEEDED;
-                        notice = success ? 2 : outcome == UAIBRAIN_PS2_MENU_HARDCORE ? 6 : 3;
+                        notice = success ? 2 : 3;
                         if (finished == UAIBRAIN_PS2_MENU_PAUSE) {
                             if (success && menu_paused() == 1) notice = 0;
                             else if (menu_paused() != 1) menu_open = false;
