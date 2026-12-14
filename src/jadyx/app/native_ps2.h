@@ -5,6 +5,7 @@
 #include <chrono>
 #include <filesystem>
 #include <future>
+#include <optional>
 #include <string>
 #include <vector>
 #include <windows.h>
@@ -17,6 +18,7 @@
 #include "jadyx/app/boot_session.h"
 #include "jadyx/app/boot_diag.h"
 #include "jadyx/app/ps2_embedded_core_v2.h"
+#include "jadyx/app/ps2_achievement_runtime.h"
 #include "jadyx/i18n/localization.h"
 #include "jadyx/library/game_library.h"
 #include "jadyx/library/ps2_profile_storage.h"
@@ -119,6 +121,15 @@ inline int RunNativePs2(const winrt::Windows::UI::Core::CoreWindow& window,
         WriteDiag("PS2: ABI v2 table invalid");
         return NativePs2Unavailable;
     }
+    using BindAchievements = decltype(&uaibrain_ps2_core_bind_achievement_memory_v1);
+    const auto bind_achievements = reinterpret_cast<BindAchievements>(GetProcAddress(module,"uaibrain_ps2_core_bind_achievement_memory_v1"));
+    std::shared_ptr<Ps2AchievementLease> achievement_lease;
+    std::optional<Ps2AchievementPhase> achievement_phase;
+    const auto post_achievement=[&](Ps2AchievementPhase phase){
+        if(achievement_lease && achievement_phase!=phase){
+            achievement_phase=phase;achievement_lease->Post(phase);
+        }
+    };
     bool attached = false;
     bool boot_accepted = false;
     int result = 2;
@@ -154,6 +165,23 @@ inline int RunNativePs2(const winrt::Windows::UI::Core::CoreWindow& window,
             } else if (!api->is_ready()) {
                 WriteDiag("PS2: native CPU initialization failed or timed out");
             } else {
+                // Acquire only a previously prepared worker-owned lease. Missing
+                // catalog/rules never prevents playing a PS2 game.
+                try {
+                    achievement_lease=AcquirePs2AchievementLease(path);
+                    if(achievement_lease){
+                        const auto& a=*achievement_lease;
+                        if(!a.Valid()||!bind_achievements||!bind_achievements(a.hash.c_str(),a.crc,
+                            a.addresses.data(),a.widths.data(),static_cast<uint32_t>(a.addresses.size()),a.sink,a.context.get())){
+                            post_achievement(Ps2AchievementPhase::released);
+                            achievement_lease.reset();
+                            WriteDiag("PS2: local achievements unavailable for this session");
+                        }else post_achievement(Ps2AchievementPhase::paused);
+                    }
+                }catch(...){
+                    post_achievement(Ps2AchievementPhase::released);achievement_lease.reset();
+                    WriteDiag("PS2: local achievement preparation failed");
+                }
                 boot_result = static_cast<int>(api->boot_disc(native_game.c_str(), local.c_str(), resume ? 1 : 0));
                 if (boot_result != UAIBRAIN_PS2_V2_BOOT_ACCEPTED)
                     WriteDiag("PS2: boot_disc rejected, code " + std::to_string(boot_result));
@@ -248,6 +276,10 @@ inline int RunNativePs2(const winrt::Windows::UI::Core::CoreWindow& window,
                               std::to_string(current));
                     last_state = current;
                 }
+                if(current==2 && !exit_requested)
+                    post_achievement(menu_paused()==1?Ps2AchievementPhase::paused:Ps2AchievementPhase::running);
+                else if(current==0||current==3||current==4)
+                    post_achievement(Ps2AchievementPhase::stopping);
                 if (current == 3) {
                     // A failed bridge or dead CPU is not a successful save-and-exit.
                     WriteDiag("PS2: native session failed");
@@ -498,6 +530,7 @@ inline int RunNativePs2(const winrt::Windows::UI::Core::CoreWindow& window,
                                                  : "PS2: exit chord; requesting stop");
                     user_exit_requested = exit_chord && !startup_expired && !window_closed;
                     exit_requested = true;
+                    post_achievement(Ps2AchievementPhase::stopping);
                     if (disc_picker) {
                         try { disc_picker.Cancel(); } catch (...) {}
                         disc_picker = nullptr;
@@ -541,10 +574,15 @@ inline int RunNativePs2(const winrt::Windows::UI::Core::CoreWindow& window,
     }
     // Do not start Eden or rebuild its library swapchain while PCSX2 still
     // owns GPU/CPU resources. A failed release terminates this host session.
+    post_achievement(Ps2AchievementPhase::stopping);
     if (!release()) {
+        post_achievement(Ps2AchievementPhase::faulted);
+        ps2_faulted_achievement_lease=std::move(achievement_lease);
         WriteDiag("PS2: release failed; refusing another engine in this process");
         return NativePs2ReleaseFailed;
     }
+    post_achievement(Ps2AchievementPhase::released);
+    achievement_lease.reset();
     WriteDiag("PS2: engine released, result " + std::to_string(window_closed ? 0 : result));
     return window_closed ? 0 : result;
 }
