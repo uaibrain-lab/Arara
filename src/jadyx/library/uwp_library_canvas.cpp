@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: Copyright 2026 Jadyx Project
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "jadyx/library/uwp_library_canvas.h"
+#include "jadyx/library/cover_geometry.h"
 #include "jadyx/storage/ps2_save_icon.h"
 #include "jadyx/updates/update_ui.h"
 #include <ctime>
@@ -1017,11 +1018,14 @@ private:
         const float size = Tile * (1 + 0.06f * amount);
         const float left = x + (Tile - size) / 2;
         const float top = y + (Tile - size) / 2 - 8 * amount;
-        FocusGlow(left, top, size, size, 12, amount * alpha);
-        Cover(entry, left, top, size, alpha);
+        const auto extent=CoverExtentFor(entry,size);
+        const float cover_left=left+(size-extent.width)/2;
+        const float cover_top=top+(size-extent.height)/2;
+        FocusGlow(cover_left,cover_top,extent.width,extent.height,12,amount*alpha);
+        Cover(entry,left,top,size,alpha);
         if (entry.pinned) {
             // A pin's head: a white dot in a graphite disc, at the top right.
-            const float cx = left + size - 18, cy = top + 18;
+            const float cx = cover_left + extent.width - 18, cy = cover_top + 18;
             Round(cx - 10, cy - 10, 20, 20, 10, Palette::Graphite, 0.9f * alpha);
             Round(cx - 4, cy - 4, 8, 8, 4, Palette::Text, alpha);
         }
@@ -4006,7 +4010,7 @@ private:
         }
     }
     /// A picture file in memory (PNG, JPEG...) decoded to side x side; null when it is not one.
-    ComPtr<ID2D1Bitmap1> DecodeSquare(const void* data, std::size_t size, UINT side) {
+    ComPtr<ID2D1Bitmap1> DecodeSquare(const void* data, std::size_t size, UINT side, bool preserve_aspect=false) {
         ComPtr<ID2D1Bitmap1> bitmap;
         if (size == 0 || size > 0xffffffffu) return bitmap;
         try {
@@ -4025,7 +4029,10 @@ private:
                 winrt::throw_hresult(E_INVALIDARG);
             ComPtr<IWICBitmapScaler> scaler;
             winrt::check_hresult(wic->CreateBitmapScaler(&scaler));
-            winrt::check_hresult(scaler->Initialize(frame.Get(), side, side, WICBitmapInterpolationModeFant));
+            const auto extent=preserve_aspect?FitCover(float(w),float(h),float(side),float(side)):CoverExtent{float(side),float(side)};
+            const auto decode_width=std::max(1u,static_cast<UINT>(extent.width+0.5f));
+            const auto decode_height=std::max(1u,static_cast<UINT>(extent.height+0.5f));
+            winrt::check_hresult(scaler->Initialize(frame.Get(),decode_width,decode_height,WICBitmapInterpolationModeFant));
             ComPtr<IWICFormatConverter> converter;
             winrt::check_hresult(wic->CreateFormatConverter(&converter));
             winrt::check_hresult(converter->Initialize(scaler.Get(), GUID_WICPixelFormat32bppPBGRA,
@@ -4042,7 +4049,8 @@ private:
         auto found = covers.find(entry.launch_path);
         if (found == covers.end()) {
             if (entry.icon.empty()) return nullptr;
-            auto bitmap = DecodeSquare(entry.icon.data(), entry.icon.size(), 256);
+            const bool portrait=entry.platform==GamePlatform::PS2;
+            auto bitmap = DecodeSquare(entry.icon.data(),entry.icon.size(),portrait?384u:256u,portrait);
             // The rail and four rows of the collection: 256x256 BGRA, 256 KiB each.
             if (covers.size() >= MaxCovers) covers.clear();
             found = covers.emplace(entry.launch_path, std::move(bitmap)).first;
@@ -4075,8 +4083,20 @@ private:
         target->DrawBitmap(bitmap, D2D1::RectF(x, y, x + size, y + size), 1, D2D1_INTERPOLATION_MODE_HIGH_QUALITY_CUBIC);
         target->PopLayer();
     }
+    CoverExtent CoverExtentFor(const LibraryEntry& entry,float size) {
+        if(entry.platform!=GamePlatform::PS2)return {size,size};
+        if(auto* bitmap=CoverBitmap(entry)){
+            const auto original=bitmap->GetPixelSize();
+            return FitCover(float(original.width),float(original.height),size,size);
+        }
+        return FitCover(2,3,size,size);
+    }
     void Cover(const LibraryEntry& entry, float x, float y, float size, float alpha = 1) {
-        Round(x, y, size, size, 12, Palette::Graphite, alpha);
+        const auto extent=CoverExtentFor(entry,size);
+        x+=(size-extent.width)/2;
+        y+=(size-extent.height)/2;
+        const float w=extent.width,h=extent.height;
+        Round(x,y,w,h,12,Palette::Graphite,alpha);
         if (auto* bitmap = CoverBitmap(entry)) {
             // One unit mask for every size: the layer's transform places and scales it, so a
             // cover growing into focus allocates nothing.
@@ -4087,19 +4107,19 @@ private:
                     D2D1::RoundedRect(D2D1::RectF(0, 0, 1, 1), 1 / 12.0f, 1 / 12.0f), &cover_mask));
             }
             D2D1_LAYER_PARAMETERS1 layer{};
-            layer.contentBounds = D2D1::RectF(x, y, x + size, y + size);
+            layer.contentBounds = D2D1::RectF(x,y,x+w,y+h);
             layer.geometricMask = cover_mask.Get();
             layer.maskAntialiasMode = D2D1_ANTIALIAS_MODE_PER_PRIMITIVE;
-            layer.maskTransform = D2D1::Matrix3x2F::Scale(size, size) * D2D1::Matrix3x2F::Translation(x, y);
+            layer.maskTransform = D2D1::Matrix3x2F::Scale(w,h) * D2D1::Matrix3x2F::Translation(x, y);
             layer.opacity = alpha;
             target->PushLayer(&layer, nullptr);
-            target->DrawBitmap(bitmap, D2D1::RectF(x, y, x + size, y + size), 1, D2D1_INTERPOLATION_MODE_LINEAR);
+            target->DrawBitmap(bitmap, D2D1::RectF(x,y,x+w,y+h), 1, D2D1_INTERPOLATION_MODE_LINEAR);
             target->PopLayer();
         } else {
-            Outline(x + 0.5f, y + 0.5f, size - 1, size - 1, 11.5f, 0xffffff, 0.08f * alpha);
+            Outline(x + 0.5f, y + 0.5f, w - 1, h - 1, 11.5f, 0xffffff, 0.08f * alpha);
             const auto extension = entry.relative_path.extension().wstring();
             if (extension.size() > 1)
-                Type(Upper(std::wstring_view{extension}.substr(1)), TypeRole::Caps, x, y + size / 2 - 8, size,
+                Type(Upper(std::wstring_view{extension}.substr(1)), TypeRole::Caps, x, y + h / 2 - 8, w,
                      Palette::TextSecondary, alpha, TextAlign::Center);
         }
     }

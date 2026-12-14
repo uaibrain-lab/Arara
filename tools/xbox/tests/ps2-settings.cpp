@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "jadyx/library/engine_settings.h"
 #include "jadyx/library/ps2_cover_lookup.h"
+#include "jadyx/library/cover_geometry.h"
 #include "jadyx/app/ps2_pause_navigation.h"
 #include "jadyx/library/ps2_live_graphics.h"
 #include "jadyx/ui/arara_startup_chime.h"
@@ -10,6 +11,13 @@
 #include <utility>
 using namespace Jadyx;
 int main() {
+    constexpr auto portrait=FitCover(300,450,240,240);
+    static_assert(portrait.width==160&&portrait.height==240);
+    constexpr auto square=FitCover(256,256,240,240);
+    static_assert(square.width==240&&square.height==240);
+    constexpr auto landscape=FitCover(400,200,240,240);
+    static_assert(landscape.width==240&&landscape.height==120);
+    assert(FitCover(0,450,240,240).width==0);
     assert(Ps2Cover::SerialFromText("Game (SLUS_203.12).chd")=="SLUS-20312");
     assert(Ps2Cover::SerialFromText("Game [sles-12345].ps2.iso")=="SLES-12345");
     assert(Ps2Cover::SerialFromText("Game SLUS-123456.iso").empty());
