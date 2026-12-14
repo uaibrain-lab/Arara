@@ -293,7 +293,10 @@ private:
         std::fill_n(x.begin()+16,8,Byte(0));std::fill_n(y.begin()+16,8,Byte(0));
         if(dir(x.data())){std::fill_n(x.begin()+4,4,Byte(0));std::fill_n(y.begin()+4,4,Byte(0));}
         if(x!=y||a.data!=b.data||a.children.size()!=b.children.size())return false;
-        for(std::size_t i=0;i<a.children.size();++i)if(!same_tree(a.children[i],b.children[i]))return false;
+        for(const auto& child:a.children){
+            const auto it=std::find_if(b.children.begin(),b.children.end(),[&](const auto& other){return name(other.entry.data())==name(child.entry.data());});
+            if(it==b.children.end()||!same_tree(child,*it))return false;
+        }
         return true;
     }
     static void validate_tree(const Tree& t,unsigned depth,std::size_t& count,std::size_t& bytes){
