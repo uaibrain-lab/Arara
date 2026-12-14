@@ -103,6 +103,18 @@ inline Ps2SaveManagerResult InspectNativePs2Card(const std::string& name){
                         }
                     }
                 }
+                if(sys&&sys->data.size()>=324&&std::memcmp(sys->data.data(),"PS2D",4)==0){
+                    auto operation_model=[&](unsigned field){
+                        if(sys->data.size()<field+64||!model_budget)return std::vector<std::uint8_t>{};
+                        const auto* first=sys->data.data()+field;const auto* last=std::find(first,first+64,std::uint8_t(0));
+                        const std::string filename(reinterpret_cast<const char*>(first),last-first);
+                        if(filename.empty()||filename.find('/')!=std::string::npos)return std::vector<std::uint8_t>{};
+                        const auto* icon=snapshot->Find(prefix+filename);
+                        if(!icon||icon->directory||icon->data.size()>model_budget||RenderPs2SaveIcon(icon->data).empty())return std::vector<std::uint8_t>{};
+                        model_budget-=icon->data.size();return std::vector<std::uint8_t>(icon->data.begin(),icon->data.end());
+                    };
+                    save.delete_model=operation_model(388);save.copy_model=operation_model(324);
+                }
                 out.saves.push_back(std::move(save));
             }
             std::sort(out.saves.begin(),out.saves.end(),[](const auto& a,const auto& b){return a.title==b.title?a.id<b.id:a.title<b.title;});
@@ -117,7 +129,7 @@ inline Ps2SaveManagerResult InspectNativePs2Card(const std::string& name){
         if(std::all_of(bytes.begin(),bytes.end(),[](auto n){return n==255;}))return out;
         auto result=Ps2SaveDelete::Inspect(bytes,true);
         out.error=std::move(result.error);
-        for(auto& rec:result.records)out.saves.push_back({rec.id,Ps2SaveDisplayName(rec.id,rec.title_sjis),rec.bytes,std::move(rec.icon),std::move(rec.icon_model)});
+        for(auto& rec:result.records)out.saves.push_back({rec.id,Ps2SaveDisplayName(rec.id,rec.title_sjis),rec.bytes,std::move(rec.icon),std::move(rec.icon_model),std::move(rec.delete_model),std::move(rec.copy_model)});
         std::sort(out.saves.begin(),out.saves.end(),[](const auto& a,const auto& b){return a.title==b.title?a.id<b.id:a.title<b.title;});
         return out;
     }catch(...){out.error="disk";return out;}
@@ -130,6 +142,21 @@ inline Ps2SaveManagerResult DeleteNativePs2Save(const std::string& card,const st
         out=InspectNativePs2Card(card);
         out.deleted=true;out.backup=edit.backup;
         return out;
+    }catch(...){out.error="disk";return out;}
+}
+inline std::vector<std::string> Ps2CopyDestinations(const std::string& source){
+    std::vector<std::string> out;
+    const auto root=Ps2LocalRoot()/L"memcards";
+    if(!SafePs2CardName(source)||Ps2FolderCard(root/std::filesystem::path(std::u8string(source.begin(),source.end()))))return out;
+    for(const auto& card:ListPs2ExportCards(root))
+        if(card.name!=source&&card.size>=8388608&&Ps2CardSize(card.size)&&SafePs2CardName(card.name))out.push_back(card.name);
+    return out;
+}
+inline Ps2SaveManagerResult CopyNativePs2Save(const std::string& card,const std::string& destination,const std::string& save,const std::string& revision){
+    Ps2SaveManagerResult out;out.copy_attempt=true;
+    try{
+        const auto result=CopyPs2SaveBetweenFiles(Ps2LocalRoot()/L"memcards",card,destination,save,revision);
+        out.error=result.error;out.backup=result.backup;out.copied=out.error.empty();return out;
     }catch(...){out.error="disk";return out;}
 }
 } // namespace Jadyx
