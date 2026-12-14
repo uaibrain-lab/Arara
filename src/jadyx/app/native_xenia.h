@@ -341,10 +341,16 @@ inline int RunNativeXenia(const winrt::Windows::UI::Core::CoreWindow& window,
                         break;
                     }
                     guest_paused = want_pause;
+                    // A paused guest releases the gate only after the ABI accepts resume.
                     if (!want_pause) resume_gate = false;
                     if (closed) { result = 0; break; }
+                } else if (state == 1 && !guest_paused && resume_gate &&
+                           focused && !menu && neutral) {
+                    // Focus may have been lost and regained in one event pump.
+                    // No pause was accepted, so do not send a spurious resume.
+                    // Require the explicit neutral sample from this iteration.
+                    resume_gate = false;
                 }
-                if (state == 1 && !want_pause && !guest_paused) resume_gate = false;
                 if (focused && state == 1) {
                     const auto pads = Gamepad::Gamepads();
                     if (menu) {
