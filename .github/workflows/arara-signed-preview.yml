@@ -21,12 +21,12 @@ jobs:
         run: |
           set -euo pipefail
           for attempt in $(seq 1 190); do
-            result=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/49354964146")
-            test "$(jq -r .head_sha <<< "$result")" = '0ca79a082dee4f967dc00c14258c3e93d6abc09d'
+            result=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/49372790156")
+            test "$(jq -r .head_sha <<< "$result")" = '6971b6952d8894432b9bf98100b126c7a627f484'
             test "$(jq -r .head_branch <<< "$result")" = 'feature/universal-hub'
             if [ "$(jq -r .status <<< "$result")" = completed ]; then
               test "$(jq -r .conclusion <<< "$result")" = success
-              artifacts=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/49354964146/artifacts")
+              artifacts=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/49372790156/artifacts")
               for name in jadyx-build spirv-to-dxil ps2-runtime ps2-integration-unsigned; do
                 test "$(jq --arg name "$name" '[.artifacts[] | select(.name == $name and .expired == false)] | length' <<< "$artifacts")" = 1
               done
@@ -42,7 +42,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: 0ca79a082dee4f967dc00c14258c3e93d6abc09d
+          ref: 6971b6952d8894432b9bf98100b126c7a627f484
           persist-credentials: false
       - uses: actions/checkout@v7
         with:
@@ -53,25 +53,25 @@ jobs:
       - uses: actions/download-artifact@v8
         with:
           github-token: ${{ github.token }}
-          run-id: 49354964146
+          run-id: 49372790156
           name: jadyx-build
           path: build-uwp/bin
       - uses: actions/download-artifact@v8
         with:
           github-token: ${{ github.token }}
-          run-id: 49354964146
+          run-id: 49372790156
           name: spirv-to-dxil
           path: mesa-out
       - uses: actions/download-artifact@v8
         with:
           github-token: ${{ github.token }}
-          run-id: 49354964146
+          run-id: 49372790156
           name: ps2-runtime
           path: ps2-runtime
       - uses: actions/download-artifact@v8
         with:
           github-token: ${{ github.token }}
-          run-id: 49354964146
+          run-id: 49372790156
           name: ps2-integration-unsigned
           path: verified-central
       - name: Pack isolated central preview and sign with a dedicated test certificate
@@ -79,7 +79,7 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           # Verify the pristine source before changing only test package identity.
-          $proof = & tools/xbox/host-build-provenance.ps1 -Verify -ExpectedCommit '0ca79a082dee4f967dc00c14258c3e93d6abc09d'
+          $proof = & tools/xbox/host-build-provenance.ps1 -Verify -ExpectedCommit '6971b6952d8894432b9bf98100b126c7a627f484'
           $env:ARARA_VERIFIED_HOST_PROOF = (Resolve-Path $proof).Path
           $stage = Join-Path $env:RUNNER_TEMP 'stage-verified-proof.ps1'
           @'
@@ -89,8 +89,8 @@ jobs:
           $mfPath = (Resolve-Path dist/uwp/AppxManifest.xml).Path
           [xml]$mf = Get-Content $mfPath -Raw
           if ($mf.Package.Properties.DisplayName -ne 'Arara' -or $mf.Package.Applications.Application.VisualElements.DisplayName -ne 'Arara') { throw 'Wrong source branding' }
-          if ((& git rev-parse HEAD).Trim() -ne '0ca79a082dee4f967dc00c14258c3e93d6abc09d') { throw 'Wrong source checkout' }
-          $mf.Package.Identity.Version = '0.4.4.3'
+          if ((& git rev-parse HEAD).Trim() -ne '6971b6952d8894432b9bf98100b126c7a627f484') { throw 'Wrong source checkout' }
+          $mf.Package.Identity.Version = '0.4.4.4'
           $mf.Package.Identity.Name = 'Arara.Test.Central.20261214'
           $mf.Package.Identity.Publisher = 'CN=AraraCentralTest20261214'
           $mf.Package.Properties.DisplayName = 'Arara'
@@ -155,8 +155,8 @@ jobs:
           } finally { $archive.Dispose() }
           Copy-Item $appx out/Arara-x64.appx
           Copy-Item build-uwp/package/Microsoft.VCLibs.x64.14.00.appx out/
-          @('Test identity unchanged: Arara.Test.Central.20261214; version 0.4.4.3. Install as an update, do not uninstall the old app. Trust the new test certificate if required.', 'Includes PS2 and Eden; universal achievements Store, Xenia and GoW III not enabled in this preview.', 'Host: 0ca79a082dee4f967dc00c14258c3e93d6abc09d (central; verified against the original integration APPX)', 'PS2: d0aaab9cfbb2a649fdba5894c0592b23273591e7', 'Source CI: 49354964146; Xbox gameplay not validated.', 'Install APPX, CER and VCLibs via Xbox Device Portal in Dev Mode; set app type Game.') | Set-Content out/README.txt
-          [ordered]@{ centralCommit = '0ca79a082dee4f967dc00c14258c3e93d6abc09d'; sourceRun = 49354964146; version = '0.4.4.3'; identity = 'Arara.Test.Central.20261214'; scope = @('Eden','PS2'); hardwareValidated = $false } | ConvertTo-Json | Set-Content out/BUILD-INFO.json
+          @('Test identity unchanged: Arara.Test.Central.20261214; version 0.4.4.4. Install as an update, do not uninstall the old app. Trust the new test certificate if required.', 'Includes PS2 and Eden; universal achievements Store, Xenia and GoW III not enabled in this preview.', 'Host: 6971b6952d8894432b9bf98100b126c7a627f484 (central; verified against the original integration APPX)', 'PS2: d0aaab9cfbb2a649fdba5894c0592b23273591e7', 'Source CI: 49372790156; Xbox gameplay not validated.', 'Install APPX, CER and VCLibs via Xbox Device Portal in Dev Mode; set app type Game.') | Set-Content out/README.txt
+          [ordered]@{ centralCommit = '6971b6952d8894432b9bf98100b126c7a627f484'; sourceRun = 49372790156; version = '0.4.4.4'; identity = 'Arara.Test.Central.20261214'; scope = @('Eden','PS2'); hardwareValidated = $false } | ConvertTo-Json | Set-Content out/BUILD-INFO.json
           Get-ChildItem out -File | Sort-Object Name | ForEach-Object { "$((Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower())  $($_.Name)" } | Set-Content out/SHA256SUMS.txt
       - uses: actions/upload-artifact@v7
         with:
