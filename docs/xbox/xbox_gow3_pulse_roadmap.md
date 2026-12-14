@@ -53,7 +53,7 @@ tests, DLL linking and hardware gameplay are separate evidence levels.
 
 ## 2026-12-13 consolidated lifecycle candidate
 
-Motor revision: `15d486e535427c4d640f04eda18cd9d18db572df`. This candidate contains the successive G0
+Motor revision: `06752c827b3c8030cc1e6b9934f4f0e00ebb2386`. This candidate contains the successive G0
 changes through checked synchronous exception recovery, swap failure handling,
 cooperative save admission, thread admission, HLE native startup, per-descriptor
 I/O serialization, and pager lock ownership. It is **not a validated G0.1 gate**.
@@ -190,3 +190,5 @@ Guest-window teardown now records monotonic page and reservation cursors; a retr
 Alias promotion now preallocates rollback storage and preserves a lazy private page when canonical mapping fails. Promotion is preflighted before destination replacement. Page-fault placeholder splitting re-queries partially split reservations and returns checked failures. Destination remap and protection rollback failures still fail closed; multi-page replacement is not fully transactional. No new build or console validation.
 
 Guest mprotect now journals logical and actual OS permissions before changing them, restores earlier changes on partial failure, and may leave a swap view absent for lazy remapping while retaining its frame. GPU temporary protection retains its existing fast path. Discard reclaims unviewed resident frames. Non-recoverable protection rollback and multi-page replacement remain fail-closed. Not compiled or executed in this revision.
+
+Fresh multi-page mappings now unwind their installed prefix on recoverable destination mapping/protection failures without overwriting prior guest mappings. Swap publishes disk ownership immediately after private release and splits placeholders lazily at page-in, tracking partial splits for retry. Existing mapped MAP_FIXED replacements and failed rollback itself still require fail-closed handling. No new build or hardware test.
