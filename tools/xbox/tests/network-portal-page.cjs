@@ -707,3 +707,30 @@ function testNestedExport(api){
 }
 const ps2NestedApi=vm.runInNewContext(ps2EditorSource+'\n({ps2FolderEditor,ps2BuildStoredZip,ps2CardEditor,ps2PrepareBlankCard,ps2PartsToPsu})',{TextEncoder,TextDecoder});
 assert.equal(testNestedExport(ps2NestedApi),9);
+
+async function testNestedImport(api){
+ const {ps2FolderEditor,ps2BuildStoredZip,ps2CardEditor,ps2PrepareBlankCard,ps2PartsToPsu,ps2ImportBatch}=api;
+ let count=0;const ok=(x,m)=>{if(!x)throw Error(m);count++;};
+ const blank=new Uint8Array(8192*1024).fill(255),marker=ps2PrepareBlankCard(blank).slice(0,8192),id='BASLUS-NESTED';
+ const empty=new Uint8Array(0),payload=new Uint8Array([23,45,67]);
+ const zip=ps2BuildStoredZip(new Map([['_pcsx2_superblock',{data:marker}],[id+'/SUB/EMPTY/',{data:empty,directory:true}],[id+'/SUB/DATA',{data:payload}]]));
+ const file={size:zip.length,arrayBuffer:async()=>zip.buffer};
+ const base=ps2PartsToPsu({name:new Uint8Array([66,65,83,69]),mode:0x8427,files:[{name:new Uint8Array([68,65,84,65]),mode:0x8497,data:new Uint8Array([88])}]});
+ const original=ps2CardEditor(blank).importPsu(base).bytes;
+ for(const folder of [false,true]){
+  const initial=folder?ps2FolderEditor(ps2BuildStoredZip(new Map([['_pcsx2_superblock',{data:marker}],['BASE/DATA',{data:new Uint8Array([88])}]]))):ps2CardEditor(original);
+  const result=await ps2ImportBatch(initial,[file],()=>{},folder);
+  const reopened=folder?ps2FolderEditor(result.bytes):ps2CardEditor(result.bytes);
+  ok(reopened.list().includes('BASE')&&reopened.list().includes(id),'existing save preserved');
+  const exported=ps2FolderEditor(reopened.exportSave(id).bytes).readTree(id);
+  const sub=exported.children[0],child=sub.children.find(x=>x.data),emptyDir=sub.children.find(x=>x.children);
+  ok(child.data.join()===payload.join(),'nested payload');
+  ok(emptyDir.children.length===0,'empty directory');
+  ok(reopened.exportPsu('BASE')[2048]===88,'prior save intact');
+  let err;try{await ps2ImportBatch(reopened,[file],()=>{},folder)}catch(e){err=e.message}
+  ok(err==='ps2_save_exists','duplicate rejected');
+ }
+ return count;
+}
+const ps2NestedImportApi=vm.runInNewContext(ps2EditorSource+'\n({ps2FolderEditor,ps2BuildStoredZip,ps2CardEditor,ps2PrepareBlankCard,ps2PartsToPsu,ps2ImportBatch})',{TextEncoder,TextDecoder});
+testNestedImport(ps2NestedImportApi).then(n=>assert.equal(n,10)).catch(error=>{console.error(error);process.exitCode=1;});
