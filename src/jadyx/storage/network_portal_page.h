@@ -2175,12 +2175,21 @@ $('ps2-cards-list').addEventListener('click',async()=>{
        if(armedDelete!==name){
         resetDelete();for(const c of saves.querySelectorAll('.ps2-delete-cancel'))c.hidden=true;
         armedDelete=name;remove.textContent=pt?'Confirmar exclusão':es?'Confirmar eliminación':'Confirm deletion';
-        cancel.hidden=false;note.textContent=(pt?'Excluir da nova cópia do cartão: ':es?'Eliminar de la nueva copia: ':'Delete from the new card copy: ')+record.title+(pt?'. O cartão original será preservado.':es?'. Se conservará el original.':'. The original card will be kept.');return;
+        cancel.hidden=false;note.textContent=card.folder?
+         (pt?'Excluir da nova cópia do cartão: ':es?'Eliminar de la nueva copia: ':'Delete from the new card copy: ')+record.title+(pt?'. O cartão original será preservado.':es?'. Se conservará el original.':'. The original card will be kept.'):
+         (pt?'Excluir deste cartão: ':es?'Eliminar de esta tarjeta: ':'Delete from this card: ')+record.title+(pt?'. Um backup será criado automaticamente.':es?'. Se creará una copia de seguridad.':'. A backup will be created automatically.');return;
        }
        resetDelete();cancel.hidden=true;const pending=state.content||{};
        if(pending.id&&pending.phase!=='complete'&&pending.tag!=='ps2card'){note.textContent=libraryReason(Error('busy'));return;}
        ps2ExportBusy=true;contentRunning=true;stopped=false;rates=[];remove.disabled=true;render();
        try{
+        if(!card.folder){
+         const hex=Array.from(name,c=>c.charCodeAt(0).toString(16).padStart(2,'0')).join('');
+         const result=await(await api('/api/v1/ps2/cards/delete-save?name='+encodeURIComponent(card.name)+'&save='+hex+'&revision='+editor.revision,{method:'POST'})).json();
+         panel.hidden=true;manage.setAttribute('aria-expanded','false');
+         note.textContent=(pt?'Save excluído. Backup: ':es?'Partida eliminada. Copia: ':'Save deleted. Backup: ')+result.backup;
+         return;
+        }
         const current=await ps2ReadCard(card);
         if(current.revision!==editor.revision)throw Error('ps2_card_changed');
         const result=ps2DeleteOne(current,name,card.folder);
