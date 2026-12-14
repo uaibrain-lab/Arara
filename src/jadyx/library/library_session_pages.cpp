@@ -356,7 +356,18 @@ bool LibrarySession::HandleQuit() {
 }
 
 void LibrarySession::HandlePageShortcuts() {
-    if (actions & Panel && !configuration.open) { settings = !settings; controller_section = 0; panel.CloseBindingEditors(); panel.expanded = false; dirty = true; }
+    // Explicit controller navigation uses the full Settings page. Never overlay a
+    // detached global controller dialog on the library or on another game page.
+    if ((actions & Panel) && !configuration.open && !game_options.open && !picker &&
+        !validation.valid() && !configuration.busy && !missing_content) {
+        SwitchTab(LibraryTab::Settings);
+        configuration.open = true;
+        configuration.selected = HomeControllers;
+        panel.CloseBindingEditors(); panel.expanded = false;
+        OpenHomeCategory();
+        actions = 0;
+        dirty = true;
+    }
     if (actions & AddFolder && !settings && !picker && !configuration.busy && !validation.valid() &&
         !configuration.open)
         SwitchTab(LibraryTab::Settings);
