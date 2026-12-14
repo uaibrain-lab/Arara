@@ -24,7 +24,39 @@ for(const size of [0,3,55,56,63,64,65,128,131072]){
  const bytes=crypto.randomBytes(size);
  assert.equal(functions.sha256(bytes),crypto.createHash('sha256').update(bytes).digest('hex'));
 }
+async function saveFolderRegression(){
+ const start=script.indexOf('function planSaveFolder('),end=script.indexOf('const saveStructural=',start);
+ assert.ok(start>=0&&end>start);
+ class TestFile extends Blob{
+  constructor(parts,name,options){super(parts,options);this.name=name;this.lastModified=options?.lastModified??0;}
+ }
+ const {planSaveFolder,packSaveFolder}=vm.runInNewContext(script.slice(start,end)+'\n({planSaveFolder,packSaveFolder})',{TextEncoder,Uint8Array,Uint32Array,DataView,File:TestFile});
+ const id='0100152000022000',other='01001F5010DFA000',file=(path,data='123456789')=>{
+  const f=new TestFile([data],path.split('/').pop(),{});f.webkitRelativePath=path;return f;
+ };
+ const plan=planSaveFolder([file('backup/0000000000000000/OLD/'+id+'/save.dat'),file('backup/0000000000000000/OLD/'+other+'/other.dat')],id);
+ assert.equal(plan.entries.length,1);assert.equal(plan.entries[0].path,'save.dat');
+ const modern=planSaveFolder([file('nand/user/save/account/OLD/'+id+'/0/sub/save.dat')],id);
+ assert.equal(modern.entries[0].path,'sub/save.dat');
+ assert.throws(()=>planSaveFolder([file('backup/A/'+id+'/a'),file('backup/B/'+id+'/b')],id),/folder_multiple/);
+ assert.throws(()=>planSaveFolder([file('backup/'+other+'/a')],id),/folder_missing/);
+ assert.throws(()=>planSaveFolder([file('backup/'+id+'/../a')],id),/folder_unsafe/);
+ assert.throws(()=>planSaveFolder([file(id+'/A'),file(id+'/a')],id),/folder_unsafe/);
+ assert.throws(()=>planSaveFolder([file('backup/00000000000000000000000000000000/'+id+'/a')],id),/folder_device/);
+ const zip=await packSaveFolder(plan),bytes=Buffer.from(await zip.arrayBuffer());
+ assert.equal(zip.name,id+'-save.zip');assert.equal(bytes.readUInt32LE(0),0x04034b50);
+ assert.equal(bytes.readUInt32LE(14),0xcbf43926);
+ assert.equal(bytes.readUInt32LE(18),9);
+ const n=bytes.readUInt16LE(26);
+ assert.equal(bytes.subarray(30,30+n).toString(),id+'/save.dat');
+ assert.equal(bytes.subarray(30+n,39+n).toString(),'123456789');
+ const endOffset=bytes.length-22,centralOffset=bytes.readUInt32LE(endOffset+16);
+ assert.equal(bytes.readUInt32LE(centralOffset),0x02014b50);
+ assert.equal(bytes.readUInt32LE(endOffset),0x06054b50);
+}
 (async()=>{
+ await saveFolderRegression();
+ console.log('PASS: backup folder title matching, ambiguity, device save guard and ZIP CRC/headers');
  const content=crypto.randomBytes(250000),blob=new Blob([content]);
  const file={name:'prueba á.nsp',size:blob.size,lastModified:123,slice:(a,b)=>blob.slice(a,b)};
  const identity=Buffer.from(JSON.stringify([file.name,file.size,file.lastModified]));
