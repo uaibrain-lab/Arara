@@ -17,8 +17,12 @@
 #include "jadyx/library/ps2_graphics_settings.h"
 
 namespace Jadyx {
+inline bool IsPs2CardEditTag(std::string_view tag) {
+    return tag.starts_with("ps2edit:")&&tag.size()==72&&
+        tag.substr(8).find_first_not_of("0123456789abcdef")==std::string_view::npos;
+}
 inline bool IsPs2ImportTag(std::string_view tag) {
-    return tag == "ps2bios" || tag == "ps2card" || tag == "ps2hdd" || tag == "ps2usb";
+    return tag == "ps2bios" || tag == "ps2card" || tag == "ps2hdd" || tag == "ps2usb" || IsPs2CardEditTag(tag);
 }
 inline constexpr std::uint64_t Ps2ImportLimit(std::string_view tag) {
     return tag == "ps2bios" ? 8ull*1024*1024 : tag == "ps2card" ? 72ull*1024*1024 :
