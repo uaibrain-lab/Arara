@@ -31,3 +31,7 @@ Diretriz mais recente do usuário: cancelar o atualizador interno enquanto não 
 4. Testes de foco e rotas em todas as línguas, acessibilidade, controle-only, retorno, troca de perfil, importação, retorno ao jogo. Consolidar em candidato integrado; executar testes gratuitos somente quando úteis.
 
 Responsabilidades: Integração central possui cabeçalho, navegação, biblioteca, configurações, portal e pacote; Conquistas possui Store, snapshot de perfil, imagens, páginas/ações de conquistas/perfil e dados de retrospectiva. Coordenar contratos e branches; evitar duplicação e alterações concorrentes. Não declarar conclusão com mock/UI isolada.
+
+## Integração do perfil na branch central
+- Código reconciliado com feature/arara-achievements-ui ec65911b88aa921b77b5c77614cbd3309ab1884d: Store local, snapshot de identidade, cinco rotas do popover, editor de nome, oito avatares, restauração e foto via portal. Portal preserva exportação PS2; avatar usa RGBA fixa e aprovação local. Configuração CMake opt-in com SQLite x64 UWP e core compatível com active_identity e ps2_worker. Não usar SQLite desktop. Nenhum APPX/build/teste no Xbox realizado.
+- Pendente obrigatório: dependências UWP efetivas, revisão de compilação e gates de portal/perfil, testes de entrada/foco/idioma, mapeamento nativo estável Eden UUID e Xenia XUID e isolamento de saves/Pulse. Não afirmar que trocar perfil separa saves do motor antes de provar. O fallback sem Store continua usando identidade local antiga; nenhum usuário Nextendo substitui o perfil.

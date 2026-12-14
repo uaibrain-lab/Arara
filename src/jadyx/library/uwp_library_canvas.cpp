@@ -185,6 +185,31 @@ public:
             DrawAppMode(view.app_memory_mib);
             return;
         }
+#ifdef ARARA_ACHIEVEMENTS_ENABLED
+        if(view.profile_navigation&&view.profile_navigation->route!=AchievementView::ProfileRoute::closed&&
+           !view.configuration.confirm_import){
+            if(view.profile_navigation->route!=AchievementView::ProfileRoute::menu){
+                hits.clear();ambient=false;target->BeginDraw();target->Clear(D2D1::ColorF(Palette::Canvas));
+                const auto& n=*view.profile_navigation;
+                AchievementView::DrawProfileRoute(*this,n,I18n::CurrentUiLanguage().tag,
+                    [&](std::string_view key,float x,float y,float w,float h){
+                        if(key!=n.active.avatar||!n.avatar_image||w!=h)return false;
+                        if(auto* bitmap=LocalProfileBitmap(n.avatar_image)){RoundPicture(bitmap,x,y,w);return true;}return false;
+                    });
+                if(n.route==AchievementView::ProfileRoute::edit&&!n.loading&&!n.failed){
+                    for(unsigned i=0;i<4;++i)AddHit(448,122+i*102.f,768,88,LibraryHit::ProfileRoute,i);
+                }
+                if(n.route==AchievementView::ProfileRoute::profiles&&!n.loading&&!n.failed){
+                    const auto count=n.profiles.Profiles().size();
+                    for(auto i=n.profiles.First();i<std::min(count,n.profiles.First()+AchievementView::ProfilePage::Visible);++i)
+                        AddHit(64,116+88.f*float(i-n.profiles.First()),1152,78,LibraryHit::ProfileRoute,i);
+                    AddHit(64,574,1152,64,LibraryHit::ProfileRoute,count);
+                }
+                if(view.system.name_editor)DrawNameEditor(view.system);
+                winrt::check_hresult(target->EndDraw());winrt::check_hresult(swapchain->Present(1,0));animating=false;return;
+            }
+        }
+#endif
         // Once per app process, not on every return from a game or window resize.
         static bool intro_seen = false;
         if (!intro_seen) {
@@ -217,6 +242,10 @@ public:
             rows_shown=false;
             Type(Tr(T::SystemImportReview),TypeRole::HeadlineLarge,80,80,1120,Palette::Text);
             Type(configuration.review_text,TypeRole::BodyLarge,80,190,1120,Palette::Warning,1,TextAlign::Leading,10);
+#ifdef ARARA_ACHIEVEMENTS_ENABLED
+            if(view.profile_navigation&&view.profile_navigation->review_image)
+                if(auto* bitmap=LocalProfileBitmap(view.profile_navigation->review_image))RoundPicture(bitmap,850,270,240);
+#endif
             for(size_t i=0;i<2;++i){const float x=80+static_cast<float>(i)*570;const bool focused=configuration.network_action==i;
                 Round(x,590,540,64,14,focused?Palette::Accent:Palette::Surface);
                 Type(Tr(i==0?T::Cancel:T::Import),TypeRole::LabelLarge,x+20,611,500,focused?Palette::OnAccent:Palette::Text);
@@ -309,6 +338,13 @@ public:
         }
         if (!view.game_options.game) management_collapse.Snap(0);
         if(view.profile_menu&&!management&&!view.missing_content&&!configuration.network_screen&&!configuration.confirm_import&&!view.system.name_editor&&!view.controller_panel)DrawProfilePopover();
+#ifdef ARARA_ACHIEVEMENTS_ENABLED
+        if(view.profile_navigation&&view.profile_navigation->route==AchievementView::ProfileRoute::menu&&
+           !configuration.confirm_import&&!configuration.network_screen&&!management){
+            hits.clear();AchievementView::DrawProfilePopover(*this,*view.profile_navigation,I18n::CurrentUiLanguage().tag);
+            for(unsigned k=0;k<5;++k)AddHit(80,100+k*65.f,338,54,LibraryHit::ProfileRoute,k);
+        }
+#endif
         if (view.missing_content) Content::DrawMissingContent(*this);
         // Use time already spent scanning; never sleep or postpone a ready library.
         if (view.loading && intro_active && view.tab == LibraryTab::Home &&
@@ -633,8 +669,15 @@ private:
     /// Local player identity, fixed centred navigation, independent device status.
     void DrawHeader(const LibraryView& view, Tween::Clock::time_point now) {
         using namespace LibraryLayout;
-        const std::wstring_view name=view.system.settings.user_name.empty()?
+        std::wstring_view name=view.system.settings.user_name.empty()?
             std::wstring_view{DefaultUserName}:std::wstring_view{view.system.settings.user_name};
+#ifdef ARARA_ACHIEVEMENTS_ENABLED
+        std::wstring local_name;
+        if(view.profile_navigation){
+            local_name=Utf8ToUtf16(view.profile_navigation->active.name);
+            if(!local_name.empty())name=local_name;
+        }
+#endif
         constexpr float width=4*112.f,left=(1280-width)/2,profile_width=280;
         const float middle=HeaderTop+HeaderButtonHeight/2;
         const bool pf=view.header_focus&&*view.header_focus==0;
@@ -646,6 +689,12 @@ private:
         // Never substitute the Nextendo account or display its photo as local identity.
         Round(Margin,middle-19,38,38,19,Palette::Graphite);
         Outline(Margin+.5f,middle-18.5f,37,37,18.5f,0xffffff,.24f);
+#ifdef ARARA_ACHIEVEMENTS_ENABLED
+        if(view.profile_navigation&&view.profile_navigation->avatar_image){
+            if(auto* image=LocalProfileBitmap(view.profile_navigation->avatar_image))RoundPicture(image,Margin,middle-19,38);
+            else Type(Upper(name.substr(0,1)),TypeRole::BodyLarge,Margin,middle-13,38,Palette::Text,1,TextAlign::Center);
+        }else
+#endif
         Type(Upper(name.substr(0,1)),TypeRole::BodyLarge,Margin,middle-13,38,Palette::Text,1,TextAlign::Center);
         Type(name,TypeRole::BodyLarge,Margin+50,middle-13,198,Palette::Text);
         // Chevron points down: the profile opens a menu, not a navigation tab.
@@ -3804,6 +3853,27 @@ private:
     Tween filter_slide{0, std::chrono::milliseconds{260}, EaseFocus};
     ComPtr<ID2D1RoundedRectangleGeometry> cover_mask;
     ComPtr<ID2D1EllipseGeometry> circle_mask;   ///< Unit circle: the round account pictures.
+#ifdef ARARA_ACHIEVEMENTS_ENABLED
+    std::shared_ptr<const arara::achievements::Image> local_avatar_source;
+    ComPtr<ID2D1Bitmap1> local_avatar_bitmap;
+    ID2D1Bitmap1* LocalProfileBitmap(const std::shared_ptr<const arara::achievements::Image>& image){
+        if(image==local_avatar_source)return local_avatar_bitmap.Get();
+        local_avatar_source=image;local_avatar_bitmap.Reset();
+        if(!image||image->width<1||image->height<1||image->width>512||image->height>512||
+           image->rgba.size()!=static_cast<std::size_t>(image->width)*image->height*4)return nullptr;
+        // D2D uses premultiplied BGRA; normalized Store pixels are straight RGBA.
+        auto pixels=image->rgba;
+        for(std::size_t i=0;i<pixels.size();i+=4){
+            const unsigned a=pixels[i+3],r=pixels[i],g=pixels[i+1],b=pixels[i+2];
+            pixels[i]=static_cast<unsigned char>((b*a+127)/255);pixels[i+1]=static_cast<unsigned char>((g*a+127)/255);pixels[i+2]=static_cast<unsigned char>((r*a+127)/255);
+        }
+        D2D1_BITMAP_PROPERTIES1 props{};
+        props.pixelFormat={DXGI_FORMAT_B8G8R8A8_UNORM,D2D1_ALPHA_MODE_PREMULTIPLIED};
+        props.dpiX=props.dpiY=96;
+        if(FAILED(target->CreateBitmap(D2D1::SizeU(image->width,image->height),pixels.data(),image->width*4,&props,&local_avatar_bitmap)))local_avatar_bitmap.Reset();
+        return local_avatar_bitmap.Get();
+    }
+#endif
     std::shared_ptr<const std::string> avatar_source; ///< The bytes avatar_bitmap was decoded from.
     ComPtr<ID2D1Bitmap1> avatar_bitmap;         ///< The Nextendo account picture.
     /// Blurred covers, least recently used first.
