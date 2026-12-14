@@ -581,10 +581,10 @@ void LibrarySession::HandleConfigurationPage() {
         }
         if(configuration.files){
             const auto count=VisibleFileCount(configuration);
-            auto visible=std::min(VisibleFileRow(configuration,configuration.selected),count-1);
-            if(actions&Up)visible=(visible+count-1)%count;
-            if(actions&Down)visible=(visible+1)%count;
-            configuration.selected=ActualFileRow(configuration,visible);
+            auto visible_row=std::min(VisibleFileRow(configuration,configuration.selected),count-1);
+            if(actions&Up)visible_row=(visible_row+count-1)%count;
+            if(actions&Down)visible_row=(visible_row+1)%count;
+            configuration.selected=ActualFileRow(configuration,visible_row);
         }else{
             const auto count=ConfigurationRowCount(configuration);
             if(actions&Up)configuration.selected=(configuration.selected+count-1)%count;

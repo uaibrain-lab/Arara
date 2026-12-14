@@ -133,9 +133,9 @@ private:
                                     const auto* a=payload.data()+260;const auto* z=std::find(a,a+64,Byte(0));
                                     const std::string model(reinterpret_cast<const char*>(a),z-a);
                                     for(std::size_t k=2;k<child.size()/512;++k){
-                                        const auto* e=child.data()+k*512;const auto length=read32(e+4);
-                                        if(!file(e)||name(e)!=model||!length||length>2*1024*1024)continue;
-                                        std::vector<Byte> raw;raw.reserve(length);auto cluster=read32(e+16);
+                                        const auto* model_entry=child.data()+k*512;const auto length=read32(model_entry+4);
+                                        if(!file(model_entry)||name(model_entry)!=model||!length||length>2*1024*1024)continue;
+                                        std::vector<Byte> raw;raw.reserve(length);auto cluster=read32(model_entry+16);
                                         for(std::size_t left=length;left;){
                                             const auto block=read(offset+cluster);const auto take=std::min<std::size_t>(left,1024);
                                             raw.insert(raw.end(),block.begin(),block.begin()+take);left-=take;

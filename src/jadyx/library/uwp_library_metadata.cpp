@@ -10,7 +10,6 @@
 #include "jadyx/storage/uwp_file_manager.h"
 #include <memory>
 #include <winrt/base.h>
-#include <windows.h>
 #include "common/logging.h"
 #include "common/settings.h"
 #include "core/core.h"
@@ -22,6 +21,7 @@
 #include "core/hle/service/filesystem/filesystem.h"
 #include "core/loader/loader.h"
 #include "core/loader/nso.h"
+#include <windows.h>
 
 namespace Jadyx {
 namespace {
