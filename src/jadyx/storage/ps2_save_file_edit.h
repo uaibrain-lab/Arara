@@ -3,6 +3,7 @@
 #include "jadyx/storage/ps2_card_export.h"
 #include "jadyx/storage/ps2_save_delete.h"
 #include "jadyx/storage/ps2_folder_snapshot.h"
+#include "jadyx/storage/ps2_folder_tree.h"
 #include <openssl/sha.h>
 #include <chrono>
 
@@ -183,5 +184,129 @@ inline Ps2CardEditResult DeletePs2ManagedSave(const std::filesystem::path& root,
     const auto path=root/std::filesystem::path(std::u8string(card_name.begin(),card_name.end()));
     if(Ps2FolderCard(path))return DeletePs2SaveFromFolder(root,card_name,save_id,revision);
     return DeletePs2SaveFromFile(root,card_name,save_id,revision);
+}
+inline std::filesystem::path Ps2Utf8Path(std::string_view s){return std::filesystem::path(std::u8string(s.begin(),s.end()));}
+inline std::vector<Ps2FolderTreeEntry> Ps2SnapshotEntries(const Ps2FolderSnapshot& snapshot){
+    std::vector<Ps2FolderTreeEntry> out;out.reserve(snapshot.entries.size());
+    for(const auto& e:snapshot.entries)out.push_back({e.path,{e.data.begin(),e.data.end()},e.directory});
+    return out;
+}
+// All calls are made under the same exclusive portal/local-operation gate.
+inline Ps2CardEditResult CopyPs2ManagedSave(const std::filesystem::path& root,
+    const std::string& source_name,const std::string& destination_name,std::string_view id,std::string_view revision){
+    namespace fs=std::filesystem;
+    if(!SafePs2CardName(source_name)||!SafePs2CardName(destination_name)||revision.size()!=64||!Ps2ExportDirectory(root)||
+       CompareStringOrdinal(Ps2Utf8Path(source_name).c_str(),-1,Ps2Utf8Path(destination_name).c_str(),-1,TRUE)==CSTR_EQUAL)return {"file"};
+    const auto source_path=root/Ps2Utf8Path(source_name),target=root/Ps2Utf8Path(destination_name);
+    const bool source_folder=Ps2FolderCard(source_path),destination_folder=Ps2FolderCard(target);
+    if(!source_folder&&!destination_folder)return CopyPs2SaveBetweenFiles(root,source_name,destination_name,id,revision);
+    Ps2SaveDelete::Tree tree;
+    std::string source_zip;
+    std::shared_ptr<Ps2CardReader> source;
+    if(source_folder){
+        if(auto e=ExportPs2FolderBackup(source_path,source_zip);!e.empty())return {e};
+        if(Ps2FolderRevision(source_zip)!=revision)return {"ps2_card_changed"};
+        if(!ValidatePs2FolderMetadata(source_path))return {"ps2_save_format"};
+        auto snapshot=Ps2FolderSnapshot::Parse(source_zip);if(!snapshot)return {"ps2_card_format"};
+        if(auto e=Ps2FolderToTree(Ps2SnapshotEntries(*snapshot),id,tree);!e.empty())return {e};
+    }else{
+        source=OpenPs2ExportCard(root,source_name);std::vector<std::uint8_t> image;
+        if(!ReadPs2CardImage(source,image))return {"busy"};
+        if(Ps2CardRevision(image)!=revision)return {"ps2_card_changed"};
+        if(auto e=Ps2SaveDelete::ExportTree(image,id,tree);!e.empty())return {e};
+    }
+    const auto source_unchanged=[&]{
+        if(!source_folder)return true; // deny-write handle remains open
+        std::string latest;
+        return ExportPs2FolderBackup(source_path,latest).empty()&&latest==source_zip;
+    };
+    const auto stamp=std::chrono::system_clock::now().time_since_epoch().count();
+    const auto backup_name=std::string("Arara-Backup-")+std::to_string(stamp)+".ps2";
+    const auto backup=root/Ps2Utf8Path(backup_name);
+    if(!destination_folder){
+        auto dest=OpenPs2ExportCard(root,destination_name);std::vector<std::uint8_t> original;
+        if(!ReadPs2CardImage(dest,original))return {"busy"};
+        auto edited=original;if(auto e=Ps2SaveDelete::ImportTree(edited,tree);!e.empty())return {e};
+        const auto hash=Ps2CardRevision(edited);if(hash.empty())return {"disk"};
+        if(!source_unchanged())return {"ps2_card_changed"};
+        const auto temp=root/(L".arara-card-copy-"+std::to_wstring(stamp)+L".tmp");
+        if(!WritePs2CardImageNew(backup,original))return {"disk"};
+        if(!WritePs2CardImageNew(temp,edited))return {"disk",backup_name};
+        dest.reset();
+        if(!ReplaceFileFromAppW(target.c_str(),temp.c_str(),nullptr,0,nullptr,nullptr)){
+            std::error_code ec;if(!fs::exists(target,ec)&&!ec)CopyFileFromAppW(backup.c_str(),target.c_str(),TRUE);
+            DeleteFileFromAppW(temp.c_str());return {"disk",backup_name};
+        }
+        return {{},backup_name,hash,0};
+    }
+    std::string original;if(auto e=ExportPs2FolderBackup(target,original);!e.empty())return {e};
+    if(!ValidatePs2FolderMetadata(target))return {"ps2_card_format"};
+    const auto before=Ps2FolderSnapshot::Parse(original);if(!before)return {"ps2_card_format"};
+    const auto marker=before->Find("_pcsx2_superblock");
+    if(!marker||marker->data.size()!=8192)return {"ps2_card_format"}; // first format with the emulator
+    const auto capacity=std::uint32_t(marker->data[56])|(std::uint32_t(marker->data[57])<<8)|(std::uint32_t(marker->data[58])<<16)|(std::uint32_t(marker->data[59])<<24);
+    const auto destination_entries=Ps2SnapshotEntries(*before);
+    const auto roots=before->Saves();
+    const auto n=Ps2SaveDelete::TreeName(tree);
+    const auto final_path=target/Ps2Utf8Path(n);
+    std::vector<Ps2FolderTreeEntry> incoming;
+    if(auto e=Ps2TreeToFolder(tree,incoming);!e.empty())return {e};
+    std::size_t used=(roots.size()+3)/2;
+    for(const auto& e:before->entries)if(!e.directory&&e.path.find('/')==std::string::npos&&!e.path.starts_with("_pcsx2_"))return {"ps2_card_format"};
+    for(const auto& existing:roots){
+        if(CompareStringOrdinal(Ps2Utf8Path(existing).c_str(),-1,Ps2Utf8Path(n).c_str(),-1,TRUE)==CSTR_EQUAL)return {"ps2_save_exists"};
+        Ps2SaveDelete::Tree other;
+        if(auto e=Ps2FolderToTree(destination_entries,existing,other);!e.empty())return {e};
+        used+=Ps2SaveDelete::TreeClusters(other);
+    }
+    if(used+Ps2SaveDelete::TreeClusters(tree)+16>capacity)return {"ps2_card_full"};
+    if(before->entries.size()+incoming.size()>4096)return {"ps2_card_full"};
+    std::size_t bytes=0;for(const auto& e:before->entries)bytes+=e.data.size();
+    for(const auto& e:incoming)bytes+=e.bytes.size();
+    if(bytes>Ps2FolderBackupLimit)return {"ps2_card_full"};
+    std::error_code ec;
+    if(fs::exists(final_path,ec)||ec)return {"ps2_save_exists"};
+    const auto stage=root/(L".arara-folder-copy-"+std::to_wstring(stamp));
+    if(!fs::create_directory(stage,ec)||ec)return {"disk"};
+    struct Cleanup{fs::path path;~Cleanup(){std::error_code ignored;fs::remove_all(path,ignored);}} cleanup{stage};
+    // Every entry is generated from strict UTF-8 names; check host constraints
+    // and reject Windows case aliases before publishing.
+    std::vector<std::wstring> seen;
+    for(const auto& entry:incoming){
+        if(!Ps2FolderPath(entry.path))return {"ps2_filename_encoding"};
+        const auto path=stage/Ps2Utf8Path(entry.path);
+        const auto relative=Ps2Utf8Path(entry.path).generic_wstring();
+        if(std::any_of(seen.begin(),seen.end(),[&](const auto& x){return CompareStringOrdinal(x.c_str(),-1,relative.c_str(),-1,TRUE)==CSTR_EQUAL;}))return {"ps2_filename_encoding"};
+        seen.push_back(relative);
+        if(entry.directory){if(!fs::create_directory(path,ec)||ec)return {"disk"};}
+        else if(!WritePs2CardImageNew(path,entry.bytes))return {"disk"};
+    }
+    if(!source_unchanged())return {"ps2_card_changed"};
+    const auto temp=root/(L".arara-folder-backup-"+std::to_wstring(stamp)+L".tmp");
+    if(fs::exists(backup,ec)||ec)return {"disk"};
+    if(!WritePs2CardImageNew(temp,{original.begin(),original.end()}))return {"disk"};
+    struct Temp{fs::path path;~Temp(){DeleteFileFromAppW(path.c_str());}} tmp{temp};
+    if(auto e=ImportPs2FolderBackup(temp,root.parent_path(),backup_name+".zip",{});!e.empty())return {e};
+    std::string verified,latest;
+    if(!Ps2FolderCard(backup)||!ExportPs2FolderBackup(backup,verified).empty()||verified!=original)return {"disk",backup_name};
+    if(!ExportPs2FolderBackup(target,latest).empty()||latest!=original)return {"ps2_card_changed",backup_name};
+    if(!source_unchanged())return {"ps2_card_changed",backup_name};
+    const auto staged=stage/Ps2Utf8Path(n);
+    if(!MoveFileFromAppW(staged.c_str(),final_path.c_str()))return {"disk",backup_name};
+    std::string edited;auto error=ExportPs2FolderBackup(target,edited);
+    auto after=error.empty()?Ps2FolderSnapshot::Parse(edited):std::optional<Ps2FolderSnapshot>{};
+    bool valid=after&&ValidatePs2FolderMetadata(target)&&after->entries.size()==before->entries.size()+incoming.size();
+    if(valid){
+        for(const auto& e:before->entries){
+            const auto* other=after->Find(e.path);
+            if(!other||e.directory!=other->directory||e.data.size()!=other->data.size()||!std::equal(e.data.begin(),e.data.end(),other->data.begin())){valid=false;break;}
+        }
+        for(const auto& e:incoming){
+            const auto* other=after->Find(e.path);
+            if(!other||e.directory!=other->directory||e.bytes.size()!=other->data.size()||!std::equal(e.bytes.begin(),e.bytes.end(),other->data.begin())){valid=false;break;}
+        }
+    }
+    if(!valid){MoveFileFromAppW(final_path.c_str(),staged.c_str());return {"disk",backup_name};}
+    return {{},backup_name,Ps2FolderRevision(edited),0};
 }
 } // namespace Jadyx
