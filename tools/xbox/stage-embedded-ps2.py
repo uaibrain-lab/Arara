@@ -39,6 +39,79 @@ def _validate_x64_dll(path: Path) -> None:
         raise ValueError(f"Native PS2 dependency is not a 64-bit Windows DLL: {path.name}")
 
 
+
+_REQUIRED_EXPORTS = frozenset("uaibrain_ps2_core_" + name + "_v2" for name in (
+    "api", "session_state", "release", "menu_submit", "menu_result",
+    "menu_paused", "menu_overlay", "menu_disc", "menu_exit_save",
+    "create_hdd", "create_card", "backup_card", "audio_options",
+    "usb_subtypes", "usb_options", "usb_binding",
+))
+
+
+def _validate_core_exports(path: Path) -> None:
+    """Reject older ABI v2 binaries that lack the additive Arara functions."""
+    if path.stat().st_size > 512 * 1024 * 1024:
+        raise ValueError("Unexpected embedded PS2 DLL size")
+    data = path.read_bytes()
+    def unpack(fmt, offset):
+        if offset < 0 or offset + struct.calcsize(fmt) > len(data):
+            raise ValueError("Truncated PS2 PE export table")
+        return struct.unpack_from(fmt, data, offset)
+    pe, = unpack("<I", 0x3c)
+    sections, = unpack("<H", pe + 6)
+    optional_size, = unpack("<H", pe + 20)
+    optional = pe + 24
+    if not 1 <= sections <= 96 or optional_size < 120:
+        raise ValueError("Invalid PS2 PE sections")
+    directories, = unpack("<I", optional + 108)
+    export_rva, export_size = unpack("<II", optional + 112)
+    if not directories or not export_rva or export_size < 40:
+        raise ValueError("PS2 DLL has no export table")
+    spans = []
+    for i in range(sections):
+        virtual_size, rva, raw_size, raw = unpack("<IIII", optional + optional_size + i * 40 + 8)
+        if raw + raw_size > len(data):
+            raise ValueError("Invalid PS2 PE section")
+        spans.append((rva, raw_size, raw))
+    def locate(rva, size):
+        for base, raw_size, raw in spans:
+            delta = rva - base
+            if 0 <= delta <= raw_size and size <= raw_size - delta:
+                return raw + delta
+        raise ValueError("PS2 PE export RVA out of bounds")
+    exp = locate(export_rva, 40)
+    functions, names, function_rva, name_rva, ordinal_rva = unpack("<IIIII", exp + 20)
+    if not 1 <= names <= 65536 or not 1 <= functions <= 65536:
+        raise ValueError("Invalid PS2 PE export count")
+    name_table = locate(name_rva, names * 4)
+    ordinal_table = locate(ordinal_rva, names * 2)
+    function_table = locate(function_rva, functions * 4)
+    found = set()
+    for i in range(names):
+        name_ptr, = unpack("<I", name_table + i * 4)
+        start = locate(name_ptr, 1)
+        end = data.find(b"\0", start, min(start + 256, len(data)))
+        if end < 0:
+            raise ValueError("Invalid PS2 export name")
+        try:
+            name = data[start:end].decode("ascii")
+        except UnicodeError:
+            continue
+        if name not in _REQUIRED_EXPORTS:
+            continue
+        ordinal, = unpack("<H", ordinal_table + i * 2)
+        if ordinal >= functions:
+            raise ValueError("Invalid PS2 export ordinal")
+        address, = unpack("<I", function_table + ordinal * 4)
+        if not address or export_rva <= address < export_rva + export_size:
+            raise ValueError("Missing or forwarded PS2 native export: " + name)
+        locate(address, 1)
+        found.add(name)
+    missing = _REQUIRED_EXPORTS - found
+    if missing:
+        raise ValueError("Stale PS2 core, required exports missing: " + ", ".join(sorted(missing)))
+
+
 def stage(engine_dir: Path, layout: Path, source_dir: Path) -> list[str]:
     if not engine_dir.is_dir():
         raise FileNotFoundError(f"Engine output directory does not exist: {engine_dir}")
@@ -71,6 +144,8 @@ def stage(engine_dir: Path, layout: Path, source_dir: Path) -> list[str]:
             raise ValueError(f"Case-colliding native DLLs: {file.name}")
         seen.add(folded)
         _validate_x64_dll(file)
+        if file.name == REQUIRED[0]:
+            _validate_core_exports(file)
     # Validate the entire replacement before removing any old payload.
     for file in resources.rglob("*"):
         if file.is_symlink():
