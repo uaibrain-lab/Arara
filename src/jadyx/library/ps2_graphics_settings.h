@@ -35,7 +35,7 @@ inline constexpr std::array<Ps2Row, 1616> Ps2Rows{
     Ps2Row{Ps2Page::Graphics,"Graphics","UseDebugDevice",L"Graphics debug device",L"Dispositivo gráfico de depuração",Ps2Value::Toggle,0,1,1},
     Ps2Row{Ps2Page::Graphics,"Graphics","UseDebugBlend",L"Debug blending",L"Blending de depuração",Ps2Value::Toggle,0,1,1},
     Ps2Row{Ps2Page::Graphics,"Graphics","FMVAspectRatioSwitch",L"FMV aspect override",L"Proporção de vídeos FMV",Ps2Value::FmvAspect,0,4,1},
-    Ps2Row{Ps2Page::Graphics,"Graphics","Resolution",L"Internal resolution",L"Resolução interna",Ps2Value::Resolution,1,3,1},
+    Ps2Row{Ps2Page::Graphics,"Graphics","Resolution",L"Internal resolution",L"Resolução interna",Ps2Value::Resolution,1,8,1},
     Ps2Row{Ps2Page::Graphics,"Graphics","Vsync",L"VSync",L"VSync",Ps2Value::Toggle,0,1,1},
     Ps2Row{Ps2Page::Graphics,"Graphics","Aspect",L"Aspect ratio",L"Proporção de tela",Ps2Value::Aspect,0,3,1},
     Ps2Row{Ps2Page::Graphics,"Graphics","Widescreen",L"Widescreen patches",L"Patches widescreen",Ps2Value::Toggle,0,1,1},
@@ -1657,7 +1657,8 @@ inline constexpr std::array<std::string_view,5> Ps2SystemBanks{"System","Network
 inline constexpr unsigned Ps2GraphicsBankCount=6;
 // Only decision-relevant caveats. The setting name already explains its purpose.
 inline std::wstring_view Ps2GraphicsHint(std::string_view key,bool pt) {
-    if(key=="Resolution" || key=="BlendAccuracy") return pt?L"Valores maiores podem reduzir o desempenho.":L"Higher values may reduce performance.";
+    if(key=="Resolution") return pt?L"3x é um bom ponto de partida para Full HD. Escalas maiores exigem mais GPU.":L"3x is a good starting point for Full HD. Higher scales require more GPU.";
+    if(key=="BlendAccuracy") return pt?L"Valores maiores podem reduzir o desempenho.":L"Higher values may reduce performance.";
     if(key=="Vsync") return pt?L"Pode aumentar o atraso dos controles.":L"May increase input delay.";
     if(key=="Widescreen") return pt?L"Disponível apenas em jogos compatíveis.":L"Supported games only.";
     if(key=="TexturePreload" || key=="PrecacheTextureReplacements") return pt?L"Pode reduzir engasgos, mas usa mais memória.":L"May reduce stutter but uses more memory.";

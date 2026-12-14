@@ -28,6 +28,19 @@ int main() {
     assert(!Ps2RowAvailable(Ps2Rows.size(),nullptr));
     auto parsed=ParsePs2Graphics(SerializePs2Graphics(settings));
     assert(parsed.values==settings.values);
+    std::size_t resolution=Ps2Rows.size();
+    for(std::size_t k=0;k<Ps2Rows.size();++k)
+        if(Ps2Rows[k].type==Ps2Value::Resolution) resolution=k;
+    assert(resolution<Ps2Rows.size());
+    assert(Ps2Rows[resolution].min==1 && Ps2Rows[resolution].max==8);
+    for(int scale=1;scale<=8;++scale) {
+        Ps2GraphicsSettings global,game;
+        global.values[resolution]=1;
+        game.values[resolution]=scale;
+        const auto effective=MergePs2Settings(global,game);
+        assert(ParsePs2Graphics(SerializePs2Graphics(effective)).values[resolution]==scale);
+    }
+    assert(ParsePs2Graphics("[Graphics]\nResolution=9\n").values[resolution]==-1);
     Ps2GraphicsSettings overrides;
     auto merged=MergePs2Settings(settings,overrides);
     assert(merged.values==settings.values);
