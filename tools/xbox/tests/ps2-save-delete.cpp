@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "jadyx/storage/ps2_save_delete.h"
+#include "jadyx/storage/ps2_folder_tree.h"
 #include <cassert>
 #include <iostream>
 
@@ -120,6 +121,33 @@ static void test_icon_animation(){
 }
 int main(){
     test_icon();test_icon_animation();
+    {
+        using FS=Jadyx::Ps2SaveDelete;
+        auto source=make(528),destination=make(512);
+        const auto untouched=source;
+        FS::Tree original;
+        assert(FS::ExportTree(source,"A",original).empty());
+        std::vector<Jadyx::Ps2FolderTreeEntry> entries;
+        assert(Jadyx::Ps2TreeToFolder(original,entries).empty());
+        assert(std::any_of(entries.begin(),entries.end(),[](const auto& e){return e.path=="A/SUB/DATA"&&e.bytes==std::vector<Byte>{42};}));
+        assert(std::any_of(entries.begin(),entries.end(),[](const auto& e){return e.path=="A/SUB/_pcsx2_meta/DATA"&&e.bytes.size()==512;}));
+        FS::Tree restored;
+        assert(Jadyx::Ps2FolderToTree(entries,"A",restored).empty()&&FS::SameTree(original,restored));
+        assert(FS::Apply(destination,"A").error.empty());
+        assert(FS::ImportTree(destination,restored).empty());
+        FS::Tree verified;
+        assert(FS::ExportTree(destination,"A",verified).empty()&&FS::SameTree(original,verified)&&source==untouched);
+        const auto before=destination;
+        assert(FS::ImportTree(destination,restored)=="ps2_save_exists"&&destination==before);
+        auto damaged=entries;
+        for(auto& e:damaged)if(e.path=="A/SUB/_pcsx2_meta/DATA")e.bytes[64]='X';
+        assert(!Jadyx::Ps2FolderToTree(damaged,"A",restored).empty());
+        assert(!Jadyx::Ps2TreeHostName("CON.txt")&&!Jadyx::Ps2TreeHostName("../x")&&!Jadyx::Ps2TreeHostName("_pcsx2_meta")&&!Jadyx::Ps2TreeHostName(std::string(1,char(0x81))));
+        assert(Jadyx::Ps2TreeHostName("SAVÉ"));
+        auto bad=original;bad.children.front().entry[64]='.';
+        std::fill(bad.children.front().entry.begin()+65,bad.children.front().entry.begin()+96,0);
+        assert(!Jadyx::Ps2TreeToFolder(bad,entries).empty());
+    }
     for(unsigned src_stride:{512u,528u})for(unsigned dst_stride:{512u,528u}){
         auto src=make(src_stride),dst=make(dst_stride),original=src;
         assert(Jadyx::Ps2SaveDelete::Apply(dst,"A").error.empty());
