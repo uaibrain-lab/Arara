@@ -129,8 +129,8 @@ inline std::vector<std::uint32_t> RenderPs2SaveIcon(std::span<const std::uint8_t
             if(z<=depth[j])continue;
             const auto u=std::clamp(int((wa*a.u+wb*b.u+wc*c.u)*127),0,127);
             const auto v=std::clamp(int((wa*a.v+wb*b.v+wc*c.v)*127),0,127);
-            const auto color=texture[v*128+u];const float light=wa*a.light+wb*b.light+wc*c.light;
-            pixels[j]=0xff000000u|(unsigned(((color>>16)&255)*light)<<16)|(unsigned(((color>>8)&255)*light)<<8)|unsigned((color&255)*light);
+            const auto texel=texture[v*128+u];const float light=wa*a.light+wb*b.light+wc*c.light;
+            pixels[j]=0xff000000u|(unsigned(((texel>>16)&255)*light)<<16)|(unsigned(((texel>>8)&255)*light)<<8)|unsigned((texel&255)*light);
             depth[j]=z;
         }
     }
