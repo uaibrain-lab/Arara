@@ -23,6 +23,21 @@ int main() {
         if(*row.key && row.type!=Ps2Value::File && row.type!=Ps2Value::AudioEndpoint &&
            row.type!=Ps2Value::UsbEndpoint && row.type!=Ps2Value::UsbBinding) settings.values[k]=row.max;
     }
+    // All advertised upscales must survive the session overlay round trip.
+    std::size_t resolution=Ps2Rows.size();
+    for(std::size_t k=0;k<Ps2Rows.size();++k)
+        if(Ps2Rows[k].type==Ps2Value::Resolution) resolution=k;
+    assert(resolution<Ps2Rows.size());
+    assert(Ps2Rows[resolution].min==1 && Ps2Rows[resolution].max==6);
+    for(int scale=1;scale<=6;++scale) {
+        Ps2GraphicsSettings image;
+        image.values[resolution]=scale;
+        assert(ParsePs2Graphics(SerializePs2Graphics(image)).values[resolution]==scale);
+        assert(Ps2SettingLabel(resolution,scale,true).starts_with(std::to_wstring(scale)+L"x"));
+    }
+    assert(ParsePs2Graphics("[Graphics]\nResolution=7\n").values[resolution]==-1);
+    assert(Ps2SettingLabel(resolution,3,true)==L"3x (~1080p)");
+    assert(Ps2SettingLabel(resolution,6,true)==L"6x (~2160p)");
     assert(bindings==192);
     assert(Ps2SettingLabel(Ps2Rows.size(),0,true).empty());
     assert(!Ps2RowAvailable(Ps2Rows.size(),nullptr));
