@@ -327,7 +327,9 @@ bool LibrarySession::HandleQuit() {
             if (configuration.engines.pane != EngineSettingsPane::Closed) {
                 auto& e=configuration.engines;
                 if(e.pane==EngineSettingsPane::List)e={};
-                else if(e.pane==EngineSettingsPane::Ps2ConfirmDelete){
+                else if(e.pane==EngineSettingsPane::Ps2ConfirmDelete||e.pane==EngineSettingsPane::Ps2CopyDestination){
+                    e.row=0;e.pane=EngineSettingsPane::Ps2SaveActions;e.copy_cards.clear();
+                }else if(e.pane==EngineSettingsPane::Ps2SaveActions){
                     const auto it=std::find_if(e.managed_saves.begin(),e.managed_saves.end(),[&](const auto& x){return x.id==e.confirm_save;});
                     e.row=it==e.managed_saves.end()?0:static_cast<std::size_t>(it-e.managed_saves.begin());
                     e.confirm_save.clear();e.pane=EngineSettingsPane::Ps2ManageSaves;
@@ -406,7 +408,7 @@ void LibrarySession::HandleConfigurationPage() {
                 if(actions&Down)e.row=(e.row+1)%count;
             }
             if(IsPs2ManagerPane(e.pane)){
-                const auto start=[&](bool remove){
+                const auto start=[&](bool remove,std::string destination={}){
                     if(loading||setup_future.valid()||validation.valid()||ps2_storage_task.valid()||global_ps2_card_task.valid()){
                         configuration.notice=Tr(T::WaitForCheck);return;
                     }
@@ -414,9 +416,9 @@ void LibrarySession::HandleConfigurationPage() {
                     try{
                         const auto card=e.manage_card,save=e.confirm_save,revision=e.card_revision;
                         auto result=std::make_shared<Ps2SaveManagerResult>();
-                        global_ps2_card_task=std::async(std::launch::async,[result,card,save,revision,remove]{
+                        global_ps2_card_task=std::async(std::launch::async,[result,card,save,revision,remove,destination=std::move(destination)]{
                             winrt::init_apartment(winrt::apartment_type::multi_threaded);
-                            *result=remove?DeleteNativePs2Save(card,save,revision):InspectNativePs2Card(card);
+                            *result=!destination.empty()?CopyNativePs2Save(card,destination,save,revision):remove?DeleteNativePs2Save(card,save,revision):InspectNativePs2Card(card);
                             return result->error.empty();
                         });
                         global_ps2_save_result=std::move(result);e.card_busy=true;configuration.notice.clear();
@@ -425,12 +427,23 @@ void LibrarySession::HandleConfigurationPage() {
                 if(e.pane==EngineSettingsPane::Ps2ManageCards&&(actions&Play)&&e.row<e.manage_cards.size()){
                     e.manage_card=e.manage_cards[e.row];e.confirm_save.clear();start(false);
                 }else if(e.pane==EngineSettingsPane::Ps2ManageSaves&&(actions&Play)&&e.row<e.managed_saves.size()){
-                    e.confirm_save=e.managed_saves[e.row].id;e.pane=EngineSettingsPane::Ps2ConfirmDelete;e.row=0;configuration.notice.clear();
-                }else if(e.pane==EngineSettingsPane::Ps2ConfirmDelete&&(actions&Play)){
+                    e.confirm_save=e.managed_saves[e.row].id;e.pane=EngineSettingsPane::Ps2SaveActions;e.row=0;configuration.notice.clear();
+                }else if(e.pane==EngineSettingsPane::Ps2SaveActions&&(actions&Play)){
                     if(e.row==0){
                         const auto it=std::find_if(e.managed_saves.begin(),e.managed_saves.end(),[&](const auto& x){return x.id==e.confirm_save;});
                         e.row=it==e.managed_saves.end()?0:static_cast<std::size_t>(it-e.managed_saves.begin());
                         e.confirm_save.clear();e.pane=EngineSettingsPane::Ps2ManageSaves;
+                    }else if(e.row==1){
+                        try{e.copy_cards=Ps2CopyDestinations(e.manage_card);e.pane=EngineSettingsPane::Ps2CopyDestination;e.row=0;configuration.notice.clear();}
+                        catch(...){configuration.notice=Tr(T::SystemSaveFailed);}
+                    }else{e.pane=EngineSettingsPane::Ps2ConfirmDelete;e.row=0;configuration.notice.clear();}
+                }else if(e.pane==EngineSettingsPane::Ps2CopyDestination&&(actions&Play)&&e.row<e.copy_cards.size()){
+                    start(false,e.copy_cards[e.row]);
+                }else if(e.pane==EngineSettingsPane::Ps2ConfirmDelete&&(actions&Play)){
+                    if(e.row==0){
+                        const auto it=std::find_if(e.managed_saves.begin(),e.managed_saves.end(),[&](const auto& x){return x.id==e.confirm_save;});
+                        e.row=it==e.managed_saves.end()?0:static_cast<std::size_t>(it-e.managed_saves.begin());
+                        e.pane=EngineSettingsPane::Ps2SaveActions;e.row=0;
                     }else if(!e.confirm_save.empty()&&!e.card_revision.empty())start(true);
                 }
             }else if(e.pane==EngineSettingsPane::Ps2Saves&&e.row==Ps2ManageCardRow){
