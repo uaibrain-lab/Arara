@@ -483,6 +483,17 @@ inline std::wstring PadMappingKey(std::wstring_view model, std::wstring_view id)
     return key;
 }
 
+// Physical Xbox-class pads have these 24 independent inputs. Home/capture and
+// the configurable Hub shortcut remain optional individual mappings.
+inline constexpr std::array<std::size_t,24> GuidedPadActions{
+    0,1,2,3,6,7,8,9,4,5,11,10,13,15,12,14,20,21,22,23,24,25,26,27};
+inline constexpr KeyboardTile GuidedPadButton{120,160,480,30};
+inline bool PadSnapshotReleased(const PadSnapshot& current,const PadSnapshot& rest){
+    if(current.buttons||std::any_of(current.switches.begin(),current.switches.end(),[](auto v){return v!=0;}))return false;
+    for(std::size_t i=0;i<current.axes.size();++i)
+        if(std::abs(current.axes[i]-rest.axes[i])>.30f)return false;
+    return true;
+}
 struct PadMapEditor : BindingEditor {
     PadMapEditor() { page_count = 4; }
     PadBindings bindings{StandardPadBindings}; // A draft: the pad keeps its saved mapping until leaving.
@@ -493,6 +504,10 @@ struct PadMapEditor : BindingEditor {
     bool standard{};    // Named buttons (A, LB...) instead of numbered ones.
     PadCapture capture;
     PadShortcutCapture shortcut_capture;
+    bool guided{},await_neutral{},release_gate{},advance{},blink{true},cancelled{};
+    std::size_t guided_step{};
+    PadSnapshot rest;
+    PadBindings guided_original{};
 };
 
 /// The controller picker: one card per pad, the most the console can have connected.

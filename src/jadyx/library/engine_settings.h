@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
-#include "jadyx/library/ps2_graphics_settings.h"
+#include "jadyx/library/ps2_binding_wizard.h"
 #include "jadyx/library/gow3_graphics_settings.h"
 #include "jadyx/library/xenia_display_settings.h"
 
@@ -15,6 +15,7 @@ struct EngineSettingsPage {
     std::size_t backup_card{};
     bool card_busy{};
     Ps2GraphicsSettings ps2;
+    Ps2BindingWizard ps2_wizard;
     Gow3GraphicsSettings gow3;
     XeniaDisplaySettings xenia;
 };
@@ -162,6 +163,7 @@ inline constexpr std::size_t EngineSettingsCount(EngineSettingsPane p) {
     case EngineSettingsPane::Ps2:return Ps2Panes.size();
     case EngineSettingsPane::Gow3:return Gow3GraphicsKeys.size();
     case EngineSettingsPane::Ps2Saves:return Ps2BackupCardRow+1;
+    case EngineSettingsPane::Ps2Controls:return EnginePs2Controls.size()+2;
     case EngineSettingsPane::Ps2Graphics:return EnginePs2Graphics.size()+1;
     default:return EnginePs2Rows(p).size()+(HasPs2ImportRow(p)?1:0);}
 }

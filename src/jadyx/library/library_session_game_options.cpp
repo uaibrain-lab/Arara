@@ -248,6 +248,7 @@ void LibrarySession::OpenGameOptions(bool on_game) {
             notice=Tr(T::NetworkBusy); actions=0; dirty=true;
         } else {
         game_options = {true, selected};
+        game_options.overview=true;game_options.activate=false;
         options_notice.clear();
         game_options.foreign = foreign;
         game_options.ps2 = ClassifyMediaPath(scan.entries[selected].launch_path) == MediaKind::PS2Disc;
@@ -287,12 +288,62 @@ void LibrarySession::OpenGameOptions(bool on_game) {
     }
 }
 
+void LibrarySession::ReturnToGameOptionsOverview(){
+    if(configuration.open||game_options.game>=scan.entries.size()){game_options={};return;}
+    game_options.overview=true;game_options.open=true;game_options.activate=false;
+    game_options.page.reset();game_options.focus=GameOptionsFocus::Content;
+    game_options.confirm_discard=game_options.discard=false;
+    requested_game_option.reset();requested_manager_tab.reset();options_notice.clear();
+    dirty=true;
+}
 void LibrarySession::HandleGameOptions(TimePoint now) {
+    if(game_options.overview){
+        const auto count=GameOptions(game_options.foreign,game_options.ps2,game_options.gow3).size();
+        if(actions&Quit){game_options={};dirty=true;}
+        else if(count){
+            auto& row=game_options.selected;
+            row=std::min(row,count-1);
+            if(actions&(Left|PreviousTab))row=(row+count-1)%count;
+            else if(actions&(Right|NextTab))row=(row+1)%count;
+            else if(actions&Up){if(row>=2)row-=2;}
+            else if(actions&Down){if(row+2<count)row+=2;else if(row+1<count)++row;}
+            if(requested_game_option&&*requested_game_option<count)SelectGameOption(game_options,*requested_game_option);
+            else if(actions&Play)SelectGameOption(game_options,row);
+            dirty|=actions!=0||requested_game_option.has_value();
+        }
+        actions=0;requested_game_option.reset();requested_manager_tab.reset();return;
+    }
+    auto& wizard=game_options.ps2_wizard;
+    if(wizard.Active()){
+        using Phase=Ps2BindingWizard::Phase;
+        if(wizard.phase==Phase::Complete){
+            bool saved=false;
+            try{
+                const auto path=game_options.ps2_per_game?Ps2GameSettingsPath(scan.entries[game_options.game].launch_path):Ps2GlobalSettingsPath();
+                const auto original=ReadWholeFile(path);
+                if(original||!std::filesystem::exists(path)){
+                    auto updated=original.value_or("");
+                    const auto rows=Ps2BindingRows(wizard.port);
+                    for(std::size_t i=0;i<rows.size();++i)updated=UpdateGlobalPs2Scalar(updated,rows[i],wizard.inputs[i]);
+                    saved=WriteFileAtomically(path,updated);
+                    if(saved){
+                        game_options.ps2_graphics=ReadPs2Settings(path);
+                        if(!game_options.ps2_per_game)game_options.ps2_global_graphics=ReadGlobalPs2EffectiveSettings();
+                    }
+                }
+            }catch(...){}
+            wizard={};Notify(now,saved?T::SettingsSaved:T::SystemSaveFailed);dirty=true;
+        }else if(wizard.phase==Phase::Cancelled){wizard={};dirty=true;}
+        actions=0;requested_game_option.reset();requested_manager_tab.reset();return;
+    }
     if(game_options.ps2_binding_picker) {
         const auto index=*game_options.ps2_binding_picker;
         if(index>=Ps2Rows.size() || Ps2Rows[index].type!=Ps2Value::Binding || !game_options.ps2_settings_loaded ||
            (actions & Quit)) {
             game_options.ps2_binding_picker.reset();game_options.ps2_binding_capture=0;actions=0;requested_game_option.reset();dirty=true;return;
+        }
+        if(game_options.ps2_binding_capture==5){
+            game_options.ps2_binding_capture=0;actions=Play;
         }
         if(game_options.ps2_binding_capture) {
             // ReadPad owns release gating while the controller is present.
@@ -352,6 +403,12 @@ void LibrarySession::HandleGameOptions(TimePoint now) {
     }
     const bool mods_active = game_options.page == GameOption::Mods && mod_session;
     const bool cheats_active = game_options.page == GameOption::Cheats && cheat_session;
+    const bool graphics_nested=GameOptions(game_options.foreign,game_options.ps2,game_options.gow3)[game_options.selected]==GameOption::Graphics&&game_graphics_cursor.section.has_value();
+    if((actions&Quit)&&!configuration.open&&!content_session&&!mods_active&&!cheats_active&&!graphics_nested){
+        if(game_options.confirm_discard){game_options.confirm_discard=false;dirty=true;}
+        else ReturnToGameOptionsOverview();
+        actions=0;return;
+    }
     const bool can_switch = !configuration.open && !picker && (!content_session || !content_session->Busy()) &&
         (!mods_active || (!mod_session->Busy() && mod_session->Downloads().empty()));
     const bool has_manager_tabs = mods_active ||
@@ -517,7 +574,7 @@ void LibrarySession::HandleContentPane() {
         if ((actions & bits) && content_session && content_session->Handle(input)) {
             const bool changed = content_session->Changed();
             const auto application = content_session->Application();
-            content_session.reset(); game_options = {};
+            content_session.reset(); ReturnToGameOptionsOverview();
             if (changed) ForgetContent(application);
         }
     };
@@ -627,7 +684,7 @@ void LibrarySession::HandleModsPane(TimePoint now) {
         case Kind::PickCategory: mod_session->PickCategory(command.index); break;
         case Kind::Close:
             mod_session.reset();
-            game_options = {};
+            ReturnToGameOptionsOverview();
             break;
         case Kind::None:
         case Kind::Moved:
@@ -682,7 +739,7 @@ void LibrarySession::HandleCheatsPane(TimePoint now) {
         case CheatsEffect::Refresh: cheat_session->Retry(); break;
         case CheatsEffect::Back:
             cheat_session.reset();
-            game_options = {};
+            ReturnToGameOptionsOverview();
             break;
         case CheatsEffect::None:
         case CheatsEffect::Moved:
@@ -774,6 +831,12 @@ void LibrarySession::HandlePlainOption(TimePoint now) {
     }
     if (const auto page = Ps2OptionPage(option)) {
         if (actions & Quit) { game_options.open = false; dirty = true; return; }
+        if(*page==Ps2Page::Controls && game_options.ps2_macro_bank==0 && (actions&AddFolder)){
+            if(game_options.ps2_settings_loaded&&pad&&game_options.ps2_pad_port>=1&&game_options.ps2_pad_port<=8)
+                game_options.ps2_wizard.Start(game_options.ps2_pad_port,pad->id,now);
+            else Notify(now,T::SystemSaveFailed);
+            dirty=true;return;
+        }
         const auto settings_path = [&](bool per_game) { return per_game ?
             Ps2GameSettingsPath(scan.entries[game_options.game].launch_path) : Ps2GlobalSettingsPath(); };
         if (actions & (Refresh | Pin)) {

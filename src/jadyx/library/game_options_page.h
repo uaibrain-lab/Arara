@@ -15,7 +15,7 @@
 
 #include "jadyx/i18n/localization.h"
 #include "jadyx/ui/ui_icon.h"
-#include "jadyx/library/ps2_graphics_settings.h"
+#include "jadyx/library/ps2_binding_wizard.h"
 #include "jadyx/library/gow3_graphics_settings.h"
 
 namespace Jadyx {
@@ -148,6 +148,7 @@ struct GameOptionsPage {
     unsigned ps2_macro_bank{};
     unsigned ps2_system_bank{};
     unsigned ps2_graphics_bank{};
+    Ps2BindingWizard ps2_wizard;
     std::optional<std::size_t> ps2_binding_picker;
     int ps2_binding_choice{-1};
     // 0: chooser, 1: wait neutral, 2: capture, 3: release after capture, 4: release after timeout.
@@ -160,12 +161,15 @@ struct GameOptionsPage {
     bool gow3{};
     Gow3GraphicsSettings gow3_graphics;
     std::size_t gow3_graphics_row{};
+    bool overview{};
 };
 
 inline void SelectGameOption(GameOptionsPage& options, std::size_t index) {
     if (index >= GameOptions(options.foreign, options.ps2, options.gow3).size()) return;
     options.selected = index;
+    options.overview=false;
     options.ps2_graphics_row = 0;
+    options.ps2_wizard={};
     options.ps2_binding_picker.reset();
     options.ps2_binding_capture=0;
     options.gow3_graphics_row = 0;

@@ -334,6 +334,8 @@ public:
             Round(0, 0, 1280, 94, 0, Palette::Canvas);
             DrawHeader(view, now);
         }
+        if(view.game_options.page.ps2_wizard.Active())DrawPs2Wizard(view.game_options.page.ps2_wizard);
+        else if(configuration.engines.ps2_wizard.Active())DrawPs2Wizard(configuration.engines.ps2_wizard);
         if (!view.system.updates_open && !management && !configuration.network_screen && !configuration.open &&
             view.tab != LibraryTab::Settings && view.tab != LibraryTab::Online && !view.controller_panel &&
             !view.missing_content && !panel.BindingEditorOpen()) {
@@ -1369,11 +1371,21 @@ private:
         DrawBindingClose();
         Round(120, 196, 480, 360, 16, Palette::Row);
         const size_t action = editor.selected;
+        const auto* pad_editor=number?static_cast<const PadMapEditor*>(&editor):nullptr;
+        const bool guided=pad_editor&&pad_editor->guided;
+        const auto diagram_action=guided&&!pad_editor->blink&&!pad_editor->release_gate?SIZE_MAX:action;
+        if(pad_editor){
+            const bool pt=I18n::CurrentUiLanguage().tag.starts_with(L"pt");
+            const auto label=guided?std::to_wstring(std::min(pad_editor->guided_step+1,GuidedPadActions.size()))+L" / "+std::to_wstring(GuidedPadActions.size()):
+                std::wstring{pt?L"Menu  ·  Mapear todos":L"Menu  ·  Map all inputs"};
+            Round(GuidedPadButton.x,GuidedPadButton.y,GuidedPadButton.w,GuidedPadButton.h,8,Palette::RowActive);
+            Text(label,GuidedPadButton.x,GuidedPadButton.y,15,Palette::Text,GuidedPadButton.w,GuidedPadButton.h,true,false,true);
+        }
         constexpr unsigned BodyFill = 0x2a2d32, BodyEdge = 0x4d5157, PartFill = 0x3d4046;
         // Behind the body, so only their tops show: the triggers, then the bumpers over them.
         for (const size_t i : {size_t{8}, size_t{9}, size_t{6}, size_t{7}}) {
             const auto& shape = controller_shoulders[i - 6];
-            brush->SetColor(D2D1::ColorF(action == i ? Palette::Accent : i < 8 ? PartFill : BodyFill));
+            brush->SetColor(D2D1::ColorF(diagram_action == i ? Palette::Accent : i < 8 ? PartFill : BodyFill));
             target->FillGeometry(shape.Get(), brush.Get());
             brush->SetColor(D2D1::ColorF(BodyEdge)); target->DrawGeometry(shape.Get(), brush.Get(), 1.2f);
         }
@@ -1381,12 +1393,12 @@ private:
         brush->SetColor(D2D1::ColorF(BodyEdge)); target->DrawGeometry(controller_outline.Get(), brush.Get(), 1.5f);
         for (const size_t i : {size_t{8}, size_t{9}}) {
             const auto tile = KeyboardDiagramTile(i);
-            Text(i == 8 ? L"ZL" : L"ZR", tile.x, tile.y, 11, action == i ? Palette::OnAccent : Palette::TextHint,
+            Text(i == 8 ? L"ZL" : L"ZR", tile.x, tile.y, 11, diagram_action == i ? Palette::OnAccent : Palette::TextHint,
                  tile.w, tile.h, true, false, true);
         }
         for (const size_t i : {size_t{6}, size_t{7}}) {
             const auto tile = KeyboardDiagramTile(i);
-            Text(i == 6 ? L"L" : L"R", tile.x, tile.y, 12, action == i ? Palette::OnAccent : Palette::TextHint,
+            Text(i == 6 ? L"L" : L"R", tile.x, tile.y, 12, diagram_action == i ? Palette::OnAccent : Palette::TextHint,
                  tile.w, tile.h, true, false, true);
         }
         auto circle = [&](float x, float y, float radius, const wchar_t* label, bool active, float font, unsigned fill) {
@@ -1399,7 +1411,7 @@ private:
         // The diagram's tiles are its hit areas: each part is drawn on its own.
         auto button = [&](size_t i, const wchar_t* label, float font) {
             const auto tile = KeyboardDiagramTile(i);
-            circle(tile.x + tile.w / 2, tile.y + tile.h / 2, tile.w / 2, label, action == i, font, Palette::Row);
+            circle(tile.x + tile.w / 2, tile.y + tile.h / 2, tile.w / 2, label, diagram_action == i, font, Palette::Row);
         };
         auto stick = [&](size_t i, const wchar_t* label, bool active) {
             const auto tile = KeyboardDiagramTile(i);
@@ -1407,19 +1419,19 @@ private:
             circle(x, y, tile.w / 2, L"", active, 12, Palette::Row);
             circle(x, y, tile.w / 2 - 9, label, false, 12, PartFill);
         };
-        stick(4, L"L3", action == 4 || (action >= 20 && action < 24));
-        stick(5, L"R3", action == 5 || (action >= 24 && action < KeyboardActionCount));
+        stick(4, L"L3", diagram_action == 4 || (diagram_action >= 20 && diagram_action < 24));
+        stick(5, L"R3", diagram_action == 5 || (diagram_action >= 24 && diagram_action < KeyboardActionCount));
         button(0, L"A", 15); button(1, L"B", 15); button(2, L"X", 15); button(3, L"Y", 15);
         Round(291, 372, 20, 60, 4, Palette::Row); Round(271, 392, 60, 20, 4, Palette::Row);
         // Left, up, right, down: an arrowhead on each arm.
         static constexpr std::array<D2D1_POINT_2F, 4> Arms{{{-1, 0}, {0, -1}, {1, 0}, {0, 1}}};
         for (size_t i = 12; i <= 15; ++i) {
             const auto tile = KeyboardDiagramTile(i);
-            if (action == i) Round(tile.x, tile.y, tile.w, tile.h, 4, Palette::Accent);
+            if (diagram_action == i) Round(tile.x, tile.y, tile.w, tile.h, 4, Palette::Accent);
             const auto arm = Arms[i - 12];
             const float x = tile.x + tile.w / 2, y = tile.y + tile.h / 2;
             const auto tip = D2D1::Point2F(x + arm.x * 3, y + arm.y * 3);
-            brush->SetColor(D2D1::ColorF(action == i ? Palette::OnAccent : Palette::TextSecondary));
+            brush->SetColor(D2D1::ColorF(diagram_action == i ? Palette::OnAccent : Palette::TextSecondary));
             target->DrawLine(tip, D2D1::Point2F(x - arm.x + arm.y * 3, y - arm.y + arm.x * 3), brush.Get(), 1.4f);
             target->DrawLine(tip, D2D1::Point2F(x - arm.x - arm.y * 3, y - arm.y - arm.x * 3), brush.Get(), 1.4f);
         }
@@ -1427,13 +1439,13 @@ private:
         button(18, L"", 12);
         const auto home = KeyboardDiagramTile(18);
         const float home_x = home.x + 9, home_y = home.y + 9;
-        brush->SetColor(D2D1::ColorF(action == 18 ? Palette::OnAccent : Palette::TextHint));
+        brush->SetColor(D2D1::ColorF(diagram_action == 18 ? Palette::OnAccent : Palette::TextHint));
         target->DrawLine(D2D1::Point2F(home_x - 5, home_y), D2D1::Point2F(home_x, home_y - 4), brush.Get(), 1.4f);
         target->DrawLine(D2D1::Point2F(home_x, home_y - 4), D2D1::Point2F(home_x + 5, home_y), brush.Get(), 1.4f);
         target->DrawRectangle(D2D1::RectF(home_x - 3, home_y, home_x + 3, home_y + 5), brush.Get(), 1.2f);
         const auto capture = KeyboardDiagramTile(19);
-        Round(capture.x, capture.y, capture.w, capture.h, 3, action == 19 ? Palette::Accent : Palette::Row);
-        brush->SetColor(D2D1::ColorF(action == 19 ? Palette::OnAccent : Palette::TextSecondary));
+        Round(capture.x, capture.y, capture.w, capture.h, 3, diagram_action == 19 ? Palette::Accent : Palette::Row);
+        brush->SetColor(D2D1::ColorF(diagram_action == 19 ? Palette::OnAccent : Palette::TextSecondary));
         target->DrawEllipse(D2D1::Ellipse(D2D1::Point2F(capture.x + 8, capture.y + 8), 4, 4), brush.Get(), 1.2f);
         Round(120, 564, 480, 67, 12, editor.capturing ? Palette::Accent : Palette::RowActive);
         Text(Tr(T::SelectedBinding), 140, 574, 11, editor.capturing ? Palette::OnAccent : Palette::TextSecondary, 300, 19, true);
@@ -1484,7 +1496,11 @@ private:
         if (!editor.notice.empty()) Text(editor.notice, 984, 592, 13, Palette::Text, 176, 44, true, true);
         Round(120, 644, 1040, 1, 0, Palette::Graphite);
         if (editor.capturing) {
-            Text(Tr(waiting), 120, 654, 15, Palette::Text, 1040, 24, true);
+            const bool pt=I18n::CurrentUiLanguage().tag.starts_with(L"pt");
+            const auto hint=pad_editor&&(pad_editor->await_neutral||pad_editor->release_gate)?
+                std::wstring{pt?L"Solte os botões":L"Release the inputs"}:std::wstring{Tr(waiting)};
+            Text(hint,120,654,15,Palette::Text,700,24,true);
+            if(guided)Text(pt?L"Menu + View · Cancelar":L"Menu + View · Cancel",850,654,14,Palette::TextSecondary,300,24);
         } else if (prompt_family == PromptFamily::Keyboard) {
             Text(Tr(T::KeyboardHelp), 120, 654, 14, Palette::TextSecondary, 1040, 24);
         } else {
@@ -1583,6 +1599,10 @@ private:
                     pt?L"Sistema":es?L"Sistema":L"System",pt?L"Salvamentos":es?L"Guardados":L"Saves"};
                 for(auto name:names)rows.push_back({Kind::Open,std::wstring{name}, {},{}});
             }else if(IsPs2Settings(e.pane)){
+                if(e.pane==EngineSettingsPane::Ps2Controls){
+                    rows.push_back({Kind::Open,pt?L"Mapear controle 1":es?L"Asignar mando 1":L"Map controller 1",{},L""});
+                    rows.push_back({Kind::Open,pt?L"Mapear controle 2":es?L"Asignar mando 2":L"Map controller 2",{},L""});
+                }
                 const auto defs=EnginePs2Rows(e.pane);
                 if(e.pane==EngineSettingsPane::Ps2Graphics){
                     rows.push_back({Kind::Choice,pt?L"Perfil de imagem":es?L"Perfil de imagen":L"Image profile",{},
@@ -3142,13 +3162,13 @@ private:
         return tween.Value(now);
     }
     /// The game's options, and the option page open over them.
-    void DrawPs2BindingDiagram(const Ps2Row* selected, std::wstring_view assigned, bool pt) {
+    void DrawPs2BindingDiagram(const Ps2Row* selected, std::wstring_view assigned, bool pt, bool highlight=true) {
         Round(80,300,500,274,16,Palette::Row);
         std::string_view key=selected ? selected->key : "";
         const auto prefix=key.find("Bind_");
         key=selected && selected->type==Ps2Value::Binding && prefix!=std::string_view::npos ?
             key.substr(prefix+5) : std::string_view{};
-        const auto active=[&](std::string_view part){return key==part;};
+        const auto active=[&](std::string_view part){return highlight&&key==part;};
         if (!ps2_pad_outline) {
             ComPtr<ID2D1Factory> factory;
             target->GetFactory(&factory);
@@ -3265,8 +3285,73 @@ private:
             Type(assigned,TypeRole::LabelLarge,342,530,210,Palette::Accent,1,TextAlign::Trailing);
         }
     }
+    void DrawPs2Wizard(const Ps2BindingWizard& wizard) {
+        using Phase=Ps2BindingWizard::Phase;
+        const bool pt=I18n::CurrentUiLanguage().tag.starts_with(L"pt");
+        hits.clear();
+        Round(0,0,1280,720,0,Palette::Canvas,.97f);
+        Type(L"PlayStation 2",TypeRole::LabelLarge,80,100,1120,Palette::TextSecondary);
+        Type(pt?L"Mapear controle":L"Map controller",TypeRole::HeadlineLarge,80,130,1120,Palette::Text);
+        const auto progress=std::to_wstring(std::min(wizard.step+1,Ps2BindingCount))+L" / "+std::to_wstring(Ps2BindingCount);
+        Type(progress,TypeRole::HeadlineMedium,850,140,350,Palette::Accent,1,TextAlign::Trailing);
+        Round(80,196,1120,8,4,Palette::Row);
+        Round(80,196,1120*static_cast<float>(wizard.step)/Ps2BindingCount,8,4,Palette::Accent);
+        const auto rows=Ps2BindingRows(wizard.port);
+        const auto idx=rows[std::min(wizard.step,Ps2BindingCount-1)];
+        if(idx>=Ps2Rows.size())return;
+        const auto& def=Ps2Rows[idx];
+        const auto label=wizard.candidate>=0?Ps2SettingLabel(idx,wizard.candidate,pt):std::wstring{L"—"};
+        DrawPs2BindingDiagram(&def,label,pt,wizard.blink||wizard.phase==Phase::Release);
+        const bool release=wizard.phase==Phase::Neutral||wizard.phase==Phase::Release||wizard.phase==Phase::CancelRelease;
+        Type(std::wstring{pt?L"Controle ":L"Controller "}+std::to_wstring(wizard.port),TypeRole::LabelLarge,630,315,550,Palette::TextHint);
+        Type(pt?def.pt:def.en,TypeRole::HeadlineMedium,630,356,550,Palette::Text);
+        Type(wizard.ambiguous?(pt?L"Use uma entrada por vez.":L"Use one input at a time."):
+             wizard.duplicate?(pt?L"Botão já usado. Tente outro.":L"Input already used. Try another."):
+             release?(pt?L"Solte os botões":L"Release the inputs"):
+             (pt?L"Pressione o botão correspondente":L"Press the matching input"),
+             TypeRole::BodyLarge,630,405,550,Palette::Accent,1,TextAlign::Leading,2);
+        const auto next_label=wizard.candidate>=0?(pt?L"Registrado · solte para continuar":L"Recorded · release to continue"):(pt?L"Menu + View  ·  Cancelar":L"Menu + View  ·  Cancel");
+        Type(next_label,TypeRole::LabelLarge,80,644,1120,Palette::TextSecondary);
+    }
+    void DrawGameOptionsOverview(const GameOptionsView& view) {
+        hits.clear();
+        const auto& game=*view.game;
+        const bool pt=I18n::CurrentUiLanguage().tag.starts_with(L"pt");
+        Round(0,94,1280,626,0,Palette::Canvas,.96f);
+        Round(56,124,272,492,20,Palette::Surface,.85f);
+        Cover(game,80,148,224);
+        Type(game.name,TypeRole::HeadlineSmall,80,390,224,Palette::Text,1,TextAlign::Leading,3);
+        const std::wstring_view platform=game.platform==GamePlatform::PS2?L"PlayStation 2":
+            game.platform==GamePlatform::Xbox360?L"Xbox 360":game.platform==GamePlatform::NativePort?L"God of War III":L"Nintendo Switch";
+        Type(platform,TypeRole::LabelLarge,80,510,224,Palette::TextSecondary);
+        Type(pt?L"Opções do jogo":L"Game options",TypeRole::HeadlineLarge,360,128,864,Palette::Text);
+        const auto options=GameOptions(view.page.foreign,view.page.ps2,view.page.gow3);
+        for(std::size_t i=0;i<options.size();++i){
+            const float x=360+static_cast<float>(i%2)*432,y=192+static_cast<float>(i/2)*104;
+            constexpr float w=416,h=88;
+            const bool focused=i==view.page.selected;
+            if(focused)FocusGlow(x,y,w,h,16,1);
+            Round(x,y,w,h,16,focused?Palette::RowActive:Palette::Surface,.94f);
+            Outline(x+.5f,y+.5f,w-1,h-1,15.5f,focused?Palette::Accent:0xffffff,focused?.95f:.06f,focused?2.f:1.f);
+            Round(x+16,y+16,56,56,14,Palette::Canvas);
+            Icon(GameOptionIcon(options[i]),x+28,y+28,focused?Palette::Accent:Palette::TextSecondary);
+            auto label=Tr(GameOptionTitle(options[i]));
+            if(const auto ps2=Ps2OptionPage(options[i])){
+                constexpr std::array br{L"Gráficos",L"Áudio",L"Controles",L"Sistema",L"Salvamentos"};
+                constexpr std::array en{L"Graphics",L"Audio",L"Controls",L"System",L"Saves"};
+                label=(pt?br:en)[static_cast<std::size_t>(*ps2)];
+            }else if(options[i]==GameOption::Favorite)label=Tr(game.pinned?T::Unpin:T::Pin);
+            Type(label,TypeRole::BodyLarge,x+88,y+30,w-112,Palette::Text,1,TextAlign::Leading,2);
+            AddHit(x,y,w,h,LibraryHit::GameOptionSelect,i);
+        }
+        Round(56,644,1168,1,0,Palette::Graphite);
+        ControlPrompt(Navigation::Play,Tr(T::Open),56,660);
+        const auto back=Tr(T::Back);
+        ControlPrompt(Navigation::Back,back,1224-PromptWidth(Navigation::Back,back)+28,660);
+    }
     void DrawGameOptions(const GameOptionsView& view) {
         hits.clear();
+        if(view.page.overview&&view.game){DrawGameOptionsOverview(view);return;}
         manager_targets = (view.page.page == GameOption::Cheats && view.cheats) ||
             (view.page.page == GameOption::Mods && view.mods && view.mods_page &&
             view.mods_page->screen == Mods::ModsScreen::List && !view.mods->Busy());
@@ -3413,7 +3498,7 @@ private:
             } else if (const auto page = Ps2OptionPage(option)) {
                 const bool pt = I18n::CurrentUiLanguage().tag.starts_with(L"pt");
                 const auto& settings = view.page.ps2_graphics;
-                Card(56, 214, 1168, 392, 24);
+                Round(56,214,1168,414,18,Palette::Surface,.72f);
                 Icon(GameOptionIcon(option), 80, 234, Palette::Text);
                 constexpr std::array en_titles{L"Graphics", L"Audio", L"Controls", L"System", L"Saves"};
                 constexpr std::array pt_titles{L"Gráficos", L"Áudio", L"Controles", L"Sistema", L"Saves"};
@@ -3462,6 +3547,9 @@ private:
                         }
                     }
                     DrawPs2BindingDiagram(selected,binding,pt);
+                    Round(94,580,472,36,10,Palette::RowActive);
+                    Type(pt?L"X  ·  Mapear todos os botões":L"X  ·  Map all inputs",TypeRole::LabelLarge,104,587,452,Palette::Text,1,TextAlign::Center);
+                    AddHit(94,580,472,36,LibraryHit::ManagerRow,SIZE_MAX);
                 }
                 const float rx=diagram?600.0f:80.0f, rw=diagram?600.0f:1120.0f;
                 const float label_width=diagram?330.0f:720.0f, value_x=diagram?958.0f:840.0f, value_width=diagram?220.0f:336.0f;
@@ -3623,12 +3711,6 @@ private:
                 about += part;
             };
             add(game.display_version);
-            if (std::any_of(game.build_id.begin(), game.build_id.end(), [](auto byte) { return byte != 0; })) {
-                std::wstring build = L"Build ";
-                constexpr wchar_t hex[] = L"0123456789ABCDEF";
-                for (auto byte : game.build_id) { build += hex[byte >> 4]; build += hex[byte & 15]; }
-                add(build);
-            }
             Type(about, TypeRole::Label, title_left, top + 28, title_width, Palette::TextHint);
             target->PopAxisAlignedClip();
         }
@@ -3644,8 +3726,10 @@ private:
         for (std::size_t i = 0; i < options.size(); ++i) {
             const float left = 100 + static_cast<float>(i) * tab_width;
             const bool active = i == view.page.selected;
-            if (active) Round(left, sections + 4, tab_width - 4, 36, 18,
-                (view.page.focus == GameOptionsFocus::Sections) ? Palette::Accent : Palette::RowActive);
+            if (active) {
+                Round(left,sections+4,tab_width-4,36,10,Palette::RowActive);
+                Round(left+12,sections+37,tab_width-28,3,1.5f,Palette::Accent);
+            }
             auto tab_label = Tr(GameOptionTitle(options[i]));
             if (const auto page = Ps2OptionPage(options[i])) {
                 constexpr std::array en{L"Graphics", L"Audio", L"Controls", L"System", L"Saves"};
@@ -3653,8 +3737,7 @@ private:
                 tab_label = I18n::CurrentUiLanguage().tag.starts_with(L"pt") ? pt[static_cast<std::size_t>(*page)] : en[static_cast<std::size_t>(*page)];
             }
             Type(tab_label, TypeRole::LabelLarge, left + 6, sections + 12,
-                tab_width - 16, active && (view.page.focus == GameOptionsFocus::Sections) ? Palette::OnAccent :
-                active ? Palette::Text : Palette::TextHint, 1, TextAlign::Center);
+                tab_width - 16, active ? Palette::Text : Palette::TextSecondary, 1, TextAlign::Center);
             AddHit(left, sections + 4, tab_width - 4, 36, LibraryHit::GameOptionSelect, i);
         }
         // A confirmation names the key that confirms on this controller ("{0}").

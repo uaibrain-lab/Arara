@@ -95,7 +95,10 @@ LibrarySession::LibrarySession(void* window_abi, unsigned swap_width, unsigned s
     visible = window.VisibilityChanged(winrt::auto_revoke, [&](auto&&, VisibilityChangedEventArgs const&) { dirty = true; });
     activation = window.Activated(winrt::auto_revoke, [&](auto&&, WindowActivatedEventArgs const& e) {
         if (e.WindowActivationState() == CoreWindowActivationState::Deactivated) {
-            panel.keyboard.capturing = panel.pad_map.capturing = false; dirty = true;
+            panel.keyboard.capturing=false;
+            if(panel.pad_map.capturing)CancelPadCapture();
+            game_options.ps2_wizard.Cancel();configuration.engines.ps2_wizard.Cancel();
+            dirty=true;
         }
     });
     // Typing on a real keyboard while the name editor is open; KeyDown handles the rest.
@@ -117,7 +120,7 @@ std::optional<std::string> LibrarySession::Run() {
         window.Dispatcher().ProcessEvents(CoreProcessEventsOption::ProcessAllIfPresent);
         const auto now = std::chrono::steady_clock::now();
         network_portal.SetUploadsAvailable(!configuration.busy && !global_ps2_card_task.valid() && !ps2_storage_task.valid() && !picker && !validation.valid() &&
-            !game_options.open && !content_session && !settings && !system_page.open &&
+            !game_options.open && !content_session && !settings && !system_page.open && !configuration.engines.ps2_wizard.Active() &&
 #ifdef ARARA_ACHIEVEMENTS_ENABLED
             !AchievementTransferBusy() && !ProfileLocalBusy() &&
 #endif
@@ -129,6 +132,18 @@ std::optional<std::string> LibrarySession::Run() {
         ReadPad(now);
         ReadBattery(now);
         if (window_closed || QuitRequested()) return std::nullopt;
+        // Capture is modal: nothing from the header, library or portal can consume it.
+        if(game_options.ps2_wizard.Active()||configuration.engines.ps2_wizard.Active()){
+            actions=0;pressed_tab.reset();requested_game_option.reset();requested_manager_tab.reset();
+            if(game_options.ps2_wizard.Active()){
+                if(game_options.game<scan.entries.size())HandleGameOptions(now);
+                else game_options={};
+            }else HandleConfigurationPage();
+            if(resize){canvas.reset();canvas=std::make_unique<LibraryCanvas>(core_window,width,height);resize=false;dirty=true;}
+            if(dirty||canvas->Animating())Draw();
+            else std::this_thread::sleep_for(std::chrono::milliseconds{8});
+            continue;
+        }
         if(global_ps2_card_task.valid()){
             actions=0;pressed_tab.reset();
             if(global_ps2_card_task.wait_for(std::chrono::milliseconds{0})==std::future_status::ready){
