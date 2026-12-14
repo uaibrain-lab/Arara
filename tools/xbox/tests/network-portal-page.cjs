@@ -721,6 +721,17 @@ async function testPs2Batch(editor,batch){
  return count;
 }
 const ps2Batch=vm.runInNewContext(ps2EditorSource+'\nps2ImportBatch');
+const verifyPublished=vm.runInNewContext(ps2EditorSource+'\nps2VerifyPublishedCard');
+{
+ const make=(bytes)=>({list:()=>['A'],exportSave:()=>({bytes:Uint8Array.from(bytes)})});
+ assert.equal(verifyPublished(make([1,2]),make([1,2])),true);
+ assert.equal(verifyPublished(make([1,2]),make([1,3])),false);
+ const entry=name=>{const e=new Uint8Array(512);e.set(Array.from(name,c=>c.charCodeAt(0)),64);return e;};
+ const a={e:entry('A'),data:Uint8Array.from([1])},b={e:entry('B'),data:Uint8Array.from([2])};
+ const folder=children=>({list:()=>['SAVE'],readTree:()=>({e:entry('SAVE'),children})});
+ assert.equal(verifyPublished(folder([a,b]),folder([b,a]),true),true);
+ assert.equal(verifyPublished(folder([a,b]),folder([b,{...a,data:Uint8Array.from([9])}]),true),false);
+}
 testPs2Batch(ps2Editor,ps2Batch).then(n=>assert.equal(n,9)).catch(error=>{console.error(error);process.exitCode=1;});
 
 assert.ok(script.includes("if(mode!=='import')actions.append(button)"));

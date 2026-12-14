@@ -2100,6 +2100,22 @@ async function ps2ImportBatch(editor,files,onProgress=()=>{},folder=false){
  }
  return {bytes:result.bytes,names};
 }
+// Compare decoded save trees for folder cards: ZIP order is not identity.
+function ps2VerifyPublishedCard(expected,actual,folder=false){
+ const a=expected.list().slice().sort(),b=actual.list().slice().sort();
+ const equal=(x,y)=>x.length===y.length&&!x.some((v,i)=>v!==y[i]);
+ const key=n=>Array.from(n.e.subarray(64,96),v=>v.toString(16).padStart(2,'0')).join('');
+ const treeEqual=(x,y)=>{
+  if(!equal(x.e,y.e)||!!x.children!==!!y.children)return false;
+  if(!x.children)return !!x.data&&!!y.data&&equal(x.data,y.data);
+  const sorted=nodes=>nodes.slice().sort((u,v)=>key(u)<key(v)?-1:key(u)>key(v)?1:0);
+  const xc=sorted(x.children),yc=sorted(y.children);
+  return xc.length===yc.length&&xc.every((node,i)=>treeEqual(node,yc[i]));
+ };
+ if(!equal(a,b))return false;
+ return a.every(name=>folder?treeEqual(expected.readTree(name),actual.readTree(name)):
+  equal(expected.exportSave(name).bytes,actual.exportSave(name).bytes));
+}
 function ps2DeleteOne(editor,name,folder=false){
  const before=editor.list().slice().sort();
  if(!before.includes(name))throw Error('ps2_save_format');
@@ -2116,6 +2132,7 @@ const ps2EditError=error=>{
   ps2_card_fat:pt?'Estrutura do cartão inválida.':es?'Estructura de tarjeta inválida.':'Invalid card filesystem.',
   ps2_card_ecc:pt?'Erro de integridade ECC no cartão.':es?'Error de integridad ECC.':'Card ECC integrity error.',
   ps2_card_journal:pt?'O cartão precisa de recuperação. A importação foi bloqueada para preservar os dados.':es?'La tarjeta necesita recuperación. Se bloqueó la importación para proteger los datos.':'The card needs recovery. Import was blocked to protect your data.',
+  ps2_verify_failed:pt?'O cartão foi enviado, mas a conferência final falhou. Não use o cartão até verificar o backup.':es?'Se envió la tarjeta, pero falló la verificación final. No la uses hasta comprobar la copia.':'The card was sent but final verification failed. Check the backup before using the card.',
   ps2_save_preservation:pt?'A importação alteraria saves existentes. Nada foi substituído.':es?'La importación alteraría partidas existentes. No se reemplazó nada.':'The import would change existing saves. Nothing was replaced.',
   ps2_card_changed:pt?'O cartão mudou. Feche e abra novamente a lista de saves.':es?'La tarjeta cambió. Vuelve a abrir la lista de partidas.':'The card changed. Reopen the save list.',
   ps2_save_format:pt?'Save inválido ou incompatível.':es?'Partida PSU inválida o incompatible.':'Invalid or unsupported save.',
@@ -2267,12 +2284,7 @@ async function openPs2Cards(mode,toggle=false){
        if(!stopped){
         const updated=await ps2ReadCard(card);
         const expected=card.folder?ps2FolderEditor(result.bytes):ps2CardEditor(result.bytes);
-        const actualNames=updated.list().slice().sort(),expectedNames=expected.list().slice().sort();
-        if(actualNames.length!==expectedNames.length||actualNames.some((name,i)=>name!==expectedNames[i]))throw Error('ps2_card_fat');
-        for(const name of expectedNames){
-         const wanted=expected.exportSave(name).bytes,actual=updated.exportSave(name).bytes;
-         if(wanted.length!==actual.length||wanted.some((byte,i)=>byte!==actual[i]))throw Error('ps2_save_preservation');
-        }
+        if(!ps2VerifyPublishedCard(expected,updated,card.folder))throw Error('ps2_verify_failed');
         panel.hidden=true;manage.setAttribute('aria-expanded','false');
         note.textContent=(pt?'Saves adicionados a ':es?'Partidas añadidas a ':'Saves added to ')+card.name;
         input.value='';pickedName.textContent='';resetReview();
