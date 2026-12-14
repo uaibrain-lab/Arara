@@ -1200,15 +1200,24 @@ $('save-batch-send').addEventListener('click',async()=>{
   for(const row of chosen){
    if(batchStop)break;
    row.working=true;$('save-batch-note').textContent=batchWords.working+': '+row.name;drawSaveBatchRows();
+   const target={key:'content',base:'/api/v1/content/uploads',tag:'save:'+row.id,metadata:{kind:'save',application:row.id},rate:'save-batch-rate',eta:'save-batch-eta'};
+   let attempted=false;
    try{
     const file=await packSaveFolder(row.plan),problem=await checkSave(file);
     if(problem)throw Error(problem);
-    const target={key:'content',base:'/api/v1/content/uploads',tag:'save:'+row.id,metadata:{kind:'save',application:row.id},rate:'save-batch-rate',eta:'save-batch-eta'};
-    rates=[];await sendFile(file,file.name,target);
+    rates=[];attempted=true;await sendFile(file,file.name,target);
     row.done=true;row.checked=false;row.error='';completed++;
     $('save-batch-progress').value=completed/chosen.length;
-   }catch(error){row.error=String(error.message||error).split(':')[0];throw error;}
-   finally{row.working=false;drawSaveBatchRows();}
+   }catch(error){
+    row.error=String(error.message||error).split(':')[0];
+    // Drop only this game's refused upload, not a resumable network interruption
+    // or any unrelated job. The server keeps the previous installed save.
+    const job=state.content||{};
+    if(attempted&&job.id&&job.error&&job.phase==='paused'&&job.tag===target.tag) {
+     try{await api(target.base+'/'+job.id,{method:'DELETE'});await refresh();}catch{}
+    }
+    throw error;
+   }finally{row.working=false;drawSaveBatchRows();}
   }
   $('save-batch-note').textContent=batchStop?batchWords.stopped:batchWords.complete;
  }catch(error){$('save-batch-note').textContent=batchWords.failed+' '+(saveWords[String(error.message||error).split(':')[0]]||libraryReason(error));}
