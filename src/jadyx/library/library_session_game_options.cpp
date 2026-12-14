@@ -809,7 +809,7 @@ void LibrarySession::HandlePlainOption(TimePoint now) {
             return;
         }
         if (*page == Ps2Page::System && (actions & (PreviousManagerTab | NextManagerTab))) {
-            game_options.ps2_system_bank = (game_options.ps2_system_bank + ((actions & PreviousManagerTab) ? 5 : 1)) % 6;
+            game_options.ps2_system_bank = (game_options.ps2_system_bank + ((actions & PreviousManagerTab) ? Ps2SystemBanks.size()-1 : 1)) % Ps2SystemBanks.size();
             game_options.ps2_graphics_row = 0;
             dirty = true;
             return;
