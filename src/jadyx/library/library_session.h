@@ -371,6 +371,7 @@ private:
     bool device_changed = false;
     size_t retained_page = SIZE_MAX;
     bool metadata_dirty = true;
+    std::chrono::steady_clock::time_point ps2_cover_retry{};
     size_t names_cursor = 0; // Next game whose title is looked up in the cache, after a scan.
     size_t fill_cursor = 0;  // Next game the background fill reads into the cache.
     unsigned actions = 0;

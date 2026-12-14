@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: Copyright 2026 Jadyx Project
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "jadyx/library/uwp_library_metadata.h"
+#include "jadyx/library/ps2_cover_lookup.h"
+#include "jadyx/network/http.h"
 #include "jadyx/settings/nacp_language.h"
 #include "jadyx/storage/storage_path.h"
 #include "jadyx/storage/uwp_rom_storage.h"
@@ -52,6 +54,36 @@ void ReadLibraryMetadata(const std::filesystem::path& root, std::vector<LibraryE
     for (auto& entry : entries) {
         if (stop.stop_requested()) break;
         const auto media = ClassifyMediaPath(entry.launch_path);
+        if(media==MediaKind::PS2Disc){
+            entry.developer=L"PlayStation 2";
+            entry.title_loaded=true;
+            if(!options.icons)continue;
+            const auto stamp=IsStoragePath(entry.launch_path)?0:LibraryCache::StampFor(root/entry.relative_path);
+            // Separate key space; no Switch metadata or program IDs are reused.
+            const auto key="ps2-cover:"+entry.launch_path;
+            if(auto record=cache.Load(key,stamp,0,true);record&&!record->icon.empty()){
+                entry.icon=std::move(record->icon);continue;
+            }
+            if(options.cache_only||stop.stop_requested())continue;
+            try{
+                std::string serial;
+                if(!IsStoragePath(entry.launch_path)&&entry.relative_path.extension()==L".iso")
+                    serial=Ps2Cover::IsoSerial(root/entry.relative_path);
+                if(serial.empty()){
+                    const auto filename=entry.relative_path.filename().u8string();
+                    serial=Ps2Cover::SerialFromText(std::string_view(reinterpret_cast<const char*>(filename.data()),filename.size()));
+                }
+                const auto url=Ps2Cover::CoverUrl(serial);
+                if(url.empty()||stop.stop_requested())continue;
+                auto bytes=Http::Get(url,stop,LibraryCache::MaxIcon);
+                if(!bytes||stop.stop_requested()||!Ps2Cover::IsJpeg(*bytes))continue;
+                LibraryCacheRecord record;
+                record.icon.assign(bytes->begin(),bytes->end());
+                cache.Store(key,stamp,0,record);
+                entry.icon=std::move(record.icon);
+            }catch(...){ /* Missing cover is nonfatal and never cached as success. */ }
+            continue;
+        }
         if (IsForeignMedia(media)) {
             entry.program_id = 0;
             entry.build_id = {};

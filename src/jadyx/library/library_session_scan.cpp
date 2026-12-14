@@ -426,6 +426,16 @@ void LibrarySession::ScheduleMetadata() {
     const size_t page = covers.key;
     // The player moved to other rows: background work yields to its covers. Behind the file
     // manager no cover is shown, but titles still fill in (the portal lists them).
+    const auto cover_now=std::chrono::steady_clock::now();
+    if(!metadata.valid()&&!configuration.open&&cover_now>=ps2_cover_retry){
+        ps2_cover_retry=cover_now+std::chrono::minutes(5);
+        for(std::size_t i=0;i<scan.entries.size();++i){
+            auto& entry=scan.entries[i];
+            if(covers.shown[i]&&entry.platform==GamePlatform::PS2&&entry.metadata_loaded&&entry.icon.empty()){
+                entry.metadata_loaded=false;metadata_dirty=true;
+            }
+        }
+    }
     const bool covers_due = !configuration.open && (metadata_dirty || retained_page != page);
     if (metadata.valid() && metadata_background && covers_due)
         metadata_worker.request_stop();

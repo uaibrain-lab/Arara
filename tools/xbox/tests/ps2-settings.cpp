@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "jadyx/library/engine_settings.h"
+#include "jadyx/library/ps2_cover_lookup.h"
 #include "jadyx/app/ps2_pause_navigation.h"
 #include "jadyx/library/ps2_live_graphics.h"
 #include "jadyx/ui/arara_startup_chime.h"
@@ -9,6 +10,14 @@
 #include <utility>
 using namespace Jadyx;
 int main() {
+    assert(Ps2Cover::SerialFromText("Game (SLUS_203.12).chd")=="SLUS-20312");
+    assert(Ps2Cover::SerialFromText("Game [sles-12345].ps2.iso")=="SLES-12345");
+    assert(Ps2Cover::SerialFromText("Game SLUS-123456.iso").empty());
+    assert(Ps2Cover::SerialFromText("SLUS-12345 SLES-54321.iso").empty());
+    assert(Ps2Cover::CoverUrl("SLUS-20312").ends_with("/SLUS-20312.jpg"));
+    assert(Ps2Cover::CoverUrl("../other").empty());
+    assert(!Ps2Cover::IsJpeg("<html>"));
+    assert(Ps2Cover::IsJpeg(std::string("\xff\xd8\xff\xd9",4)));
     Ps2LiveGraphicsChanges live;
     assert(live.Empty());
     live.Record(-1);live.Record(1*256+100);assert(live.Empty());
