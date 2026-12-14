@@ -70,7 +70,7 @@ std::string ExportPs2FolderBackup(const std::filesystem::path& root,std::string&
             const auto encoded=relative.generic_u8string();
             const std::string name(encoded.begin(),encoded.end());
             if(tree.size()>=4096||!Ps2FolderPath(name))return "save_limit";
-            const auto attr=GetFileAttributesFromAppW(it->path().c_str());
+            const auto attr=Ps2FileAttributes(it->path());
             if(attr==INVALID_FILE_ATTRIBUTES||(attr&FILE_ATTRIBUTE_REPARSE_POINT))return "file";
             const bool directory=(attr&FILE_ATTRIBUTE_DIRECTORY)!=0;
             std::uint64_t bytes=0;
@@ -890,7 +890,7 @@ struct NetworkPortal::Impl {
                         const auto name8=it->path().filename().u8string();
                         const std::string name(name8.begin(),name8.end());
                         if(!SafePs2CardName(name))continue;
-                        const auto attr=GetFileAttributesFromAppW(it->path().c_str());
+                        const auto attr=Ps2FileAttributes(it->path());
                         if(attr==INVALID_FILE_ATTRIBUTES||(attr&FILE_ATTRIBUTE_REPARSE_POINT))continue;
                         if(attr&FILE_ATTRIBUTE_DIRECTORY){
                             if(IsPs2FolderMarker(it->path()))files.push_back({{"name",name},{"folder",true}});
@@ -916,7 +916,7 @@ struct NetworkPortal::Impl {
             }
             try {
                 const auto path=ps2_local_root/L"memcards"/std::filesystem::path(std::u8string(name.begin(),name.end()));
-                const auto attr=GetFileAttributesFromAppW(path.c_str());
+                const auto attr=Ps2FileAttributes(path);
                 if(attr!=INVALID_FILE_ATTRIBUTES&&(attr&FILE_ATTRIBUTE_DIRECTORY)){
                     std::string zip;
                     const auto error=ExportPs2FolderBackup(path,zip);
@@ -1500,7 +1500,7 @@ std::string NetworkPortal::FinalizeContent(const ContentValidator& validate) {
     if (!impl->content) return "unavailable";
     const auto snapshot=impl->content->Snapshot();
     const bool developer=snapshot.destination == "developer";
-    const auto error=impl->content->Finalize([&](const std::filesystem::path& path, std::stop_token stop) {
+    const auto error=impl->content->Finalize([&](const std::filesystem::path& path, std::stop_token stop) -> std::string {
         if (snapshot.tag == "ps2bios" || snapshot.tag == "ps2card") {
             if (developer) return "destination";
             const auto local = winrt::Windows::Storage::ApplicationData::Current().LocalFolder().Path();
