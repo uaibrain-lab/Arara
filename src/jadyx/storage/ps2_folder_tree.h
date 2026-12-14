@@ -73,7 +73,7 @@ inline std::string Ps2FolderToTree(const std::vector<Ps2FolderTreeEntry>& entrie
             if(meta->directory||meta->bytes.size()<96||meta->bytes.size()>512)return false;
             std::copy(meta->bytes.begin(),meta->bytes.end(),tree.entry.begin());
             const auto mode=unsigned(tree.entry[0])|(unsigned(tree.entry[1])<<8);
-            if((mode&0x8030)!=(item->directory?0x8020:0x8010)||Ps2SaveDelete::TreeName(tree)!=n)return false;
+            if((mode&0x8030)!=(item->directory?0x8020u:0x8010u)||Ps2SaveDelete::TreeName(tree)!=n)return false;
         }else{
             tree.entry[0]=item->directory?0x27:0x97;tree.entry[1]=0x84;
             std::copy(n.begin(),n.end(),tree.entry.begin()+64);
