@@ -909,6 +909,36 @@ struct NetworkPortal::Impl {
                 Reply(res,200,{{"backup",result.backup},{"revision",result.revision},{"freed",result.freed}});
             }catch(...){Reply(res,500,{{"error","disk"}});}
         });
+        server->Post("/api/v1/ps2/cards/delete-card",[this,authorized](const auto& req,auto& res){
+            try{
+                std::lock_guard lock{admission};
+                if(!authorized(req)){Reply(res,401,{{"error","session"}});return;}
+                if(req.get_param_value_count("name")!=1||req.get_param_value_count("revision")!=1||!req.body.empty()){
+                    Reply(res,400,{{"error","file"}});return;
+                }
+                const auto card=req.get_param_value("name"),revision=req.get_param_value("revision");
+                if(!SafePs2CardName(card)||revision.size()!=64||revision.find_first_not_of("0123456789abcdef")!=std::string::npos){
+                    Reply(res,400,{{"error","file"}});return;
+                }
+                if(!ps2_export_available||ps2_export_active.load()||RemovalActive()||
+                   (system&&system->Snapshot().busy)||(upload&&upload->Snapshot().busy)||(content&&content->Snapshot().busy)){
+                    Reply(res,409,{{"error","busy"}});return;
+                }
+                if(system&&!system->BlockForLocalOperation()){Reply(res,409,{{"error","busy"}});return;}
+                if(!BlockUploads()){
+                    if(system)system->SetAvailable(imports_available);
+                    Reply(res,409,{{"error","busy"}});return;
+                }
+                struct Restore {Impl* owner;~Restore(){
+                    owner->RestoreUploads();if(owner->system)owner->system->SetAvailable(owner->imports_available);
+                }} restore{this};
+                const auto result=ArchivePs2MemoryCard(ps2_cards_root,card,revision);
+                if(!result.error.empty()){
+                    Reply(res,result.error=="ps2_card_changed"||result.error=="busy"?409:result.error=="disk"?500:400,{{"error",result.error}});return;
+                }
+                Reply(res,200,{{"backup",result.backup}});
+            }catch(...){Reply(res,500,{{"error","disk"}});}
+        });
         server->Get("/api/v1/ps2/cards/file",[this,authorized](const auto& req,auto& res){
             std::shared_ptr<Ps2CardReader> reader;
             try{
