@@ -395,8 +395,16 @@ void LibrarySession::HandleConfigurationPage() {
         if(e.pane!=EngineSettingsPane::Closed && !graphics_page.open){
             const auto count=EngineSettingsCount(e);
             e.row=std::min(e.row,count-1);
-            if(actions&Up)e.row=(e.row+count-1)%count;
-            if(actions&Down)e.row=(e.row+1)%count;
+            if(e.pane==EngineSettingsPane::Ps2ManageSaves){
+                const auto columns=Ps2SaveGridColumns;
+                if(actions&Left)e.row=(e.row+count-1)%count;
+                if(actions&Right)e.row=(e.row+1)%count;
+                if(actions&Up)e.row=e.row>=columns?e.row-columns:e.row;
+                if(actions&Down)e.row=e.row+columns<count?e.row+columns:e.row;
+            }else{
+                if(actions&Up)e.row=(e.row+count-1)%count;
+                if(actions&Down)e.row=(e.row+1)%count;
+            }
             if(IsPs2ManagerPane(e.pane)){
                 const auto start=[&](bool remove){
                     if(loading||setup_future.valid()||validation.valid()||ps2_storage_task.valid()||global_ps2_card_task.valid()){
