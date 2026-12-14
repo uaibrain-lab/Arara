@@ -36,10 +36,12 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: actions/checkout@v7
-        with:
-          repository: uaibrain-lab/XBSX2test
-          ref: 2a05d47e1316ebd864802efbc4b32a54f6928f80
+      - name: Read pinned native PS2 source revision
+        id: ps2-pin
+        shell: pwsh
+        run: |
+          $revision = (Get-Content -LiteralPath tools/xbox/ps2-source-revision.txt -Raw).Trim()
+          if ($revision -cnotmatch '^[0-9a-f]{40}
           path: _ps2-source
           persist-credentials: false
       - uses: microsoft/setup-msbuild@v2
@@ -81,6 +83,175 @@ jobs:
         with:
           repository: uaibrain-lab/XBSX2test
           ref: 2a05d47e1316ebd864802efbc4b32a54f6928f80
+          path: _ps2-source
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: jadyx-build
+          path: build-uwp/bin
+      - uses: actions/download-artifact@v8
+        with:
+          name: spirv-to-dxil
+          path: mesa-out
+      - uses: actions/download-artifact@v8
+        with:
+          name: ps2-runtime
+          path: ps2-runtime
+      - name: Verify one unsigned APPX contains the current native engine
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $packArgs = @{
+            Library = $true
+            RequireShaders = $true
+            RequireHostProvenance = $true
+            Unsigned = $true
+            Ps2RuntimeDir = (Resolve-Path ps2-runtime).Path
+            Ps2ForkSourceDir = (Resolve-Path _ps2-source).Path
+            SpirvToDxil = (Resolve-Path mesa-out/spirv_to_dxil.dll).Path
+          }
+          & tools/xbox/package-appx.ps1 @packArgs
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $archive = [IO.Compression.ZipFile]::OpenRead((Resolve-Path build-uwp/package/jadyx.appx).Path)
+          try {
+            foreach ($entry in @('AppxManifest.xml','jadyx.exe','Arara-Host-Provenance.json','uaibrain_ps2_embedded.dll','PS2-Build-Provenance.json','PS2-Native-Dependencies.json','resources.pri')) {
+              if (!$archive.GetEntry($entry)) { throw "APPX entry missing: $entry" }
+            }
+            if ($archive.GetEntry('AppxSignature.p7x')) { throw 'Unexpected signature in verification package' }
+            $reader = New-Object IO.StreamReader($archive.GetEntry('Arara-Host-Provenance.json').Open())
+            try { $proof = $reader.ReadToEnd() | ConvertFrom-Json } finally { $reader.Dispose() }
+            if ($proof.commit -ne $env:GITHUB_SHA) { throw 'APPX provenance differs from integration commit' }
+            $sha = [Security.Cryptography.SHA256]::Create()
+            try {
+              foreach ($file in $proof.files.PSObject.Properties) {
+                $entry = $archive.GetEntry($file.Name)
+                if (!$entry) { throw "Provenance file absent: $($file.Name)" }
+                $stream = $entry.Open()
+                try { $digest = [BitConverter]::ToString($sha.ComputeHash($stream)).Replace('-', '').ToLowerInvariant() }
+                finally { $stream.Dispose() }
+                if ($digest -ne $file.Value) { throw "APPX provenance hash mismatch: $($file.Name)" }
+              }
+            } finally { $sha.Dispose() }
+          } finally { $archive.Dispose() }
+          Write-Host 'PS2_SINGLE_APPX_VERIFIED: unsigned, hardware test still pending'
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ps2-integration-unsigned
+          path: build-uwp/package/jadyx.appx
+          if-no-files-found: error
+          retention-days: 7
+) { throw 'Invalid PS2 source lock' }
+          "revision=$revision" >> $env:GITHUB_OUTPUT
+      - uses: actions/checkout@v7
+        with:
+          repository: uaibrain-lab/XBSX2test
+          ref: ${{ steps.ps2-pin.outputs.revision }}
+          path: _ps2-source
+          persist-credentials: false
+      - uses: microsoft/setup-msbuild@v2
+      - uses: NuGet/setup-nuget@v2.0.1
+      - name: Build native core and validate staging
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $source = (Resolve-Path _ps2-source).Path
+          $output = Join-Path $env:RUNNER_TEMP 'ps2-build'
+          & "$source\scripts\Build-EmbeddedHubCore.ps1" -Root $source -OutputDir $output
+          $runtime = (Get-Content (Join-Path $output 'embedded-runtime-dir.txt') -Raw).Trim()
+          & python tools/xbox/stage-embedded-ps2.py $runtime ps2-stage $source
+          if ($LASTEXITCODE -ne 0) { throw 'Native PS2 staging failed' }
+          Write-Host 'JADYX_PS2_NATIVE_BUILD_AND_STAGE_OK'
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: ps2-build-log
+          path: ${{ runner.temp }}/ps2-build/embedded-ps2-msbuild.log
+          if-no-files-found: warn
+          retention-days: 7
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ps2-runtime
+          path: ps2-stage/
+          if-no-files-found: error
+          retention-days: 7
+  package:
+    name: Single-package integration
+    needs: [settings-regression, host, ps2]
+    runs-on: windows-2025
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Read pinned native PS2 source revision
+        id: ps2-pin
+        shell: pwsh
+        run: |
+          $revision = (Get-Content -LiteralPath tools/xbox/ps2-source-revision.txt -Raw).Trim()
+          if ($revision -cnotmatch '^[0-9a-f]{40}
+          path: _ps2-source
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: jadyx-build
+          path: build-uwp/bin
+      - uses: actions/download-artifact@v8
+        with:
+          name: spirv-to-dxil
+          path: mesa-out
+      - uses: actions/download-artifact@v8
+        with:
+          name: ps2-runtime
+          path: ps2-runtime
+      - name: Verify one unsigned APPX contains the current native engine
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $packArgs = @{
+            Library = $true
+            RequireShaders = $true
+            RequireHostProvenance = $true
+            Unsigned = $true
+            Ps2RuntimeDir = (Resolve-Path ps2-runtime).Path
+            Ps2ForkSourceDir = (Resolve-Path _ps2-source).Path
+            SpirvToDxil = (Resolve-Path mesa-out/spirv_to_dxil.dll).Path
+          }
+          & tools/xbox/package-appx.ps1 @packArgs
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $archive = [IO.Compression.ZipFile]::OpenRead((Resolve-Path build-uwp/package/jadyx.appx).Path)
+          try {
+            foreach ($entry in @('AppxManifest.xml','jadyx.exe','Arara-Host-Provenance.json','uaibrain_ps2_embedded.dll','PS2-Build-Provenance.json','PS2-Native-Dependencies.json','resources.pri')) {
+              if (!$archive.GetEntry($entry)) { throw "APPX entry missing: $entry" }
+            }
+            if ($archive.GetEntry('AppxSignature.p7x')) { throw 'Unexpected signature in verification package' }
+            $reader = New-Object IO.StreamReader($archive.GetEntry('Arara-Host-Provenance.json').Open())
+            try { $proof = $reader.ReadToEnd() | ConvertFrom-Json } finally { $reader.Dispose() }
+            if ($proof.commit -ne $env:GITHUB_SHA) { throw 'APPX provenance differs from integration commit' }
+            $sha = [Security.Cryptography.SHA256]::Create()
+            try {
+              foreach ($file in $proof.files.PSObject.Properties) {
+                $entry = $archive.GetEntry($file.Name)
+                if (!$entry) { throw "Provenance file absent: $($file.Name)" }
+                $stream = $entry.Open()
+                try { $digest = [BitConverter]::ToString($sha.ComputeHash($stream)).Replace('-', '').ToLowerInvariant() }
+                finally { $stream.Dispose() }
+                if ($digest -ne $file.Value) { throw "APPX provenance hash mismatch: $($file.Name)" }
+              }
+            } finally { $sha.Dispose() }
+          } finally { $archive.Dispose() }
+          Write-Host 'PS2_SINGLE_APPX_VERIFIED: unsigned, hardware test still pending'
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ps2-integration-unsigned
+          path: build-uwp/package/jadyx.appx
+          if-no-files-found: error
+          retention-days: 7
+) { throw 'Invalid PS2 source lock' }
+          "revision=$revision" >> $env:GITHUB_OUTPUT
+      - uses: actions/checkout@v7
+        with:
+          repository: uaibrain-lab/XBSX2test
+          ref: ${{ steps.ps2-pin.outputs.revision }}
           path: _ps2-source
           persist-credentials: false
       - uses: actions/download-artifact@v8

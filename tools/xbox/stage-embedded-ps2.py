@@ -14,7 +14,15 @@ import subprocess
 from pathlib import Path
 
 REQUIRED = ("uaibrain_ps2_embedded.dll",)
-PS2_SOURCE_REVISION = "53fdc347658d595198bcf6707e7a48890e20f10f"
+# One checked-in lock drives the CI checkout and both staging invocations.
+def read_source_revision(path: Path) -> str:
+    revision = path.read_text(encoding="ascii").strip()
+    if not re.fullmatch(r"[0-9a-f]{40}", revision):
+        raise ValueError("Invalid PS2 source lock")
+    return revision
+
+
+PS2_SOURCE_REVISION = read_source_revision(Path(__file__).resolve().with_name("ps2-source-revision.txt"))
 _PE_AMD64 = 0x8664
 _ALLOWED_DLL = re.compile(r"[a-zA-Z0-9_.+-]+[.]dll", re.IGNORECASE)
 # Known D3D12 redistributable side-by-side DLLs from the native engine build.
