@@ -21,6 +21,8 @@ struct ProfileNavigation {
     std::shared_ptr<const Ach::Image> review_image;
     bool header_focus=false,loading=false,failed=false;
     bool create_focus=false,creating=false;
+    std::string editor_profile;
+    std::int64_t editor_revision{},avatar_revision{};
     std::wstring notice;
 };
 struct NavigationData {
@@ -35,9 +37,9 @@ inline const Labels& NavLabels(std::wstring_view lang){return lang.starts_with(L
 inline const RecapLabels& NavRecapLabels(std::wstring_view lang){return lang.starts_with(L"pt")?RecapPt:lang.starts_with(L"es")?RecapEs:RecapEn;}
 inline const ProfileLabels& NavProfileLabels(std::wstring_view lang){return lang.starts_with(L"pt")?ProfilesPt:lang.starts_with(L"es")?ProfilesEs:ProfilesEn;}
 inline std::array<std::wstring_view,5> MenuLabels(std::wstring_view lang){
-    if(lang.starts_with(L"pt"))return {L"Editar perfil",L"Conquistas",L"Estatísticas",L"Retrospectiva",L"Trocar perfil"};
-    if(lang.starts_with(L"es"))return {L"Editar perfil",L"Logros",L"Estadísticas",L"Retrospectiva",L"Cambiar perfil"};
-    return {L"Edit profile",L"Achievements",L"Statistics",L"Your recap",L"Switch profile"};
+    if(lang.starts_with(L"pt"))return {L"Editar perfil",L"Conquistas",L"Estatísticas",L"Retrospectiva total",L"Trocar perfil"};
+    if(lang.starts_with(L"es"))return {L"Editar perfil",L"Logros",L"Estadísticas",L"Retrospectiva total",L"Cambiar perfil"};
+    return {L"Edit profile",L"Achievements",L"Statistics",L"Lifetime recap",L"Switch profile"};
 }
 struct ProfileMutation {
     Ach::ProfileInfo profile;
