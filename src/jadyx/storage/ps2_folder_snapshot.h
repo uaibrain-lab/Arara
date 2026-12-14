@@ -4,6 +4,7 @@
 #include "jadyx/library/save_transfer.h"
 #include <map>
 #include <span>
+#include <optional>
 namespace Jadyx {
 // Lock every source file against writes/deletion throughout ZIP creation, and
 // reject reparse points and any change to the directory tree during the export.
@@ -71,7 +72,7 @@ struct Ps2FolderSnapshot {
         std::size_t at=0;
         while(at+4<=zip.size()&&u32(at)==0x04034b50){
             if(at+30>zip.size()||u16(at+6)!=0x800||u16(at+8)!=0||out.entries.size()>=4096)return {};
-            const auto size=u32(at+18),name_len=u16(at+26),extra=u16(at+28);
+            const auto size=u32(at+18);const auto name_len=u16(at+26),extra=u16(at+28);
             const std::size_t begin=at+30+name_len+extra;
             if(begin>zip.size()||size>zip.size()-begin||size!=u32(at+22)||!name_len)return {};
             auto name=std::string(zip.substr(at+30,name_len));const bool dir=name.ends_with('/');
