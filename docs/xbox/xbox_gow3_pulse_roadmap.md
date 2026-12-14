@@ -53,7 +53,7 @@ tests, DLL linking and hardware gameplay are separate evidence levels.
 
 ## 2026-12-13 consolidated lifecycle candidate
 
-Motor revision: `ab294ab90a0faf8f2b86cb418d7ad08b01d7c7a0`. This candidate contains the successive G0
+Motor revision: `1fdb92f561e91d969effc1f43e93c732955a2f9e`. This candidate contains the successive G0
 changes through checked synchronous exception recovery, swap failure handling,
 cooperative save admission, thread admission, HLE native startup, per-descriptor
 I/O serialization, and pager lock ownership. It is **not a validated G0.1 gate**.
@@ -196,3 +196,5 @@ Fresh multi-page mappings now unwind their installed prefix on recoverable desti
 Occupied mapping replacement now journals destination page identity and protections, retains direct and flexible backing until VMA commit, and restores the old logical mapping after checked detach/attach failure. Sparse unmap uses one transaction across the interval without reserving holes; batch unmap uses the checked notification path. GPU early-unmap rollback coordination and partial physical-block release across independent intervals remain to be reviewed. Snapshot memory overhead is potentially substantial for large committed private ranges; measure and bound before acceptance. If rollback itself fails, remain fail-closed. No new build or hardware test.
 
 Guest VMA mutations and hook dispatch now share a transaction gate outside the VM table lock. Failed early GPU unmap re-registers the exact previous intervals; notifications have dynamic preflighted capacity and active-dispatch tracking for teardown. Occupied mapping journals are sparse; large unpinned private snapshots prefer existing checked temporary swap backing rather than duplicate RAM. If swap is unavailable the RAM fallback remains, so there is no universal peak-memory bound yet. Validate renderer callback reentrancy, disk pressure, and cross-thread ordering before gate acceptance. Partial physical release across independent intervals and full save-directory transaction protection remain open. No new compilation or execution.
+
+Physical release now preflights metadata and journals all aliases across disjoint virtual intervals, detaching them as a single host transaction before committing the VMA and physical block tables. The renderer drains affected ranges before detach and re-registers them on rejection. Physical allocation shares the VMA transaction gate. Rollback failure remains fail-closed, and renderer reentrancy, concurrent guest access and memory pressure require execution tests. Save-directory transactions and genuine pause remain open. No new compilation or execution.
