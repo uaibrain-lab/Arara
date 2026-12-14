@@ -53,7 +53,7 @@ tests, DLL linking and hardware gameplay are separate evidence levels.
 
 ## 2026-12-13 consolidated lifecycle candidate
 
-Motor revision: `901936ea123f38363f4657c101a9b62c9779a7db`. This candidate contains the successive G0
+Motor revision: `120179a952487b41b2bef15e90fef28949ca55a4`. This candidate contains the successive G0
 changes through checked synchronous exception recovery, swap failure handling,
 cooperative save admission, thread admission, HLE native startup, per-descriptor
 I/O serialization, and pager lock ownership. It is **not a validated G0.1 gate**.
@@ -182,3 +182,7 @@ failure recovery, incompatibility and hardware gameplay verification.
 - Preserve other engines and coordinate shared host changes with the central agent.
 - In each round report verified SHA(s), changed files, actual passed scenarios and
   outstanding blockers. Do not invent completion percentages.
+
+### Terminal release follow-up
+
+Guest-window teardown now records monotonic page and reservation cursors; a retry never queries already released addresses. Partial NX revocation continues within a failing range, and the synthetic regression case covers two regions in one registered range. Both changes require validation. The NX path remains experimental and disabled by default; arbitrary host corruption and permanently dirty save transactions remain outside the proven recovery contract.
