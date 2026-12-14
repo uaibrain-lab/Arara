@@ -2175,32 +2175,17 @@ $('ps2-cards-list').addEventListener('click',async()=>{
        if(armedDelete!==name){
         resetDelete();for(const c of saves.querySelectorAll('.ps2-delete-cancel'))c.hidden=true;
         armedDelete=name;remove.textContent=pt?'Confirmar exclusão':es?'Confirmar eliminación':'Confirm deletion';
-        cancel.hidden=false;note.textContent=card.folder?
-         (pt?'Excluir da nova cópia do cartão: ':es?'Eliminar de la nueva copia: ':'Delete from the new card copy: ')+record.title+(pt?'. O cartão original será preservado.':es?'. Se conservará el original.':'. The original card will be kept.'):
-         (pt?'Excluir deste cartão: ':es?'Eliminar de esta tarjeta: ':'Delete from this card: ')+record.title+(pt?'. Um backup será criado automaticamente.':es?'. Se creará una copia de seguridad.':'. A backup will be created automatically.');return;
+        cancel.hidden=false;note.textContent=(pt?'Excluir deste cartão: ':es?'Eliminar de esta tarjeta: ':'Delete from this card: ')+record.title+(pt?'. Um backup será criado automaticamente.':es?'. Se creará una copia de seguridad.':'. A backup will be created automatically.');return;
        }
        resetDelete();cancel.hidden=true;const pending=state.content||{};
        if(pending.id&&pending.phase!=='complete'&&pending.tag!=='ps2card'){note.textContent=libraryReason(Error('busy'));return;}
        ps2ExportBusy=true;contentRunning=true;stopped=false;rates=[];remove.disabled=true;render();
        try{
-        if(!card.folder){
-         const hex=Array.from(name,c=>c.charCodeAt(0).toString(16).padStart(2,'0')).join('');
-         const result=await(await api('/api/v1/ps2/cards/delete-save?name='+encodeURIComponent(card.name)+'&save='+hex+'&revision='+editor.revision,{method:'POST'})).json();
-         panel.hidden=true;manage.setAttribute('aria-expanded','false');
-         note.textContent=(pt?'Save excluído. Backup: ':es?'Partida eliminada. Copia: ':'Save deleted. Backup: ')+result.backup;
-         return;
-        }
-        const current=await ps2ReadCard(card);
-        if(current.revision!==editor.revision)throw Error('ps2_card_changed');
-        const result=ps2DeleteOne(current,name,card.folder);
-        const safe=card.name.replace(/\.[^.]+$/,'').replace(/[^a-zA-Z0-9_-]/g,'_').slice(0,24);
-        const cardName=safe+'-sem-save-'+sha256(result.bytes).slice(0,16)+'.ps2',filename=cardName+(card.folder?'.zip':'');
-        const output=new File([result.bytes],filename,{lastModified:0,type:'application/octet-stream'});
-        const target={key:'content',base:'/api/v1/content/uploads',tag:'ps2card',metadata:{kind:'ps2card'},rate:'ps2-import-rate',eta:'ps2-import-eta'};
-        $('ps2-import-kind').value='ps2card';
-        note.textContent=pt?'Enviando cartão…':es?'Enviando tarjeta…':'Uploading card…';
-        await sendFile(output,filename,target);
-        if(!stopped){note.textContent=(pt?'Cópia sem o save criada. Selecione no perfil do jogo: ':es?'Copia sin la partida creada. Selecciona en el perfil: ':'Copy without the save created. Select it in the game profile: ')+cardName;}
+        const raw=card.folder?new TextEncoder().encode(name):Uint8Array.from(name,c=>c.charCodeAt(0));
+        const hex=Array.from(raw,c=>c.toString(16).padStart(2,'0')).join('');
+        const result=await(await api('/api/v1/ps2/cards/delete-save?name='+encodeURIComponent(card.name)+'&save='+hex+'&revision='+editor.revision,{method:'POST'})).json();
+        panel.hidden=true;manage.setAttribute('aria-expanded','false');
+        note.textContent=(pt?'Save excluído. Backup: ':es?'Partida eliminada. Copia: ':'Save deleted. Backup: ')+result.backup;
        }catch(error){note.textContent=ps2EditError(error);}
        finally{ps2ExportBusy=false;contentRunning=false;currentXHR=null;remove.disabled=false;try{await refresh();}catch{}render();}
       });
