@@ -223,8 +223,8 @@ a.pill#nx-open{color:var(--canvas);background:var(--text);border-color:transpare
 <progress id="progress" max="1" value="0"></progress><div class="stats"><p id="confirmed"></p><p id="rate"></p><p id="eta"></p><p id="queue"></p></div></div></section>
 <section class="card" id="ps2-import" hidden><button class="back" id="ps2-back">← Library</button><div class="head"><h2 id="ps2-import-title">PlayStation 2</h2><p id="ps2-import-hint">Games and system files.</p></div>
 <div class="head-actions ps2-game-actions"><button class="primary" id="ps2-add-games">Add PS2 games</button></div><nav class="seg" role="tablist"><button id="ps2-tab-cards" role="tab" aria-selected="true">Memory cards</button><button id="ps2-tab-system" role="tab" aria-selected="false">System files</button></nav><div id="ps2-import-tools" hidden><div class="field"><label for="ps2-import-kind" id="ps2-kind-label">Type</label><select id="ps2-import-kind"><option value="ps2bios">BIOS</option><option value="ps2card">Memory card</option><option value="ps2hdd">HDD image (.raw)</option><option value="ps2usb">USB image</option></select></div>
-<label class="drop"><input id="ps2-import-file" type="file" accept=".bin,.rom"><strong id="ps2-import-pick">Choose file</strong><span class="picked" id="ps2-picked"></span></label><div class="actions"><button class="primary" id="ps2-import-send">Import</button><button id="ps2-import-pause">Pause</button><button class="danger" id="ps2-import-discard">Discard partial</button></div><p id="ps2-import-note" role="status" aria-live="polite"></p><p id="ps2-import-rate"></p><p id="ps2-import-eta"></p><div class="actions"><button id="ps2-choose-bios">Import BIOS</button><button id="ps2-choose-card">Import memory card</button></div><p id="ps2-bios-status" role="status"></p></div>
-<div id="ps2-card-area"><div class="head-row"><div class="head"><h3 id="ps2-step-one">Memory cards</h3><p id="ps2-cards-status"></p></div><div class="head-actions"><button id="ps2-cards-list">Refresh</button><button id="ps2-import-card-shortcut">Import card</button></div></div><div id="ps2-card-export" class="ps2-card-manager"><p id="ps2-card-note" role="status" aria-live="polite"></p><ul id="ps2-card-items" class="items"></ul></div></div></section>
+<label class="drop"><input id="ps2-import-file" type="file" accept=".bin,.rom"><strong id="ps2-import-pick">Choose file</strong><span class="picked" id="ps2-picked"></span></label><div class="actions"><button class="primary" id="ps2-import-send">Import</button></div><div class="actions"><button id="ps2-choose-bios">Import BIOS</button><button id="ps2-choose-card">Import memory card</button></div><p id="ps2-bios-status" role="status"></p></div>
+<div id="ps2-card-area"><div class="head-row"><div class="head"><h3 id="ps2-step-one">Memory cards</h3><p id="ps2-cards-status"></p></div><div class="head-actions"><button id="ps2-cards-list">Refresh</button><button id="ps2-import-card-shortcut">Import card</button></div></div><div id="ps2-card-export" class="ps2-card-manager"><p id="ps2-card-note" role="status" aria-live="polite"></p><ul id="ps2-card-items" class="items"></ul></div></div><div id="ps2-operation" class="panel" hidden><p id="ps2-import-note" role="status" aria-live="polite"></p><p id="ps2-import-rate"></p><p id="ps2-import-eta"></p><div class="actions"><button id="ps2-import-pause">Pause</button><button class="danger" id="ps2-import-discard">Discard partial</button></div></div></section>
 <section id="library" class="card" hidden><p id="library-note" role="status" aria-live="polite"></p>
 <div id="library-list"><div class="head-row"><div class="head"><h2 id="library-title">Your library</h2><p id="library-intro">Open a game to manage its updates, DLC and save, or to delete it.</p></div><div class="head-actions"><button id="library-ps2" hidden>PlayStation 2</button><button class="primary" id="library-add" hidden></button></div></div>
 <details class="panel" id="save-batch"><summary id="save-batch-title"></summary>
@@ -524,6 +524,8 @@ function render(){
  $('ps2-import').hidden=!ps2Available||pane!=='ps2';
  $('ps2-import-send').disabled=running||contentRunning||systemRunning||state.system?.busy||state.transfer?.busy||!ps2Transfer.available||(ps2Transfer.id&&ps2Transfer.phase!=='complete'&&ps2Transfer.tag!==$('ps2-import-kind').value);
  $('ps2-import-pause').disabled=$('ps2-import-discard').disabled=!ps2Own||ps2Transfer.phase==='complete';
+ $('ps2-operation').hidden=!(ps2Own&&ps2Transfer.id&&ps2Transfer.phase!=='complete')&&!$('ps2-import-note').textContent;
+ $('ps2-import-pause').hidden=$('ps2-import-discard').hidden=!ps2Own||ps2Transfer.phase==='complete';
  if(session&&!state.library&&pane==='library')pane='games';
  if(session&&!state.system_supported)systemPane='logs';
  renderLogs();
@@ -580,8 +582,10 @@ async function connected(token){
  // An upload left unfinished is what the player came back for.
  if(state.uploads&&state.transfer?.id&&state.transfer.phase!=='complete'){
   setGameImportMode(isPs2GameName(state.transfer.name||''));$('name').value=state.transfer.name||'';pane='games';render();
+ }else if(state.uploads&&state.ps2_card_export&&state.content?.id&&state.content.phase!=='complete'&&state.content.tag?.startsWith('ps2edit:')){
+  pane='ps2';render();void showPs2Section('cards');
  }else if(state.uploads&&state.ps2_card_export&&state.content?.id&&state.content.phase!=='complete'&&Object.hasOwn(ps2Accept,state.content.tag)){
-  $('ps2-import-kind').value=state.content.tag;$('ps2-import-file').accept=ps2Accept[state.content.tag];pane='ps2';render();
+  $('ps2-import-kind').value=state.content.tag;$('ps2-import-file').accept=ps2Accept[state.content.tag];pane='ps2';render();void showPs2Section('system');
  }
  timer=setInterval(async()=>{if(polling)return;polling=true;try{await refresh();failures=0;$('connection').textContent=words.ok;}catch(error){
  // After the package went to Device Portal, the console going away is the install closing Arara.
@@ -2300,6 +2304,10 @@ async function ps2ReadCard(card){
  if(data.byteLength!==card.bytes)throw Error('disk');
  const editor=ps2CardEditor(data);editor.revision=sha256(new Uint8Array(data));return editor;
 }
+function ps2EditTarget(card,revision){
+ if(!card.name||!/^[0-9a-f]{64}$/.test(revision))throw Error('ps2_card_changed');
+ return {filename:card.name+(card.folder?'.zip':''),target:{key:'content',base:'/api/v1/content/uploads',tag:'ps2edit:'+revision,metadata:{kind:'ps2edit',application:revision,destination:'internal'},rate:'ps2-import-rate',eta:'ps2-import-eta'}};
+}
 function ps2SaveDownload(data,filename){
  const url=URL.createObjectURL(new Blob([data],{type:'application/octet-stream'})),link=document.createElement('a');
  link.href=url;link.download=filename;document.body.appendChild(link);link.click();link.remove();
@@ -2407,9 +2415,7 @@ async function loadPs2Cards(){
         if(stopped)throw Error('paused');
         note.textContent=(pt?'Preparando saves':es?'Preparando partidas':'Preparing saves')+' '+(index+1)+'/'+total;
        },card.folder);
-       const filename=card.name+(card.folder?'.zip':'');
-       const revision=current.revision;
-       const target={key:'content',base:'/api/v1/content/uploads',tag:'ps2edit:'+revision,metadata:{kind:'ps2edit',application:revision,destination:'internal'},rate:'ps2-import-rate',eta:'ps2-import-eta'};
+       const {filename,target}=ps2EditTarget(card,current.revision);
        if(pending.id&&pending.phase!=='complete'&&(pending.name!==filename||pending.tag!==target.tag))throw Error('busy');
        const output=new File([result.bytes],filename,{lastModified:0,type:'application/octet-stream'});
        note.textContent=pt?'Atualizando cartão…':es?'Actualizando tarjeta…':'Updating card…';
