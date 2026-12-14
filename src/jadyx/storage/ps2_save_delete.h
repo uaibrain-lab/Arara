@@ -189,11 +189,13 @@ private:
         root_chain=claim(0,(count+1)/2,false);root_data=directory(root_chain,count);
         walk(root_data,0,false,target);
     }
+public:
     struct Tree {
         std::array<Byte,512> entry{};
         std::vector<Tree> children;
         std::vector<Byte> data;
     };
+private:
     std::vector<U32> chain(U32 first,U32 count) const {
         std::vector<U32> result;result.reserve(count);
         for(U32 i=0;i<count;++i){
@@ -294,7 +296,47 @@ private:
         for(std::size_t i=0;i<a.children.size();++i)if(!same_tree(a.children[i],b.children[i]))return false;
         return true;
     }
+    static void validate_tree(const Tree& t,unsigned depth,std::size_t& count,std::size_t& bytes){
+        require(depth<=16&&++count<=4096&&safe(name(t.entry.data())),"ps2_save_format");
+        if(file(t.entry.data())){
+            require(t.children.empty()&&t.data.size()<=64ull*1024*1024-bytes&&read32(t.entry.data()+4)==t.data.size(),"ps2_save_format");
+            bytes+=t.data.size();return;
+        }
+        require(dir(t.entry.data())&&t.data.empty()&&t.children.size()<=4094,"ps2_save_format");
+        std::vector<std::string> seen;
+        for(const auto& child:t.children){
+            auto n=fold(name(child.entry.data()));
+            require(std::find(seen.begin(),seen.end(),n)==seen.end(),"ps2_save_format");seen.push_back(std::move(n));
+            validate_tree(child,depth+1,count,bytes);
+        }
+    }
 public:
+    static std::string TreeName(const Tree& t){return name(t.entry.data());}
+    static bool TreeDirectory(const Tree& t){return dir(t.entry.data());}
+    static std::size_t TreeClusters(const Tree& t){return measure(t);}
+    static bool SameTree(const Tree& a,const Tree& b){return same_tree(a,b);}
+    static std::string CheckTree(const Tree& tree){
+        try{std::size_t count=0,bytes=0;require(dir(tree.entry.data()),"ps2_save_format");validate_tree(tree,0,count,bytes);return {};}
+        catch(const Failure& e){return e.reason;}
+    }
+    static std::string ExportTree(std::vector<Byte>& source,std::string_view id,Tree& out){
+        try{
+            require(safe(id),"ps2_save_format");Ps2SaveDelete fs(source,id);
+            require(fs.target_index>=2,"ps2_save_format");
+            auto tree=fs.export_tree(fs.root_data.data()+fs.target_index*512);
+            if(auto error=CheckTree(tree);!error.empty())return error;
+            out=std::move(tree);return {};
+        }catch(const Failure& e){return e.reason;}
+    }
+    static std::string ImportTree(std::vector<Byte>& destination,const Tree& tree){
+        if(auto error=CheckTree(tree);!error.empty())return error;
+        try{
+            auto staged=destination;Ps2SaveDelete to(staged,{});to.import_tree(tree);
+            Ps2SaveDelete verify(staged,name(tree.entry.data()));require(verify.target_index>=2);
+            require(same_tree(tree,verify.export_tree(verify.root_data.data()+verify.target_index*512)));
+            destination.swap(staged);return {};
+        }catch(const Failure& e){return e.reason;}
+    }
     // Transactional raw-to-raw copy, including 512/528 byte page conversion.
     // The original source and destination buffers are untouched on failure.
     static std::string CopySave(std::vector<Byte>& source,std::vector<Byte>& destination,std::string_view id){
