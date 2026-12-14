@@ -118,6 +118,10 @@ inline bool Ps2FolderPath(std::string_view path) {
     }
     return true;
 }
+inline DWORD Ps2FileAttributes(const std::filesystem::path& path){
+    WIN32_FILE_ATTRIBUTE_DATA data{};
+    return GetFileAttributesExFromAppW(path.c_str(),GetFileExInfoStandard,&data)?data.dwFileAttributes:INVALID_FILE_ATTRIBUTES;
+}
 inline bool IsPs2FolderMarker(const std::filesystem::path& root){
     std::error_code ec;
     const auto marker=root/L"_pcsx2_superblock";
@@ -154,7 +158,7 @@ inline bool ValidatePs2FolderMetadata(const std::filesystem::path& root){
         std::ifstream in(meta,std::ios::binary);
         if(!in.read(reinterpret_cast<char*>(entry.data()),static_cast<std::streamsize>(size)))return false;
         const auto mode=unsigned(entry[0])|(unsigned(entry[1])<<8);
-        if((mode&0x8030)!=(directory?0x8020:0x8010)||entry[2]||entry[3])return false;
+        if((mode&0x8030u)!=(directory?0x8020u:0x8010u)||entry[2]||entry[3])return false;
         const auto begin=entry.begin()+64,end=begin+32,zero=std::find(begin,end,0);
         if(zero==begin||zero==end)return false; // native code uses strlen
         std::string raw(begin,zero);
@@ -171,7 +175,7 @@ inline bool ValidatePs2FolderMetadata(const std::filesystem::path& root){
     for(fs::recursive_directory_iterator it(root,ec),end;!ec&&it!=end;it.increment(ec)){
         const auto p=it->path();
         const auto n=utf8(p.filename());
-        const auto attr=GetFileAttributesFromAppW(p.c_str());
+        const auto attr=Ps2FileAttributes(p);
         if(attr==INVALID_FILE_ATTRIBUTES||(attr&FILE_ATTRIBUTE_REPARSE_POINT))return false;
         if(n=="_pcsx2_superblock"){if(p.parent_path()!=root)return false;continue;}
         if(marker_size==0)return false; // unformatted cards must not contain saves
@@ -248,7 +252,7 @@ inline std::string ImportPs2FolderBackup(const std::filesystem::path& source,con
         if(!IsPs2FolderMarker(target))return false;
         std::error_code e;std::size_t count=0;
         for(fs::recursive_directory_iterator it(target,e),end;!e&&it!=end;it.increment(e)){
-            const auto attr=GetFileAttributesFromAppW(it->path().c_str());
+            const auto attr=Ps2FileAttributes(it->path());
             if(attr==INVALID_FILE_ATTRIBUTES||(attr&FILE_ATTRIBUTE_REPARSE_POINT))return false;
             if(!(attr&FILE_ATTRIBUTE_DIRECTORY))++count;
         }
