@@ -227,7 +227,8 @@ a.pill#nx-open{color:var(--canvas);background:var(--text);border-color:transpare
 <div id="game" hidden><button class="back" id="game-back">← Library</button>
 <div class="hero"><div class="art" id="game-art"></div><div><h2 id="game-name"></h2><p id="game-meta"></p></div><button class="danger" id="game-remove">Delete game</button></div>
 <p id="game-warning"></p>
-<nav class="seg" role="tablist"><button id="kind-update" role="tab" aria-selected="true">Updates</button><button id="kind-dlc" role="tab" aria-selected="false">DLC</button><button id="kind-save" role="tab" aria-selected="false">Save</button></nav>
+<div id="ps2-game-tools" hidden><div class="actions"><button id="ps2-game-cards" class="primary" type="button">Memory cards</button></div><p id="ps2-game-note"></p></div>
+<div id="switch-game-tools"><nav class="seg" role="tablist"><button id="kind-update" role="tab" aria-selected="true">Updates</button><button id="kind-dlc" role="tab" aria-selected="false">DLC</button><button id="kind-save" role="tab" aria-selected="false">Save</button></nav>
 <ul class="items" id="items"></ul>
 <nav class="seg" id="content-where" role="tablist" hidden><button id="content-where-internal" role="tab" aria-selected="true"><svg class="ico" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M9 9h6v6H9z"/></svg><span id="content-where-internal-label">Internal storage</span></button><button id="content-where-developer" role="tab" aria-selected="false"><svg class="ico" viewBox="0 0 24 24"><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M5 13 7.5 5h9L19 13M7 16.5h.01"/></svg><span id="content-where-developer-label">Dev storage (D:)</span></button></nav>
 <p id="content-where-hint" hidden></p>
@@ -241,7 +242,7 @@ a.pill#nx-open{color:var(--canvas);background:var(--text);border-color:transpare
 <div id="save-help" hidden><pre id="save-tree"></pre><p id="save-pc"></p><p id="save-rules"></p></div></div>
 <div class="actions"><button id="content-send" class="primary">Upload and install</button><button id="content-pause">Pause</button><button class="danger" id="content-discard">Discard partial file</button></div>
 <div class="panel" id="content-panel" hidden><div class="panel-top"><p id="content-job" role="status" aria-live="polite"></p><span class="pct" id="content-percent"></span></div>
-<progress id="content-progress" max="1" value="0"></progress><div class="stats"><p id="content-rate"></p><p id="content-eta"></p></div></div></div></section>
+<progress id="content-progress" max="1" value="0"></progress><div class="stats"><p id="content-rate"></p><p id="content-eta"></p></div></div></div></div></section>
 <div class="store"><svg class="ico" viewBox="0 0 24 24"><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M5 13 7.5 5h9L19 13M7 16.5h.01"/></svg><span id="space"></span></div></div>
 <div class="view" id="view-amiibo" hidden><nav class="seg" role="tablist"><button id="amiibo-tab-list" role="tab" aria-selected="true"></button><button id="amiibo-tab-add" role="tab" aria-selected="false"></button><button id="amiibo-tab-key" role="tab" aria-selected="false"></button></nav>
 <section id="amiibo" class="card"><p id="amiibo-note" role="status" aria-live="polite"></p>
@@ -956,14 +957,14 @@ function renderGames(){
  $('library-empty').hidden=shown.length>0;
 }
 async function loadContents(){
- const id=gameId;if(!id)return;
+ const id=gameId;if(!id||games.find(g=>g.id===id)?.platform==='ps2')return;
  try{const data=await(await api('/api/v1/library/'+id+'/content')).json();if(id===gameId){contents=data.contents;renderItems();}}
  catch(error){$('message').textContent=libraryReason(error);}
 }
 function openGame(id,fresh){
  const game=games.find(g=>g.id===id);
  if(!game||gone.has(id)){gameId='';render();return;}
- if(fresh){gameId=id;contents=null;armed='';chooseKind('update');$('library-note').textContent='';$('content-files').value='';$('content-picked').textContent='';
+ if(fresh){gameId=id;contents=null;armed='';if(game.platform!=='ps2')chooseKind('update');$('library-note').textContent='';$('content-files').value='';$('content-picked').textContent='';
   $('save-file').value='';$('save-picked').textContent='';clearSaveError();showSaveHelp(false);}
  $('game-name').textContent=game.name;$('game-meta').textContent=[game.developer,game.version].filter(Boolean).join(' · ');
  showCover($('game-art'),id);loadContents();render();
@@ -1071,6 +1072,15 @@ function renderLibrary(){
  const r=state.removal||{};
  if(r.phase==='pending'||r.phase==='running')$('library-note').textContent=r.destination?libraryWords.moving:libraryWords.removing;
  if(!game)return;
+ const ps2=game.platform==='ps2';
+ $('switch-game-tools').hidden=ps2;$('ps2-game-tools').hidden=!ps2;$('game-warning').hidden=ps2;
+ if(ps2){
+  $('game-remove').hidden=true;
+  $('ps2-game-cards').disabled=$('cat-ps2').hidden;
+  $('ps2-game-cards').textContent=pt?'Gerenciar memory cards':es?'Gestionar tarjetas de memoria':'Manage memory cards';
+  $('ps2-game-note').textContent=pt?'Os saves deste jogo ficam nos memory cards do PS2. A exclusão do jogo é feita pelo Arara no console.':es?'Las partidas están en las tarjetas de memoria de PS2. El juego se elimina desde Arara en la consola.':'Saves are stored on PS2 memory cards. Delete the game from Arara on the console.';
+  return;
+ }
  const busy=libraryBusy(),content=state.content||{},s=content.phase==='complete'&&!contentRunning?{}:content;
  const install=state.install||{},installing=s.phase==='validating';
  const moveKey=(r.phase==='pending'||r.phase==='running')&&r.destination?r.content:'';
@@ -1312,6 +1322,10 @@ $('nx-send').addEventListener('click',async()=>{
  nxSending=false;renderNextendo();
 });
 $('game-back').addEventListener('click',()=>{gameId='';armed='';render();});
+$('ps2-game-cards').addEventListener('click',()=>{
+  if($('cat-ps2').hidden||games.find(g=>g.id===gameId)?.platform!=='ps2')return;
+  systemPane='ps2';choose(tabs,'tab-system');render();
+});
 $('kind-update').addEventListener('click',()=>chooseKind('update'));$('kind-dlc').addEventListener('click',()=>chooseKind('dlc'));
 $('kind-save').addEventListener('click',()=>chooseKind('save'));
 $('save-help-toggle').addEventListener('click',()=>showSaveHelp($('save-help').hidden,false));

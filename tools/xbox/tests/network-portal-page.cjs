@@ -444,7 +444,7 @@ async function navigationScenario(language){
   const element=id=>{if(!elements.has(id))elements.set(id,make('#'+id));return elements.get(id);};
   const response=data=>({status:200,ok:true,json:async()=>JSON.parse(JSON.stringify(data)),headers:{get:()=>null}});
   const fetch=async url=>url==='/api/v1/pair'?response({session:'test-session'}):url==='/api/v1/status'?response(status):
-   url==='/api/v1/library'?response({revision:1,games:[{id:'0100000000010000',name:'Game',removable:true}]}):response({contents:[]});
+   url==='/api/v1/library'?response({revision:1,games:[{id:'0100000000010000',name:'Game',removable:true},{id:'ff00000000000001',name:'PS2 CHD',developer:'PlayStation 2',platform:'ps2',removable:false},{id:'ff00000000000002',name:'PS2 ISO',developer:'PlayStation 2',platform:'ps2',removable:false}]}):response({contents:[]});
   const context=vm.createContext({document:{getElementById:element,createElement:make,documentElement:{},body:{classList:{toggle(){},add(){},remove(){}},append(){}}},navigator:{language},location:{hash:'',search:''},URLSearchParams,TextEncoder,Uint8Array,Uint32Array,DataView,
    performance,fetch,URL:{createObjectURL:()=>'blob:x',revokeObjectURL(){}},btoa:v=>Buffer.from(v,'binary').toString('base64'),
    setTimeout:(cb,ms)=>{if(!(ms>=6000))queueMicrotask(cb);return 1;},clearTimeout:()=>{},setInterval:()=>1,clearInterval:()=>{}});
@@ -469,6 +469,20 @@ async function navigationScenario(language){
  click(page('games').children[0]);await delay();assert.equal(page('game').hidden,false);
  for(const id of ['content-pause','content-discard','content-panel'])assert.equal(page(id).hidden,true,id+' waits for an upload');
  click(page('tab-games'));await delay();assert.equal(page('game').hidden,true);assert.equal(page('library-list').hidden,false);
+ // PS2 discs appear beside Switch titles; no Switch-specific actions leak into PS2 details.
+ assert.equal(page('games').children.length,3);
+ for(const index of [1,2]){
+  click(page('games').children[index]);await delay();
+  assert.equal(page('game').hidden,false);
+  assert.match(page('game-name').textContent,/PS2 (CHD|ISO)/);
+  assert.equal(page('switch-game-tools').hidden,true);
+  assert.equal(page('ps2-game-tools').hidden,false);
+  assert.equal(page('game-remove').hidden,true);
+  click(page('ps2-game-cards'));assert.equal(page('view-system').hidden,false);assert.equal(page('ps2-import').hidden,false);
+  click(page('tab-games'));click(page('tab-games'));await delay();
+ }
+ click(page('games').children[0]);await delay();assert.equal(page('switch-game-tools').hidden,false);assert.equal(page('ps2-game-tools').hidden,true);
+ click(page('game-back'));
  // System: one pane at a time, the job only with a job.
  click(page('tab-system'));assert.equal(page('view-system').hidden,false);assert.equal(page('view-content').hidden,true);
  assert.equal(page('keys-pane').hidden,false);assert.equal(page('firmware-pane').hidden,true);assert.equal(page('log-export').hidden,true);

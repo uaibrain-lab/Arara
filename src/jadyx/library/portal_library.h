@@ -57,6 +57,7 @@ private:
         std::string launch_path; ///< The first dump: the base for its updates/DLC and its cover.
         std::filesystem::path relative_path;
         GameFiles files;
+        bool ps2_cover_ready{};
         bool operator==(const Game&) const = default;
     };
     std::optional<Game> Find(std::uint64_t application) const;
