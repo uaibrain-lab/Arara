@@ -29,8 +29,8 @@ struct Ps2LiveGraphicsChanges {
             int value=values[i];
             if(value<0)continue;
             if(i==1){
-                constexpr int aspect[]{3,0,1,2,4};
-                if(value>=5)return std::nullopt;
+                constexpr int aspect[]{3,0,1,2,4,5};
+                if(value>=6)return std::nullopt;
                 value=aspect[value];
             }
             if(i==6){
