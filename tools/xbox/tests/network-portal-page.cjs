@@ -13,6 +13,21 @@ assert.match(manifest, /<Application\s+Id="App"\s+Executable="jadyx\.exe"\s+Entr
 assert.match(manifest, /<uap:VisualElements\s+DisplayName="Arara"/);
 const logo=fs.readFileSync('src/jadyx/storage/network_portal_logo.h','utf8').match(/Logo\[\]=\{([\s\S]*?)\};/)[1].match(/0x[0-9a-f]{2}/g).map(Number);
 assert.ok(Buffer.from(logo).equals(fs.readFileSync('dist/uwp/Assets/Square150x150Logo.scale-200.png')),'network_portal_logo.h is stale');
+// An imported save must replace the selected memory card, never create a new one.
+const editTarget=vm.runInNewContext('('+script.match(/function ps2EditTarget\(card,revision\)\{[\s\S]*?\n\}/)[0]+')');
+const editRevision='a'.repeat(64);
+for(const card of [{name:'Mcd001.ps2',folder:false},{name:'Mcd002.ps2',folder:true}]){
+ const plan=editTarget(card,editRevision);
+ assert.equal(plan.filename,card.name+(card.folder?'.zip':''));
+ assert.equal(plan.target.tag,'ps2edit:'+editRevision);
+ assert.equal(plan.target.metadata.kind,'ps2edit');
+ assert.equal(plan.target.metadata.application,editRevision);
+ assert.equal(plan.target.metadata.destination,'internal');
+}
+assert.throws(()=>editTarget({name:'Mcd001.ps2'},'bad'),/ps2_card_changed/);
+assert.ok(!script.includes('Card created. Select it in the game profile:'));
+assert.ok(script.includes('/api/v1/ps2/cards/delete-card?name='));
+assert.ok(header.includes('id="ps2-tab-cards"')&&header.includes('id="ps2-tab-system"'));
 const formatDuration=vm.runInNewContext('('+script.match(/function formatDuration\(value\)\{[\s\S]*?\n\}/)[0]+')');
 for(const [seconds,expected] of [[0,'0 s'],[59.1,'1 min 0 s'],[890,'14 min 50 s'],[3661,'1 h 1 min 1 s'],[90061,'25 h 1 min 1 s'],[Infinity,'—']]){
  assert.equal(formatDuration(seconds),expected);
