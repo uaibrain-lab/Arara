@@ -168,7 +168,18 @@ inline int RunNativePs2(const winrt::Windows::UI::Core::CoreWindow& window,
                 // Acquire only a previously prepared worker-owned lease. Missing
                 // catalog/rules never prevents playing a PS2 game.
                 try {
-                    achievement_lease=AcquirePs2AchievementLease(path);
+                    auto preparation=std::async(std::launch::async,[path]{return AcquirePs2AchievementLease(path);});
+                    while(preparation.wait_for(std::chrono::milliseconds(0))!=std::future_status::ready){
+                        // Keep the owning window responsive while the universal Store prepares.
+                        try{window.Dispatcher().ProcessEvents(CoreProcessEventsOption::ProcessAllIfPresent);api->poll_ui();}
+                        catch(...){window_closed=true;}
+                        ::Sleep(16);
+                    }
+                    achievement_lease=preparation.get();
+                    if(window_closed){
+                        post_achievement(Ps2AchievementPhase::released);
+                        achievement_lease.reset();
+                    }
                     if(achievement_lease){
                         const auto& a=*achievement_lease;
                         if(!a.Valid()||!bind_achievements||!bind_achievements(a.hash.c_str(),a.crc,
@@ -182,7 +193,7 @@ inline int RunNativePs2(const winrt::Windows::UI::Core::CoreWindow& window,
                     post_achievement(Ps2AchievementPhase::released);achievement_lease.reset();
                     WriteDiag("PS2: local achievement preparation failed");
                 }
-                boot_result = static_cast<int>(api->boot_disc(native_game.c_str(), local.c_str(), resume ? 1 : 0));
+                if(!window_closed) boot_result = static_cast<int>(api->boot_disc(native_game.c_str(), local.c_str(), resume ? 1 : 0));
                 if (boot_result != UAIBRAIN_PS2_V2_BOOT_ACCEPTED)
                     WriteDiag("PS2: boot_disc rejected, code " + std::to_string(boot_result));
             }
