@@ -268,7 +268,7 @@ void LibrarySession::OpenGameOptions(bool on_game) {
             game_options.ps2_per_game = true;
             try {
                 game_options.ps2_graphics = ReadPs2Settings(Ps2GameSettingsPath(scan.entries[selected].launch_path));
-                game_options.ps2_global_graphics = ReadPs2Settings(Ps2GlobalSettingsPath());
+                game_options.ps2_global_graphics = ReadGlobalPs2EffectiveSettings();
                 game_options.ps2_usb_catalogue = ReadNativePs2UsbCatalogue();
                 game_options.ps2_audio_catalogue = ReadNativePs2AudioCatalogue(game_options.ps2_graphics,game_options.ps2_global_graphics,true);
                 game_options.ps2_usb_endpoints = ReadNativePs2UsbEndpoints(game_options.ps2_graphics,game_options.ps2_global_graphics,true);
@@ -325,7 +325,7 @@ void LibrarySession::HandleGameOptions(TimePoint now) {
             } catch (...) {}
             if(saved) {
                 game_options.ps2_graphics=next;
-                if(!game_options.ps2_per_game) game_options.ps2_global_graphics=next;
+                if(!game_options.ps2_per_game) game_options.ps2_global_graphics=ApplyPs2InitialChoices(next);
                 game_options.ps2_binding_picker.reset();
             }
             Notify(now,saved?T::SettingsSaved:T::SystemSaveFailed);
@@ -783,7 +783,7 @@ void LibrarySession::HandlePlainOption(TimePoint now) {
                 const bool per_game = game_options.ps2_settings_loaded ?
                     !game_options.ps2_per_game : game_options.ps2_per_game;
                 auto next = ReadPs2Settings(settings_path(per_game));
-                auto global = ReadPs2Settings(Ps2GlobalSettingsPath());
+                auto global = ReadGlobalPs2EffectiveSettings();
                 auto usb_catalogue = ReadNativePs2UsbCatalogue();
                 auto audio_catalogue = ReadNativePs2AudioCatalogue(next,global,per_game);
                 auto usb_endpoints = ReadNativePs2UsbEndpoints(next,global,per_game);
@@ -938,7 +938,8 @@ void LibrarySession::HandlePlainOption(TimePoint now) {
                 }
                 ClearPs2UsbEndpoints(next,index);
             } else {
-                CyclePs2Setting(next,index,(actions & Left) != 0);
+                if(game_options.ps2_per_game)CyclePs2Setting(next,index,(actions & Left) != 0);
+                else CyclePs2GlobalChoice(next,index,(actions & Left) != 0);
                 if(Ps2Rows[index].type==Ps2Value::AudioBackend) {
                     for(const auto* key:{"Driver","Device"}) {
                         const auto k=Ps2AudioRow(key);
@@ -955,7 +956,7 @@ void LibrarySession::HandlePlainOption(TimePoint now) {
             try { saved = WriteFileAtomically(settings_path(game_options.ps2_per_game), SerializePs2Graphics(next)); } catch (...) {}
             if (saved) {
                 game_options.ps2_graphics = next;
-                if(!game_options.ps2_per_game) game_options.ps2_global_graphics=next;
+                if(!game_options.ps2_per_game) game_options.ps2_global_graphics=ApplyPs2InitialChoices(next);
                 if(Ps2Rows[index].type==Ps2Value::AudioBackend || Ps2Rows[index].type==Ps2Value::AudioEndpoint)
                     game_options.ps2_audio_catalogue=ReadNativePs2AudioCatalogue(next,game_options.ps2_global_graphics,game_options.ps2_per_game);
                 if(Ps2Rows[index].type==Ps2Value::UsbDevice || Ps2Rows[index].type==Ps2Value::UsbSubtype) {

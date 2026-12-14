@@ -1574,7 +1574,7 @@ private:
                     const auto index=EnginePs2Index(e.pane,k);
                     const auto& def=Ps2Rows[index];
                     std::wstring value=e.loaded?Ps2SettingLabel(index,e.ps2.values[index],pt):L"—";
-                    if(es&&e.loaded&&e.ps2.values[index]==-1)value=L"Mantener actual";
+                    if(es&&e.loaded&&e.ps2.values[index]==-1)value=L"Predeterminado del motor";
                     else if(es&&e.loaded&&def.type==Ps2Value::Toggle)value=e.ps2.values[index]?L"Activado":L"Desactivado";
                     std::wstring name{pt?std::wstring_view{def.pt}:es?defs[k].es:std::wstring_view{def.en}};
                     if(e.pane==EngineSettingsPane::Ps2Controls && !es && k<8){
@@ -3438,10 +3438,9 @@ private:
                         const auto k=Ps2RowIndex(*page,view.page.ps2_graphics_row,view.page.ps2_pad_port,view.page.ps2_macro_bank,view.page.ps2_system_bank,&view.page.ps2_usb_bindings,view.page.ps2_graphics_bank);
                         if(k<Ps2Rows.size()) {
                             selected=&Ps2Rows[k];
-                            const int v=settings.values[k];
-                            binding=!view.page.ps2_settings_loaded?L"—":v<0?
-                                (view.page.ps2_per_game?(pt?L"Seguir global":L"Follow global"):(pt?L"Seguir padrão":L"Follow default")):
-                                Ps2SettingLabel(k,v,pt);
+                            const int v=settings.values[k]>=0?settings.values[k]:view.page.ps2_global_graphics.values[k];
+                            binding=!view.page.ps2_settings_loaded?L"—":Ps2SettingLabel(k,v,pt);
+                            if(view.page.ps2_settings_loaded&&view.page.ps2_per_game&&settings.values[k]<0&&v>=0)binding+=L" · global";
                         }
                     }
                     DrawPs2BindingDiagram(selected,binding,pt);
@@ -3473,20 +3472,23 @@ private:
                     if(row.type==Ps2Value::UsbBinding)
                         Type(view.page.ps2_usb_bindings.at(k).label,TypeRole::BodyLarge,rx+20,y+10,label_width,Palette::Text);
                     else Type(pt ? row.pt : row.en,TypeRole::BodyLarge,rx+20,y+10,label_width,Palette::Text);
-                    auto value = Ps2SettingLabel(k, settings.values[k], pt);
-                    if (view.page.ps2_per_game && settings.values[k] == -1 && row.type != Ps2Value::File)
-                        value = pt ? L"Seguir global" : L"Follow global";
+                    const auto effective=settings.values[k]>=0?settings.values[k]:view.page.ps2_global_graphics.values[k];
+                    auto value = Ps2SettingLabel(k,effective,pt);
+                    if (view.page.ps2_per_game && settings.values[k] == -1 && row.type != Ps2Value::File && effective>=0)
+                        value += L" · global";
                     if (row.type == Ps2Value::File) {
                         const std::string_view section = row.section;
                         const auto& files = section == "Network" ? view.page.ps2_hdd_files :
                             section == "USB" ? view.page.ps2_usb_files :
                             *page == Ps2Page::System ? view.page.ps2_bios_files : view.page.ps2_card_files;
-                        if (!settings.files[k].empty()) {
-                            try { value = winrt::to_hstring(settings.files[k]).c_str(); } catch (...) {}
+                        const auto& actual=settings.files[k].empty()&&view.page.ps2_per_game?view.page.ps2_global_graphics.files[k]:settings.files[k];
+                        if (!actual.empty()) {
+                            try { value = winrt::to_hstring(actual).c_str(); } catch (...) {}
+                            if(view.page.ps2_per_game&&settings.files[k].empty())value+=L" · global";
                         } else value = files.empty() ? (section == "Network" ? (pt ? L"Sem imagem .raw" : L"No .raw image") :
                             section == "USB" ? (pt ? L"Sem imagem USB" : L"No USB image") :
                             (pt ? L"Importar pelo Portal" : L"Import via Portal")) :
-                            view.page.ps2_per_game ? (pt ? L"Seguir global" : L"Follow global") : (pt ? L"Manter atual" : L"Keep current");
+                            view.page.ps2_per_game ? (pt ? L"Seguir global" : L"Follow global") : (pt ? L"Automático" : L"Automatic");
                     }
                     if(row.type==Ps2Value::AudioEndpoint)
                         value=Ps2AudioEndpointLabel(settings,view.page.ps2_global_graphics,view.page.ps2_per_game,view.page.ps2_audio_catalogue,k,pt);
@@ -3688,8 +3690,10 @@ private:
                 if(active) FocusGlow(x,y,cell_w,cell_h,12,1);
                 Round(x,y,cell_w,cell_h,12,active?Palette::RowActive:Palette::Row);
                 if(active) Outline(x+.5f,y+.5f,cell_w-1,cell_h-1,11.5f,Palette::Accent,1,2);
+                const auto inherited=view.page.ps2_global_graphics.values[index];
                 const auto name=value<0?
-                    std::wstring(view.page.ps2_per_game?(pt?L"Seguir global":L"Follow global"):(pt?L"Padrão":L"Default")):
+                    (view.page.ps2_per_game&&inherited>=0?Ps2SettingLabel(index,inherited,pt)+L" · global":
+                    std::wstring(view.page.ps2_per_game?(pt?L"Padrão global":L"Global default"):(pt?L"Padrão do motor":L"Engine default"))):
                     Ps2SettingLabel(index,value,pt);
                 Type(name,TypeRole::LabelLarge,x+6,y+12,cell_w-12,active?Palette::Text:Palette::TextSecondary,1,TextAlign::Center);
                 if(saved) Round(x+cell_w/2-12,y+cell_h-8,24,3,1.5f,Palette::Accent);
