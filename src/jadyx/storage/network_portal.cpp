@@ -27,6 +27,12 @@
 #include <format>
 #include <winrt/Windows.Foundation.Collections.h>
 #include <winrt/Windows.Networking.Connectivity.h>
+#include <winrt/Windows.Storage.h>
+#include "jadyx/storage/ps2_import.h"
+#include "jadyx/storage/ps2_card_export.h"
+#include "jadyx/storage/ps2_save_file_edit.h"
+#include "jadyx/storage/ps2_folder_snapshot.h"
+#include "jadyx/library/save_transfer.h"
 
 namespace Jadyx {
 namespace {
@@ -34,6 +40,34 @@ using Clock = std::chrono::steady_clock;
 using Json = nlohmann::json;
 /// The largest save archive a game's Save tab takes (SaveMaxImportBytes in save_transfer.h).
 constexpr std::uint64_t SaveUploadLimit = 1ull << 30;
+
+// Presence only, not a claim that the native BIOS loader accepts every file.
+// Polling the portal never reads the ROM contents or exports any filenames.
+Json Ps2SetupStatus(const std::filesystem::path& root) {
+    Json result={{"known",false},{"bios",0},{"cards",0}};
+    try {
+        namespace fs=std::filesystem;
+        if(root.empty()) return result;
+        const auto count=[&](const wchar_t* folder,bool bios) {
+            unsigned total=0;
+            std::error_code ec;
+            const auto dir=root/folder;
+            if(!fs::exists(dir,ec)) { if(ec) throw std::runtime_error("ps2_status"); return total; }
+            for(fs::directory_iterator it{dir,ec},end; !ec && it!=end;it.increment(ec)) {
+                auto ext=it->path().extension().wstring();
+                for(auto& ch:ext) if(ch>=L'A'&&ch<=L'Z') ch=static_cast<wchar_t>(ch-L'A'+L'a');
+                if(it->is_regular_file(ec)){
+                    if(bios?(ext==L".bin"||ext==L".rom"):(ext==L".ps2"||ext==L".mcd"||ext==L".mc2"||ext==L".mcr"||ext==L".bin"))++total;
+                }else if(!ec&&!bios&&it->is_directory(ec)&&!ec&&ext==L".ps2"&&IsPs2FolderMarker(it->path()))++total;
+                if(ec)break;
+            }
+            if(ec) throw std::runtime_error("ps2_status");
+            return total;
+        };
+        result={{"known",true},{"bios",count(L"bios",true)},{"cards",count(L"memcards",false)}};
+    } catch(...) {}
+    return result;
+}
 
 // Keep short OS polling intervals for cancellation, but tolerate 30s idle LAN retransmits.
 // Windows WSAPoll may not wake on local shutdown, so a 30s kernel timeout is not suitable.
@@ -448,6 +482,9 @@ struct NetworkPortal::Impl {
     std::string update_ticket;
     Clock::time_point update_ticket_until{};
     bool imports_available{},system_supported{};
+    std::filesystem::path ps2_cards_root;
+    bool ps2_export_available{}; // guarded by admission
+    std::atomic<bool> ps2_export_active{};
     std::mutex lifecycle;
     mutable std::mutex mutex;
     PortalStatus status;
@@ -463,11 +500,13 @@ struct NetworkPortal::Impl {
     std::unique_ptr<SystemUpload> system;
     PortalLibrary library;
     PortalAmiibo amiibo;
+    PortalProfiles profiles;
     PortalNextendo nextendo;
     bool storage_failed{};
 
     /// Excludes both resumable uploads, or neither. Caller holds `admission`.
     bool BlockUploads() {
+        if(ps2_export_active.load(std::memory_order_acquire))return false;
         if (upload && !upload->BlockForLocalOperation()) return false;
         if (content && !content->BlockForLocalOperation()) {
             if (upload) upload->SetAvailable(imports_available);
@@ -499,6 +538,7 @@ struct NetworkPortal::Impl {
         if (server) { server->stop(); server->CancelClients(); server->decommission(); }
         if (listener.joinable()) listener.join();
         server.reset();
+        if(profiles.disconnect)profiles.disconnect();
         if (upload) upload->Suspend();
         if (content) content->Suspend();
         if (system) system->Suspend();
@@ -539,7 +579,7 @@ struct NetworkPortal::Impl {
             if (request.has_header("Transfer-Encoding") || request.has_header("Content-Encoding") ||
                 (request.has_header("Content-Length") &&
                  (!Unsigned(request.get_header_value("Content-Length"), length) || length > (patch ? NspUpload::MaxChunk :
-                     request.path == "/api/v1/pair" ? 1024 : 4096)))) {
+                     request.path == "/api/v1/pair" ? 1024 : request.path == "/api/v1/profiles/avatar" && request.method == "POST" ? 262144 : 4096)))) {
                 response.set_header("Connection", "close");
                 Reply(response, 413, {{"error", "chunk"}});
                 return httplib::Server::HandlerResponse::Handled;
@@ -592,6 +632,7 @@ struct NetworkPortal::Impl {
             auto next = RandomSession();
             if (next.empty()) { Reply(response, 503, {{"error", "random"}}); return; }
             // A code pairs one browser once. Existing sessions are invalidated on re-pairing.
+            if(profiles.disconnect)profiles.disconnect();
             session = std::move(next);
             logs_ticket.clear();
             update_ticket.clear(); ticket_package.reset();
@@ -603,6 +644,10 @@ struct NetworkPortal::Impl {
             Reply(response, 200, {{"running", true}, {"page", PortalWeb::PageVersion()}, {"stage", upload ? "nsp" : "connection-test"},
                 {"uploads", bool(upload)}, {"transfer", upload ? UploadJson(upload->Snapshot()) : Json::object()},
                 {"library", bool(library.games)}, {"amiibo", bool(amiibo.list)},
+                {"profiles",bool(profiles.export_active)&&bool(profiles.status)},
+                {"profile_avatar",bool(profiles.stage_avatar)&&bool(profiles.avatar_phase)},
+                {"ps2_setup",ps2_cards_root.empty()?Json::object():Ps2SetupStatus(ps2_cards_root.parent_path())},
+                {"ps2_card_export",!ps2_cards_root.empty()}, {"ps2_card_export_busy",ps2_export_active.load()},
                 {"nextendo", nextendo.sign_in_url ? !nextendo.sign_in_url().empty() : false},
                 {"content", content ? UploadJson(content->Snapshot()) : Json::object()},
                 {"install", InstallJson()},
@@ -665,6 +710,8 @@ struct NetworkPortal::Impl {
         UploadRoutes("/api/v1/uploads", upload.get(), content.get());
         UploadRoutes("/api/v1/content/uploads", content.get(), upload.get());
         LibraryRoutes();
+        Ps2CardRoutes();
+        ProfileRoutes();
         AmiiboRoutes();
         NextendoRoutes();
         SystemRoutes();
@@ -787,6 +834,214 @@ struct NetworkPortal::Impl {
                 [reader](std::size_t offset, std::size_t length, httplib::DataSink& sink) {
                     return reader->Send(offset, length, sink);
                 });
+        });
+    }
+
+    void Ps2CardRoutes(){
+        // Both endpoints pass the existing Host/Origin and Bearer checks.
+        // Re-check under the session lock to reject a request admitted before re-pairing.
+        const auto authorized=[this](const httplib::Request& req){
+            std::lock_guard lock{mutex};
+            return status.running&&!session.empty()&&req.get_header_value_count("Authorization")==1&&
+                EqualSecret(req.get_header_value("Authorization"),"Bearer "+session);
+        };
+        server->Get("/api/v1/ps2/cards",[this,authorized](const auto& req,auto& res){
+            if(!authorized(req)){Reply(res,401,{{"error","session"}});return;}
+            try{
+                std::lock_guard lock{admission};
+                auto list=Json::array();
+                for(const auto& card:ListPs2ExportCards(ps2_cards_root))
+                    if(Ps2CardSize(card.size))list.push_back({{"name",card.name},{"bytes",card.size},{"folder",false}});
+                if(Ps2ExportDirectory(ps2_cards_root)){
+                    std::error_code ec;
+                    for(std::filesystem::directory_iterator it(ps2_cards_root,ec),end;!ec&&it!=end;it.increment(ec)){
+                        const auto encoded=it->path().filename().u8string();
+                        std::string name(encoded.begin(),encoded.end());
+                        const auto attr=Ps2FileAttributes(it->path());
+                        if(SafePs2CardName(name)&&attr!=INVALID_FILE_ATTRIBUTES&&(attr&FILE_ATTRIBUTE_DIRECTORY)&&
+                           !(attr&FILE_ATTRIBUTE_REPARSE_POINT)&&IsPs2FolderMarker(it->path()))
+                            list.push_back({{"name",name},{"folder",true}});
+                    }
+                    if(ec){Reply(res,500,{{"error","disk"}});return;}
+                }
+                Reply(res,200,{{"cards",std::move(list)}});
+            }catch(...){Reply(res,500,{{"error","disk"}});}
+        });
+        server->Post("/api/v1/ps2/cards/delete-save",[this,authorized](const auto& req,auto& res){
+            try{
+                std::lock_guard lock{admission};
+                if(!authorized(req)){Reply(res,401,{{"error","session"}});return;}
+                if(req.get_param_value_count("name")!=1||req.get_param_value_count("save")!=1||
+                   req.get_param_value_count("revision")!=1||!req.body.empty()){
+                    Reply(res,400,{{"error","file"}});return;
+                }
+                const auto card=req.get_param_value("name"),hex=req.get_param_value("save"),revision=req.get_param_value("revision");
+                if(hex.empty()||hex.size()>400||hex.size()%2||revision.size()!=64||!SafePs2CardName(card)){
+                    Reply(res,400,{{"error","file"}});return;
+                }
+                const auto digit=[](char c)->int{return c>='0'&&c<='9'?c-'0':c>='a'&&c<='f'?c-'a'+10:-1;};
+                std::string save;
+                for(std::size_t i=0;i<hex.size();i+=2){
+                    const auto a=digit(hex[i]),b=digit(hex[i+1]);
+                    if(a<0||b<0){Reply(res,400,{{"error","file"}});return;}
+                    save+=static_cast<char>(a*16+b);
+                }
+                if(!std::all_of(revision.begin(),revision.end(),[&](char c){return digit(c)>=0;})){
+                    Reply(res,400,{{"error","file"}});return;
+                }
+                if(!ps2_export_available||ps2_export_active.load()||RemovalActive()||
+                   (system&&system->Snapshot().busy)||(upload&&upload->Snapshot().busy)||(content&&content->Snapshot().busy)){
+                    Reply(res,409,{{"error","busy"}});return;
+                }
+                if(system&&!system->BlockForLocalOperation()){Reply(res,409,{{"error","busy"}});return;}
+                if(!BlockUploads()){
+                    if(system)system->SetAvailable(imports_available);
+                    Reply(res,409,{{"error","busy"}});return;
+                }
+                struct Restore {Impl* owner;~Restore(){
+                    owner->RestoreUploads();if(owner->system)owner->system->SetAvailable(owner->imports_available);
+                }} restore{this};
+                const auto result=DeletePs2ManagedSave(ps2_cards_root,card,save,revision);
+                if(!result.error.empty()){
+                    const int status=result.error=="busy"||result.error=="ps2_card_changed"?409:result.error=="disk"?500:400;
+                    Reply(res,status,{{"error",result.error},{"backup",result.backup}});return;
+                }
+                Reply(res,200,{{"backup",result.backup},{"revision",result.revision},{"freed",result.freed}});
+            }catch(...){Reply(res,500,{{"error","disk"}});}
+        });
+        server->Get("/api/v1/ps2/cards/file",[this,authorized](const auto& req,auto& res){
+            std::shared_ptr<Ps2CardReader> reader;
+            try{
+                std::lock_guard lock{admission};
+                if(!authorized(req)){Reply(res,401,{{"error","session"}});return;}
+                if(req.get_param_value_count("name")!=1){Reply(res,400,{{"error","file"}});return;}
+                if(!ps2_export_available||ps2_export_active.load()||RemovalActive()||
+                   (system&&system->Snapshot().busy)||(upload&&upload->Snapshot().busy)||
+                   (content&&content->Snapshot().busy)){
+                    Reply(res,409,{{"error","busy"}});return;
+                }
+                const auto name=req.get_param_value("name");
+                if(!SafePs2CardName(name)||!Ps2ExportDirectory(ps2_cards_root)){Reply(res,404,{{"error","file"}});return;}
+                const auto path=ps2_cards_root/std::filesystem::path(std::u8string(name.begin(),name.end()));
+                const auto attr=Ps2FileAttributes(path);
+                if(attr!=INVALID_FILE_ATTRIBUTES&&(attr&FILE_ATTRIBUTE_DIRECTORY)&&!(attr&FILE_ATTRIBUTE_REPARSE_POINT)){
+                    if(system&&!system->BlockForLocalOperation()){Reply(res,409,{{"error","busy"}});return;}
+                    if(!BlockUploads()){
+                        if(system)system->SetAvailable(imports_available);
+                        Reply(res,409,{{"error","busy"}});return;
+                    }
+                    std::string zip;
+                    const auto error=ExportPs2FolderBackup(path,zip);
+                    if(!error.empty()){Reply(res,error=="busy"?409:error=="save_limit"?413:400,{{"error",error}});return;}
+                    res.set_header("Cache-Control","no-store");
+                    res.set_header("Content-Disposition","attachment; filename=\"memory-card.zip\"");
+                    res.set_content(std::move(zip),"application/zip");
+                    return;
+                }
+                reader=OpenPs2ExportCard(ps2_cards_root,name);
+                if(!reader||!Ps2CardSize(reader->size)){Reply(res,404,{{"error","file"}});return;}
+                if(!system||system->BlockForLocalOperation()){
+                    if(!BlockUploads()){
+                        if(system)system->SetAvailable(imports_available);
+                        Reply(res,409,{{"error","busy"}});return;
+                    }
+                }else{Reply(res,409,{{"error","busy"}});return;}
+                ps2_export_active.store(true,std::memory_order_release);
+                reader->active=&ps2_export_active;
+                res.set_header("Content-Disposition","attachment; filename=\"memory-card.ps2\"");
+                res.set_content_provider(reader->size,"application/octet-stream",
+                    [reader](std::size_t offset,std::size_t length,httplib::DataSink& sink){
+                        std::lock_guard io{reader->io};
+                        if(offset>reader->size||length>reader->size-offset)return false;
+                        LARGE_INTEGER pos{};pos.QuadPart=static_cast<LONGLONG>(offset);
+                        if(!SetFilePointerEx(reader->handle,pos,nullptr,FILE_BEGIN))return false;
+                        std::array<char,65536> buffer{};
+                        while(length){
+                            const auto count=static_cast<DWORD>(std::min(length,buffer.size()));
+                            DWORD received{};
+                            if(!ReadFile(reader->handle,buffer.data(),count,&received,nullptr)||received!=count||
+                               !sink.write(buffer.data(),count))return false;
+                            length-=count;
+                        }
+                        return true;
+                    });
+            }catch(...){Reply(res,500,{{"error","disk"}});}
+        });
+    }
+
+    // Authenticate again while holding the session lock: a concurrent
+    // re-pair must not allow an old request to start a new transfer.
+    void ProfileRoutes() {
+        auto auth=[this](const auto& req,auto& res){
+            if(!status.running||session.empty()||req.get_header_value_count("Authorization")!=1||
+               !EqualSecret(req.get_header_value("Authorization"),"Bearer "+session)){
+                Reply(res,401,{{"error","session"}});return false;
+            }
+            if(!profiles.status||!profiles.export_active||!profiles.begin||!profiles.append||!profiles.cancel){
+                Reply(res,503,{{"error","unavailable"}});return false;
+            }
+            return true;
+        };
+        server->Get("/api/v1/profiles/status",[this,auth](const auto& req,auto& res){
+            std::lock_guard lock{mutex};if(!auth(req,res))return;
+            try{auto s=profiles.status();Reply(res,200,{{"phase",s.phase},{"received",s.received},{"total",s.total},{"error",s.error}});}
+            catch(...){Reply(res,500,{{"error","profile"}});}
+        });
+        server->Get("/api/v1/profiles/avatar",[this,auth](const auto& req,auto& res){
+            std::lock_guard lock{mutex};if(!auth(req,res))return;
+            if(!profiles.avatar_phase){Reply(res,503,{{"error","unavailable"}});return;}
+            try{Reply(res,200,{{"phase",profiles.avatar_phase()}});}
+            catch(...){Reply(res,500,{{"error","profile"}});}
+        });
+        server->Post("/api/v1/profiles/avatar",[this,auth](const auto& req,auto& res){
+            std::lock_guard admission_lock{admission};
+            std::lock_guard lock{mutex};if(!auth(req,res))return;
+            if(!profiles.stage_avatar){Reply(res,503,{{"error","unavailable"}});return;}
+            if(req.body.size()!=256u*256u*4u){Reply(res,400,{{"error","length"}});return;}
+            try{if(!profiles.stage_avatar(session,req.body)){Reply(res,409,{{"error","busy"}});return;}res.status=204;}
+            catch(...){Reply(res,500,{{"error","profile"}});}
+        });
+        server->Delete("/api/v1/profiles/avatar",[this,auth](const auto& req,auto& res){
+            std::lock_guard lock{mutex};if(!auth(req,res))return;
+            if(!profiles.cancel_avatar){Reply(res,503,{{"error","unavailable"}});return;}
+            try{if(!profiles.cancel_avatar(session)){Reply(res,409,{{"error","busy"}});return;}res.status=204;}
+            catch(...){Reply(res,500,{{"error","profile"}});}
+        });
+        server->Get("/api/v1/profiles/export",[this,auth](const auto& req,auto& res){
+            std::lock_guard admission_lock{admission};
+            std::lock_guard lock{mutex};if(!auth(req,res))return;
+            try{
+                auto bytes=profiles.export_active();
+                if(bytes.empty()||bytes.size()>64u*1024u*1024u){Reply(res,409,{{"error","profile"}});return;}
+                res.set_header("Content-Disposition","attachment; filename=\"arara-profile.araraprofile\"");
+                res.set_content(std::move(bytes),"application/octet-stream");
+            }catch(...){Reply(res,500,{{"error","profile"}});}
+        });
+        server->Post("/api/v1/profiles/import",[this,auth](const auto& req,auto& res){
+            std::lock_guard admission_lock{admission};
+            std::lock_guard lock{mutex};if(!auth(req,res))return;
+            std::uint64_t size{};
+            if(!req.body.empty()||req.get_header_value_count("Upload-Length")!=1||
+               !Unsigned(req.get_header_value("Upload-Length"),size)||!size||size>64u*1024u*1024u){
+                Reply(res,400,{{"error","length"}});return;
+            }
+            try{if(!profiles.begin(session,size)){Reply(res,409,{{"error","busy"}});return;}res.status=204;}
+            catch(...){Reply(res,500,{{"error","profile"}});}
+        });
+        server->Patch("/api/v1/profiles/import",[this,auth](const auto& req,auto& res){
+            std::lock_guard lock{mutex};if(!auth(req,res))return;
+            std::uint64_t offset{};
+            if(req.get_header_value_count("Upload-Offset")!=1||
+               !Unsigned(req.get_header_value("Upload-Offset"),offset)||req.body.empty()||req.body.size()>256u*1024u){
+                Reply(res,400,{{"error","chunk"}});return;
+            }
+            try{if(!profiles.append(session,offset,req.body)){Reply(res,409,{{"error","profile"}});return;}res.status=204;}
+            catch(...){Reply(res,500,{{"error","profile"}});}
+        });
+        server->Delete("/api/v1/profiles/import",[this,auth](const auto& req,auto& res){
+            std::lock_guard lock{mutex};if(!auth(req,res))return;
+            try{if(!profiles.cancel(session)){Reply(res,409,{{"error","busy"}});return;}res.status=204;}
+            catch(...){Reply(res,500,{{"error","profile"}});}
         });
     }
 
@@ -1010,7 +1265,12 @@ struct NetworkPortal::Impl {
                 begin=end+1;
             }
             std::string tag;
-            if (valid && tagged) {
+            if (valid && tagged && IsPs2ImportTag(kind)) {
+                if (!application.empty() || destination == "developer" || length == 0 ||
+                    length > Ps2ImportLimit(kind))
+                    valid = false;
+                tag = kind;
+            } else if (valid && tagged) {
                 std::uint64_t id{};
                 if ((kind != "update" && kind != "dlc" && kind != "save") || !ParseHex16(application,id)) valid=false;
                 else if (!KnownGame(id)) { Reply(response,404,{{"error","game"}}); return; }
@@ -1141,6 +1401,9 @@ NetworkPortal::NetworkPortal(std::filesystem::path games,SystemImportBackend bac
     if (!games.empty()) {
         try {
             impl->system_supported=bool(backend.inspect);
+            try {const auto local=winrt::Windows::Storage::ApplicationData::Current().LocalFolder().Path();
+                impl->ps2_cards_root=std::filesystem::path{local.c_str()}/L"memcards";
+            }catch(...){}
             impl->system=std::make_unique<SystemUpload>(games.parent_path(),std::move(backend));
             const auto transfers=games.parent_path()/"jadyx/transfers/content";
             impl->content=std::make_unique<NspUpload>(games,false,transfers,true,true);
@@ -1271,13 +1534,21 @@ void NetworkPortal::SetAmiibo(PortalAmiibo amiibo) {
     if (impl->server) throw std::logic_error{"SetAmiibo must precede Start"};
     impl->amiibo = std::move(amiibo);
 }
+void NetworkPortal::SetProfiles(PortalProfiles profiles) {
+    std::lock_guard lock{impl->lifecycle};
+    if(impl->server)throw std::logic_error{"SetProfiles must precede Start"};
+    impl->profiles=std::move(profiles);
+}
 void NetworkPortal::SetNextendo(PortalNextendo nextendo) {
     std::lock_guard lock{impl->lifecycle};
     if (impl->server) throw std::logic_error{"SetNextendo must precede Start"};
     impl->nextendo = std::move(nextendo);
 }
 void NetworkPortal::SetUploadsAvailable(bool enabled) {
-    std::lock_guard lock{impl->admission};impl->imports_available=enabled;
+    std::lock_guard lock{impl->admission};
+    impl->ps2_export_available=enabled;
+    enabled=enabled&&!impl->ps2_export_active.load(std::memory_order_acquire);
+    impl->imports_available=enabled;
     const bool removing=impl->RemovalActive();
     if(impl->system)impl->system->SetAvailable(enabled&&!removing);
     const bool idle=(!impl->system||!impl->system->Snapshot().busy)&&!removing;
@@ -1285,8 +1556,11 @@ void NetworkPortal::SetUploadsAvailable(bool enabled) {
     if(impl->content)impl->content->SetAvailable(enabled&&idle);
 }
 bool NetworkPortal::BlockForLocalOperation() {
-    std::lock_guard lock{impl->admission};if(impl->RemovalActive()||(impl->system&&!impl->system->BlockForLocalOperation()))return false;
+    std::lock_guard lock{impl->admission};
+    if(impl->ps2_export_active.load(std::memory_order_acquire)||impl->RemovalActive()||
+       (impl->system&&!impl->system->BlockForLocalOperation()))return false;
     if(!impl->BlockUploads()){if(impl->system)impl->system->SetAvailable(impl->imports_available);return false;}
+    impl->ps2_export_available=false;
     return true;
 }
 std::string NetworkPortal::FinalizeGame(const GameValidator& validate) {
@@ -1302,7 +1576,12 @@ std::string NetworkPortal::FinalizeContent(const ContentValidator& validate) {
     if (!impl->content) return "unavailable";
     const auto snapshot=impl->content->Snapshot();
     const bool developer=snapshot.destination == "developer";
-    const auto error=impl->content->Finalize([&](const std::filesystem::path& path, std::stop_token stop) {
+    const auto error=impl->content->Finalize([&](const std::filesystem::path& path, std::stop_token stop) -> std::string {
+        if (IsPs2ImportTag(snapshot.tag)) {
+            if (developer) return "destination";
+            const auto local = winrt::Windows::Storage::ApplicationData::Current().LocalFolder().Path();
+            return ImportPs2File(path, std::filesystem::path{local.c_str()}, snapshot.name, snapshot.tag, stop);
+        }
         return validate(path, snapshot.tag, developer, stop);
     });
     if (error == "interrupted" && Status().running) impl->content->Resume();

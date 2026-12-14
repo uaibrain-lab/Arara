@@ -42,6 +42,7 @@
 #include "jadyx/app/boot_crash.h"
 #include "jadyx/app/boot_diag.h"
 #include "jadyx/app/boot_session.h"
+#include "jadyx/app/boot_media_route.h"
 #include "jadyx/app/native_ps2.h"
 #include "jadyx/app/native_xenia.h"
 #include "jadyx/app/boot_state.h"
@@ -57,6 +58,7 @@
 #include "jadyx/pulse/pulse_sessions.h"
 #include "jadyx/settings/uwp_system_settings.h"
 #include "jadyx/storage/storage_path.h"
+#include "jadyx/storage/uwp_rom_storage.h"
 #include "jadyx/storage/utf8.h"
 #include "jadyx/ui/launch_splash.h"
 #include "video_core/frame_trace.h"
@@ -72,6 +74,7 @@ namespace {
 struct LaunchConfig {
     bool show_library = false;
     std::string library_pick;
+    std::string direct_game;
     bool output_4k = false;
     bool output_1080p = false;
     std::optional<Jadyx::Upscaling> upscaling;
@@ -84,6 +87,7 @@ struct LaunchConfig {
 /// What one session runs and where it presents.
 struct LaunchChoice {
     std::optional<std::string> library_game;
+    std::optional<std::string> direct_native_game;
     bool show_library = false;
     u64 library_program_id = 0;
     Jadyx::BootSurface game_surface;
@@ -183,6 +187,7 @@ LaunchConfig ReadLaunchConfig(const std::filesystem::path& install) {
     for (std::string line; std::getline(file, line);) {
         if (line == "library=1") cfg.show_library = true;
         else if (line.starts_with("library_pick=")) cfg.library_pick = line.substr(13);
+        else if (line.starts_with("game=")) cfg.direct_game = line.substr(5);
         else if (line == "output=4k") cfg.output_4k = true;
         else if (line == "output=1080p") cfg.output_1080p = true;
         // The same keys the boot reads (BootConfig), here only for the output size.
@@ -297,6 +302,19 @@ bool ChooseLaunch(const Jadyx::BootSurface& surface, u32 session, std::string& l
             }
         }
 
+        // Direct boot.cfg launches must use the same UI-thread adapters as
+        // library selections. Do not feed an XEX or PS2 disc into Eden.
+        if (!choice.show_library && HasNativeWindowAdapter(cfg.direct_game)) {
+            const auto local = winrt::to_string(
+                Windows::Storage::ApplicationData::Current().LocalFolder().Path());
+            auto direct_path = ResolveConfiguredGamePath(local, cfg.direct_game);
+            if (direct_path.empty()) {
+                WriteDiag("native direct boot: game path unavailable");
+                return false;
+            }
+            choice.direct_native_game = std::move(direct_path);
+        }
+
         choice.game_surface = ChooseGameSurface(surface, library_surface, cfg, choice.library_program_id, session);
         char program[17];
         std::snprintf(program, sizeof(program), "%016llX",
@@ -318,7 +336,7 @@ bool ChooseLaunch(const Jadyx::BootSurface& surface, u32 session, std::string& l
     return true;
 }
 
-// The native Eden route remains the only registered engine until a real adapter is linked.
+// Worker dispatch: PS2 and Xenia are owned by the CoreWindow thread.
 constexpr int EngineUnavailable = 10001;
 constexpr int DiscUnassigned = 10002;
 
@@ -327,6 +345,16 @@ int RunDispatchedBoot(const std::string& path, const Jadyx::BootSurface& surface
     if (path != Jadyx::MiiEditorLaunch) {
         const auto media = Jadyx::ClassifyMediaPath(path);
         if (media == Jadyx::MediaKind::AmbiguousDisc) return DiscUnassigned;
+        if (media == Jadyx::MediaKind::NativePortExecutable) {
+            // Validate the currently selected dump, including its native
+            // storage access. Do not launch Eden or an external application.
+            if (Jadyx::ResolveDirectGow3Dump(path).empty()) {
+                WriteDiag("GoW III: incomplete dump or unavailable native storage");
+                return 16;
+            }
+            WriteDiag("GoW III: dump preflight passed; embedded engine not linked");
+            return EngineUnavailable;
+        }
         if (Jadyx::IsForeignMedia(media)) return EngineUnavailable;
     }
     return Jadyx::RunHeadlessBoot(path, surface, config);
@@ -361,9 +389,13 @@ void RunBootWorker(const Jadyx::BootSurface& surface, const std::optional<std::s
         }
         if (library_game || !config.game.empty()) {
             // A game= path on the player's storage (jadyx-usb:/...) opens as in the library.
-            nro_path = library_game                       ? *library_game
-                       : Jadyx::IsStoragePath(config.game) ? config.game
-                                                           : local_path + "\\games\\" + config.game;
+            nro_path = library_game ? *library_game :
+                       Jadyx::ResolveConfiguredGamePath(local_path, config.game);
+            if (nro_path.empty()) {
+                WriteDiag("boot: selected game path unavailable");
+                boot_status.store(16);
+                return;
+            }
             if (config.run_seconds == 0 && !config.play) {
                 config.run_seconds = Jadyx::DEFAULT_GAME_RUN_SECONDS;
             }
@@ -372,7 +404,11 @@ void RunBootWorker(const Jadyx::BootSurface& surface, const std::optional<std::s
                                    : std::to_string(config.run_seconds) + " s"));
         }
     } catch (...) {
-        WriteDiag("FAILED resolving Package.InstalledLocation");
+        // Never fall back to boot.nro after a selected game's setup failed.
+        // The completion guard lets the owning thread recover the library.
+        WriteDiag("boot: failed resolving session configuration or storage");
+        boot_status.store(2);
+        return;
     }
     ApplyProcessMemoryLimit(config.memory_limit_mib);
     // Capture any early throw to the diag file instead of a silent exit.
@@ -530,6 +566,11 @@ struct BootView : implements<BootView, IFrameworkViewSource, IFrameworkView> {
         // boot did neither. Activate the (blank, Null-renderer) window, run the blocking boot on a
         // worker thread, and keep the UI thread pumping so the OS sees an activated, responsive app.
         CoreWindow window = CoreWindow::GetForCurrentThread();
+        // The host owns closure across every presenter handoff, not just while
+        // an individual library or engine has its own event subscriptions.
+        bool host_closed = false;
+        auto host_close = window.Closed(winrt::auto_revoke,
+            [&host_closed](auto&&, auto&&) { host_closed = true; });
         window.Activate();
         // On Xbox the gamepad's B also raises "back"; left unhandled at the root it can send the
         // app to the background. B is a game button here (uwp_input.h).
@@ -541,22 +582,26 @@ struct BootView : implements<BootView, IFrameworkViewSource, IFrameworkView> {
             if (library_active) return;
             HandleGameKey(key, pressed, developer_hotkeys);
         };
-        auto focus = window.Activated(winrt::auto_revoke, [](auto&&, WindowActivatedEventArgs const& args) {
+        auto focus = window.Activated(winrt::auto_revoke, [&library_active](auto&&, WindowActivatedEventArgs const& args) {
             if (args.WindowActivationState() != CoreWindowActivationState::Deactivated) return;
             Jadyx::ResetKeyboardKeys();
-            // On the console the Xbox button's guide takes the focus: the game pauses in its menu.
-            Jadyx::RequestGameMenuOpen();
+            // Only Eden owns this menu request; native engines manage focus themselves.
+            if (!library_active) Jadyx::RequestGameMenuOpen();
         });
-        window.KeyDown([on_key](auto&&, KeyEventArgs const& args) {
+        // Do not consume another owner's keyboard events. Revoke callbacks
+        // before library_active (captured by reference) leaves this scope.
+        auto host_key_down = window.KeyDown(winrt::auto_revoke, [on_key, &library_active](auto&&, KeyEventArgs const& args) {
+            if (library_active) return;
             if (!args.KeyStatus().WasKeyDown) on_key(args.VirtualKey(), true);
             args.Handled(true);
         });
-        window.KeyUp([on_key](auto&&, KeyEventArgs const& args) {
+        auto host_key_up = window.KeyUp(winrt::auto_revoke, [on_key, &library_active](auto&&, KeyEventArgs const& args) {
+            if (library_active) return;
             on_key(args.VirtualKey(), false);
             args.Handled(true);
         });
-        window.CharacterReceived([](auto&&, CharacterReceivedEventArgs const& args) {
-            if (!Jadyx::TextEntryActive()) return;
+        auto host_characters = window.CharacterReceived(winrt::auto_revoke, [&library_active](auto&&, CharacterReceivedEventArgs const& args) {
+            if (library_active || !Jadyx::TextEntryActive()) return;
             const auto c = static_cast<wchar_t>(args.KeyCode());
             if (c >= 0x20 && c != 0x7F) Jadyx::PushTextEntryKey({.character = c});
             args.Handled(true);
@@ -589,19 +634,26 @@ struct BootView : implements<BootView, IFrameworkViewSource, IFrameworkView> {
         // comes back here: restarting the app is slow and awkward on the console.
         std::string library_error;
         std::string focus_path;
-        for (u32 session = 1;; ++session) {
+        for (u32 session = 1; !host_closed; ++session) {
             LaunchChoice choice;
             if (!ChooseLaunch(surface, session, library_error, library_active, choice, focus_path)) return;
+            if (host_closed) {
+                Jadyx::ReleaseLaunchSplash();
+                return;
+            }
             if (choice.library_game && *choice.library_game != MiiEditorLaunch)
                 focus_path = *choice.library_game;
 
-            if (choice.library_game && NativeXeniaCandidate(*choice.library_game)) {
+            const auto& native_game = choice.library_game ? choice.library_game : choice.direct_native_game;
+            if (native_game && NativeXeniaCandidate(*native_game)) {
+                library_active = true;
                 Jadyx::ReleaseLaunchSplash();
                 window.Dispatcher().ProcessEvents(CoreProcessEventsOption::ProcessAllIfPresent);
-                library_active = true;
-                const int status = RunNativeXenia(window, choice.game_surface, *choice.library_game);
+                if (host_closed) return;
+                const int status = RunNativeXenia(window, choice.game_surface, *native_game);
                 library_active = false;
-                if (status == NativeXeniaReleaseFailed) return;
+                WriteDiag("Xenia: session returned " + std::to_string(status));
+                if (host_closed || status == NativeXeniaReleaseFailed || !choice.show_library) return;
                 if (status == RETURN_TO_LIBRARY) {
                     library_error.clear();
                     continue;
@@ -613,15 +665,17 @@ struct BootView : implements<BootView, IFrameworkViewSource, IFrameworkView> {
                 return;
             }
 
-            if (choice.library_game && NativePs2Candidate(*choice.library_game)) {
+            if (native_game && NativePs2Candidate(*native_game)) {
                 // The library has stopped its workers and released its D3D12 canvas.
                 // Unlike Eden, the PCSX2 attach and polling must be on this UI thread.
+                library_active = true; // Do not send foreign input into Eden.
                 Jadyx::ReleaseLaunchSplash();
                 window.Dispatcher().ProcessEvents(CoreProcessEventsOption::ProcessAllIfPresent);
-                library_active = true; // Do not send foreign input into Eden.
-                const int status = RunNativePs2(window, choice.game_surface, *choice.library_game);
+                if (host_closed) return;
+                const int status = RunNativePs2(window, choice.game_surface, *native_game);
                 library_active = false;
-                if (status == NativePs2ReleaseFailed) return;
+                WriteDiag("PS2: session returned " + std::to_string(status));
+                if (host_closed || status == NativePs2ReleaseFailed || !choice.show_library) return;
                 if (status == RETURN_TO_LIBRARY) {
                     library_error.clear();
                     continue;
@@ -643,8 +697,10 @@ struct BootView : implements<BootView, IFrameworkViewSource, IFrameworkView> {
             worker.join();
             // Still up when the boot ended before its renderer took the window; the library needs it.
             Jadyx::ReleaseLaunchSplash();
+            if (host_closed) return;
             // DXGI unbinds the splash's swapchain from the window through this thread's events.
             window.Dispatcher().ProcessEvents(CoreProcessEventsOption::ProcessAllIfPresent);
+            if (host_closed) return;
             if (choice.show_library) {
                 if (auto notice = LibraryNotice(boot_status.load())) {
                     library_error = std::move(*notice);

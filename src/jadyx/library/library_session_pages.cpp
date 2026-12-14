@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: Copyright 2026 Jadyx Project
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "jadyx/library/library_session.h"
+#include "jadyx/library/engine_settings_storage.h"
+#include "jadyx/library/ps2_card_operations.h"
 
 #include <unordered_set>
 
@@ -101,6 +103,7 @@ void LibrarySession::HandlePicker() {
 
     // Switching tabs: the bumpers (Q/E) at the top level, or a press on the header.
 void LibrarySession::SwitchTab(LibraryTab to) {
+    header_focus.reset();profile_menu=false;
     if (to == tab) return;
     if (tab == LibraryTab::Online) {
         online_page.open = false;
@@ -111,6 +114,7 @@ void LibrarySession::SwitchTab(LibraryTab to) {
     if (tab == LibraryTab::Settings) {
         system_page.open = graphics_page.open = false;
         configuration.open = configuration.files = false;
+        configuration.engines = {};
         settings = return_to_configuration = false;
         panel.expanded = false;
         panel.CloseBindingEditors();
@@ -149,6 +153,68 @@ void LibrarySession::SwitchTab(LibraryTab to) {
     dirty = true;
 }
 
+bool LibrarySession::HeaderAvailable() const {
+    return !app_mode&&!loading&&!settings&&!panel.BindingEditorOpen()&&!panel.expanded&&
+        !game_options.open&&!content_session&&!missing_content&&!configuration.busy&&
+        !configuration.network_screen&&!configuration.confirm_import&&!system_page.updates_open&&
+        !system_page.name_editor&&!picker&&!validation.valid()&&!setup_future.valid()&&
+        !global_ps2_card_task.valid()&&!ps2_storage_task.valid();
+}
+bool LibrarySession::HandleHeaderNavigation(TimePoint now){
+    if(!HeaderAvailable()){
+        if(header_focus||profile_menu){header_focus.reset();profile_menu=false;dirty=true;}
+        return false;
+    }
+    if(!header_focus && !profile_menu && !pressed_tab && (actions&Up)){
+        const bool top_home=tab==LibraryTab::Home&&
+            (rail||(!LibraryLayout::RailCount(scan.entries)&&selected<LibraryLayout::Columns));
+        const bool top_library=tab==LibraryTab::Library&&filter_focus;
+        const bool top_settings=tab==LibraryTab::Settings&&configuration.open&&
+            !system_page.open&&!graphics_page.open&&!configuration.files&&
+            configuration.engines.pane==EngineSettingsPane::Closed&&configuration.selected==HomeSystem;
+        if(top_home||top_library||top_settings){
+            header_focus=static_cast<std::size_t>(tab)+1;actions=0;dirty=true;return true;
+        }
+    }
+    if(!header_focus&&!profile_menu)return false;
+    if(pressed_tab){
+        auto to=*pressed_tab;pressed_tab.reset();SwitchTab(to);actions=0;dirty=true;return true;
+    }
+    if(profile_menu){
+        if(actions&Quit){profile_menu=false;header_focus=0;}
+        else if(actions&Play){
+            // Reuse the existing persisted name editor until the Store host owns
+            // Edit profile. Do not create a parallel profile record.
+            profile_menu=false;header_focus.reset();
+            SwitchTab(LibraryTab::Settings);
+            configuration.open=true;configuration.files=false;configuration.selected=HomeSystem;
+            configuration.engines={};graphics_page.open=false;
+            system_page.open=true;system_page.stats_open=false;system_page.selected=SystemPage::UserName;
+            system_page.notice.clear();
+            ApplySystemEffect(HandleSystemInput(system_page,SystemInput::Confirm),now);
+        }
+        dirty|=actions!=0;actions=0;return true;
+    }
+    if(actions&(Quit|Down))header_focus.reset();
+    else if(actions&(PreviousTab|NextTab)){
+        const auto count=static_cast<unsigned>(LibraryTab::Count);
+        const auto next=(static_cast<unsigned>(tab)+((actions&PreviousTab)?count-1:1))%count;
+        SwitchTab(static_cast<LibraryTab>(next));header_focus=next+1;
+    }else if(actions&Left){if(*header_focus>0)--*header_focus;}
+    else if(actions&Right){if(*header_focus<static_cast<std::size_t>(LibraryTab::Count))++*header_focus;}
+    else if(actions&Play){
+        const auto index=*header_focus;
+        if(index==0){
+#ifdef ARARA_ACHIEVEMENTS_ENABLED
+            if(achievement_runtime){profile_navigation.menu_focus=0;OpenProfileRoute(AchievementView::ProfileRoute::menu);}
+            else
+#endif
+            profile_menu=true;
+        }
+        else {SwitchTab(static_cast<LibraryTab>(index-1));header_focus.reset();}
+    }
+    dirty|=actions!=0;actions=0;return true;
+}
 void LibrarySession::HandlePressedTab(bool top_level) {
     if (pressed_tab) {
         // A primary tab pops idle management pages. Never interrupt an import/install.
@@ -199,6 +265,11 @@ bool LibrarySession::HandleSystemPage(TimePoint now) {
                                system_page.selected == SystemPage::MiiEditor);
             send(Left, opens ? SystemInput::Back : SystemInput::Left);
             send(Right, SystemInput::Right);
+#ifdef ARARA_ACHIEVEMENTS_ENABLED
+            if(achievement_runtime&&(actions&Play)&&!system_page.stats_open&&system_page.selected==SystemPage::UserName){
+                OpenProfileRoute(AchievementView::ProfileRoute::edit);actions=0;return false;
+            }
+#endif
             send(Play, SystemInput::Confirm);
             send(Quit, SystemInput::Back);
             if (!system_page.open) configuration.selected = HomeSystem;
@@ -253,7 +324,28 @@ bool LibrarySession::HandleQuit() {
         }
         else if (settings) { settings = false; configuration.open = return_to_configuration; return_to_configuration = false; dirty = true; actions &= ~Quit; }
         else if (configuration.open) {
-            if (configuration.files) { configuration.files = false; configuration.selected = HomeFiles; }
+            if (configuration.engines.pane != EngineSettingsPane::Closed) {
+                auto& e=configuration.engines;
+                if(e.pane==EngineSettingsPane::List)e={};
+                else if(e.pane==EngineSettingsPane::Ps2ConfirmDelete||e.pane==EngineSettingsPane::Ps2CopyDestination){
+                    e.row=0;e.pane=EngineSettingsPane::Ps2SaveActions;e.copy_cards.clear();
+                }else if(e.pane==EngineSettingsPane::Ps2SaveActions){
+                    const auto it=std::find_if(e.managed_saves.begin(),e.managed_saves.end(),[&](const auto& x){return x.id==e.confirm_save;});
+                    e.row=it==e.managed_saves.end()?0:static_cast<std::size_t>(it-e.managed_saves.begin());
+                    e.confirm_save.clear();e.pane=EngineSettingsPane::Ps2ManageSaves;
+                }else if(e.pane==EngineSettingsPane::Ps2ManageSaves){
+                    e.pane=EngineSettingsPane::Ps2ManageCards;e.row=0;e.card_revision.clear();e.managed_saves.clear();
+                    const auto it=std::find(e.manage_cards.begin(),e.manage_cards.end(),e.manage_card);
+                    if(it!=e.manage_cards.end())e.row=static_cast<std::size_t>(it-e.manage_cards.begin());
+                }else if(e.pane==EngineSettingsPane::Ps2ManageCards){
+                    e.pane=EngineSettingsPane::Ps2Saves;e.row=Ps2ManageCardRow;e.manage_cards.clear();e.manage_card.clear();
+                }else if(IsPs2Settings(e.pane)){
+                    e.row=static_cast<std::size_t>(std::find(Ps2Panes.begin(),Ps2Panes.end(),e.pane)-Ps2Panes.begin());
+                    e.pane=EngineSettingsPane::Ps2;
+                }else {e.row=e.pane==EngineSettingsPane::Ps2?1:e.pane==EngineSettingsPane::Xenia?2:3;e.pane=EngineSettingsPane::List;}
+                configuration.selected=HomeGraphics;
+                configuration.notice.clear();
+            } else if (configuration.files) { configuration.files = false; configuration.selected = HomeFiles; }
             else configuration.open = false;
             dirty = true; actions &= ~Quit;
         }
@@ -268,14 +360,32 @@ void LibrarySession::HandlePageShortcuts() {
     if (actions & AddFolder && !settings && !picker && !configuration.busy && !validation.valid() &&
         !configuration.open)
         SwitchTab(LibraryTab::Settings);
-    // The import tile opens the file manager on the Settings tab.
+    // The import tile is a direct portal entry, not a trip through Settings.
+    // Preserve the current tab/filter/focus so Back returns to this tile.
     if (actions & Play && tab == LibraryTab::Library && !filter_focus && shelf_focus >= shelf.size() &&
-        LibraryLayout::HasImportTile(filter) && !settings && !configuration.open && !picker &&
-        !validation.valid()) {
-        SwitchTab(LibraryTab::Settings);
-        configuration.files = true;
-        configuration.selected = 0;
-        actions &= ~Play;
+        LibraryLayout::HasImportTile(filter) && !settings && !configuration.open && !game_options.open) {
+        actions = 0;
+        pressed_tab.reset();
+        if (loading || setup_future.valid() || configuration.busy || picker ||
+            validation.valid() || content_session) {
+            notice = Tr(T::WaitForCheck);
+        } else {
+            configuration.notice.clear();
+            configuration.network_update = false;
+            configuration.network_screen = network_portal.Status().running || StartPortal();
+            configuration.network = network_portal.Status();
+            configuration.network_action = 1;
+            if (!configuration.network_screen) {
+                // Keep the real network diagnosis and offer the existing local
+                // import options when a network is unavailable.
+                auto failure = configuration.notice;
+                SwitchTab(LibraryTab::Settings);
+                configuration.files = true;
+                configuration.selected = FilesNetwork;
+                configuration.notice = std::move(failure);
+            }
+        }
+        dirty = true;
     }
     // The configuration closed itself (Back): its tab goes with it.
     if (tab == LibraryTab::Settings && !configuration.open && !settings) { tab = LibraryTab::Home; dirty = true; }
@@ -283,6 +393,157 @@ void LibrarySession::HandlePageShortcuts() {
 
 void LibrarySession::HandleConfigurationPage() {
     if (configuration.open && !settings && !picker && !configuration.busy) {
+        auto& e=configuration.engines;
+        if(e.pane!=EngineSettingsPane::Closed && !graphics_page.open){
+            const auto count=EngineSettingsCount(e);
+            e.row=std::min(e.row,count-1);
+            if(e.pane==EngineSettingsPane::Ps2ManageSaves){
+                const auto columns=Ps2SaveGridColumns;
+                if(actions&Left)e.row=(e.row+count-1)%count;
+                if(actions&Right)e.row=(e.row+1)%count;
+                if(actions&Up)e.row=e.row>=columns?e.row-columns:e.row;
+                if(actions&Down)e.row=e.row+columns<count?e.row+columns:e.row;
+            }else{
+                if(actions&Up)e.row=(e.row+count-1)%count;
+                if(actions&Down)e.row=(e.row+1)%count;
+            }
+            if(IsPs2ManagerPane(e.pane)){
+                const auto start=[&](bool remove,std::string destination={}){
+                    if(loading||setup_future.valid()||validation.valid()||ps2_storage_task.valid()||global_ps2_card_task.valid()){
+                        configuration.notice=Tr(T::WaitForCheck);return;
+                    }
+                    if(!network_portal.BlockForLocalOperation()){configuration.notice=Tr(T::NetworkBusy);return;}
+                    try{
+                        const auto card=e.manage_card,save=e.confirm_save,revision=e.card_revision;
+                        auto result=std::make_shared<Ps2SaveManagerResult>();
+                        global_ps2_card_task=std::async(std::launch::async,[result,card,save,revision,remove,destination=std::move(destination)]{
+                            winrt::init_apartment(winrt::apartment_type::multi_threaded);
+                            *result=!destination.empty()?CopyNativePs2Save(card,destination,save,revision):remove?DeleteNativePs2Save(card,save,revision):InspectNativePs2Card(card);
+                            return result->error.empty();
+                        });
+                        global_ps2_save_result=std::move(result);e.card_busy=true;configuration.notice.clear();
+                    }catch(...){configuration.notice=Tr(T::SystemSaveFailed);}
+                };
+                if(e.pane==EngineSettingsPane::Ps2ManageCards&&(actions&Play)&&e.row<e.manage_cards.size()){
+                    e.manage_card=e.manage_cards[e.row];e.confirm_save.clear();start(false);
+                }else if(e.pane==EngineSettingsPane::Ps2ManageSaves&&(actions&Play)&&e.row<e.managed_saves.size()){
+                    e.confirm_save=e.managed_saves[e.row].id;e.pane=EngineSettingsPane::Ps2SaveActions;e.row=0;configuration.notice.clear();
+                }else if(e.pane==EngineSettingsPane::Ps2SaveActions&&(actions&Play)){
+                    if(e.row==0){
+                        const auto it=std::find_if(e.managed_saves.begin(),e.managed_saves.end(),[&](const auto& x){return x.id==e.confirm_save;});
+                        e.row=it==e.managed_saves.end()?0:static_cast<std::size_t>(it-e.managed_saves.begin());
+                        e.confirm_save.clear();e.pane=EngineSettingsPane::Ps2ManageSaves;
+                    }else if(e.row==1){
+                        try{e.copy_cards=Ps2CopyDestinations(e.manage_card);e.pane=EngineSettingsPane::Ps2CopyDestination;e.row=0;configuration.notice.clear();}
+                        catch(...){configuration.notice=Tr(T::SystemSaveFailed);}
+                    }else{e.pane=EngineSettingsPane::Ps2ConfirmDelete;e.row=0;configuration.notice.clear();}
+                }else if(e.pane==EngineSettingsPane::Ps2CopyDestination&&(actions&Play)&&e.row<e.copy_cards.size()){
+                    start(false,e.copy_cards[e.row]);
+                }else if(e.pane==EngineSettingsPane::Ps2ConfirmDelete&&(actions&Play)){
+                    if(e.row==0){
+                        const auto it=std::find_if(e.managed_saves.begin(),e.managed_saves.end(),[&](const auto& x){return x.id==e.confirm_save;});
+                        e.row=it==e.managed_saves.end()?0:static_cast<std::size_t>(it-e.managed_saves.begin());
+                        e.pane=EngineSettingsPane::Ps2SaveActions;e.row=0;
+                    }else if(!e.confirm_save.empty()&&!e.card_revision.empty())start(true);
+                }
+            }else if(e.pane==EngineSettingsPane::Ps2Saves&&e.row==Ps2ManageCardRow){
+                if(actions&(Play|Right)){
+                    try{e.manage_cards=ManageablePs2Cards();e.pane=EngineSettingsPane::Ps2ManageCards;e.row=0;configuration.notice.clear();}
+                    catch(...){configuration.notice=Tr(T::SystemSaveFailed);}
+                }
+            }else if(e.pane==EngineSettingsPane::List && (actions&(Play|Right))){
+                configuration.notice.clear();
+                if(e.row==0){
+                    graphics_page.open=true;graphics_page.cursor={};system_page.notice.clear();
+                }else{
+                    e.pane=e.row==1?EngineSettingsPane::Ps2:e.row==2?EngineSettingsPane::Xenia:EngineSettingsPane::Gow3;
+                    e.row=0;e.loaded=false;
+                    try{
+                        if(e.pane==EngineSettingsPane::Ps2)e.ps2=ReadPs2Settings(Ps2GlobalSettingsPath());
+                        else if(e.pane==EngineSettingsPane::Xenia)e.xenia=ReadGlobalXeniaDisplay();
+                        else e.gow3=ReadGlobalGow3Settings();
+                        e.loaded=true;
+                    }catch(...){configuration.notice=Tr(T::SystemSaveFailed);}
+                }
+            }else if(e.pane==EngineSettingsPane::Ps2 && (actions&(Play|Right))){
+                e.pane=Ps2Panes[e.row];e.row=0;
+                configuration.notice.clear();
+                if(e.pane==EngineSettingsPane::Ps2Saves){
+                    try{e.card_files=Ps2LocalFiles(false);e.backup_card=0;}
+                    catch(...){e.card_files.clear();configuration.notice=Tr(T::SystemSaveFailed);}
+                }
+            }else if(HasPs2ImportRow(e.pane)&&e.row==EnginePs2Rows(e.pane).size()){
+                if(actions&(Play|Right)){
+                    if(loading||setup_future.valid())configuration.notice=Tr(T::WaitForCheck);
+                    else{
+                        configuration.notice.clear();
+                        configuration.network_update=false;
+                        configuration.network_screen=network_portal.Status().running||StartPortal();
+                        configuration.network=network_portal.Status();
+                        configuration.network_action=1;
+                    }
+                }
+            }else if(e.pane==EngineSettingsPane::Ps2Saves &&
+                       (e.row==Ps2CreateCardRow||e.row==Ps2BackupCardRow)){
+                const bool create=e.row==Ps2CreateCardRow;
+                if(!create && (actions&(Play|Left|Right|Up|Down))){
+                    // Re-enumerate after portal imports. Keep the chosen source by name.
+                    const auto old=e.backup_card<e.card_files.size()?e.card_files[e.backup_card]:std::string{};
+                    try{
+                        e.card_files=Ps2LocalFiles(false);
+                        const auto found=std::find(e.card_files.begin(),e.card_files.end(),old);
+                        e.backup_card=found==e.card_files.end()?0:static_cast<std::size_t>(found-e.card_files.begin());
+                        // A disappeared source must never silently become another card.
+                        if((actions&Play)&&!old.empty()&&found==e.card_files.end()){
+                            configuration.notice=Tr(T::SystemSaveFailed);dirty=true;actions=0;return;
+                        }
+                    }catch(...){e.card_files.clear();e.backup_card=0;}
+                }
+                if(actions&(Left|Right)){
+                    if(create)e.card_kind=(e.card_kind+((actions&Left)?5:1))%6;
+                    else if(!e.card_files.empty()){
+                        const auto card_count=e.card_files.size();
+                        e.backup_card=(e.backup_card+((actions&Left)?card_count-1:1))%card_count;
+                    }
+                }else if(actions&Play){
+                    if(loading||setup_future.valid()||validation.valid()||ps2_storage_task.valid())
+                        configuration.notice=Tr(T::WaitForCheck);
+                    else if(!create && e.card_files.empty())configuration.notice=Tr(T::SystemSaveFailed);
+                    else if(!network_portal.BlockForLocalOperation())configuration.notice=Tr(T::NetworkBusy);
+                    else{
+                        try{
+                            const auto kind=e.card_kind;
+                            const auto source=create?std::string{}:e.card_files[e.backup_card];
+                            global_ps2_card_task=std::async(std::launch::async,[create,kind,source]{
+                                winrt::init_apartment(winrt::apartment_type::multi_threaded);
+                                return create?CreateNativePs2Card(kind):BackupNativePs2Card(source);
+                            });
+                            e.card_busy=true;configuration.notice.clear();
+                        }catch(...){configuration.notice=Tr(T::SystemSaveFailed);}
+                    }
+                }
+            }else if(e.pane!=EngineSettingsPane::List && e.pane!=EngineSettingsPane::Ps2 && (actions&(Play|Left|Right))){
+                bool saved=false;
+                try{
+                    if(IsPs2Settings(e.pane) && !network_portal.BlockForLocalOperation()){
+                        configuration.notice=Tr(T::NetworkBusy);dirty=true;actions=0;return;
+                    }
+                    if(e.loaded)saved=IsPs2Settings(e.pane)?
+                        ChangeGlobalPs2Setting(e.ps2,e.pane,e.row,(actions&Left)!=0):
+                        e.pane==EngineSettingsPane::Xenia?ChangeGlobalXeniaDisplay(e.xenia,e.row,(actions&Left)!=0):
+                        ChangeGlobalGow3Setting(e.gow3,e.row,(actions&Left)!=0);
+                    else {
+                        if(IsPs2Settings(e.pane))e.ps2=ReadPs2Settings(Ps2GlobalSettingsPath());
+                        else if(e.pane==EngineSettingsPane::Xenia)e.xenia=ReadGlobalXeniaDisplay();
+                        else e.gow3=ReadGlobalGow3Settings();
+                        e.loaded=true;
+                        configuration.notice.clear();dirty=true;actions=0;return;
+                    }
+                }catch(...){}
+                configuration.notice=Tr(saved?T::SettingsSaved:T::SystemSaveFailed);
+            }
+            dirty|=actions!=0;actions=0;return;
+        }
         const auto count = ConfigurationRowCount(configuration);
         if (actions & Up) configuration.selected = (configuration.selected + count - 1) % count;
         if (actions & Down) configuration.selected = (configuration.selected + 1) % count;
@@ -303,9 +564,9 @@ void LibrarySession::OpenHomeCategory() {
     case HomeFiles: configuration.files = true; configuration.selected = 0; break;
     case HomeControllers: settings = true; return_to_configuration = true; setting_row = 0; controller_section = 0; break;
     case HomeGraphics:
-        graphics_page.open = true;
-        graphics_page.cursor = {};
-        system_page.notice.clear();
+        configuration.engines = {};
+        configuration.engines.pane = EngineSettingsPane::List;
+        configuration.notice.clear();
         break;
     default:
         system_page.open = true;
@@ -600,9 +861,11 @@ void LibrarySession::Draw() {
     // the focus on the same game.
     if (tab == LibraryTab::Library && !loading) {
         const auto focused = shelf_focus < shelf.size() ? shelf[shelf_focus] : SIZE_MAX;
+        const bool import_focused = !filter_focus && LibraryLayout::HasImportTile(filter) &&
+                                    shelf_focus == shelf.size();
         shelf = LibraryLayout::Shelf(scan.entries, filter);
         const size_t count = shelf.size() + (LibraryLayout::HasImportTile(filter) ? 1 : 0);
-        shelf_focus = std::min(shelf_focus, count ? count - 1 : 0);
+        shelf_focus = import_focused ? shelf.size() : std::min(shelf_focus, count ? count - 1 : 0);
         for (size_t i = 0; i < shelf.size(); ++i)
             if (shelf[i] == focused) shelf_focus = i;
         if (shelf_focus < shelf.size()) selected = shelf[shelf_focus];
@@ -630,7 +893,13 @@ void LibrarySession::Draw() {
                   .filter_focus = filter_focus,
                   .battery = battery,
                   .app_mode = app_mode,
-                  .app_memory_mib = app_memory_limit >> 20});
+                  .app_memory_mib = app_memory_limit >> 20,
+                  .header_focus = header_focus,
+                  .profile_menu = profile_menu
+#ifdef ARARA_ACHIEVEMENTS_ENABLED
+                  , .profile_navigation=achievement_runtime?&profile_navigation:nullptr
+#endif
+                  });
     dirty = false;
 }
 

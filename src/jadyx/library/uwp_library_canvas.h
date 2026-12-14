@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 #include <memory>
+#include <optional>
 #include <vector>
 #include "jadyx/content/content_session.h"
 #include <string_view>
@@ -18,6 +19,9 @@
 #include "jadyx/input/uwp_input.h"
 #include "jadyx/input/uwp_controllers.h"
 #include "jadyx/storage/uwp_file_manager.h"
+#ifdef ARARA_ACHIEVEMENTS_ENABLED
+#include "jadyx/achievements/profile_navigation.h"
+#endif
 namespace Jadyx {
 /// The selected game's options page, when open.
 struct GameOptionsView {
@@ -67,6 +71,11 @@ struct LibraryView {
     ControllerBattery battery{};
     bool app_mode{};                ///< Running as an App: only the App-mode notice shows.
     std::uint64_t app_memory_mib{}; ///< The app's memory limit, for that notice.
+    std::optional<std::size_t> header_focus; ///< 0 profile; 1..4 navigation icons.
+    bool profile_menu{};
+#ifdef ARARA_ACHIEVEMENTS_ENABLED
+    const AchievementView::ProfileNavigation* profile_navigation{};
+#endif
 };
 /// What the pointer can press on the library screen.
 enum class LibraryHit : unsigned {
@@ -84,6 +93,7 @@ enum class LibraryHit : unsigned {
     OnlineNetwork, ///< The Online tab's network switch: 0 Eden rooms, 1 Nextendo.
     NextendoRow,   ///< A row of the Nextendo view's left column (NextendoPage::Row).
     NextendoGame,  ///< A game of the Nextendo catalog list.
+    Profile, ProfileEdit, ProfileRoute,
 };
 inline constexpr std::size_t UpdateBackHit = 99;
 /// A press: what, and which (the tab, the filter, the entry, the shelf position or the row).

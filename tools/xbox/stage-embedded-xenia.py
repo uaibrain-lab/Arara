@@ -7,10 +7,11 @@ import re
 import runpy
 import shutil
 import subprocess
-import struct
 from pathlib import Path
 
-validate = runpy.run_path(str(Path(__file__).with_name("stage-embedded-ps2.py")))["_validate_x64_dll"]
+_pe_helpers = runpy.run_path(str(Path(__file__).with_name("stage-embedded-ps2.py")))
+validate = _pe_helpers["_validate_x64_dll"]
+_verify_exports = _pe_helpers["verify_core_exports"]
 CORE = "uaibrain_xenia_embedded.dll"
 MARKER = "Xenia-Native-Dependencies.json"
 
@@ -19,61 +20,9 @@ def sha(path):
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 def verify_core_exports(path):
-    """Validate the real PE export names before allowing the host to load it."""
     required = {f"uaibrain_xenia_core_{name}_v1"
                 for name in ("abi", "create", "boot", "tick", "release")}
-    data = path.read_bytes()
-    def read(fmt, offset):
-        if offset < 0 or offset + struct.calcsize(fmt) > len(data):
-            raise ValueError("Truncated Xenia PE export table")
-        return struct.unpack_from(fmt, data, offset)
-    pe, = read("<I", 0x3c)
-    count, = read("<H", pe + 6)
-    optional_size, = read("<H", pe + 20)
-    optional = pe + 24
-    if optional_size < 120 or read("<H", optional)[0] != 0x20b or read("<I", optional + 108)[0] < 1:
-        raise ValueError("Missing Xenia PE32+ export directory")
-    export_rva, export_size = read("<II", optional + 112)
-    if not export_rva or export_size < 40 or not 0 < count <= 96:
-        raise ValueError("Invalid Xenia export directory")
-    sections = []
-    for i in range(count):
-        virtual_size, address, raw_size, raw = read("<IIII", optional + optional_size + i * 40 + 8)
-        sections.append((address, raw_size, raw))
-    def locate(rva, size):
-        for address, raw_size, raw in sections:
-            delta = rva - address
-            if 0 <= delta and delta + size <= raw_size and raw + delta + size <= len(data):
-                return raw + delta, min(raw + raw_size, len(data))
-        raise ValueError("Unmapped Xenia PE export RVA")
-    directory, _ = locate(export_rva, 40)
-    functions, names, func_rva, name_rva, ordinal_rva = read("<IIIII", directory + 20)
-    if not 0 < names <= 65536 or not 0 < functions <= 65536:
-        raise ValueError("Invalid Xenia export counts")
-    name_table, _ = locate(name_rva, names * 4)
-    ord_table, _ = locate(ordinal_rva, names * 2)
-    func_table, _ = locate(func_rva, functions * 4)
-    found = set()
-    for i in range(names):
-        rva, = read("<I", name_table + i * 4)
-        start, end = locate(rva, 1)
-        stop = data.find(b"\x00", start, min(end, start + 512))
-        if stop < 0:
-            raise ValueError("Invalid Xenia export name")
-        name = data[start:stop].decode("ascii", errors="replace")
-        if name not in required:
-            continue
-        ordinal, = read("<H", ord_table + i * 2)
-        if ordinal >= functions:
-            raise ValueError("Invalid Xenia export ordinal: " + name)
-        target, = read("<I", func_table + ordinal * 4)
-        if not target or export_rva <= target < export_rva + export_size:
-            raise ValueError("Missing or forwarded Xenia export: " + name)
-        locate(target, 1)
-        found.add(name)
-    if found != required:
-        raise ValueError("Missing Xenia ABI exports: " + ", ".join(sorted(required - found)))
-
+    _verify_exports(path, required, "Xenia")
 
 def stage(engine, layout, source):
     if not engine.is_dir() or engine.is_symlink():
@@ -98,7 +47,7 @@ def stage(engine, layout, source):
     files = sorted(p for p in engine.iterdir() if p.suffix.lower() == ".dll")
     if not any(p.name == CORE for p in files) or len(files) > 128:
         raise ValueError("Missing embedded Xenia DLL or unexpected dependency count")
-    if layout.is_symlink() or (layout / "Licenses").is_symlink() or (layout / MARKER).exists():
+    if layout.is_symlink() or (layout / "Licenses").is_symlink() or (layout / MARKER).is_symlink() or (layout / MARKER).exists():
         raise ValueError("Unsafe or already staged layout")
     seen = set()
     checksums = {}

@@ -387,7 +387,7 @@ SavePlan PlanSaveImport(const std::vector<Mods::ArchiveItem>& items, std::uint64
     return plan;
 }
 
-std::string ExportSaveFolder(const fs::path& folder, std::string& zip) {
+std::string ExportSaveFolder(const fs::path& folder, std::string& zip, bool stable_time) {
     zip.clear();
     std::error_code ec;
     if (!fs::is_directory(folder, ec)) return "no_save";
@@ -418,7 +418,8 @@ std::string ExportSaveFolder(const fs::path& folder, std::string& zip) {
     if (!any_file) return "no_save";
     std::sort(entries.begin(), entries.end(), [](const auto& a, const auto& b) { return a.name < b.name; });
 
-    const auto [time, date] = DosNow();
+    auto [time, date] = DosNow();
+    if(stable_time){time=0;date=0x21;} // 1980-01-01, stable revision across exports
     std::string central;
     zip.reserve(static_cast<std::size_t>(total) + entries.size() * 128);
     for (const auto& entry : entries) {

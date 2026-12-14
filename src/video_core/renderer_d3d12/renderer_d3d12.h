@@ -21,6 +21,7 @@
 #include "video_core/renderer_d3d12/d3d12_descriptor_heap.h"
 #include "video_core/renderer_d3d12/d3d12_buffer_cache.h"
 #include "video_core/renderer_d3d12/d3d12_device.h"
+#include "video_core/renderer_d3d12/d3d12_frame_time_history.h"
 #include "video_core/renderer_d3d12/d3d12_menu_image.h"
 #include "video_core/renderer_d3d12/d3d12_present_fsr.h"
 #include "video_core/renderer_d3d12/d3d12_scheduler.h"
@@ -295,6 +296,12 @@ private:
     u32 indicator_frames{}; ///< frames the shader indicator has been drawn, for its animation
     std::chrono::steady_clock::time_point last_load_present{};
     struct PerformanceOverlay {
+        FrameTimeHistory frame_history;
+        std::array<std::array<D3D12_RECT, FrameTimeHistory::Capacity>, 4> chart_bars{};
+        std::array<std::size_t, 4> chart_counts{};
+        D3D12_RECT chart{};
+        u32 items{};
+        int size_step{};
         std::chrono::steady_clock::time_point sample_time{};
         std::chrono::steady_clock::time_point memory_sample_time{};
         std::string memory_line;

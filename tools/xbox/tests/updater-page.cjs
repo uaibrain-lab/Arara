@@ -38,7 +38,7 @@ function load(language, mode) {
       if (mode === 'busy' || mode === 'lost') throw Error(mode);
       return {json: async () => ({
         download: mode === 'foreign' ? 'https://other.invalid/package' : '/api/v1/update/package?ticket=' + ticket,
-        filename: mode === 'filename' ? 'wrong.exe' : 'Jadyx_0.3.6.0_x64.appx',
+        filename: mode === 'filename' ? 'wrong.exe' : mode === 'renamed-package' ? 'Arara_0.3.6.0_x64.appx' : 'Jadyx_0.3.6.0_x64.appx',
         version: '0.3.6.0', size: 1234
       })};
     }
@@ -49,7 +49,7 @@ function load(language, mode) {
 
 (async () => {
   for (const language of ['en', 'es', 'pt']) {
-    for (const mode of ['valid', 'foreign', 'filename', 'busy', 'lost']) {
+    for (const mode of ['valid', 'foreign', 'filename', 'renamed-package', 'busy', 'lost']) {
       const page = load(language, mode), $ = page.element;
       assert.equal($('update-portal').href, 'https://192.168.1.10:11443');
       assert.ok($('update-go').textContent.length > 5 && $('update-keep').textContent.length > 20);
@@ -85,7 +85,8 @@ function load(language, mode) {
 
       assert.equal($('update-go').disabled, false);
       assert.equal($('update-badge').hidden, false);
-      assert.equal($('update-title').textContent, 'Jadyx 0.3.6.0');
+      assert.equal($('update-title').textContent, 'Arara 0.3.6.0');
+      // The visible brand changes; the signed package download contract does not.
       assert.equal($('update-meta').textContent, 'Jadyx_0.3.6.0_x64.appx · 1234 B');
       assert.equal($('update-step-2').className, 'now');
 

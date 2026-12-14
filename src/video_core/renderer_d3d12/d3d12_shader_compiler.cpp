@@ -185,12 +185,27 @@ constexpr u32 DXIL_CACHE_FORMAT = 1;
 u64 HashLoadedModule(const wchar_t* name) {
     const HMODULE module = GetModuleHandleW(name);
     std::array<wchar_t, MAX_PATH> path{};
-    if (!module || GetModuleFileNameW(module, path.data(), static_cast<DWORD>(path.size())) == 0) {
+    if (!module) {
         return 0;
     }
-    std::ifstream file(path.data(), std::ios::binary);
-    const std::vector<char> bytes{std::istreambuf_iterator<char>(file),
-                                  std::istreambuf_iterator<char>()};
+    const DWORD length = GetModuleFileNameW(module, path.data(), static_cast<DWORD>(path.size()));
+    if (length == 0 || length >= path.size()) {
+        return 0;
+    }
+    std::ifstream file(path.data(), std::ios::binary | std::ios::ate);
+    if (!file) {
+        return 0;
+    }
+    const auto size = file.tellg();
+    if (size <= 0) {
+        return 0;
+    }
+    file.seekg(0);
+    std::vector<char> bytes(static_cast<size_t>(size));
+    if (!file.read(bytes.data(), static_cast<std::streamsize>(bytes.size())) ||
+        file.peek() != std::char_traits<char>::eof() || file.bad()) {
+        return 0;
+    }
     return Common::CityHash64(bytes.data(), bytes.size());
 }
 
@@ -430,17 +445,21 @@ std::vector<ShaderCompiler::CompiledStage> ShaderCompiler::CompilePipeline(
     const u32 flags = (options.flatten_vertex ? EDEN_SPIRV_TO_DXIL_FLATTEN_VERTEX : 0) |
                       (options.emulate_reduction ? EDEN_SPIRV_TO_DXIL_EMULATE_REDUCTION : 0);
     DxilDiskCache& disk_cache = GetDxilDiskCache();
-    const bool use_disk_cache = disk_cache.IsOpen() && translator_id != 0;
+    const u64 cache_session = disk_cache.ActiveSession();
+    const bool use_disk_cache = cache_session != 0 && translator_id != 0;
     DxilDiskCache::Key disk_key{};
     if (use_disk_cache) {
         disk_key = DiskCacheKey(stages, options, flags);
-        if (const auto payload = disk_cache.Find(disk_key)) {
+        u64 record_offset{};
+        if (const auto payload = disk_cache.Find(disk_key, cache_session, &record_offset)) {
             if (auto cached = DecodeStages(*payload, stages.size(), options.stream_output)) {
                 if (disk_record) {
                     *disk_record = disk_key;
                 }
                 return std::move(*cached);
             }
+            // Valid checksum does not imply a valid stage payload. Allow its replacement.
+            disk_cache.Invalidate(disk_key, cache_session, record_offset);
         }
     }
 
@@ -507,8 +526,8 @@ std::vector<ShaderCompiler::CompiledStage> ShaderCompiler::CompilePipeline(
         Sign(stage.dxil, trace_pipeline);
     }
     if (use_disk_cache) {
-        disk_cache.Store(disk_key, EncodeStages(result, options.stream_output));
-        if (disk_record && disk_cache.Contains(disk_key)) {
+        disk_cache.Store(disk_key, EncodeStages(result, options.stream_output), cache_session);
+        if (disk_record && disk_cache.Contains(disk_key, cache_session)) {
             *disk_record = disk_key;
         }
     }
@@ -517,11 +536,16 @@ std::vector<ShaderCompiler::CompiledStage> ShaderCompiler::CompilePipeline(
 
 std::optional<std::vector<ShaderCompiler::CompiledStage>> ShaderCompiler::LoadPipeline(
     const DxilDiskCache::Key& key, size_t num_stages) {
-    const auto payload = GetDxilDiskCache().Find(key);
-    if (!payload) {
-        return std::nullopt;
-    }
-    return DecodeStages(*payload, num_stages, nullptr);
+    auto& cache = GetDxilDiskCache();
+    const u64 session = cache.ActiveSession();
+    if (session == 0) return std::nullopt;
+    u64 record_offset{};
+    const auto payload = cache.Find(key, session, &record_offset);
+    if (!payload) return std::nullopt;
+    // Only plain stage records are requested here (ReleaseDxil excludes stream output).
+    auto decoded = DecodeStages(*payload, num_stages, nullptr);
+    if (!decoded) cache.Invalidate(key, session, record_offset);
+    return decoded;
 }
 
 u64 ShaderCompiler::TranslatorGeneration() const {

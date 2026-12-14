@@ -32,6 +32,9 @@ std::string CheckExternalGame(std::string_view path);
 // MTA worker only. Resolve a game-folder token to a native path only if
 // the same AppContainer can open it read-only via FromApp. Empty on failure.
 std::wstring ResolveDirectExternalGame(std::string_view path);
+// MTA worker only; validates the selected GoW III dump and resolves its native
+// directory for the existing loader. Empty for invalid or broker-only paths.
+std::wstring ResolveDirectGow3Dump(std::string_view path);
 // Opt-in AppContainer gate against a sparse fixture prepared by rom-storage-gate.ps1.
 bool RunRomStorageGate(bool restore, const std::function<void(std::string)>& diagnostic);
 } // namespace Jadyx

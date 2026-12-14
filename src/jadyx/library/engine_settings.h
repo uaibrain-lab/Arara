@@ -1,0 +1,168 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#pragma once
+#include "jadyx/library/ps2_graphics_settings.h"
+#include "jadyx/library/gow3_graphics_settings.h"
+#include "jadyx/library/xenia_display_settings.h"
+
+namespace Jadyx {
+enum class EngineSettingsPane { Closed, List, Ps2, Xenia, Gow3, Ps2Graphics, Ps2Audio, Ps2Controls, Ps2System, Ps2Saves, Ps2ManageCards, Ps2ManageSaves, Ps2SaveActions, Ps2CopyDestination, Ps2ConfirmDelete };
+struct Ps2ManagedSave {std::string id;std::wstring title;std::size_t bytes{};std::vector<std::uint32_t> icon;std::vector<std::uint8_t> icon_model,delete_model,copy_model;};
+inline constexpr std::size_t Ps2SaveGridColumns=5,Ps2SaveGridRows=3;
+struct Ps2SaveManagerResult {
+    std::string error,revision,backup;
+    std::vector<Ps2ManagedSave> saves;
+    bool deleted{},copied{},copy_attempt{};
+};
+struct EngineSettingsPage {
+    EngineSettingsPane pane{};
+    std::size_t row{};
+    bool loaded{};
+    unsigned card_kind{};
+    std::vector<std::string> card_files;
+    std::size_t backup_card{};
+    bool card_busy{};
+    std::vector<std::string> manage_cards,copy_cards;
+    std::string manage_card,card_revision,confirm_save;
+    std::vector<Ps2ManagedSave> managed_saves;
+    Ps2GraphicsSettings ps2;
+    Gow3GraphicsSettings gow3;
+    XeniaDisplaySettings xenia;
+};
+struct EnginePs2Row { std::string_view section,key; std::wstring_view es; };
+inline constexpr std::array EnginePs2Graphics{
+    EnginePs2Row{"Graphics","Resolution",L"Resolución interna"},
+    EnginePs2Row{"Graphics","Aspect",L"Relación de aspecto"},
+    EnginePs2Row{"Graphics","Widescreen",L"Parches panorámicos"},
+    EnginePs2Row{"Graphics","NoInterlace",L"Parches sin entrelazado"},
+    EnginePs2Row{"Graphics","Vsync",L"VSync"},
+    EnginePs2Row{"Graphics","TextureFilter",L"Filtrado de texturas"},
+    EnginePs2Row{"Graphics","Anisotropy",L"Filtrado anisotrópico"},
+    EnginePs2Row{"Graphics","IntegerScale",L"Escalado entero"},
+    EnginePs2Row{"Graphics","FXAA",L"FXAA"},
+    EnginePs2Row{"Graphics","PresentFilter",L"Filtrado de pantalla"},
+    EnginePs2Row{"Graphics","Deinterlace",L"Desentrelazado"},
+    EnginePs2Row{"Graphics","CAS",L"Nitidez adaptativa CAS"},
+    EnginePs2Row{"Graphics","CASSharpness",L"Intensidad CAS"}
+};
+inline constexpr std::array EnginePs2Audio{
+    EnginePs2Row{"Audio","Volume",L"Volumen normal"},
+    EnginePs2Row{"Audio","FastVolume",L"Volumen en avance rápido"},
+    EnginePs2Row{"Audio","Mute",L"Silenciar audio"},
+    EnginePs2Row{"Audio","Buffer",L"Búfer de audio"},
+    EnginePs2Row{"Audio","MinimalLatency",L"Latencia mínima"},
+    EnginePs2Row{"Audio","OutputLatency",L"Latencia de salida"},
+    EnginePs2Row{"Audio","Sync",L"Sincronización de audio"},
+    EnginePs2Row{"Audio","Expansion",L"Expansión de audio"}
+};
+inline constexpr std::array EnginePs2Controls{
+    EnginePs2Row{"Controls","ControllerType",L"Tipo de mando 1"},
+    EnginePs2Row{"Controls","Deadzone",L"Zona muerta del mando 1"},
+    EnginePs2Row{"Controls","VibrationLarge",L"Vibración fuerte del mando 1"},
+    EnginePs2Row{"Controls","VibrationSmall",L"Vibración suave del mando 1"},
+    EnginePs2Row{"Controls","P2_ControllerType",L"Tipo de mando 2"},
+    EnginePs2Row{"Controls","P2_Deadzone",L"Zona muerta del mando 2"},
+    EnginePs2Row{"Controls","P2_VibrationLarge",L"Vibración fuerte del mando 2"},
+    EnginePs2Row{"Controls","P2_VibrationSmall",L"Vibración suave del mando 2"},
+    EnginePs2Row{"Controls","Multitap1",L"Multitap puerto 1"},
+    EnginePs2Row{"Controls","Multitap2",L"Multitap puerto 2"}
+};
+inline constexpr std::array EnginePs2System{
+    EnginePs2Row{"System","BiosFile",L"BIOS"},
+    EnginePs2Row{"System","FastBoot",L"Arranque rápido"},
+    EnginePs2Row{"System","FastForwardBoot",L"Acelerar arranque"},
+    EnginePs2Row{"System","GameFixes",L"Correcciones automáticas"},
+    EnginePs2Row{"System","Patches",L"Activar parches"},
+    EnginePs2Row{"System","Cheats",L"Activar trucos"},
+    EnginePs2Row{"System","MTVU",L"VU1 multihilo"},
+    EnginePs2Row{"System","FastCDVD",L"Acceso rápido al disco"}
+};
+inline constexpr std::array EnginePs2Saves{
+    EnginePs2Row{"Saves","SaveOnShutdown",L"Guardar estado al salir"},
+    EnginePs2Row{"Saves","ResumeOnBoot",L"Reanudar última sesión"},
+    EnginePs2Row{"Saves","CompressionType",L"Compresión de estado"},
+    EnginePs2Row{"Saves","CompressionLevel",L"Nivel de compresión"},
+    EnginePs2Row{"Saves","Slot1",L"Memory card 1"},
+    EnginePs2Row{"Saves","Card1File",L"Archivo de memory card 1"},
+    EnginePs2Row{"Saves","Slot2",L"Memory card 2"},
+    EnginePs2Row{"Saves","Card2File",L"Archivo de memory card 2"}
+};
+inline constexpr std::array Ps2Panes{EngineSettingsPane::Ps2Graphics,EngineSettingsPane::Ps2Audio,
+    EngineSettingsPane::Ps2Controls,EngineSettingsPane::Ps2System,EngineSettingsPane::Ps2Saves};
+constexpr std::span<const EnginePs2Row> EnginePs2Rows(EngineSettingsPane pane){
+    switch(pane){
+    case EngineSettingsPane::Ps2Graphics:return EnginePs2Graphics;
+    case EngineSettingsPane::Ps2Audio:return EnginePs2Audio;
+    case EngineSettingsPane::Ps2Controls:return EnginePs2Controls;
+    case EngineSettingsPane::Ps2System:return EnginePs2System;
+    case EngineSettingsPane::Ps2Saves:return EnginePs2Saves;
+    default:return {};
+    }
+}
+constexpr bool IsPs2Settings(EngineSettingsPane pane){return !EnginePs2Rows(pane).empty();}
+constexpr std::size_t EnginePs2Index(EngineSettingsPane pane,std::size_t row){
+    const auto rows=EnginePs2Rows(pane);
+    if(row>=rows.size())return Ps2Rows.size();
+    for(std::size_t i=0;i<Ps2Rows.size();++i)
+        if(std::string_view{Ps2Rows[i].section}==rows[row].section &&
+           std::string_view{Ps2Rows[i].key}==rows[row].key)return i;
+    return Ps2Rows.size();
+}
+static_assert([]{for(auto pane:Ps2Panes)for(std::size_t i=0;i<EnginePs2Rows(pane).size();++i)
+    if(EnginePs2Index(pane,i)==Ps2Rows.size())return false;return true;}());
+// Replace only the selected key. Preserve unknown settings, file paths,
+// comments and all other sections, even if the file has repeated sections.
+inline std::string UpdateGlobalPs2Value(std::string_view text,std::size_t index,std::string_view value){
+    if(index>=Ps2Rows.size())return std::string{text};
+    const auto& def=Ps2Rows[index];
+    if(std::string_view{def.key}.empty())return std::string{text};
+    std::string result;
+    std::string_view section;
+    while(!text.empty()){
+        const auto end=text.find('\n');
+        auto line=text.substr(0,end), clean=line;
+        if(clean.ends_with('\r'))clean.remove_suffix(1);
+        if(clean.starts_with('[')&&clean.ends_with(']'))section=clean.substr(1,clean.size()-2);
+        const auto eq=clean.find('=');
+        if(section!=def.section||eq==std::string_view::npos||clean.substr(0,eq)!=def.key){
+            result.append(line);
+            if(end!=std::string_view::npos)result+='\n';
+        }
+        text=end==std::string_view::npos?std::string_view{}:text.substr(end+1);
+    }
+    if(!result.empty()&&result.back()!='\n')result+='\n';
+    result+='[';result+=def.section;result+="]\n";result+=def.key;result+='=';
+    result+=value;result+='\n';return result;
+}
+inline std::string UpdateGlobalPs2Scalar(std::string_view text,std::size_t index,int value){
+    if(index>=Ps2Rows.size())return std::string{text};
+    const auto& def=Ps2Rows[index];
+    if(def.type==Ps2Value::File || (value!=-1 && (value<def.min||value>def.max)))return std::string{text};
+    return UpdateGlobalPs2Value(text,index,std::to_string(value));
+}
+inline std::string UpdateGlobalPs2File(std::string_view text,std::size_t index,std::string_view file){
+    if(index>=Ps2Rows.size()||Ps2Rows[index].type!=Ps2Value::File||(!file.empty()&&!SafePs2Filename(file)))return std::string{text};
+    return UpdateGlobalPs2Value(text,index,file);
+}
+constexpr bool HasPs2ImportRow(EngineSettingsPane p){return p==EngineSettingsPane::Ps2System||p==EngineSettingsPane::Ps2Saves;}
+inline constexpr std::size_t Ps2CreateCardRow=EnginePs2Saves.size()+1;
+inline constexpr std::size_t Ps2BackupCardRow=EnginePs2Saves.size()+2;
+inline constexpr std::size_t Ps2ManageCardRow=Ps2BackupCardRow+1;
+inline constexpr std::array<std::wstring_view,6> Ps2CardKindLabels{L"PS2 8 MB",L"PS2 16 MB",L"PS2 32 MB",L"PS2 64 MB",L"PS1 128 KB",L"Folder"};
+inline constexpr std::size_t EngineSettingsCount(EngineSettingsPane p) {
+    switch(p){case EngineSettingsPane::List:return 4;
+    case EngineSettingsPane::Xenia:return XeniaDisplayRows;
+    case EngineSettingsPane::Ps2:return Ps2Panes.size();
+    case EngineSettingsPane::Gow3:return Gow3GraphicsKeys.size();
+    case EngineSettingsPane::Ps2Saves:return Ps2ManageCardRow+1;
+    case EngineSettingsPane::Ps2ConfirmDelete:return 2;
+    case EngineSettingsPane::Ps2SaveActions:return 3;
+    default:return EnginePs2Rows(p).size()+(HasPs2ImportRow(p)?1:0);}
+}
+inline bool IsPs2ManagerPane(EngineSettingsPane p){return p==EngineSettingsPane::Ps2ManageCards||p==EngineSettingsPane::Ps2ManageSaves||p==EngineSettingsPane::Ps2SaveActions||p==EngineSettingsPane::Ps2CopyDestination||p==EngineSettingsPane::Ps2ConfirmDelete;}
+inline std::size_t EngineSettingsCount(const EngineSettingsPage& e){
+    if(e.pane==EngineSettingsPane::Ps2ManageCards)return std::max<std::size_t>(1,e.manage_cards.size());
+    if(e.pane==EngineSettingsPane::Ps2CopyDestination)return std::max<std::size_t>(1,e.copy_cards.size());
+    if(e.pane==EngineSettingsPane::Ps2ManageSaves)return std::max<std::size_t>(1,e.managed_saves.size());
+    return EngineSettingsCount(e.pane);
+}
+}

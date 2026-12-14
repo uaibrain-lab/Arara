@@ -88,6 +88,7 @@ void SetMemoryImportProbe(bool enabled);     // d3d12_memory_import_probe.h
 void SetPipelineEviction(bool enabled);      // d3d12_pipeline_cache.h
 void SetPipelinePrewarm(bool enabled);       // d3d12_pipeline_cache.h
 void SetComputeWorkgroupSplit(u32 factor);   // d3d12_pipeline_cache.h
+void SetComputeCompatibilityTitle(u64 base_title); // d3d12_pipeline_cache.h
 void SetShuffleWaveUniform(bool enabled);    // d3d12_pipeline_cache.h
 void SetTextureRemap(bool enabled);          // d3d12_pipeline_cache.h
 void SetWaveSelfTest(bool enabled);          // diagnostics/d3d12_wave_selftest.h

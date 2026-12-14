@@ -17,9 +17,13 @@
 #include <winrt/Windows.Graphics.Display.h>
 #include "jadyx/app/boot_session.h"
 #include "jadyx/app/boot_diag.h"
+#include "jadyx/input/native_exit_chord.h"
 #include "jadyx/library/game_library.h"
 #include "jadyx/library/play_history.h"
 #include "jadyx/storage/storage_path.h"
+#include "jadyx/storage/atomic_file.h"
+#include "jadyx/library/xenia_display_settings.h"
+#include "jadyx/settings/uwp_system_settings.h"
 #include "jadyx/storage/uwp_rom_storage.h"
 
 namespace Jadyx {
@@ -54,8 +58,14 @@ inline int RunNativeXenia(const winrt::Windows::UI::Core::CoreWindow& window,
     std::wstring native_game;
     // Keep the close subscription alive across media resolution, boot and release.
     CoreWindow::Closed_revoker close;
+    CoreWindow::Activated_revoker activation;
     try {
         close = window.Closed(winrt::auto_revoke, [&](auto&&, auto&&) { closed = true; });
+        activation = window.Activated(winrt::auto_revoke, [&](auto&&, const WindowActivatedEventArgs& args) {
+            focused = args.WindowActivationState() != CoreWindowActivationState::Deactivated;
+            // Remember even a deactivate/reactivate pair delivered in one event pump.
+            if (!focused) input_focus_lost = true;
+        });
         if (IsStoragePath(path)) {
             auto task = std::async(std::launch::async, [path] { return ResolveDirectExternalGame(path); });
             while (task.wait_for(std::chrono::milliseconds(0)) != std::future_status::ready) {
@@ -83,12 +93,14 @@ inline int RunNativeXenia(const winrt::Windows::UI::Core::CoreWindow& window,
     using Create = void* (*)(IUnknown*, uint32_t, uint32_t, const wchar_t*);
     using Boot = int (*)(void*, const wchar_t*);
     using SetFrameLimit = int (*)(void*, uint32_t);
+    using SetDisplay = int (*)(void*, uint32_t, uint32_t, uint32_t);
     using Tick = int (*)(void*, uint32_t, uint32_t, int);
     using Release = int (*)(void*);
     const auto version = reinterpret_cast<Version>(GetProcAddress(module, "uaibrain_xenia_core_abi_v1"));
     const auto create = reinterpret_cast<Create>(GetProcAddress(module, "uaibrain_xenia_core_create_v1"));
     const auto boot = reinterpret_cast<Boot>(GetProcAddress(module, "uaibrain_xenia_core_boot_v1"));
     const auto set_frame_limit = reinterpret_cast<SetFrameLimit>(GetProcAddress(module, "uaibrain_xenia_core_set_frame_limit_v1"));
+    const auto set_display = reinterpret_cast<SetDisplay>(GetProcAddress(module, "uaibrain_xenia_core_set_display_v1"));
     const auto tick = reinterpret_cast<Tick>(GetProcAddress(module, "uaibrain_xenia_core_tick_v1"));
     const auto release = reinterpret_cast<Release>(GetProcAddress(module, "uaibrain_xenia_core_release_v1"));
     if (!version || !create || !boot || !tick || !release) {
@@ -103,13 +115,7 @@ inline int RunNativeXenia(const winrt::Windows::UI::Core::CoreWindow& window,
     void* handle = nullptr;
     int result = 2;
     std::optional<PlaySession> history;
-    CoreWindow::Activated_revoker activation;
     try {
-        activation = window.Activated(winrt::auto_revoke, [&](auto&&, const WindowActivatedEventArgs& args) {
-            focused = args.WindowActivationState() != CoreWindowActivationState::Deactivated;
-            // Remember even a deactivate/reactivate pair delivered in one event pump.
-            if (!focused) input_focus_lost = true;
-        });
         const std::filesystem::path local{
             winrt::Windows::Storage::ApplicationData::Current().LocalFolder().Path().c_str()};
         const auto root = local / L"xenia";
@@ -141,6 +147,20 @@ inline int RunNativeXenia(const winrt::Windows::UI::Core::CoreWindow& window,
             if ((settings >> value) && !(settings >> trailing) &&
                 (value == 30 || value == 60)) frame_limit = value;
         }
+        // Apply display preferences through the optional ABI before launch.
+        // Frame pacing and the user's native title settings remain independent.
+        XeniaDisplaySettings display;
+        const auto display_path=root/L"arara-display.cfg";
+        if(const auto bytes=ReadWholeFile(display_path))display=ParseXeniaDisplay(*bytes);
+        const auto preferences = LoadSystemSettings();
+        const bool show_fps = preferences.show_performance_stats &&
+                              (OverlayMask(preferences.stats) & OverlayItem::Fps);
+        if(handle && set_display && !set_display(handle,display.effect,display.sharpness,
+                                                XeniaDisplayFlags(display,show_fps)))
+            WriteDiag("Xenia: display preferences not applied");
+        else if(handle && !set_display && (show_fps||display.effect||display.sharpness!=50||
+                                            display.overscan||display.dither))
+            WriteDiag("Xenia: packaged engine lacks the optional display control");
         const bool configured = !frame_limit ||
             (handle && set_frame_limit && set_frame_limit(handle, frame_limit) == 1);
         if (handle && !configured) WriteDiag("Xenia: requested frame limit unsupported; boot refused");
@@ -154,15 +174,15 @@ inline int RunNativeXenia(const winrt::Windows::UI::Core::CoreWindow& window,
         }
         if (boot_result == 1) {
             bool saw_running = false;
-            std::vector<Gamepad> released_pads;
+            NativeExitChord<Gamepad> exit_latch;
             const auto chord = GamepadButtons::Menu | GamepadButtons::View;
             auto dispatcher = window.Dispatcher();
             const auto deadline = std::chrono::steady_clock::now() + std::chrono::minutes(2);
+            uint32_t width = initial_width, height = initial_height;
             for (;;) {
                 dispatcher.ProcessEvents(CoreProcessEventsOption::ProcessAllIfPresent);
                 if (closed) { result = 0; break; }
                 // CoreWindow bounds are DIPs; the runtime expects physical pixels.
-                uint32_t width = surface.width, height = surface.height;
                 try {
                     const auto bounds = window.Bounds();
                     const auto scale = winrt::Windows::Graphics::Display::DisplayInformation::GetForCurrentView().RawPixelsPerViewPixel();
@@ -170,7 +190,7 @@ inline int RunNativeXenia(const winrt::Windows::UI::Core::CoreWindow& window,
                         width = static_cast<uint32_t>(bounds.Width * scale + 0.5);
                         height = static_cast<uint32_t>(bounds.Height * scale + 0.5);
                     }
-                } catch (...) {} // retain the launch dimensions if display information is unavailable
+                } catch (...) {} // retain the last valid physical viewport
                 const int state = tick(handle, width, height, focused ? 1 : 0);
                 // The engine may pump CoreWindow events inside tick. Do not poll
                 // input or record play time after a close delivered by that pump.
@@ -192,30 +212,20 @@ inline int RunNativeXenia(const winrt::Windows::UI::Core::CoreWindow& window,
                 // A disconnected controller must not terminate the guest.
                 // Require a fresh, focused release before accepting the exit chord.
                 if (input_focus_lost) {
-                    released_pads.clear();
+                    exit_latch.Reset();
                     input_focus_lost = false;
                 }
                 if (!focused) {
-                    released_pads.clear();
+                    exit_latch.Reset();
                 } else {
                     try {
-                        std::vector<Gamepad> next_released;
-                        bool exit_requested = false;
-                        for (const auto& pad : Gamepad::Gamepads()) {
-                            const auto buttons = pad.GetCurrentReading().Buttons;
-                            const bool armed = std::find(released_pads.begin(), released_pads.end(), pad) != released_pads.end();
-                            if ((buttons & chord) == chord) {
-                                if (armed) exit_requested = true;
-                            } else if ((buttons & chord) == GamepadButtons::None || armed) {
-                                next_released.push_back(pad);
-                            }
-                        }
-                        // Only the same continuously observed controller can arm
-                        // and trigger exit. Disconnects and focus loss disarm it.
-                        released_pads.swap(next_released);
-                        if (exit_requested) { result = RETURN_TO_LIBRARY; break; }
+                        if (exit_latch.Poll(Gamepad::Gamepads(), [chord](const Gamepad& pad) {
+                            const auto pressed = pad.GetCurrentReading().Buttons & chord;
+                            return pressed == chord ? ExitChordState::Pressed :
+                                pressed == GamepadButtons::None ? ExitChordState::Released : ExitChordState::Partial;
+                        })) { result = RETURN_TO_LIBRARY; break; }
                     } catch (...) {
-                        released_pads.clear();
+                        exit_latch.Reset();
                     }
                 }
                 if (!saw_running && std::chrono::steady_clock::now() >= deadline) {

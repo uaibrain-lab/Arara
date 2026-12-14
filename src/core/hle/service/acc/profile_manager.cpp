@@ -19,6 +19,8 @@
 #include "common/fs/symlink.h"
 #include "common/settings.h"
 #include "common/string_util.h"
+#include "common/stb.h"
+#include "core/hle/service/acc/presentation_name.h"
 #include "core/file_sys/savedata_factory.h"
 #include "core/hle/service/acc/profile_manager.h"
 
@@ -72,6 +74,49 @@ ProfileManager::ProfileManager() {
 }
 
 ProfileManager::~ProfileManager() = default;
+
+bool ProfileManager::SetPresentation(UUID user,std::string_view name,std::span<const u8> rgba,int width,int height){
+    if(presentation||!UserExists(user))return false;
+    auto value=std::make_unique<ProfilePresentation>();
+    value->user=user;
+    value->username=PresentationName(name);
+    if(!value->username[0])return false;
+    if(!rgba.empty()){
+        if(width<1||width>512||height<1||height>512||
+           rgba.size()!=static_cast<std::size_t>(width)*height*4)return false;
+        std::vector<u8> rgb(static_cast<std::size_t>(width)*height*3);
+        for(std::size_t i=0;i<rgba.size()/4;++i){
+            const unsigned alpha=rgba[4*i+3];
+            for(unsigned c=0;c<3;++c)rgb[3*i+c]=static_cast<u8>(
+                (rgba[4*i+c]*alpha+37*(255-alpha)+127)/255);
+        }
+        constexpr int side=256;
+        if(width!=side||height!=side){
+            std::vector<u8> resized(side*side*3);
+            if(!stbir_resize_uint8_srgb(rgb.data(),width,height,0,resized.data(),side,side,0,3,0,STBIR_FILTER_BOX))
+                return false;
+            rgb=std::move(resized);
+        }
+        const auto append=[](void* context,void* bytes,int len){
+            auto& out=*static_cast<std::vector<u8>*>(context);
+            const auto* data=static_cast<const u8*>(bytes);
+            out.insert(out.end(),data,data+len);
+        };
+        for(int quality:{90,75,60,45}){
+            value->jpeg.clear();
+            if(stbi_write_jpg_to_func(append,&value->jpeg,side,side,3,rgb.data(),quality)&&
+               !value->jpeg.empty()&&value->jpeg.size()<=0x20000)break;
+            value->jpeg.clear();
+        }
+        if(value->jpeg.empty())return false;
+    }
+    presentation=std::move(value);
+    return true;
+}
+
+const ProfilePresentation* ProfileManager::GetPresentation(UUID user) const{
+    return presentation&&presentation->user==user?presentation.get():nullptr;
+}
 
 /// After a users creation it needs to be "registered" to the system. AddToProfiles handles the
 /// internal management of the users profiles

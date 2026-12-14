@@ -115,6 +115,9 @@ void DxilDiskCache::Open(std::filesystem::path path_, u64 generation) {
         return;
     }
     loaded = index.size();
+    if (++session == 0) {
+        ++session;
+    }
     open.store(true, std::memory_order_release);
     LOG_INFO(Render, "D3D12: DXIL cache opened ({} pipelines, {} KiB, {:.1f} ms)", index.size(),
              end >> 10, static_cast<double>(SteadyMicros() - start) / 1000.0);
@@ -127,15 +130,38 @@ void DxilDiskCache::Close() {
     index.clear();
 }
 
-bool DxilDiskCache::Contains(const Key& key) {
+u64 DxilDiskCache::ActiveSession() {
     std::scoped_lock lock{mutex};
-    return file.is_open() && index.contains(key);
+    return open.load(std::memory_order_relaxed) && file.is_open() ? session : 0;
 }
 
-std::optional<std::vector<u8>> DxilDiskCache::Find(const Key& key) {
+bool DxilDiskCache::Contains(const Key& key, u64 expected_session) {
     std::scoped_lock lock{mutex};
+    return open.load(std::memory_order_relaxed) && file.is_open() &&
+           (expected_session == 0 || session == expected_session) && index.contains(key);
+}
+
+void DxilDiskCache::Invalidate(const Key& key, u64 expected_session, u64 record_offset) {
+    std::scoped_lock lock{mutex};
+    if (expected_session == 0 || session != expected_session || record_offset == 0 ||
+        !open.load(std::memory_order_relaxed) || !file.is_open()) {
+        return;
+    }
     const auto it = index.find(key);
-    if (!file.is_open() || it == index.end()) {
+    if (it != index.end() && it->second.offset == record_offset) {
+        index.erase(it);
+    }
+}
+
+std::optional<std::vector<u8>> DxilDiskCache::Find(const Key& key, u64 expected_session,
+                                                 u64* record_offset) {
+    std::scoped_lock lock{mutex};
+    if (record_offset) {
+        *record_offset = 0;
+    }
+    const auto it = index.find(key);
+    if (!open.load(std::memory_order_relaxed) || !file.is_open() || it == index.end() ||
+        (expected_session != 0 && expected_session != session)) {
         misses.fetch_add(1, std::memory_order_relaxed);
         return std::nullopt;
     }
@@ -145,7 +171,8 @@ std::optional<std::vector<u8>> DxilDiskCache::Find(const Key& key) {
     file.seekg(static_cast<std::streamoff>(it->second.offset));
     file.read(reinterpret_cast<char*>(&record), sizeof(record));
     file.read(reinterpret_cast<char*>(payload.data()), static_cast<std::streamsize>(payload.size()));
-    if (!file || record.key != key || record.checksum != Checksum(payload)) {
+    if (!file || record.magic != RECORD_MAGIC || record.size != it->second.size ||
+        record.key != key || record.checksum != Checksum(payload)) {
         file.clear();
         LOG_WARNING(Render, "D3D12: DXIL cache record at {} is damaged, compiling again",
                     it->second.offset);
@@ -153,13 +180,19 @@ std::optional<std::vector<u8>> DxilDiskCache::Find(const Key& key) {
         misses.fetch_add(1, std::memory_order_relaxed);
         return std::nullopt;
     }
+    if (record_offset) {
+        *record_offset = it->second.offset;
+    }
     hits.fetch_add(1, std::memory_order_relaxed);
     return payload;
 }
 
-void DxilDiskCache::Store(const Key& key, std::span<const u8> payload) {
+void DxilDiskCache::Store(const Key& key, std::span<const u8> payload,
+                          u64 expected_session) {
     std::scoped_lock lock{mutex};
-    if (!file.is_open() || payload.size() > MAX_RECORD_SIZE || index.contains(key)) {
+    if (expected_session == 0 || expected_session != session ||
+        !open.load(std::memory_order_relaxed) || !file.is_open() ||
+        payload.size() > MAX_RECORD_SIZE || index.contains(key)) {
         return;
     }
     const RecordHeader record{.magic = RECORD_MAGIC,
@@ -184,7 +217,8 @@ void DxilDiskCache::Store(const Key& key, std::span<const u8> payload) {
 }
 
 void DxilDiskCache::LogStats(std::string_view when) const {
-    if (!IsOpen()) {
+    std::scoped_lock lock{mutex};
+    if (!open.load(std::memory_order_relaxed)) {
         return;
     }
     LOG_INFO(Render, "D3D12 DXIL cache ({}): {} loaded, {} compiled, {} stored, {} on disk", when,

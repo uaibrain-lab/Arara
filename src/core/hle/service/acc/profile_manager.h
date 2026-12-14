@@ -8,6 +8,10 @@
 
 #include <array>
 #include <optional>
+#include <memory>
+#include <span>
+#include <string_view>
+#include <vector>
 
 #include "common/common_funcs.h"
 #include "common/common_types.h"
@@ -65,6 +69,13 @@ struct ProfileBase {
 };
 static_assert(sizeof(ProfileBase) == 0x38, "ProfileBase is an invalid size");
 
+// Presentation is session-local: never serialized into profiles.dat or avatar files.
+struct ProfilePresentation {
+    Common::UUID user{};
+    ProfileUsername username{};
+    std::vector<u8> jpeg;
+};
+
 /// The profile manager is used for handling multiple user profiles at once. It keeps track of open
 /// users, all the accounts registered on the "system" as well as fetching individual "ProfileInfo"
 /// objects
@@ -72,6 +83,10 @@ class ProfileManager {
 public:
     ProfileManager();
     ~ProfileManager();
+
+    // Set before starting guest services, read for the lifetime of this System.
+    bool SetPresentation(Common::UUID user,std::string_view name,std::span<const u8> rgba={},int width=0,int height=0);
+    const ProfilePresentation* GetPresentation(Common::UUID user) const;
 
     Result AddUser(const ProfileInfo& user);
     Result CreateNewUser(Common::UUID uuid, const ProfileUsername& username);
@@ -123,6 +138,7 @@ private:
     std::optional<std::size_t> AddToProfiles(const ProfileInfo& profile);
     void RemoveAllProfiles();
 
+    std::unique_ptr<const ProfilePresentation> presentation;
     bool is_save_needed{};
     std::array<ProfileInfo, MAX_USERS> profiles{};
     std::array<ProfileInfo, MAX_USERS> stored_opened_profiles{};
