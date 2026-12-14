@@ -65,6 +65,16 @@ root = Path(__file__).resolve().parents[3]
 workflow = (root / ".github/workflows/ps2-integration.yml").read_text(encoding="utf-8")
 assert workflow.count("Get-Content -LiteralPath tools/xbox/ps2-source-revision.txt -Raw") == 2
 assert workflow.count("ref: ${{ steps.ps2-pin.outputs.revision }}") == 2
+assert workflow.count("\n  package:\n") == 1
+assert workflow.count("\n  ps2:\n") == 1
+assert workflow.count("\n  host:\n") == 1
+assert workflow.count("repository: uaibrain-lab/XBSX2test") == 2
+assert workflow.count("if ($revision -cnotmatch '^[0-9a-f]{40}$') { throw 'Invalid PS2 source lock' }") == 2
+for job in ("ps2", "package"):
+    block = workflow.split("\n  " + job + ":\n", 1)[1].split("\n  package:\n", 1)[0]
+    assert block.index("id: ps2-pin") < block.index("repository: uaibrain-lab/XBSX2test")
+    assert block.count("ref: ${{ steps.ps2-pin.outputs.revision }}") == 1
+
 with tempfile.TemporaryDirectory() as directory:
     base = Path(directory)
     source = base / "source"
