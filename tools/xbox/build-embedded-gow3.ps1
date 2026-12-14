@@ -6,7 +6,7 @@ param(
     [Parameter(Mandatory)][string]$DozenDll,
     [Parameter(Mandatory)][string]$MesaLicense,
     [Parameter(Mandatory)][string]$DxcRoot,
-    [string]$ExpectedRevision = 'f12318f22574638d6e6a0afb76cf8eb07a861ad5',
+    [string]$ExpectedRevision = '6bf9d25c5920880740bb93502b39f0aa7dc4cdbb',
     # Only for an explicitly selected engineering build; normal packaging retains the default.
     [switch]$ExperimentalNxStop,
     [string]$Python = 'python',
