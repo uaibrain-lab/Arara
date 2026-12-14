@@ -1703,7 +1703,34 @@ function ps2CardEditor(input) {
   add('_pcsx2_superblock',marker);copyTree(rootEntry,hostName(rootEntry),0);
   return {bytes:ps2BuildStoredZip(entries),extension:'.ps2.zip'};
  }
- return {list,details,space,exportPsu,exportSave,importPsu,importTree};
+ function deleteSave(n){
+  let selected;
+  for(let i=2;i<rootCount;i++){const e=entry(rootData,i);if(dir(e)&&name(e)===n)selected=e;}
+  if(!selected)fail('ps2_save_format');
+  // Inspect all allocated chains first. The constructor has already checked
+  // ownership across every root; no mutation happens until this walk succeeds.
+  const released=new Set();
+  function collect(e,depth){
+   if(depth>16)fail('ps2_card_fat');
+   const len=u32(e,4),isDir=dir(e);
+   if(!isDir&&!file(e))fail('ps2_card_fat');
+   const nodes=chain(u32(e,16),ceil(len,isDir?2:1024));
+   for(const k of nodes){if(!owners.has(k)||released.has(k)||rootChain.includes(k))fail('ps2_card_fat');released.add(k);}
+   if(isDir){
+    const data=readData(nodes,len*512);
+    for(let i=2;i<len;i++){const child=entry(data,i);if(exists(child))collect(child,depth+1);}
+   }
+  }
+  collect(selected,0);
+  // Keep the root directory's length and allocation stable; its vacant
+  // entry is reused by importTree. Free only clusters belonging to this save.
+  put16(selected,0,u16(selected,0)&0x7fff);
+  for(const k of released){set(k,free);owners.delete(k);}
+  writeData(rootChain,rootData);
+  for(const i of dirty)writeCluster(fatPhysical[i],fat[i]);
+  return {bytes:bytes.slice(),name:n};
+ }
+ return {list,details,space,exportPsu,exportSave,importPsu,importTree,deleteSave};
 }
 // Save codecs based on mymc (Ross Ridge) and Haruhiko Okumura's LZARI.
 // All decoded sizes are bounded by the maximum supported PS2 card.
@@ -2012,7 +2039,16 @@ function ps2FolderEditor(input){
   for(const [path,item] of entries)if(path.startsWith(n+'/'))chosen.set(path,item);
   return {bytes:ps2BuildStoredZip(chosen),extension:'.ps2.zip'};
  }
- return {list:roots,details,space:()=>null,exportPsu:n=>ps2PartsToPsu(parts(n)),exportSave,importPsu,importTree,readTree};
+ function deleteSave(n){
+  if(!roots().includes(n))bad();
+  // Match an exact root (not a prefix of another save) and include native
+  // metadata for its descendants. The superblock and other roots stay intact.
+  for(const path of [...entries.keys()])if(path.startsWith(n+'/')){
+   entries.delete(path);folded.delete(path.replace(/\/$/,'').toLowerCase());
+  }
+  return {bytes:snapshot(),name:n};
+ }
+ return {list:roots,details,space:()=>null,exportPsu:n=>ps2PartsToPsu(parts(n)),exportSave,importPsu,importTree,readTree,deleteSave};
 }
 
 async function ps2ImportBatch(editor,files,onProgress=()=>{},folder=false){
@@ -2035,6 +2071,14 @@ async function ps2ImportBatch(editor,files,onProgress=()=>{},folder=false){
  }
  return {bytes:result.bytes,names};
 }
+function ps2DeleteOne(editor,name,folder=false){
+ const before=editor.list().slice().sort();
+ if(!before.includes(name))throw Error('ps2_save_format');
+ const result=editor.deleteSave(name),reopened=folder?ps2FolderEditor(result.bytes):ps2CardEditor(result.bytes);
+ const expected=before.filter(n=>n!==name),actual=reopened.list().slice().sort();
+ if(expected.length!==actual.length||expected.some((n,i)=>n!==actual[i]))throw Error('ps2_card_fat');
+ return result;
+}
 let ps2ExportBusy=false;
 const ps2EditError=error=>{
  const labels={
@@ -2042,6 +2086,7 @@ const ps2EditError=error=>{
   ps2_card_badblocks:pt?'Cartão com blocos defeituosos; edição recusada.':es?'Tarjeta con bloques dañados.':'Card has bad blocks; editing refused.',
   ps2_card_fat:pt?'Estrutura do cartão inválida.':es?'Estructura de tarjeta inválida.':'Invalid card filesystem.',
   ps2_card_ecc:pt?'Erro de integridade ECC no cartão.':es?'Error de integridad ECC.':'Card ECC integrity error.',
+  ps2_card_changed:pt?'O cartão mudou. Feche e abra novamente a lista de saves.':es?'La tarjeta cambió. Vuelve a abrir la lista de partidas.':'The card changed. Reopen the save list.',
   ps2_save_format:pt?'Save inválido ou incompatível.':es?'Partida PSU inválida o incompatible.':'Invalid or unsupported save.',
   ps2_save_exists:pt?'Esse save já existe no cartão; nada foi substituído.':es?'La partida ya existe; no se ha reemplazado.':'Save already exists; nothing was replaced.',
   ps2_browser_codec:pt?'Atualize o navegador para importar saves CodeBreaker.':es?'Actualiza el navegador para importar CodeBreaker.':'Update your browser to import CodeBreaker saves.',
@@ -2052,9 +2097,9 @@ const ps2EditError=error=>{
 async function ps2ReadCard(card){
  const response=await api('/api/v1/ps2/cards/file?name='+encodeURIComponent(card.name));
  const data=await response.arrayBuffer();
- if(card.folder){if(data.byteLength>72*1024*1024)throw Error('disk');return ps2FolderEditor(data);}
+ if(card.folder){if(data.byteLength>72*1024*1024)throw Error('disk');const editor=ps2FolderEditor(data);editor.revision=sha256(new Uint8Array(data));return editor;}
  if(data.byteLength!==card.bytes)throw Error('disk');
- return ps2CardEditor(data);
+ const editor=ps2CardEditor(data);editor.revision=sha256(new Uint8Array(data));return editor;
 }
 function ps2SaveDownload(data,filename){
  const url=URL.createObjectURL(new Blob([data],{type:'application/octet-stream'})),link=document.createElement('a');
@@ -2106,6 +2151,10 @@ $('ps2-cards-list').addEventListener('click',async()=>{
      if(space){capacity.textContent=size(space.free)+(pt?' livres de ':es?' libres de ':' free of ')+size(space.total);meter.max=space.total;meter.value=space.total-space.free;meter.setAttribute('aria-label',capacity.textContent);meter.className='ps2-card-capacity';panel.append(capacity,meter);}
      saves.className='items';panel.append(saves);
      if(!records.length){const empty=document.createElement('li');empty.className='empty';empty.textContent=pt?'Nenhum save.':es?'Sin partidas.':'No saves.';saves.append(empty);}
+     let armedDelete=null;
+     const deleteButtons=new Map();
+     const deleteLabel=pt?'Excluir':es?'Eliminar':'Delete';
+     const resetDelete=()=>{armedDelete=null;for(const b of deleteButtons.values())b.textContent=deleteLabel;};
      for(const record of records){
       const name=record.id,row=document.createElement('li'),title=document.createElement('span'),exportSave=document.createElement('button');
       const saveName=document.createElement('b'),saveMeta=document.createElement('small');
@@ -2116,7 +2165,37 @@ $('ps2-cards-list').addEventListener('click',async()=>{
        try{const current=await ps2ReadCard(card),result=current.exportSave(name);ps2SaveDownload(result.bytes,name.replace(/[^a-zA-Z0-9._-]/g,'_')+result.extension);}
        catch(error){note.textContent=ps2EditError(error);}
        finally{ps2ExportBusy=false;exportSave.disabled=false;}
-      });row.append(title,exportSave);saves.append(row);
+      });
+      const remove=document.createElement('button'),cancel=document.createElement('button'),saveActions=document.createElement('div');
+      saveActions.className='row-actions';remove.className='danger';remove.textContent=deleteLabel;
+      cancel.textContent=pt?'Cancelar':es?'Cancelar':'Cancel';cancel.hidden=true;deleteButtons.set(name,remove);
+      cancel.addEventListener('click',()=>{resetDelete();cancel.hidden=true;note.textContent='';});
+      remove.addEventListener('click',async()=>{
+       if(ps2ExportBusy||running||contentRunning||systemRunning||state.system?.busy||state.transfer?.busy)return;
+       if(armedDelete!==name){
+        resetDelete();for(const c of saves.querySelectorAll('.ps2-delete-cancel'))c.hidden=true;
+        armedDelete=name;remove.textContent=pt?'Confirmar exclusão':es?'Confirmar eliminación':'Confirm deletion';
+        cancel.hidden=false;note.textContent=(pt?'Excluir da nova cópia do cartão: ':es?'Eliminar de la nueva copia: ':'Delete from the new card copy: ')+record.title+(pt?'. O cartão original será preservado.':es?'. Se conservará el original.':'. The original card will be kept.');return;
+       }
+       resetDelete();cancel.hidden=true;const pending=state.content||{};
+       if(pending.id&&pending.phase!=='complete'&&pending.tag!=='ps2card'){note.textContent=libraryReason(Error('busy'));return;}
+       ps2ExportBusy=true;contentRunning=true;stopped=false;rates=[];remove.disabled=true;render();
+       try{
+        const current=await ps2ReadCard(card);
+        if(current.revision!==editor.revision)throw Error('ps2_card_changed');
+        const result=ps2DeleteOne(current,name,card.folder);
+        const safe=card.name.replace(/\.[^.]+$/,'').replace(/[^a-zA-Z0-9_-]/g,'_').slice(0,24);
+        const cardName=safe+'-sem-save-'+sha256(result.bytes).slice(0,16)+'.ps2',filename=cardName+(card.folder?'.zip':'');
+        const output=new File([result.bytes],filename,{lastModified:0,type:'application/octet-stream'});
+        const target={key:'content',base:'/api/v1/content/uploads',tag:'ps2card',metadata:{kind:'ps2card'},rate:'ps2-import-rate',eta:'ps2-import-eta'};
+        $('ps2-import-kind').value='ps2card';
+        note.textContent=pt?'Enviando cartão…':es?'Enviando tarjeta…':'Uploading card…';
+        await sendFile(output,filename,target);
+        if(!stopped){note.textContent=(pt?'Cópia sem o save criada. Selecione no perfil do jogo: ':es?'Copia sin la partida creada. Selecciona en el perfil: ':'Copy without the save created. Select it in the game profile: ')+cardName;}
+       }catch(error){note.textContent=ps2EditError(error);}
+       finally{ps2ExportBusy=false;contentRunning=false;currentXHR=null;remove.disabled=false;try{await refresh();}catch{}render();}
+      });
+      cancel.className='ps2-delete-cancel';saveActions.append(exportSave,remove,cancel);row.append(title,saveActions);saves.append(row);
      }
      const input=document.createElement('input'),add=document.createElement('button'),hint=document.createElement('p'),drop=document.createElement('label'),pick=document.createElement('strong'),formats=document.createElement('span'),pickedName=document.createElement('span'),buttons=document.createElement('div');
      input.type='file';input.multiple=true;input.accept='.psu,.sps,.xps,.max,.cbs,.zip';add.textContent=pt?'Importar saves':es?'Importar partidas':'Import saves';add.className='primary';add.disabled=true;
