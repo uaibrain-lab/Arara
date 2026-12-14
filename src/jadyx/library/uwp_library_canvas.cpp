@@ -893,32 +893,15 @@ private:
         const float shown = hero.Value(now);
         const float lift = (1 - shown) * 10;
         constexpr float width = 860;
-        const unsigned lines = MeasureType(game.name, TypeRole::Hero) > width ? 2 : 1;
-        const float title = 304 - 64.0f * lines + lift;
-        std::wstring kicker{L"NINTENDO SWITCH"};
-        if (!game.developer.empty()) kicker += L"  ·  " + Upper(game.developer);
-        Type(kicker, TypeRole::Caps, Margin, title - 24, width, Palette::TextSecondary, shown);
-        Type(game.name, TypeRole::Hero, Margin, title, width, Palette::Text, shown, TextAlign::Leading, lines);
-        // Only what the game and the play history say; a chip that would not fit is left out.
-        float x = Margin;
-        const float y = 314 + lift;
-        const auto chip = [&](std::wstring_view text, unsigned color = Palette::TextHint) {
-            if (x + MeasureType(text, TypeRole::Label) + 24 > 1280 - Margin) return;
-            x += Chip(text, x, y, color, shown) + 8;
-        };
-        if (!view.configuration.status.keys_ready) chip(Tr(T::ImportKeysFirst), Palette::Warning);
-        if (!game.display_version.empty()) chip(L"v" + game.display_version);
-        if (game.last_played > 0) {
-            if (view.system.settings.track_play_time && game.play_seconds > 0)
-                chip(FormatPlayTime(game.play_seconds));
-            chip(I18n::Format(T::LastPlayed, {FormatLastPlayed(game.last_played, UnixNow(), LocalUtcOffset())}));
-        }
-        const auto extension = game.relative_path.extension().wstring();
-        if (extension.size() > 1) chip(Upper(std::wstring_view{extension}.substr(1)));
-        if (!game.source_name.empty()) chip(game.source_name);
-        if (!game.pulse_saved.empty())
-            chip(I18n::Format(T::PulseBadge, {game.pulse_saved}),
-                 game.pulse_current ? Palette::Text : Palette::TextSecondary);
+        const auto display_title = LibraryDisplayTitle(game);
+        const unsigned lines = MeasureType(display_title, TypeRole::Hero) > width ? 2 : 1;
+        const float title = 336 - 64.0f * lines + lift;
+        // The hero is a game launcher, not a file inspector. Show just its own platform,
+        // title and actions; storage, format, version and history belong in game details.
+        if (game.platform != GamePlatform::NativePort)
+            Type(LibraryPlatformLabel(game.platform), TypeRole::Caps, Margin, title - 27, width,
+                 Palette::TextSecondary, shown);
+        Type(display_title, TypeRole::Hero, Margin, title, width, Palette::Text, shown, TextAlign::Leading, lines);
         const auto play = PromptKey(Navigation::Play);
         const auto menu = PromptKey(Navigation::Options);
         const float play_width = PillButton(Tr(T::Play), play.letters, play.color, Margin, PillTop, true, PillHeight);
@@ -927,9 +910,11 @@ private:
         const float options_width = PillButton(Tr(T::Options), menu.letters, menu.color, options_x, PillTop,
                                                false, PillHeight);
         AddHit(options_x, PillTop, options_width, PillHeight, LibraryHit::Options);
-        if (!view.notice.empty()) {
+        if (!view.notice.empty() || (game.platform == GamePlatform::Switch && !view.configuration.status.keys_ready &&
+                                     game.relative_path.extension() != L".nro" && game.relative_path.extension() != L".NRO")) {
             const float notice_x = options_x + options_width + 24;
-            Type(view.notice, TypeRole::Body, notice_x, PillTop + 11, 1280 - Margin - notice_x, Palette::Warning);
+            const std::wstring_view notice = !view.notice.empty() ? std::wstring_view{view.notice} : Tr(T::ImportKeysFirst);
+            Type(notice, TypeRole::Body, notice_x, PillTop + 11, 1280 - Margin - notice_x, Palette::Warning);
         }
     }
     /// The rows of covers: the focused one where the hero ends, the rows above fading under it.
@@ -990,7 +975,7 @@ private:
     }
     /// A cover, its title and its meta line; `amount` (0..1) of the way into focus: larger,
     /// lifted, ringed and with a brighter title.
-    void DrawTile(const LibraryView& view, const LibraryEntry& entry, float x, float y, float amount, float alpha) {
+    void DrawTile(const LibraryView&, const LibraryEntry& entry, float x, float y, float amount, float alpha) {
         using LibraryLayout::Tile;
         const float size = Tile * (1 + 0.06f * amount);
         const float left = x + (Tile - size) / 2;
@@ -1004,16 +989,8 @@ private:
             Round(cx - 4, cy - 4, 8, 8, 4, Palette::Text, alpha);
         }
         const float text = y + Tile + 10 + 6 * amount;
-        Type(entry.name, TypeRole::LabelLarge, x, text, Tile, amount > 0.5f ? Palette::Text : Palette::TextSecondary,
-             alpha);
-        std::wstring under = entry.display_version.empty() ? L"" : L"v" + entry.display_version;
-        if (view.system.settings.track_play_time && entry.play_seconds >= 60) {
-            if (!under.empty()) under += L" · ";
-            under += FormatPlayTimeShort(entry.play_seconds);
-        }
-        if (!entry.pulse_saved.empty()) under += under.empty() ? L"Pulse" : L" · Pulse";
-        if (!under.empty())
-            Type(under, TypeRole::Label, x, text + 20, Tile, Palette::TextSecondary, alpha * (0.7f + 0.3f * amount));
+        Type(LibraryDisplayTitle(entry), TypeRole::LabelLarge, x, text, Tile,
+             amount > 0.5f ? Palette::Text : Palette::TextSecondary, alpha);
     }
     /// The Library tab: the heading and the filter on one line, the filtered collection under them.
     void DrawShelf(const LibraryView& view, Tween::Clock::time_point now) {
@@ -3802,7 +3779,7 @@ private:
             Cover(game, 56, top, G::HeroHeight);
             const float title_left = 56 + G::HeroHeight + 16;
             const float title_width = 1224 - title_left;
-            Type(game.name, TypeRole::HeadlineSmall, title_left, top + 2, title_width, Palette::Text);
+            Type(LibraryDisplayTitle(game), TypeRole::HeadlineSmall, title_left, top + 2, title_width, Palette::Text);
             // Keep secondary metadata below the title, not competing for its width.
             std::wstring about = game.developer;
             const auto add = [&](std::wstring_view part) {
