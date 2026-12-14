@@ -21,7 +21,18 @@ int main() {
     assert(parsed_live.values[Ps2ImageProfileIndex("Aspect")]==2);
     live.Record(17*256+9);assert(!live.Update(*saved));
     live.Record(17*256+8);assert(live.Update(*saved));
-    live.Record(18*256+4);assert(!live.Update(*saved));
+    constexpr int aspect_values[]{3,0,1,2,4};
+    for(int native_aspect=0;native_aspect<5;++native_aspect){
+        live.Record(18*256+native_aspect);
+        const auto updated=live.Update(*saved);
+        assert(updated);
+        const auto profile=ParsePs2Graphics(*updated);
+        const auto k=Ps2ImageProfileIndex("Aspect");
+        assert(profile.values[k]==aspect_values[native_aspect]);
+        assert(ParsePs2Graphics(SerializePs2Graphics(profile)).values[k]==aspect_values[native_aspect]);
+        assert(!Ps2SettingLabel(k,aspect_values[native_aspect],true).empty());
+    }
+    live.Record(18*256+5);assert(!live.Update(*saved));
     live.Clear();assert(live.Empty());
     assert(Ps2Pause::Categories[0][2]==11);
     assert(Ps2Pause::Lengths[2]==5);

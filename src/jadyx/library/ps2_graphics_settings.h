@@ -37,7 +37,7 @@ inline constexpr std::array<Ps2Row, 1616> Ps2Rows{
     Ps2Row{Ps2Page::Graphics,"Graphics","FMVAspectRatioSwitch",L"FMV aspect override",L"Proporção de vídeos FMV",Ps2Value::FmvAspect,0,4,1},
     Ps2Row{Ps2Page::Graphics,"Graphics","Resolution",L"Internal resolution",L"Resolução interna",Ps2Value::Resolution,1,8,1},
     Ps2Row{Ps2Page::Graphics,"Graphics","Vsync",L"VSync",L"VSync",Ps2Value::Toggle,0,1,1},
-    Ps2Row{Ps2Page::Graphics,"Graphics","Aspect",L"Aspect ratio",L"Proporção de tela",Ps2Value::Aspect,0,3,1},
+    Ps2Row{Ps2Page::Graphics,"Graphics","Aspect",L"Aspect ratio",L"Proporção de tela",Ps2Value::Aspect,0,4,1},
     Ps2Row{Ps2Page::Graphics,"Graphics","Widescreen",L"Widescreen patches",L"Patches widescreen",Ps2Value::Toggle,0,1,1},
     Ps2Row{Ps2Page::Graphics,"Graphics","NoInterlace",L"No-interlace patches",L"Patches sem entrelaçamento",Ps2Value::Toggle,0,1,1},
     Ps2Row{Ps2Page::Graphics,"Graphics","TextureFilter",L"Texture filtering",L"Filtragem de texturas",Ps2Value::TextureFilter,0,3,1},
@@ -2365,7 +2365,7 @@ inline std::wstring Ps2SettingLabel(std::size_t index, int value, bool pt) {
         return (pt ? br : en)[static_cast<std::size_t>(value)];
     }
     case Ps2Value::Aspect: {
-        constexpr std::array labels{L"Auto 4:3/3:2", L"4:3", L"16:9", L"Stretch"};
+        constexpr std::array labels{L"Auto 4:3/3:2", L"4:3", L"16:9", L"Stretch", L"10:7"};
         return value == 3 && pt ? L"Esticar" : labels[static_cast<std::size_t>(value)];
     }
     }
