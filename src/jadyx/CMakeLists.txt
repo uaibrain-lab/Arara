@@ -311,7 +311,7 @@ if (ARARA_ACHIEVEMENTS_SOURCE_DIR)
     target_link_libraries(jadyx PRIVATE arara_achievements)
     target_compile_definitions(jadyx PRIVATE ARARA_ACHIEVEMENTS_ENABLED=1)
     target_sources(jadyx PRIVATE achievements/achievement_runtime.h achievements/profile_portal.h
-        achievements/achievement_portal_review.cpp)
+        achievements/achievement_portal_review.cpp achievements/profile_navigation.cpp achievements/profile_navigation.h)
 endif()
 
 # The HostMemory *FromApp path keys off this for the common headers it includes here too.

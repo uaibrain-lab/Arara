@@ -630,7 +630,11 @@ void LibrarySession::Draw() {
                   .filter_focus = filter_focus,
                   .battery = battery,
                   .app_mode = app_mode,
-                  .app_memory_mib = app_memory_limit >> 20});
+                  .app_memory_mib = app_memory_limit >> 20,
+#ifdef ARARA_ACHIEVEMENTS_ENABLED
+                  .profile_navigation=achievement_runtime?&profile_navigation:nullptr,
+#endif
+                  });
     dirty = false;
 }
 

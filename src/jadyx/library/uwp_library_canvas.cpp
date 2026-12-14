@@ -185,6 +185,16 @@ public:
             DrawAppMode(view.app_memory_mib);
             return;
         }
+#ifdef ARARA_ACHIEVEMENTS_ENABLED
+        if(view.profile_navigation&&view.profile_navigation->route!=AchievementView::ProfileRoute::closed&&
+           !view.configuration.confirm_import){
+            if(view.profile_navigation->route!=AchievementView::ProfileRoute::menu){
+                hits.clear();ambient=false;target->BeginDraw();target->Clear(D2D1::ColorF(Palette::Canvas));
+                AchievementView::DrawProfileRoute(*this,*view.profile_navigation,I18n::CurrentUiLanguage().tag);
+                winrt::check_hresult(target->EndDraw());winrt::check_hresult(swapchain->Present(1,0));animating=false;return;
+            }
+        }
+#endif
         // Once per app process, not on every return from a game or window resize.
         static bool intro_seen = false;
         if (!intro_seen) {
@@ -330,6 +340,12 @@ public:
         }
         // A text whose fallback font the system cannot read (0x8007067D, now and then on the
         // console) fails the frame, not the library: the next frame draws again.
+#ifdef ARARA_ACHIEVEMENTS_ENABLED
+        if(view.profile_navigation&&view.profile_navigation->route==AchievementView::ProfileRoute::menu&&!configuration.confirm_import){
+            hits.clear();AchievementView::DrawProfilePopover(*this,*view.profile_navigation,I18n::CurrentUiLanguage().tag);
+            for(unsigned i=0;i<4;++i)AddHit(80,100+i*65.f,338,54,LibraryHit::ProfileRoute,i);
+        }
+#endif
         if (const HRESULT drawn = target->EndDraw(); FAILED(drawn)) {
             if (drawn == D2DERR_RECREATE_TARGET) winrt::throw_hresult(drawn);
             if (drawn != last_draw_error) LOG_WARNING(Frontend, "Library: frame failed: {:08X}", static_cast<u32>(drawn));
@@ -654,7 +670,22 @@ private:
                                ease, D2D1_INTERPOLATION_MODE_LINEAR);
         }
         Type(L"A R A R A", TypeRole::HeadlineSmall, mark_x, HeaderTop + 6, 200, Palette::Text);
-        const float mark = mark_x + MeasureType(L"A R A R A", TypeRole::HeadlineSmall) + 14;
+        float mark = mark_x + MeasureType(L"A R A R A", TypeRole::HeadlineSmall) + 14;
+#ifdef ARARA_ACHIEVEMENTS_ENABLED
+        if(view.profile_navigation){
+            const auto& n=*view.profile_navigation;
+            const float room=std::max(0.f,left-Margin-BadgeWidth(L"LB")-24);
+            Round(Margin-4,HeaderTop-3,room+4,46,10,Palette::Canvas);
+            if(n.header_focus)FocusGlow(Margin-4,HeaderTop-3,room+4,46,10,1);
+            Round(Margin,HeaderTop+4,32,32,16,Palette::Graphite);
+            auto name=Utf8ToUtf16(n.active.name);
+            Type(name.empty()?L"?":name.substr(0,1),TypeRole::LabelLarge,Margin,HeaderTop+11,32,Palette::Text,1,TextAlign::Center);
+            Type(name.empty()?std::wstring(AchievementView::NavProfileLabels(I18n::CurrentUiLanguage().tag).title):name,
+                TypeRole::LabelLarge,Margin+42,HeaderTop+11,std::max(0.f,room-42),Palette::Text);
+            AddHit(Margin-4,HeaderTop-3,room+4,46,LibraryHit::ProfileHeader);
+            mark=left; // no redundant platform label inside the profile block
+        }
+#endif
 
         // The tabs, with the bumpers that switch them at their ends.
         const auto active = static_cast<std::size_t>(view.tab);
@@ -687,9 +718,12 @@ private:
         const std::wstring nextendo_name =
             nextendo_user ? OnlineWiden(!nx.view.display_name.empty() ? nx.view.display_name : nx.view.username)
                           : std::wstring{};
-        const std::wstring_view name = nextendo_user                              ? std::wstring_view{nextendo_name}
+        std::wstring_view name = nextendo_user                              ? std::wstring_view{nextendo_name}
                                        : view.system.settings.user_name.empty() ? DefaultUserName
                                                                                 : std::wstring_view{view.system.settings.user_name};
+#ifdef ARARA_ACHIEVEMENTS_ENABLED
+        if(view.profile_navigation)name={};
+#endif
         SYSTEMTIME time_of_day{};
         GetLocalTime(&time_of_day);
         const auto clock = FormatClock(time_of_day.wHour, time_of_day.wMinute, view.system.settings.clock_24h);
@@ -702,6 +736,9 @@ private:
         float right = 1280 - Margin - name_width;
         if (name_width >= 20)
             Type(name, TypeRole::LabelLarge, right, middle - 10, name_width, Palette::Text);
+#ifdef ARARA_ACHIEVEMENTS_ENABLED
+        if(!view.profile_navigation){
+#endif
         right -= 10 + 30;
         if (auto* picture = nextendo_user ? AvatarBitmap(nx.avatar) : nullptr) {
             const bool live = nx.view.phase == Network::Nextendo::Phase::Ready;
@@ -713,6 +750,9 @@ private:
             Type(Upper(name.substr(0, 1)), TypeRole::LabelLarge, right, middle - 10, 30, Palette::Text, 1,
                  TextAlign::Center);
         }
+#ifdef ARARA_ACHIEVEMENTS_ENABLED
+        }
+#endif
         right -= 16;
         Round(right, middle - 11, 1, 22, 0, 0xffffff, 0.18f);
         right -= 16 + clock_width;

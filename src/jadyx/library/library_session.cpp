@@ -61,6 +61,8 @@ LibrarySession::LibrarySession(void* window_abi, unsigned swap_width, unsigned s
         achievement_runtime=&AchievementView::GetRuntime();
         achievement_portal=std::make_unique<AchievementView::ProfilePortal>(achievement_runtime->store);
         network_portal.SetProfiles(achievement_portal->View());
+        if(auto active=achievement_runtime->store.active_profile())
+            for(const auto& profile:achievement_runtime->store.profiles())if(profile.id==*active){profile_navigation.active=profile;break;}
     } catch (...) {
         achievement_portal.reset();achievement_runtime=nullptr;
         LOG_WARNING(Frontend,"Arara: local achievement service unavailable");
@@ -137,7 +139,7 @@ std::optional<std::string> LibrarySession::Run() {
         }
         if (actions && system_page.updated) { system_page.updated = false; dirty = true; }
 #ifdef ARARA_ACHIEVEMENTS_ENABLED
-        if (HandleAchievementTransfer()) {
+        if (HandleAchievementTransfer() || HandleProfileNavigation()) {
             if (resize) {
                 canvas.reset();canvas=std::make_unique<LibraryCanvas>(core_window,width,height);
                 resize=false;dirty=true;

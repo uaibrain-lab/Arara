@@ -279,6 +279,20 @@ void LibrarySession::OnPointerPressed(PointerEventArgs const& e) {
     const auto scale = std::max(0.01f, std::min(width / 1280.0f, height / 720.0f));
     const float x = static_cast<float>((p.X * dpi - (width - 1280 * scale) / 2) / scale);
     const float y = static_cast<float>((p.Y * dpi - (height - 720 * scale) / 2) / scale);
+#ifdef ARARA_ACHIEVEMENTS_ENABLED
+    if(profile_navigation.route!=AchievementView::ProfileRoute::closed){
+        if(profile_navigation.route==AchievementView::ProfileRoute::menu){
+            auto hit=canvas->HitAt(x,y);
+            if(hit.hit==LibraryHit::ProfileRoute&&hit.index<4){profile_navigation.menu_focus=hit.index;actions|=Play;}
+            else actions|=Quit;
+        }
+        e.Handled(true);return;
+    }
+    if(CanOpenProfile()&&canvas->HitAt(x,y).hit==LibraryHit::ProfileHeader){
+        profile_navigation.header_focus=true;profile_navigation.route=AchievementView::ProfileRoute::menu;
+        profile_navigation.menu_focus=0;actions=0;dirty=true;e.Handled(true);return;
+    }
+#endif
     const bool handled = PressDialog(x, y) || PressGameOptions(x, y) || PressUpdatePage(x, y) || PressHeader(x, y) ||
                          PressOnline(x, y) || PressConfiguration(x, y) || PressKeyboardEditor(x, y) || PressPadPicker(x, y);
     if (!handled) {

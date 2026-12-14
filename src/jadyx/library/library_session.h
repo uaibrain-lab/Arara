@@ -21,7 +21,7 @@
 #include "jadyx/storage/portal_fault_log.h"
 #include "jadyx/storage/network_portal.h"
 #ifdef ARARA_ACHIEVEMENTS_ENABLED
-#include "jadyx/achievements/achievement_runtime.h"
+#include "jadyx/achievements/profile_navigation.h"
 #endif
 
 #include <algorithm>
@@ -178,6 +178,9 @@ private:
     void HandleImportConfirm();
 #ifdef ARARA_ACHIEVEMENTS_ENABLED
     bool HandleAchievementTransfer();
+    bool HandleProfileNavigation();
+    bool CanOpenProfile() const;
+    void OpenProfileRoute(AchievementView::ProfileRoute route,std::string game={});
     bool AchievementTransferBusy() const {return achievement_review_serial!=0||achievement_review_work.valid();}
 #endif
     void HandleNetworkScreen();
@@ -285,6 +288,9 @@ private:
     std::uint64_t achievement_review_serial{};
     std::future<bool> achievement_review_work;
     bool achievement_review_approved{};
+    AchievementView::ProfileNavigation profile_navigation;
+    std::future<AchievementView::NavigationData> profile_work;
+    std::future<arara::achievements::ProfileInfo> profile_switch_work;
 #endif
     PortalFaultLog portal_faults{Common::FS::GetEdenPath(Common::FS::EdenPath::LogDir)};
     PortalAddress portal_address;   // Where the running portal listens.

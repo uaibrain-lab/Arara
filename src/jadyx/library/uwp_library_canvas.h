@@ -9,6 +9,9 @@
 #include "jadyx/cheats/cheats_page.h"
 #include "jadyx/library/game_library.h"
 #include "jadyx/achievements/achievement_progress.h"
+#ifdef ARARA_ACHIEVEMENTS_ENABLED
+#include "jadyx/achievements/profile_navigation.h"
+#endif
 #include "jadyx/library/game_options_page.h"
 #include "jadyx/library/library_layout.h"
 #include "jadyx/mods/mod_session.h"
@@ -68,11 +71,14 @@ struct LibraryView {
     ControllerBattery battery{};
     bool app_mode{};                ///< Running as an App: only the App-mode notice shows.
     std::uint64_t app_memory_mib{}; ///< The app's memory limit, for that notice.
+    #ifdef ARARA_ACHIEVEMENTS_ENABLED
+    const AchievementView::ProfileNavigation* profile_navigation{};
+    #endif
     const LibraryAchievementProgress* achievement_progress{}; ///< Optional active-profile snapshot.
 };
 /// What the pointer can press on the library screen.
 enum class LibraryHit : unsigned {
-    None, Controller, Play, Options, Tab, Filter, RailTile, Tile, ShelfTile, Import,
+    None, Controller, Play, Options, Tab, Filter, RailTile, Tile, ShelfTile, Import, ProfileHeader, ProfileRoute,
     GameOptionSelect, ManagerTab, ManagerRow, ManagerCard,
     Category,   ///< A settings category (ConfigurationHomeRow).
     SettingRow, ///< A row of the settings category shown.
