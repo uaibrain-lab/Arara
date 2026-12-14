@@ -1,6 +1,9 @@
 // SPDX-FileCopyrightText: Copyright 2026 Jadyx Project
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "jadyx/library/uwp_library_metadata.h"
+#include "jadyx/library/ps2_cover_lookup.h"
+#include "jadyx/network/http.h"
+#include <windows.h>
 #include "jadyx/settings/nacp_language.h"
 #include "jadyx/storage/storage_path.h"
 #include "jadyx/storage/uwp_rom_storage.h"
@@ -32,6 +35,20 @@ void Apply(LibraryEntry& entry, LibraryCacheRecord&& record, bool icons) {
     entry.title_loaded = true;
 }
 
+std::string ReadNativePs2Serial(const std::filesystem::path& path) {
+    // Keep the packaged DLL loaded, as the native launcher does. No VM is started.
+    static HMODULE module=LoadPackagedLibrary(L"uaibrain_ps2_embedded.dll",0);
+    if(!module)return {};
+    using ReadSerial=int (*)(const char*,char*,unsigned);
+    const auto read=reinterpret_cast<ReadSerial>(GetProcAddress(module,"uaibrain_ps2_core_disc_serial_v2"));
+    if(!read)return {};
+    const auto utf8=path.u8string();
+    std::array<char,11> serial{};
+    if(!read(reinterpret_cast<const char*>(utf8.c_str()),serial.data(),static_cast<unsigned>(serial.size())))return {};
+    if(serial.back()!='\0')return {};
+    return Ps2Cover::SerialFromText(std::string_view(serial.data(),10));
+}
+
 std::uint64_t ContentStamp(const Content::Catalog& catalog, std::uint64_t program_id) {
     return program_id ? Content::ApplicationStamp(catalog, FileSys::GetBaseTitleID(program_id)) : 0;
 }
@@ -52,6 +69,41 @@ void ReadLibraryMetadata(const std::filesystem::path& root, std::vector<LibraryE
     for (auto& entry : entries) {
         if (stop.stop_requested()) break;
         const auto media = ClassifyMediaPath(entry.launch_path);
+        if(media==MediaKind::PS2Disc){
+            entry.developer=L"PlayStation 2";
+            entry.title_loaded=true;
+            if(!options.icons)continue;
+            const auto stamp=IsStoragePath(entry.launch_path)?0:LibraryCache::StampFor(root/entry.relative_path);
+            // Separate key space; no Switch metadata or program IDs are reused.
+            const auto key="ps2-cover:"+entry.launch_path;
+            if(auto record=cache.Load(key,stamp,0,true);record&&!record->icon.empty()){
+                entry.icon=std::move(record->icon);continue;
+            }
+            if(options.cache_only||stop.stop_requested())continue;
+            try{
+                std::string serial;
+                std::filesystem::path disc;
+                if(IsStoragePath(entry.launch_path))disc=ResolveDirectExternalGame(entry.launch_path);
+                else disc=root/entry.relative_path;
+                if(!disc.empty()&&!stop.stop_requested()){
+                    serial=ReadNativePs2Serial(disc);
+                    if(serial.empty()&&disc.extension()==L".iso")serial=Ps2Cover::IsoSerial(disc);
+                }
+                if(serial.empty()){
+                    const auto filename=entry.relative_path.filename().u8string();
+                    serial=Ps2Cover::SerialFromText(std::string_view(reinterpret_cast<const char*>(filename.data()),filename.size()));
+                }
+                const auto url=Ps2Cover::CoverUrl(serial);
+                if(url.empty()||stop.stop_requested())continue;
+                auto bytes=Http::Get(url,stop,LibraryCache::MaxIcon);
+                if(!bytes||stop.stop_requested()||!Ps2Cover::IsJpeg(*bytes))continue;
+                LibraryCacheRecord record;
+                record.icon.assign(bytes->begin(),bytes->end());
+                cache.Store(key,stamp,0,record);
+                entry.icon=std::move(record.icon);
+            }catch(...){ /* Missing cover is nonfatal and never cached as success. */ }
+            continue;
+        }
         if (IsForeignMedia(media)) {
             entry.program_id = 0;
             entry.build_id = {};
