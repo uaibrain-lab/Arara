@@ -1876,7 +1876,7 @@ inline std::wstring Ps2AudioEndpointLabel(const Ps2GraphicsSettings& current,con
     if(!(driver?catalogue.drivers_available:catalogue.devices_available))
         return pt?L"Selecione o backend":L"Select backend";
     const auto value=Ps2EffectiveAudioToken(current,global,per_game,k);
-    if(value.empty()) return pt?L"Manter atual":L"Keep current";
+    if(value.empty()) return pt?L"Padrão do dispositivo":L"Device default";
     if(value=="default") return pt?L"Padrão do sistema":L"System default";
     const auto& entries=driver?catalogue.drivers:catalogue.devices;
     const auto found=std::find_if(entries.begin(),entries.end(),[&](const auto& item){return item.first==value;});
@@ -1946,7 +1946,7 @@ inline std::wstring Ps2UsbEndpointLabel(const Ps2GraphicsSettings& current,const
     if(it->second.status<0) return pt?L"Catálogo indisponível":L"Catalogue unavailable";
     if(it->second.entries.empty()) return pt?L"Nenhum dispositivo":L"No devices";
     const auto value=Ps2EffectiveUsbEndpoint(current,global,per_game,k);
-    if(value.empty()) return pt?L"Manter atual":L"Keep current";
+    if(value.empty()) return pt?L"Padrão do dispositivo":L"Device default";
     const auto& entries=it->second.entries;
     const auto found=std::find_if(entries.begin(),entries.end(),[&](const auto& item){return item.first==value;});
     return found==entries.end()?(pt?L"Indisponível":L"Unavailable"):found->second;
@@ -2076,10 +2076,67 @@ inline void CyclePs2File(Ps2GraphicsSettings& settings, std::size_t index, const
     const std::size_t next = (current + (previous ? count-1 : 1)) % count;
     file = next == 0 ? std::string{} : candidates[next-1];
 }
+// Arara balanced Xbox Series S / modern TV profile. Applied only to unset
+// settings, before per-game overrides. This is an explicit compatibility-first
+// policy, not a claim about the native engine's unobserved default values.
+inline constexpr struct Ps2InitialChoice { std::string_view section,key; int value; } Ps2InitialChoices[]{
+    {"Graphics","Resolution",2}, {"Graphics","Aspect",0},
+    {"Graphics","Vsync",1}, {"Graphics","Widescreen",0}, {"Graphics","NoInterlace",0},
+    {"Graphics","TextureFilter",2}, {"Graphics","Anisotropy",2},
+    {"Graphics","IntegerScale",0}, {"Graphics","FXAA",0},
+    {"Graphics","PresentFilter",1}, {"Graphics","Deinterlace",0},
+    {"Graphics","CAS",0}, {"Graphics","CASSharpness",50},
+    {"Audio","Volume",100}, {"Audio","FastVolume",100}, {"Audio","Mute",0},
+    {"Audio","Buffer",100}, {"Audio","MinimalLatency",0}, {"Audio","OutputLatency",50},
+    {"Audio","Sync",1}, {"Audio","Expansion",0},
+    {"Controls","ControllerType",1}, {"Controls","Deadzone",10},
+    {"Controls","VibrationLarge",100}, {"Controls","VibrationSmall",100},
+    {"Controls","P2_ControllerType",0}, {"Controls","P2_Deadzone",10},
+    {"Controls","P2_VibrationLarge",100}, {"Controls","P2_VibrationSmall",100},
+    {"Controls","Multitap1",0}, {"Controls","Multitap2",0},
+    {"System","FastBoot",1}, {"System","FastForwardBoot",0},
+    {"System","GameFixes",1}, {"System","Patches",1}, {"System","Cheats",0},
+    {"System","MTVU",0}, {"System","FastCDVD",0},
+    {"Saves","SaveOnShutdown",1}, {"Saves","ResumeOnBoot",0},
+    {"Saves","CompressionType",2}, {"Saves","CompressionLevel",1},
+    {"Saves","Slot1",1}, {"Saves","Slot2",0}
+};
+static_assert([]{
+    for(const auto& choice:Ps2InitialChoices){
+        bool found=false;
+        for(const auto& row:Ps2Rows)
+            if(choice.section==row.section&&choice.key==row.key){
+                if(choice.value<row.min||choice.value>row.max||row.type==Ps2Value::File)return false;
+                found=true;break;
+            }
+        if(!found)return false;
+    }
+    return true;
+}());
+inline Ps2GraphicsSettings ApplyPs2InitialChoices(Ps2GraphicsSettings settings) {
+    for(std::size_t k=0;k<Ps2Rows.size();++k){
+        if(settings.values[k]>=0)continue;
+        for(const auto& choice:Ps2InitialChoices)
+            if(choice.section==Ps2Rows[k].section&&choice.key==Ps2Rows[k].key){
+                settings.values[k]=choice.value;break;
+            }
+    }
+    return settings;
+}
+inline void CyclePs2GlobalChoice(Ps2GraphicsSettings& settings,std::size_t k,bool previous) {
+    if(k>=Ps2Rows.size())return;
+    const auto& row=Ps2Rows[k];
+    const auto initial=std::find_if(std::begin(Ps2InitialChoices),std::end(Ps2InitialChoices),
+        [&](const auto& choice){return choice.section==row.section&&choice.key==row.key;});
+    if(initial!=std::end(Ps2InitialChoices)&&settings.values[k]<0)settings.values[k]=initial->value;
+    CyclePs2Setting(settings,k,previous);
+    if(initial!=std::end(Ps2InitialChoices)&&settings.values[k]<0)settings.values[k]=previous?row.max:row.min;
+}
+
 inline std::wstring Ps2SettingLabel(std::size_t index, int value, bool pt) {
     if(index>=Ps2Rows.size()) return {};
     const auto& row = Ps2Rows[index];
-    if (value < row.min || value > row.max) return pt ? L"Manter atual" : L"Keep current";
+    if (value < row.min || value > row.max) return pt ? L"Padrão do motor":L"Engine default";
     switch (row.type) {
     case Ps2Value::Toggle: return value ? (pt ? L"Ativado" : L"On") : (pt ? L"Desativado" : L"Off");
     case Ps2Value::Resolution: return std::to_wstring(value) + L"x";

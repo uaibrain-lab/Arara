@@ -49,9 +49,12 @@ inline Ps2GraphicsSettings ReadPs2Settings(const std::filesystem::path& path) {
     if (in.bad() || !in.eof()) throw std::runtime_error("PS2 profile read failed");
     return ParsePs2Graphics(bytes);
 }
+inline Ps2GraphicsSettings ReadGlobalPs2EffectiveSettings() {
+    return ApplyPs2InitialChoices(ReadPs2Settings(Ps2GlobalSettingsPath()));
+}
 inline std::filesystem::path Ps2SessionSettingsPath() { return Ps2LocalRoot() / L"jadyx-ps2-session.ini"; }
 inline bool PreparePs2SessionSettings(std::string_view path, bool& resume) {
-    auto effective = MergePs2Settings(ReadPs2Settings(Ps2GlobalSettingsPath()),ReadPs2Settings(Ps2GameSettingsPath(path)));
+    auto effective = MergePs2Settings(ReadGlobalPs2EffectiveSettings(),ReadPs2Settings(Ps2GameSettingsPath(path)));
     const auto preferences = LoadSystemSettings();
     ApplyPs2PerformanceDefaults(effective, preferences.show_performance_stats, OverlayMask(preferences.stats));
     resume = false;

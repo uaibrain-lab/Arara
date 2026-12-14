@@ -55,10 +55,10 @@ inline bool ChangeGlobalPs2Setting(Ps2GraphicsSettings& result,EngineSettingsPan
         CyclePs2File(current,index,candidates,previous);
         updated=UpdateGlobalPs2File(bytes.value_or(""),index,current.files[index]);
     }else{
-        CyclePs2Setting(current,index,previous);
+        CyclePs2GlobalChoice(current,index,previous);
         updated=UpdateGlobalPs2Scalar(bytes.value_or(""),index,current.values[index]);
     }
     if(!WriteFileAtomically(path,updated))return false;
-    result=ParsePs2Graphics(updated);return true;
+    result=ApplyPs2InitialChoices(ParsePs2Graphics(updated));return true;
 }
 }

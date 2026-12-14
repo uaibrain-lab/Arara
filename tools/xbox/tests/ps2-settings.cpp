@@ -24,6 +24,28 @@ int main() {
            row.type!=Ps2Value::UsbEndpoint && row.type!=Ps2Value::UsbBinding) settings.values[k]=row.max;
     }
     assert(bindings==192);
+    const auto find=[](std::string_view section,std::string_view key){
+        for(std::size_t k=0;k<Ps2Rows.size();++k)if(section==Ps2Rows[k].section&&key==Ps2Rows[k].key)return k;
+        return Ps2Rows.size();
+    };
+    const auto resolution=find("Graphics","Resolution"),volume=find("Audio","Volume"),bios=find("System","BiosFile");
+    Ps2GraphicsSettings raw;
+    auto defaults=ApplyPs2InitialChoices(raw);
+    assert(defaults.values[resolution]==2&&defaults.values[volume]==100);
+    assert(defaults.files[bios].empty());
+    for(const auto& choice:Ps2InitialChoices)
+        assert(defaults.values[find(choice.section,choice.key)]==choice.value);
+    raw.values[resolution]=1;raw.files[bios]="my-bios.bin";
+    auto effective=ApplyPs2InitialChoices(raw);
+    assert(effective.values[resolution]==1&&effective.files[bios]=="my-bios.bin");
+    Ps2GraphicsSettings per_game;per_game.values[resolution]=3;
+    assert(MergePs2Settings(effective,per_game).values[resolution]==3);
+    assert(MergePs2Settings(effective,Ps2GraphicsSettings{}).values[resolution]==1);
+    raw.values[resolution]=-1;
+    CyclePs2GlobalChoice(raw,resolution,false);assert(raw.values[resolution]==3);
+    CyclePs2GlobalChoice(raw,resolution,false);assert(raw.values[resolution]==1);
+    CyclePs2GlobalChoice(raw,resolution,true);assert(raw.values[resolution]==3);
+    assert(ParsePs2Graphics(SerializePs2Graphics(defaults)).values==defaults.values);
     assert(Ps2SettingLabel(Ps2Rows.size(),0,true).empty());
     assert(!Ps2RowAvailable(Ps2Rows.size(),nullptr));
     auto parsed=ParsePs2Graphics(SerializePs2Graphics(settings));

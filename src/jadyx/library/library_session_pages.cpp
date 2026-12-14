@@ -395,7 +395,7 @@ void LibrarySession::HandleConfigurationPage() {
                     e.pane=e.row==1?EngineSettingsPane::Ps2:e.row==2?EngineSettingsPane::Xenia:EngineSettingsPane::Gow3;
                     e.row=0;e.loaded=false;
                     try{
-                        if(e.pane==EngineSettingsPane::Ps2)e.ps2=ReadPs2Settings(Ps2GlobalSettingsPath());
+                        if(e.pane==EngineSettingsPane::Ps2)e.ps2=ReadGlobalPs2EffectiveSettings();
                         else if(e.pane==EngineSettingsPane::Xenia)e.xenia=ReadGlobalXeniaDisplay();
                         else e.gow3=ReadGlobalGow3Settings();
                         e.loaded=true;
@@ -469,7 +469,7 @@ void LibrarySession::HandleConfigurationPage() {
                         e.pane==EngineSettingsPane::Xenia?ChangeGlobalXeniaDisplay(e.xenia,e.row,(actions&Left)!=0):
                         ChangeGlobalGow3Setting(e.gow3,e.row,(actions&Left)!=0);
                     else {
-                        if(IsPs2Settings(e.pane))e.ps2=ReadPs2Settings(Ps2GlobalSettingsPath());
+                        if(IsPs2Settings(e.pane))e.ps2=ReadGlobalPs2EffectiveSettings();
                         else if(e.pane==EngineSettingsPane::Xenia)e.xenia=ReadGlobalXeniaDisplay();
                         else e.gow3=ReadGlobalGow3Settings();
                         e.loaded=true;
