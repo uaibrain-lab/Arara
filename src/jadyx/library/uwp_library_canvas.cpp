@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: Copyright 2026 Jadyx Project
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "jadyx/library/uwp_library_canvas.h"
+#include "jadyx/storage/ps2_save_icon.h"
 #include "jadyx/updates/update_ui.h"
 #include <ctime>
 
@@ -2787,7 +2788,64 @@ private:
     }
     /// The Settings tab: the categories at the left with the emulator's data under them, and the
     /// rows of the focused category at the right, live while the list has the focus.
+    std::string ps2_icon_revision;
+    std::unordered_map<std::string,ComPtr<ID2D1Bitmap1>> ps2_save_bitmaps;
+    void DrawPs2SaveIcon(const Ps2ManagedSave& save,float x,float y,float side){
+        constexpr unsigned N=Ps2SaveIconSide;
+        if(save.icon.size()==N*N){
+            auto& bitmap=ps2_save_bitmaps[save.id];
+            if(!bitmap){
+                const auto props=D2D1::BitmapProperties1(D2D1_BITMAP_OPTIONS_NONE,
+                    D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM,D2D1_ALPHA_MODE_PREMULTIPLIED));
+                if(FAILED(target->CreateBitmap(D2D1::SizeU(N,N),save.icon.data(),N*4,&props,&bitmap)))bitmap.Reset();
+            }
+            if(bitmap){target->DrawBitmap(bitmap.Get(),D2D1::RectF(x,y,x+side,y+side),1,D2D1_INTERPOLATION_MODE_LINEAR);return;}
+        }
+        // A readable fallback, never a fabricated game-specific picture.
+        Round(x+side*0.16f,y+side*0.16f,side*0.68f,side*0.68f,12,Palette::Graphite);
+        Icon(UiIcon::Game,x+side*0.29f,y+side*0.29f,Palette::TextSecondary,side*0.42f);
+    }
+    void DrawPs2SaveGrid(const LibraryView& view){
+        const auto& e=view.configuration.engines;
+        const auto locale=I18n::CurrentUiLanguage().tag;
+        const bool pt=locale.starts_with(L"pt"),es=locale.starts_with(L"es");
+        if(ps2_icon_revision!=e.card_revision){ps2_save_bitmaps.clear();ps2_icon_revision=e.card_revision;}
+        Type(L"PLAYSTATION 2",TypeRole::Caps,48,94,700,0x9bbdff);
+        Type(pt?L"Memory card":es?L"Tarjeta de memoria":L"Memory card",TypeRole::HeadlineLarge,48,120,710,Palette::Text);
+        std::wstring card;try{card=winrt::to_hstring(e.manage_card).c_str();}catch(...){}
+        Type(card,TypeRole::Body,48,170,710,Palette::TextSecondary);
+        const auto count=e.managed_saves.size();
+        constexpr float gx=48,gy=218,stepX=156,stepY=134,w=144,h=122;
+        constexpr auto columns=Ps2SaveGridColumns,visible=columns*Ps2SaveGridRows;
+        if(!count){
+            Type(pt?L"Nenhum save":es?L"Ninguna partida":L"No saves",TypeRole::HeadlineSmall,gx,gy+80,780,Palette::TextSecondary,1,TextAlign::Center);
+            return;
+        }
+        const auto focus=std::min(e.row,count-1),first=(focus/visible)*visible;
+        for(std::size_t k=first;k<std::min(count,first+visible);++k){
+            const auto& save=e.managed_saves[k];const auto pos=k-first;
+            const float x=gx+float(pos%columns)*stepX,y=gy+float(pos/columns)*stepY;
+            const bool chosen=k==focus;
+            if(chosen)FocusGlow(x,y,w,h,12,1);
+            Round(x,y,w,h,12,chosen?0x203a68:Palette::Surface,chosen?0.98f:0.72f);
+            Outline(x+0.5f,y+0.5f,w-1,h-1,11.5f,chosen?0x91b9ff:0xffffff,chosen?0.9f:0.08f);
+            DrawPs2SaveIcon(save,x+(w-82)/2,y+4,82);
+            Type(save.title,TypeRole::Label,x+6,y+91,w-12,Palette::Text,1,TextAlign::Center);
+            AddHit(x,y,w,h,LibraryHit::SettingRow,k);
+        }
+        const auto& save=e.managed_saves[focus];
+        constexpr float dx=854,dy=218,dw=378,dh=390;
+        Round(dx,dy,dw,dh,18,Palette::Surface,0.92f);
+        Outline(dx+0.5f,dy+0.5f,dw-1,dh-1,17.5f,0xffffff,0.08f);
+        DrawPs2SaveIcon(save,dx+(dw-174)/2,dy+20,174);
+        Type(save.title,TypeRole::HeadlineSmall,dx+20,dy+206,dw-40,Palette::Text,1,TextAlign::Center,2);
+        std::wstring id;for(unsigned char c:save.id)id+=c>=32&&c<127?static_cast<wchar_t>(c):L'?';
+        Type(id,TypeRole::Label,dx+20,dy+269,dw-40,Palette::TextSecondary,1,TextAlign::Center);
+        Type(std::to_wstring(save.bytes/1024)+L" KB",TypeRole::BodyLarge,dx+20,dy+300,dw-40,0x9bbdff,1,TextAlign::Center);
+        Type(std::to_wstring(focus+1)+L" / "+std::to_wstring(count),TypeRole::Label,dx+20,dy+345,dw-40,Palette::TextSecondary,1,TextAlign::Center);
+    }
     void DrawSettings(const LibraryView& view) {
+        if(view.configuration.engines.pane==EngineSettingsPane::Ps2ManageSaves){DrawPs2SaveGrid(view);return;}
         using namespace LibraryLayout;
         const auto& configuration = view.configuration;
         const auto& status = configuration.status;
