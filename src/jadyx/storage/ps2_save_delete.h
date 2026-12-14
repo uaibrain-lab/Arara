@@ -39,7 +39,6 @@ class Ps2SaveDelete {
         return !n.empty()&&n.size()<=32&&n!="."&&n!=".."&&std::none_of(n.begin(),n.end(),[](unsigned char c){return c<32||c==127||c=='/'||c==92;});
     }
     static std::array<Byte,3> ecc(const Byte* p){
-        constexpr std::array<unsigned,7> mask{0x55,0x33,0x0f,0,0xaa,0xcc,0xf0};
         static const auto columns=[]{
             std::array<Byte,256> result{};
             for(unsigned n=0;n<256;++n)for(unsigned j=0;j<7;++j){
@@ -48,7 +47,6 @@ class Ps2SaveDelete {
             }
             return result;
         }();
-        (void)mask;
         unsigned c=0x77,l=0x7f,r=0x7f;
         for(unsigned i=0;i<128;++i){c^=columns[p[i]];if(std::popcount(unsigned(p[i]))&1){l^=~i;r^=i;}}
         return {Byte(c),Byte(l&0x7f),Byte(r)};
@@ -146,7 +144,7 @@ public:
             require(fs.target_index>=2,"ps2_save_format");
             // Preflight is complete. Keep unrelated root pages and all data
             // clusters unchanged; only the selected root entry and FAT change.
-            const auto i=fs.target_index,root=fs.root_chain[i/2];
+            const auto i=fs.target_index;const auto root=fs.root_chain[i/2];
             auto c=fs.read(fs.offset+root);c[(i%2)*512+1]&=0x7f;
             std::size_t freed=0;
             for(U32 n=0;n<fs.usable;++n)if(fs.selected[n]){
