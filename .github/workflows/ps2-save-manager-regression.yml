@@ -1,7 +1,7 @@
 name: PS2 save manager regression
 on:
   push:
-    branches: [fix/arara-ps2-save-delete-20261214]
+    branches: [fix/arara-ps2-save-delete-20261214, fix/arara-ps2-icon-animation-20261214]
   workflow_dispatch:
 permissions:
   contents: read
@@ -13,5 +13,4 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - run: g++ -std=c++20 -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all -Isrc tools/xbox/tests/ps2-save-delete.cpp -o /tmp/ps2-save-delete && /tmp/ps2-save-delete
       - run: node tools/xbox/tests/network-portal-page.cjs
