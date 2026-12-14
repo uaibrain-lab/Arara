@@ -1550,7 +1550,16 @@ private:
                     std::wstring value=e.loaded?Ps2SettingLabel(index,e.ps2.values[index],pt):L"—";
                     if(es&&e.loaded&&e.ps2.values[index]==-1)value=L"Mantener actual";
                     else if(es&&e.loaded&&def.type==Ps2Value::Toggle)value=e.ps2.values[index]?L"Activado":L"Desactivado";
-                    rows.push_back({Kind::Choice,std::wstring{pt?std::wstring_view{def.pt}:es?defs[k].es:std::wstring_view{def.en}}, {},std::move(value)});
+                    std::wstring name{pt?std::wstring_view{def.pt}:es?defs[k].es:std::wstring_view{def.en}};
+                    if(e.pane==EngineSettingsPane::Ps2Controls && !es && k<8){
+                        const bool second=k>=4;
+                        const std::wstring_view br[]{L"Tipo de controle",L"Zona morta",L"Vibração forte",L"Vibração leve"};
+                        const std::wstring_view english[]{L"Controller type",L"Deadzone",L"Large motor",L"Small motor"};
+                        name=pt?L"Controle ":L"Player ";
+                        name+=second?L"2 · ":L"1 · ";
+                        name+=(pt?br:english)[k%4];
+                    }
+                    rows.push_back({Kind::Choice,std::move(name), {},std::move(value)});
                 }
             }else if(e.pane==EngineSettingsPane::Xenia){
                 const auto& v=e.xenia;
@@ -2821,7 +2830,19 @@ private:
         const auto title=category==HomeGraphics && !view.graphics.open && (engine==EngineSettingsPane::Ps2||IsPs2Settings(engine))?std::wstring_view{L"PlayStation 2"}:
             category==HomeGraphics && !view.graphics.open && engine==EngineSettingsPane::Xenia?std::wstring_view{L"Xbox 360"}:
             category==HomeGraphics && !view.graphics.open && engine==EngineSettingsPane::Gow3?std::wstring_view{L"God of War III"}:std::wstring_view{Tr(page_title)};
-        Type(title, TypeRole::HeadlineLarge, px, 122, pw, Palette::Text);
+        std::wstring page_name{title};
+        if(category==HomeGraphics && !view.graphics.open && IsPs2Settings(engine)){
+            const auto tag=I18n::CurrentUiLanguage().tag;
+            const bool pt=tag.starts_with(L"pt"),es=tag.starts_with(L"es");
+            const auto index=static_cast<std::size_t>(std::find(Ps2Panes.begin(),Ps2Panes.end(),engine)-Ps2Panes.begin());
+            const std::wstring_view br[]{L"Gráficos",L"Áudio",L"Controles",L"Sistema",L"Salvamentos"};
+            const std::wstring_view en[]{L"Graphics",L"Audio",L"Controls",L"System",L"Saves"};
+            const std::wstring_view spanish[]{L"Gráficos",L"Audio",L"Mandos",L"Sistema",L"Guardados"};
+            if(index<Ps2Panes.size()){
+                page_name=L"PS2 · ";page_name+=(pt?br:es?spanish:en)[index];
+            }
+        }
+        Type(page_name, TypeRole::HeadlineLarge, px, 122, pw, Palette::Text);
         Type(Tr(page_about), TypeRole::Body, px, 176, pw, Palette::TextSecondary);
         const auto rows = SettingsRows(view, category);
         if (rows.empty()) return;
