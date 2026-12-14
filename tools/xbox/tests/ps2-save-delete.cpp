@@ -68,6 +68,22 @@ int main(){
         auto b=make(stride),original=b;
         auto before=Jadyx::Ps2SaveDelete::Inspect(b);
         assert(before.error.empty()&&before.saves==std::vector<std::string>({"A","AB"}));
+        assert(before.records.size()==2);
+        assert(before.records[0].id=="A"&&before.records[0].bytes==5*1024);
+        assert(before.records[1].id=="AB"&&before.records[1].bytes==3*1024);
+        // The game's display title must not replace the directory identity.
+        auto titled=b;const auto icon_entry=at(stride,49);
+        std::fill_n(titled.begin()+icon_entry+64,32,Byte(0));
+        const std::string icon_name="icon.sys",title="Example Game";
+        std::copy(icon_name.begin(),icon_name.end(),titled.begin()+icon_entry+64);
+        put(titled,icon_entry+4,260);
+        const auto icon_data=at(stride,50);
+        std::copy_n("PS2D",4,titled.begin()+icon_data);
+        std::copy(title.begin(),title.end(),titled.begin()+icon_data+192);
+        ecc(titled,stride,49);ecc(titled,stride,50);
+        auto metadata=Jadyx::Ps2SaveDelete::Inspect(titled);
+        assert(metadata.error.empty()&&metadata.records[1].id=="AB"&&metadata.records[1].title_sjis==title);
+        assert(Jadyx::Ps2SaveDelete::Apply(titled,"AB").error.empty());
         auto invalid=Jadyx::Ps2SaveDelete::Apply(b,"missing");
         assert(!invalid.error.empty()&&b==original);
         auto result=Jadyx::Ps2SaveDelete::Apply(b,"A");
