@@ -101,6 +101,17 @@ inline int RunNativePs2(const winrt::Windows::UI::Core::CoreWindow& window,
         WriteDiag("PS2: required native in-game menu exports missing");
         return NativePs2Unavailable;
     }
+    constexpr const char* library_exports[]{
+        "uaibrain_ps2_core_create_hdd_v2","uaibrain_ps2_core_create_card_v2",
+        "uaibrain_ps2_core_backup_card_v2","uaibrain_ps2_core_audio_options_v2",
+        "uaibrain_ps2_core_usb_subtypes_v2","uaibrain_ps2_core_usb_options_v2",
+        "uaibrain_ps2_core_usb_binding_v2"};
+    for(const auto* symbol:library_exports) {
+        if(!GetProcAddress(module,symbol)) {
+            WriteDiag(std::string("PS2: required library export missing: ")+symbol);
+            return NativePs2Unavailable;
+        }
+    }
     const auto api = get_api();
     if (!api || api->abi_version != UAIBRAIN_PS2_CORE_ABI_V2 ||
         api->struct_size < sizeof(UaiBrainPs2CoreApiV2) || !api->attach_xaml_surface ||
