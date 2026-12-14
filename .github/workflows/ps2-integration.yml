@@ -100,6 +100,7 @@ jobs:
           $packArgs = @{
             Library = $true
             RequireShaders = $true
+            RequireHostProvenance = $true
             Unsigned = $true
             Ps2RuntimeDir = (Resolve-Path ps2-runtime).Path
             Ps2ForkSourceDir = (Resolve-Path _ps2-source).Path
@@ -109,10 +110,24 @@ jobs:
           Add-Type -AssemblyName System.IO.Compression.FileSystem
           $archive = [IO.Compression.ZipFile]::OpenRead((Resolve-Path build-uwp/package/jadyx.appx).Path)
           try {
-            foreach ($entry in @('AppxManifest.xml','uaibrain_ps2_embedded.dll','PS2-Build-Provenance.json','PS2-Native-Dependencies.json','resources.pri')) {
+            foreach ($entry in @('AppxManifest.xml','jadyx.exe','Arara-Host-Provenance.json','uaibrain_ps2_embedded.dll','PS2-Build-Provenance.json','PS2-Native-Dependencies.json','resources.pri')) {
               if (!$archive.GetEntry($entry)) { throw "APPX entry missing: $entry" }
             }
             if ($archive.GetEntry('AppxSignature.p7x')) { throw 'Unexpected signature in verification package' }
+            $reader = New-Object IO.StreamReader($archive.GetEntry('Arara-Host-Provenance.json').Open())
+            try { $proof = $reader.ReadToEnd() | ConvertFrom-Json } finally { $reader.Dispose() }
+            if ($proof.commit -ne $env:GITHUB_SHA) { throw 'APPX provenance differs from integration commit' }
+            $sha = [Security.Cryptography.SHA256]::Create()
+            try {
+              foreach ($file in $proof.files.PSObject.Properties) {
+                $entry = $archive.GetEntry($file.Name)
+                if (!$entry) { throw "Provenance file absent: $($file.Name)" }
+                $stream = $entry.Open()
+                try { $digest = [BitConverter]::ToString($sha.ComputeHash($stream)).Replace('-', '').ToLowerInvariant() }
+                finally { $stream.Dispose() }
+                if ($digest -ne $file.Value) { throw "APPX provenance hash mismatch: $($file.Name)" }
+              }
+            } finally { $sha.Dispose() }
           } finally { $archive.Dispose() }
           Write-Host 'PS2_SINGLE_APPX_VERIFIED: unsigned, hardware test still pending'
       - uses: actions/upload-artifact@v7

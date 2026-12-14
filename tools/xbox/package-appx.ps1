@@ -61,6 +61,8 @@ param(
     [string] $SpirvToDxil = "..\mesa-build\build-uwp\src\microsoft\spirv_to_dxil\spirv_to_dxil.dll",
     # Fail instead of warning when the shader path is missing: a renderer test without it draws nothing.
     [switch] $RequireShaders,
+    # Fail closed if the executable/branding provenance differs from this checkout.
+    [switch] $RequireHostProvenance,
     # Optional local diagnostic DXIL sidecars; never bundled by default.
     [string] $MaterialProbeShaders,
     [ValidateRange(6, 8)]
@@ -237,6 +239,10 @@ if (Test-Path $layout) { Remove-Item $layout -Recurse -Force }
 New-Item -ItemType Directory -Path $layout -Force | Out-Null
 
 Copy-Item $exe $layout
+if ($RequireHostProvenance) {
+    $proof = & (Join-Path $repo 'tools/xbox/host-build-provenance.ps1') -BuildDir $BuildDir -Verify -Executable $exe
+    Copy-Item -LiteralPath $proof -Destination $layout
+}
 Copy-Item (Join-Path $repo "dist\uwp\AppxManifest.xml") $layout
 Copy-Item (Join-Path $repo "dist\uwp\Assets") $layout -Recurse
 
