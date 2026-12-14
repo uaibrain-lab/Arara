@@ -5,6 +5,7 @@
 #include <chrono>
 #include <cstddef>
 #include <string>
+#include <utility>
 #include "jadyx/library/ps2_graphics_settings.h"
 
 namespace Jadyx {

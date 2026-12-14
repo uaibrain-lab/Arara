@@ -1357,11 +1357,21 @@ private:
         DrawBindingClose();
         Round(120, 196, 480, 360, 16, Palette::Row);
         const size_t action = editor.selected;
+        const auto* pad_editor=number?static_cast<const PadMapEditor*>(&editor):nullptr;
+        const bool guided=pad_editor&&pad_editor->guided;
+        const auto diagram_action=guided&&!pad_editor->blink&&!pad_editor->release_gate?SIZE_MAX:action;
+        if(pad_editor){
+            const bool pt=I18n::CurrentUiLanguage().tag.starts_with(L"pt");
+            const auto label=guided?std::to_wstring(std::min(pad_editor->guided_step+1,GuidedPadActions.size()))+L" / "+std::to_wstring(GuidedPadActions.size()):
+                std::wstring{pt?L"Menu  ·  Mapear todos":L"Menu  ·  Map all inputs"};
+            Round(GuidedPadButton.x,GuidedPadButton.y,GuidedPadButton.w,GuidedPadButton.h,8,Palette::RowActive);
+            Text(label,GuidedPadButton.x,GuidedPadButton.y,15,Palette::Text,GuidedPadButton.w,GuidedPadButton.h,true,false,true);
+        }
         constexpr unsigned BodyFill = 0x2a2d32, BodyEdge = 0x4d5157, PartFill = 0x3d4046;
         // Behind the body, so only their tops show: the triggers, then the bumpers over them.
         for (const size_t i : {size_t{8}, size_t{9}, size_t{6}, size_t{7}}) {
             const auto& shape = controller_shoulders[i - 6];
-            brush->SetColor(D2D1::ColorF(action == i ? Palette::Accent : i < 8 ? PartFill : BodyFill));
+            brush->SetColor(D2D1::ColorF(diagram_action == i ? Palette::Accent : i < 8 ? PartFill : BodyFill));
             target->FillGeometry(shape.Get(), brush.Get());
             brush->SetColor(D2D1::ColorF(BodyEdge)); target->DrawGeometry(shape.Get(), brush.Get(), 1.2f);
         }
@@ -1369,12 +1379,12 @@ private:
         brush->SetColor(D2D1::ColorF(BodyEdge)); target->DrawGeometry(controller_outline.Get(), brush.Get(), 1.5f);
         for (const size_t i : {size_t{8}, size_t{9}}) {
             const auto tile = KeyboardDiagramTile(i);
-            Text(i == 8 ? L"ZL" : L"ZR", tile.x, tile.y, 11, action == i ? Palette::OnAccent : Palette::TextHint,
+            Text(i == 8 ? L"ZL" : L"ZR", tile.x, tile.y, 11, diagram_action == i ? Palette::OnAccent : Palette::TextHint,
                  tile.w, tile.h, true, false, true);
         }
         for (const size_t i : {size_t{6}, size_t{7}}) {
             const auto tile = KeyboardDiagramTile(i);
-            Text(i == 6 ? L"L" : L"R", tile.x, tile.y, 12, action == i ? Palette::OnAccent : Palette::TextHint,
+            Text(i == 6 ? L"L" : L"R", tile.x, tile.y, 12, diagram_action == i ? Palette::OnAccent : Palette::TextHint,
                  tile.w, tile.h, true, false, true);
         }
         auto circle = [&](float x, float y, float radius, const wchar_t* label, bool active, float font, unsigned fill) {
@@ -1387,7 +1397,7 @@ private:
         // The diagram's tiles are its hit areas: each part is drawn on its own.
         auto button = [&](size_t i, const wchar_t* label, float font) {
             const auto tile = KeyboardDiagramTile(i);
-            circle(tile.x + tile.w / 2, tile.y + tile.h / 2, tile.w / 2, label, action == i, font, Palette::Row);
+            circle(tile.x + tile.w / 2, tile.y + tile.h / 2, tile.w / 2, label, diagram_action == i, font, Palette::Row);
         };
         auto stick = [&](size_t i, const wchar_t* label, bool active) {
             const auto tile = KeyboardDiagramTile(i);
@@ -1395,19 +1405,19 @@ private:
             circle(x, y, tile.w / 2, L"", active, 12, Palette::Row);
             circle(x, y, tile.w / 2 - 9, label, false, 12, PartFill);
         };
-        stick(4, L"L3", action == 4 || (action >= 20 && action < 24));
-        stick(5, L"R3", action == 5 || (action >= 24 && action < KeyboardActionCount));
+        stick(4, L"L3", diagram_action == 4 || (diagram_action >= 20 && diagram_action < 24));
+        stick(5, L"R3", diagram_action == 5 || (diagram_action >= 24 && diagram_action < KeyboardActionCount));
         button(0, L"A", 15); button(1, L"B", 15); button(2, L"X", 15); button(3, L"Y", 15);
         Round(291, 372, 20, 60, 4, Palette::Row); Round(271, 392, 60, 20, 4, Palette::Row);
         // Left, up, right, down: an arrowhead on each arm.
         static constexpr std::array<D2D1_POINT_2F, 4> Arms{{{-1, 0}, {0, -1}, {1, 0}, {0, 1}}};
         for (size_t i = 12; i <= 15; ++i) {
             const auto tile = KeyboardDiagramTile(i);
-            if (action == i) Round(tile.x, tile.y, tile.w, tile.h, 4, Palette::Accent);
+            if (diagram_action == i) Round(tile.x, tile.y, tile.w, tile.h, 4, Palette::Accent);
             const auto arm = Arms[i - 12];
             const float x = tile.x + tile.w / 2, y = tile.y + tile.h / 2;
             const auto tip = D2D1::Point2F(x + arm.x * 3, y + arm.y * 3);
-            brush->SetColor(D2D1::ColorF(action == i ? Palette::OnAccent : Palette::TextSecondary));
+            brush->SetColor(D2D1::ColorF(diagram_action == i ? Palette::OnAccent : Palette::TextSecondary));
             target->DrawLine(tip, D2D1::Point2F(x - arm.x + arm.y * 3, y - arm.y + arm.x * 3), brush.Get(), 1.4f);
             target->DrawLine(tip, D2D1::Point2F(x - arm.x - arm.y * 3, y - arm.y - arm.x * 3), brush.Get(), 1.4f);
         }
@@ -1415,13 +1425,13 @@ private:
         button(18, L"", 12);
         const auto home = KeyboardDiagramTile(18);
         const float home_x = home.x + 9, home_y = home.y + 9;
-        brush->SetColor(D2D1::ColorF(action == 18 ? Palette::OnAccent : Palette::TextHint));
+        brush->SetColor(D2D1::ColorF(diagram_action == 18 ? Palette::OnAccent : Palette::TextHint));
         target->DrawLine(D2D1::Point2F(home_x - 5, home_y), D2D1::Point2F(home_x, home_y - 4), brush.Get(), 1.4f);
         target->DrawLine(D2D1::Point2F(home_x, home_y - 4), D2D1::Point2F(home_x + 5, home_y), brush.Get(), 1.4f);
         target->DrawRectangle(D2D1::RectF(home_x - 3, home_y, home_x + 3, home_y + 5), brush.Get(), 1.2f);
         const auto capture = KeyboardDiagramTile(19);
-        Round(capture.x, capture.y, capture.w, capture.h, 3, action == 19 ? Palette::Accent : Palette::Row);
-        brush->SetColor(D2D1::ColorF(action == 19 ? Palette::OnAccent : Palette::TextSecondary));
+        Round(capture.x, capture.y, capture.w, capture.h, 3, diagram_action == 19 ? Palette::Accent : Palette::Row);
+        brush->SetColor(D2D1::ColorF(diagram_action == 19 ? Palette::OnAccent : Palette::TextSecondary));
         target->DrawEllipse(D2D1::Ellipse(D2D1::Point2F(capture.x + 8, capture.y + 8), 4, 4), brush.Get(), 1.2f);
         Round(120, 564, 480, 67, 12, editor.capturing ? Palette::Accent : Palette::RowActive);
         Text(Tr(T::SelectedBinding), 140, 574, 11, editor.capturing ? Palette::OnAccent : Palette::TextSecondary, 300, 19, true);
@@ -1472,7 +1482,11 @@ private:
         if (!editor.notice.empty()) Text(editor.notice, 984, 592, 13, Palette::Text, 176, 44, true, true);
         Round(120, 644, 1040, 1, 0, Palette::Graphite);
         if (editor.capturing) {
-            Text(Tr(waiting), 120, 654, 15, Palette::Text, 1040, 24, true);
+            const bool pt=I18n::CurrentUiLanguage().tag.starts_with(L"pt");
+            const auto hint=pad_editor&&(pad_editor->await_neutral||pad_editor->release_gate)?
+                std::wstring{pt?L"Solte os botões":L"Release the inputs"}:std::wstring{Tr(waiting)};
+            Text(hint,120,654,15,Palette::Text,700,24,true);
+            if(guided)Text(pt?L"Menu + View · Cancelar":L"Menu + View · Cancel",850,654,14,Palette::TextSecondary,300,24);
         } else if (prompt_family == PromptFamily::Keyboard) {
             Text(Tr(T::KeyboardHelp), 120, 654, 14, Palette::TextSecondary, 1040, 24);
         } else {

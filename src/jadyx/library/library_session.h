@@ -132,7 +132,7 @@ private:
 
     // library_session_input.cpp: keys, the pointer and the controller become `actions`.
     void SaveKeyboard();
-    void SavePadMap(bool reset);
+    bool SavePadMap(bool reset);
     /// Lists the controllers to map; with only one there is nothing to choose.
     void OpenPadPicker();
     void BuildPadPicker();
@@ -144,6 +144,8 @@ private:
     /// Saves a changed pad mapping, or stays on what it lacks.
     void CloseBindingEditor();
     void BeginCapture();
+    void BeginGuidedPadCapture();
+    void CancelPadCapture();
     void OnKeyDown(winrt::Windows::UI::Core::KeyEventArgs const& e);
     void OnPointerPressed(winrt::Windows::UI::Core::PointerEventArgs const& e);
     bool PressDialog(float x, float y);

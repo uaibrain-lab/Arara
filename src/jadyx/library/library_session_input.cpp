@@ -15,7 +15,7 @@ void LibrarySession::SaveKeyboard() {
     dirty = true;
 }
 
-void LibrarySession::SavePadMap(bool reset) {
+bool LibrarySession::SavePadMap(bool reset) {
     auto& editor = panel.pad_map;
     const bool saved = map_target &&
                        (reset ? ResetPadBindings(*map_target) && SavePadMenuShortcut(*map_target, std::nullopt)
@@ -33,6 +33,7 @@ void LibrarySession::SavePadMap(bool reset) {
     keyboard_notice_until = saved ? std::chrono::steady_clock::now() + std::chrono::seconds{3} :
                                    std::chrono::steady_clock::time_point::max();
     dirty = true;
+    return saved;
 }
 
 void LibrarySession::OpenPadPicker() {
@@ -98,6 +99,8 @@ void LibrarySession::OpenPadMap(const ControllerDevice& device, size_t number) {
     editor.selected = KeyboardPageActions(0).front();
     editor.notice.clear();
     editor.capturing = false;
+    editor.guided=editor.await_neutral=editor.release_gate=editor.advance=editor.cancelled=false;
+    editor.guided_step=0;
     editor.open = true;
     dirty = true;
 }
@@ -112,7 +115,7 @@ void LibrarySession::CloseBindingEditor() {
     dirty = true;
     if (!panel.pad_map.open) return panel.CloseBindingEditors();
     auto& editor = panel.pad_map;
-    editor.capturing = false;
+    if(editor.capturing){CancelPadCapture();return;}
     const std::optional<PadMenuShortcut> saved_shortcut =
         map_target && map_target->menu_shortcut ? std::optional{*map_target->menu_shortcut} : std::nullopt;
     // Without changes it just leaves, whatever a pad with few inputs can't complete.
@@ -122,7 +125,7 @@ void LibrarySession::CloseBindingEditor() {
             editor.selected = *missing;
             return RefuseBinding(editor, T::PadMapMissing, *missing);
         }
-        SavePadMap(false);
+        if(!SavePadMap(false))return;
         panel.notice = std::move(editor.notice);
         editor.notice.clear();
         controller_notice_until = std::chrono::steady_clock::now() + std::chrono::seconds{3};
@@ -169,16 +172,37 @@ void LibrarySession::BeginCapture() {
         if (!map_target) return;
         try {
             const auto current = ReadPadSnapshot(*map_target);
-            panel.pad_map.capture.Begin(current);
-            panel.pad_map.shortcut_capture.Begin(current);
+            auto& map=panel.pad_map;
+            map.rest=map.standard?PadSnapshot{}:current;
+            map.await_neutral=true;map.release_gate=map.advance=map.cancelled=false;
+            map.capture.Begin(current);
+            map.shortcut_capture.Begin(current);
         } catch (const winrt::hresult_error&) { return; }
     }
     editor->notice.clear();
     editor->capturing = true;
-    capture_until = std::chrono::steady_clock::now() + std::chrono::seconds{on_pad ? 6 : 4};
+    capture_until = std::chrono::steady_clock::now() + std::chrono::seconds{on_pad ? 30 : 4};
     dirty = true;
 }
 
+void LibrarySession::BeginGuidedPadCapture(){
+    auto& map=panel.pad_map;
+    if(!map.open||map.capturing||!map_target)return;
+    map.guided_original=map.bindings;
+    map.guided_step=0;map.guided=true;
+    // Clear only the draft's required sequence so swaps never collide with old assignments.
+    for(auto action:GuidedPadActions)map.bindings[action]={};
+    map.selected=GuidedPadActions.front();map.page=KeyboardPageFor(map.selected);
+    BeginCapture();
+    if(!map.capturing){map.bindings=map.guided_original;map.guided=false;}
+}
+void LibrarySession::CancelPadCapture(){
+    auto& map=panel.pad_map;
+    if(map.guided)map.bindings=map.guided_original;
+    map.guided=false;map.advance=false;map.await_neutral=false;
+    map.cancelled=true;map.release_gate=true;map.capturing=true;
+    actions=0;dirty=true;
+}
 void LibrarySession::OnKeyDown(KeyEventArgs const& e) {
     if (e.KeyStatus().WasKeyDown && e.VirtualKey() != VirtualKey::Up &&
         e.VirtualKey() != VirtualKey::Down && e.VirtualKey() != VirtualKey::Left &&
@@ -230,10 +254,11 @@ void LibrarySession::OnKeyDown(KeyEventArgs const& e) {
             }
         } else if (editor->capturing) {
             // Mapping a pad: ReadPad detects it, the keyboard can only cancel.
-            if (key == VirtualKey::Escape) { editor->capturing = false; dirty = true; }
+            if (key == VirtualKey::Escape) CancelPadCapture();
         } else if (key == VirtualKey::Escape) CloseBindingEditor();
         else if (key == VirtualKey::Tab) { TurnBindingPage(*editor, false); dirty = true; }
         else if (key == VirtualKey::Enter) BeginCapture();
+        else if (key == VirtualKey::F2 && editor==&panel.pad_map) BeginGuidedPadCapture();
         else if (key == VirtualKey::Delete) ClearBinding();
         else if (key == VirtualKey::Up || key == VirtualKey::Down ||
                  key == VirtualKey::Left || key == VirtualKey::Right) {
@@ -550,6 +575,7 @@ bool LibrarySession::PressKeyboardEditor(float x, float y) {
     if (Contains(BindingCloseButton, x, y)) {
         CloseBindingEditor();
     } else if (!editor.capturing) {
+        if(&editor==&panel.pad_map&&Contains(GuidedPadButton,x,y)){BeginGuidedPadCapture();return true;}
         bool on_tab = false;
         for (unsigned page = 0; page < editor.page_count; ++page) {
             if (!Contains(BindingTabFor(editor, page), x, y)) continue;
@@ -695,9 +721,7 @@ void LibrarySession::ExpireNotices(TimePoint now) {
     SYSTEMTIME clock{};
     GetLocalTime(&clock);
     if (clock.wMinute != shown_minute) { shown_minute = clock.wMinute; dirty = true; }
-    if ((panel.keyboard.capturing || panel.pad_map.capturing) && now >= capture_until) {
-        panel.keyboard.capturing = panel.pad_map.capturing = false; dirty = true;
-    }
+    if(panel.keyboard.capturing&&now>=capture_until){panel.keyboard.capturing=false;dirty=true;}
 }
 
 void LibrarySession::UpdateControllers(TimePoint now) {
@@ -760,6 +784,7 @@ void LibrarySession::WorkBindingEditor(BindingEditor& editor, unsigned direction
     if (hit(GamepadButtons::RightShoulder)) { TurnBindingPage(editor, false); dirty = true; }
     if (hit(GamepadButtons::X)) ClearBinding();
     if (hit(GamepadButtons::Y)) RestoreBindings();
+    if(&editor==&panel.pad_map&&hit(GamepadButtons::Menu)){BeginGuidedPadCapture();return;}
     if (hit(GamepadButtons::A)) BeginCapture();
 }
 
@@ -810,25 +835,53 @@ void LibrarySession::ReadMapTarget(TimePoint now) {
     if (!panel.pad_map.open || !map_target) return;
     auto& editor = panel.pad_map;
     try {
-        if (editor.capturing && editor.selected == MenuShortcutAction) {
-            if (const auto shortcut = editor.shortcut_capture.Update(ReadPadSnapshot(*map_target))) {
-                editor.capturing = false;
-                editor.menu_shortcut = *shortcut;
-                // Whatever is still held opens nothing in the editor until it is released.
-                previous = target_previous = static_cast<GamepadButtons>(0xFFFFFFFFu);
-                dirty = true;
+        if(editor.capturing){
+            const auto snapshot=ReadPadSnapshot(*map_target);
+            const auto physical=ReadMenuController(*map_target).gamepad.Buttons;
+            const auto cancel_combo=GamepadButtons::View|GamepadButtons::Menu;
+            if(!editor.cancelled&&((physical&cancel_combo)==cancel_combo||now>=capture_until))CancelPadCapture();
+            if(editor.guided){
+                const bool blink=(std::chrono::duration_cast<std::chrono::milliseconds>(now.time_since_epoch()).count()/350)%2==0;
+                if(blink!=editor.blink){editor.blink=blink;dirty=true;}
             }
-        } else if (editor.capturing) {
-            if (const auto source = editor.capture.Detect(ReadPadSnapshot(*map_target))) {
-                editor.capturing = false;
-                if (const auto owner = PadSourceOwner(editor.bindings, editor.selected, *source)) {
-                    RefuseBinding(editor, T::BindingInUse, *owner);
-                } else {
-                    AssignPadSource(editor.bindings, editor.selected, *source);
+            if(editor.release_gate){
+                if(!PadSnapshotReleased(snapshot,editor.rest))return;
+                editor.release_gate=false;
+                if(editor.guided&&editor.advance){
+                    editor.advance=false;
+                    ++editor.guided_step;
+                    if(editor.guided_step==GuidedPadActions.size()){
+                        editor.guided=false;editor.capturing=false;
+                        SavePadMap(false);
+                    }else{
+                        editor.selected=GuidedPadActions[editor.guided_step];
+                        editor.page=KeyboardPageFor(editor.selected);
+                        editor.capture.Begin(snapshot);
+                        capture_until=now+std::chrono::seconds(30);
+                    }
+                }else if(editor.guided&&!editor.cancelled){
+                    editor.capture.Begin(snapshot);
+                    capture_until=now+std::chrono::seconds(30);
+                }else{editor.capturing=false;editor.cancelled=false;}
+                dirty=true;return;
+            }
+            if(editor.await_neutral){
+                if(!PadSnapshotReleased(snapshot,editor.rest))return;
+                editor.await_neutral=false;editor.capture.Begin(snapshot);editor.shortcut_capture.Begin(snapshot);
+                dirty=true;return;
+            }
+            if(editor.selected==MenuShortcutAction){
+                if(const auto shortcut=editor.shortcut_capture.Update(snapshot)){
+                    editor.menu_shortcut=*shortcut;editor.release_gate=true;dirty=true;
                 }
-                // The input just pressed must not also work the editor: nothing until it is released.
-                previous = target_previous = static_cast<GamepadButtons>(0xFFFFFFFFu);
-                dirty = true;
+            }else if(const auto source=editor.capture.Detect(snapshot)){
+                if(const auto owner=PadSourceOwner(editor.bindings,editor.selected,*source)){
+                    RefuseBinding(editor,T::BindingInUse,*owner);editor.advance=false;
+                }else{
+                    AssignPadSource(editor.bindings,editor.selected,*source);
+                    editor.advance=editor.guided;
+                }
+                editor.release_gate=true;dirty=true;
             }
         } else if (!pad || pad->id != map_target->id) {
             // The primary pad works the editor below; the one in the player's hands does too.
@@ -858,8 +911,9 @@ void LibrarySession::ReadMapTarget(TimePoint now) {
             WorkBindingEditor(editor, directions, edges);
         }
     } catch (...) {
-        // The catalog will notice it left; until then it just doesn't answer.
-        editor.capturing = false;
+        // Never keep a partially recorded map after the target disconnects.
+        if(editor.guided)editor.bindings=editor.guided_original;
+        editor.guided=editor.release_gate=editor.await_neutral=editor.capturing=false;
         dirty = true;
     }
 }
