@@ -151,6 +151,94 @@ inline Ps2CardEditResult DeletePs2SaveFromFolder(const std::filesystem::path& ro
     fs::remove_all(quarantine,ec); // backup is already verified and retained
     return {{},name,Ps2FolderRevision(edited),freed};
 }
+// Import into the selected card, not a new library entry. Never overwrite a
+// stale card; stage the verified image and keep the previous image off-list.
+inline std::string ReplacePs2CardWithImportedSaves(const std::filesystem::path& root,
+        const std::filesystem::path& upload,std::string name,std::string_view revision,std::stop_token stop){
+    namespace fs=std::filesystem;
+    const bool folder=name.ends_with(".zip");
+    if(folder)name.resize(name.size()-4);
+    if(!SafePs2CardName(name)||revision.size()!=64||!Ps2ExportDirectory(root))return "file";
+    const auto target=root/fs::path(std::u8string(name.begin(),name.end()));
+    if(stop.stop_requested())return "interrupted";
+    std::error_code ec;
+    const auto length=fs::file_size(upload,ec);
+    if(ec||!length||length>72ull*1024*1024)return "file";
+    const auto payload=ReadWholeFile(upload);
+    if(!payload||payload->size()!=length)return "disk";
+    const auto stamp=std::chrono::system_clock::now().time_since_epoch().count();
+    const auto backups=root/L".arara-backups";
+    fs::create_directories(backups,ec);
+    if(ec||!Ps2ExportDirectory(backups))return "disk";
+    const auto backup=backups/(std::to_wstring(stamp)+L"-"+target.filename().wstring());
+    if(folder){
+        if(!Ps2FolderCard(target))return "file";
+        std::string original;
+        if(auto error=ExportPs2FolderBackup(target,original);!error.empty())return error;
+        if(Ps2FolderRevision(original)!=revision){
+            // Retry after a lost acknowledgement only if the complete snapshots match.
+            const auto a=Ps2FolderSnapshot::Parse(original),b=Ps2FolderSnapshot::Parse(*payload);
+            if(a&&b&&a->entries.size()==b->entries.size()&&std::all_of(a->entries.begin(),a->entries.end(),[&](const auto& entry){
+                const auto* other=b->Find(entry.path);
+                return other&&entry.directory==other->directory&&std::equal(entry.data.begin(),entry.data.end(),other->data.begin(),other->data.end());
+            }))return {};
+            return "ps2_card_changed";
+        }
+        const auto before=Ps2FolderSnapshot::Parse(original),after=Ps2FolderSnapshot::Parse(*payload);
+        if(!before||!after||after->Saves().size()<=before->Saves().size())return "ps2_save_format";
+        for(const auto& entry:before->entries){
+            const auto* other=after->Find(entry.path);
+            if(!other||entry.directory!=other->directory)return "ps2_save_format";
+            if(entry.path=="_pcsx2_superblock"&&entry.data.empty())continue;
+            if(!std::equal(entry.data.begin(),entry.data.end(),other->data.begin(),other->data.end()))return "ps2_save_format";
+        }
+        const auto stage=backups/(L".stage-"+std::to_wstring(stamp));
+        if(!fs::create_directory(stage,ec)||ec)return "disk";
+        struct Cleanup{fs::path p;~Cleanup(){std::error_code e;fs::remove_all(p,e);}} cleanup{stage};
+        if(auto error=ImportPs2FolderBackup(upload,stage,name+".zip",stop);!error.empty())return error;
+        const auto candidate=stage/L"memcards"/target.filename();
+        if(!Ps2FolderCard(candidate))return "disk";
+        std::string latest;
+        if(auto error=ExportPs2FolderBackup(target,latest);!error.empty())return error;
+        if(latest!=original)return "ps2_card_changed";
+        if(stop.stop_requested())return "interrupted";
+        if(!MoveFileFromAppW(target.c_str(),backup.c_str()))return "disk";
+        if(!MoveFileFromAppW(candidate.c_str(),target.c_str())){
+            MoveFileFromAppW(backup.c_str(),target.c_str());return "disk";
+        }
+        return {};
+    }
+    auto source=OpenPs2ExportCard(root,name);
+    std::vector<std::uint8_t> original;
+    if(!ReadPs2CardImage(source,original))return "busy";
+    if(original.size()!=payload->size())return "ps2_card_format";
+    std::vector<std::uint8_t> edited(payload->begin(),payload->end());
+    if(original==edited)return {};
+    if(Ps2CardRevision(original)!=revision)return "ps2_card_changed";
+    const auto after=Ps2SaveDelete::Inspect(edited);
+    if(!after.error.empty())return after.error;
+    const bool blank=std::all_of(original.begin(),original.end(),[](auto byte){return byte==255;});
+    if(!blank){
+        const auto before=Ps2SaveDelete::Inspect(original);
+        if(!before.error.empty())return before.error;
+        if(after.saves.size()<=before.saves.size())return "ps2_save_format";
+        for(const auto& save:before.records){
+            const auto it=std::find_if(after.records.begin(),after.records.end(),[&](const auto& record){return record.id==save.id&&record.bytes==save.bytes;});
+            if(it==after.records.end())return "ps2_save_format";
+        }
+    }else if(after.saves.empty())return "ps2_save_format";
+    if(stop.stop_requested())return "interrupted";
+    const auto tmp=backups/(L".edit-"+std::to_wstring(stamp)+L".tmp");
+    if(!WritePs2CardImageNew(backup,original))return "disk";
+    if(!WritePs2CardImageNew(tmp,edited))return "disk";
+    source.reset();
+    if(stop.stop_requested()){DeleteFileFromAppW(tmp.c_str());return "interrupted";}
+    if(!ReplaceFileFromAppW(target.c_str(),tmp.c_str(),nullptr,0,nullptr,nullptr)){
+        if(!fs::exists(target,ec)&&!ec)CopyFileFromAppW(backup.c_str(),target.c_str(),TRUE);
+        DeleteFileFromAppW(tmp.c_str());return "disk";
+    }
+    return {};
+}
 inline Ps2CardEditResult DeletePs2ManagedSave(const std::filesystem::path& root,
     std::string_view card_name,std::string_view save_id,std::string_view revision){
     if(!SafePs2CardName(card_name))return {"file"};

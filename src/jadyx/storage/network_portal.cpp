@@ -1296,7 +1296,13 @@ struct NetworkPortal::Impl {
                 begin=end+1;
             }
             std::string tag;
-            if (valid && tagged && IsPs2ImportTag(kind)) {
+            if (valid && tagged && kind=="ps2edit") {
+                tag=kind+":"+application;
+                auto card=name;
+                if(card.ends_with(".zip"))card.resize(card.size()-4);
+                if(!IsPs2CardEditTag(tag)||!SafePs2CardName(card)||destination=="developer"||
+                   !length||length>72ull*1024*1024)valid=false;
+            } else if (valid && tagged && IsPs2ImportTag(kind)) {
                 if (!application.empty() || destination == "developer" || length == 0 ||
                     length > Ps2ImportLimit(kind))
                     valid = false;
@@ -1612,6 +1618,8 @@ std::string NetworkPortal::FinalizeContent(const ContentValidator& validate) {
             if (developer) return "destination";
             const auto local = winrt::Windows::Storage::ApplicationData::Current().LocalFolder().Path();
             const auto root=std::filesystem::path{local.c_str()};
+            if(IsPs2CardEditTag(snapshot.tag))
+                return ReplacePs2CardWithImportedSaves(root/L"memcards",path,snapshot.name,std::string_view(snapshot.tag).substr(8),stop);
             const auto imported=ImportPs2File(path,root,snapshot.name,snapshot.tag,stop);
             if(!imported.empty())return imported;
             if(snapshot.tag=="ps2bios"&&!ActivateImportedPs2Bios(root,snapshot.name))return "bios_activation";

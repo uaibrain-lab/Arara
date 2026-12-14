@@ -509,7 +509,7 @@ function render(){
  $('ps2-cards-status').textContent=ps2.known?(pt?'Memory cards: ':es?'Tarjetas de memoria: ':'Memory cards: ')+ps2.cards:'';
  $('ps2-cards-list').disabled=!state.ps2_card_export||!!state.ps2_card_export_busy||running||contentRunning||systemRunning||!!state.system?.busy||!!state.transfer?.busy;
  $('ps2-import-kind').disabled=running||contentRunning||systemRunning||!!state.content?.busy;
- const ps2Transfer=state.content||{}, ps2Own=["ps2bios","ps2card","ps2hdd","ps2usb"].includes(ps2Transfer.tag);
+ const ps2Transfer=state.content||{}, ps2Own=(["ps2bios","ps2card","ps2hdd","ps2usb"].includes(ps2Transfer.tag)||ps2Transfer.tag?.startsWith("ps2edit:"));
  const ps2Available=!!session&&!!state.uploads&&!!state.ps2_card_export;
  $('cat-ps2').hidden=!ps2Available;
  
@@ -2179,7 +2179,7 @@ $('ps2-cards-list').addEventListener('click',async()=>{
         cancel.hidden=false;note.textContent=(pt?'Excluir deste cartão: ':es?'Eliminar de esta tarjeta: ':'Delete from this card: ')+record.title+(pt?'. Um backup será criado automaticamente.':es?'. Se creará una copia de seguridad.':'. A backup will be created automatically.');return;
        }
        resetDelete();cancel.hidden=true;const pending=state.content||{};
-       if(pending.id&&pending.phase!=='complete'&&pending.tag!=='ps2card'){note.textContent=libraryReason(Error('busy'));return;}
+       if(pending.id&&pending.phase!=='complete'&&!pending.tag?.startsWith('ps2edit:')){note.textContent=libraryReason(Error('busy'));return;}
        ps2ExportBusy=true;contentRunning=true;stopped=false;rates=[];remove.disabled=true;render();
        try{
         const raw=card.folder?new TextEncoder().encode(name):Uint8Array.from(name,c=>c.charCodeAt(0));
@@ -2197,7 +2197,7 @@ $('ps2-cards-list').addEventListener('click',async()=>{
      drop.className='drop';pick.textContent=pt?'Selecionar saves':es?'Seleccionar partidas':'Choose saves';formats.textContent='PSU, MAX, CBS, SPS, XPS';pickedName.className='picked';buttons.className='actions';
      input.addEventListener('change',()=>{const selected=Array.from(input.files);pickedName.textContent=selected.length===1?selected[0].name:selected.length?selected.length+(pt?' arquivos selecionados':es?' archivos seleccionados':' files selected'):'';add.disabled=!selected.length;});
      drop.append(input,pick,formats,pickedName);buttons.append(add);
-     hint.textContent=pt?'O cartão original será preservado.':es?'Se conservará la tarjeta original.':'The original card will be preserved.';
+     hint.textContent=pt?'Os saves serão adicionados a '+card.name+'. Um backup separado será criado.':es?'Las partidas se añadirán a '+card.name+'. Se creará una copia.':'Saves will be added to '+card.name+'. A separate backup will be created.';
      add.addEventListener('click',async()=>{
       const selected=Array.from(input.files),pending=state.content||{};
       if(!selected.length||ps2ExportBusy||running||contentRunning||systemRunning||state.system?.busy||state.transfer?.busy)return;
@@ -2210,17 +2210,20 @@ $('ps2-cards-list').addEventListener('click',async()=>{
         if(stopped)throw Error('paused');
         note.textContent=(pt?'Preparando saves':es?'Preparando partidas':'Preparing saves')+' '+(index+1)+'/'+total;
        },card.folder);
-       const safe=card.name.replace(/\.[^.]+$/,'').replace(/[^a-zA-Z0-9_-]/g,'_').slice(0,24);
-       const tag=result.names.length===1?result.names[0].replace(/[^a-zA-Z0-9_-]/g,'_').slice(0,24):result.names.length+'-saves';
-       // Include the complete resulting card, not only the imported save, in the identity.
-       const checksum=sha256(result.bytes).slice(0,16);
-       const cardName=safe+'-'+tag+'-'+checksum+'.ps2',filename=cardName+(card.folder?'.zip':'');
+       const filename=card.name+(card.folder?'.zip':'');
        const output=new File([result.bytes],filename,{lastModified:0,type:'application/octet-stream'});
-       const target={key:'content',base:'/api/v1/content/uploads',tag:'ps2card',metadata:{kind:'ps2card'},rate:'ps2-import-rate',eta:'ps2-import-eta'};
+       const target={key:'content',base:'/api/v1/content/uploads',tag:'ps2edit:'+current.revision,metadata:{kind:'ps2edit',application:current.revision,destination:'internal'},rate:'ps2-import-rate',eta:'ps2-import-eta'};
+       if(pending.id&&pending.phase!=='complete'&&(pending.name!==filename||pending.tag!==target.tag))throw Error('busy');
        $('ps2-import-kind').value='ps2card';
-       note.textContent=pt?'Enviando cartão…':es?'Enviando tarjeta…':'Uploading card…';
+       note.textContent=pt?'Atualizando cartão…':es?'Actualizando tarjeta…':'Updating card…';
        await sendFile(output,filename,target);
-       if(!stopped){note.textContent=(pt?'Cartão criado. Selecione no perfil do jogo: ':es?'Tarjeta creada. Selecciona en el perfil del juego: ':'Card created. Select it in the game profile: ')+cardName;input.value='';pickedName.textContent='';}
+       if(!stopped){
+        const updated=await ps2ReadCard(card);
+        if(result.names.some(name=>!updated.list().includes(name)))throw Error('ps2_card_fat');
+        panel.hidden=true;manage.setAttribute('aria-expanded','false');
+        note.textContent=(pt?'Saves adicionados a ':es?'Partidas añadidas a ':'Saves added to ')+card.name;
+        input.value='';pickedName.textContent='';
+       }
       }catch(error){note.textContent=ps2EditError(error);}
       finally{ps2ExportBusy=false;contentRunning=false;currentXHR=null;add.disabled=!input.files.length;try{await refresh();}catch{}render();}
      });
@@ -2246,7 +2249,7 @@ $('ps2-import-send').addEventListener('click',async()=>{
  catch(error){$('ps2-import-note').textContent=error.message==='bios_activation'?(pt?'BIOS recebida, mas a ativação não foi confirmada.':es?'BIOS recibida; activación no confirmada.':'BIOS received, but activation was not confirmed.'):libraryReason(error);}
  finally{contentRunning=false;currentXHR=null;$('ps2-import-rate').textContent='';$('ps2-import-eta').textContent='';try{await refresh();}catch{}render();}
 });
-for(const action of ['pause','discard'])$('ps2-import-'+action).addEventListener('click',()=>{const s=state.content||{};if(Object.hasOwn(ps2Accept,s.tag))control(action,ps2Target(s.tag));});
+for(const action of ['pause','discard'])$('ps2-import-'+action).addEventListener('click',()=>{const s=state.content||{};if(Object.hasOwn(ps2Accept,s.tag)||s.tag?.startsWith('ps2edit:'))control(action,{...ps2Target('ps2card'),tag:s.tag});});
 const systemWords=pt?{
  keysTitle:'Importar chaves',firmware:'Importar firmware',keysHelp:'ZIP ou prod.keys / title.keys. Máximo de 4 MiB por arquivo de chaves.',
  firmwareHelp:'ZIP ou arquivos NCA extraídos. A versão será verificada antes de instalar.',folder:'Ou escolha uma pasta extraída',send:'Enviar e revisar',confirm:'Confirmar instalação',cancel:'Cancelar e apagar importação',accept:'Entendo e aceito os avisos.',
