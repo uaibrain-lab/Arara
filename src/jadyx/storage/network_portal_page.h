@@ -180,6 +180,7 @@ a.pill#nx-open{color:var(--canvas);background:var(--text);border-color:transpare
 .ps2-card-capacity{display:block;width:100%;height:6px;margin:10px 0 16px;border:0;border-radius:999px;overflow:hidden;background:var(--graphite);accent-color:var(--cyan)}
 .ps2-card-capacity::-webkit-progress-bar{background:var(--graphite)}.ps2-card-capacity::-webkit-progress-value{background:var(--cyan);border-radius:999px}.ps2-card-capacity::-moz-progress-bar{background:var(--cyan)}
 .ps2-card-manager .ps2-save-detail .actions{margin-top:12px}
+.ps2-save-review{white-space:pre-wrap;overflow-wrap:anywhere;border:1px solid var(--line);border-radius:12px;padding:12px;margin-top:12px}
 .ps2-card-manager .ps2-save-detail .actions button{height:44px}
 #ps2-card-note:not(:empty){margin-top:12px;overflow-wrap:anywhere}
 @media(max-width:600px){.ps2-card-manager>.items>li>span{flex-basis:100%}.ps2-card-manager .row-actions{width:100%;flex-wrap:wrap}.ps2-card-manager .row-actions button{flex:1}}
@@ -299,7 +300,7 @@ a.pill#nx-open{color:var(--canvas);background:var(--text);border-color:transpare
 <section class="card" id="ps2-import" hidden><div class="head"><h2 id="ps2-import-title">PlayStation 2</h2><p id="ps2-import-hint">BIOS and memory cards</p></div>
 <div class="panel ps2-status"><p id="ps2-bios-status" role="status"></p><p id="ps2-cards-status" role="status"></p></div><div class="field"><label for="ps2-import-kind" id="ps2-kind-label">Type</label><select id="ps2-import-kind"><option value="ps2bios">BIOS</option><option value="ps2card">Memory card</option><option value="ps2hdd">HDD image (.raw)</option><option value="ps2usb">USB image</option></select></div>
 <label class="drop"><input id="ps2-import-file" type="file" accept=".bin,.rom"><strong id="ps2-import-pick">Choose file</strong><span class="picked" id="ps2-picked"></span></label><div class="actions"><button class="primary" id="ps2-import-send">Import</button><button id="ps2-import-pause">Pause</button><button class="danger" id="ps2-import-discard">Discard partial</button></div><p id="ps2-import-note" role="status" aria-live="polite"></p><p id="ps2-import-rate"></p><p id="ps2-import-eta"></p>
-<div class="panel"><h3 id="ps2-step-one">Memory cards</h3><div class="actions"><button id="ps2-cards-list">Manage memory cards</button></div><div id="ps2-card-export" class="ps2-card-manager" hidden><ul id="ps2-card-items" class="items"></ul><p id="ps2-card-note" role="status" aria-live="polite"></p></div></div></section>
+<div class="panel"><h3 id="ps2-step-one">Memory cards</h3><div class="actions"><button id="ps2-wizard-import" class="primary" type="button">Import saves</button><button id="ps2-wizard-export" type="button">Export saves</button><button id="ps2-cards-list" type="button">Manage memory cards</button></div><div id="ps2-card-export" class="ps2-card-manager" hidden><p id="ps2-wizard-step" role="status"></p><ul id="ps2-card-items" class="items"></ul><p id="ps2-card-note" role="status" aria-live="polite"></p></div></div></section>
 <section class="card" id="log-export" hidden>
 <h2 id="logs-title"></h2><p id="logs-help"></p>
 <div class="actions"><button id="logs-download" class="primary"></button><button id="logs-cancel" hidden></button>
@@ -508,7 +509,7 @@ function render(){
  const ps2=state.ps2_setup||{};
  $('ps2-bios-status').textContent=ps2.known?(ps2.active_bios?(pt?'BIOS ativa: ':es?'BIOS activa: ':'Active BIOS: ')+ps2.active_bios:(pt?'Nenhuma BIOS ativa':es?'Ninguna BIOS activa':'No active BIOS')):'';
  $('ps2-cards-status').textContent=ps2.known?(pt?'Memory cards: ':es?'Tarjetas de memoria: ':'Memory cards: ')+ps2.cards:'';
- $('ps2-cards-list').disabled=!state.ps2_card_export||!!state.ps2_card_export_busy||running||contentRunning||systemRunning||!!state.system?.busy||!!state.transfer?.busy;
+ $('ps2-wizard-import').disabled=$('ps2-wizard-export').disabled=$('ps2-cards-list').disabled=!state.ps2_card_export||!!state.ps2_card_export_busy||running||contentRunning||systemRunning||!!state.system?.busy||!!state.transfer?.busy||ps2ExportBusy;
  $('ps2-import-kind').disabled=running||contentRunning||systemRunning||!!state.content?.busy;
  const ps2Transfer=state.content||{}, ps2Own=(["ps2bios","ps2card","ps2hdd","ps2usb"].includes(ps2Transfer.tag)||ps2Transfer.tag?.startsWith("ps2edit:"));
  const ps2Available=!!session&&!!state.uploads&&!!state.ps2_card_export;
@@ -1325,6 +1326,7 @@ $('game-back').addEventListener('click',()=>{gameId='';armed='';render();});
 $('ps2-game-cards').addEventListener('click',()=>{
   if($('cat-ps2').hidden||games.find(g=>g.id===gameId)?.platform!=='ps2')return;
   systemPane='ps2';choose(tabs,'tab-system');render();
+  void openPs2Cards('manage');
 });
 $('kind-update').addEventListener('click',()=>chooseKind('update'));$('kind-dlc').addEventListener('click',()=>chooseKind('dlc'));
 $('kind-save').addEventListener('click',()=>chooseKind('save'));
@@ -2135,11 +2137,14 @@ function ps2SaveDownload(data,filename){
  link.href=url;link.download=filename;document.body.appendChild(link);link.click();link.remove();
  setTimeout(()=>URL.revokeObjectURL(url),60000);
 }
-$('ps2-cards-list').addEventListener('click',async()=>{
- if(ps2ExportBusy||contentRunning||running||systemRunning)return;
- const panel=$('ps2-card-export'),list=$('ps2-card-items'),note=$('ps2-card-note');
- if(!panel.hidden){panel.hidden=true;return;}
- panel.hidden=false;list.replaceChildren();note.textContent='';
+const ps2WizardWords=pt?{import:'Importar saves',export:'Exportar saves',manage:'Gerenciar memory cards',card:'1. Escolha o memory card',pick:'2. Escolha os arquivos de save',review:'3. Revise e confirme',select:'Selecionar cartão',chooseSave:'2. Escolha o save ou exporte o cartão inteiro',prepare:'Revisar importação',confirm:'Confirmar importação',cancel:'Voltar',ready:'Saves a adicionar',backup:'O cartão selecionado receberá os saves. Um backup será criado antes de gravar.'}:es?{import:'Importar partidas',export:'Exportar partidas',manage:'Gestionar tarjetas',card:'1. Elige la tarjeta',pick:'2. Elige los archivos',review:'3. Revisa y confirma',select:'Elegir tarjeta',chooseSave:'2. Elige la partida o exporta toda la tarjeta',prepare:'Revisar importación',confirm:'Confirmar importación',cancel:'Volver',ready:'Partidas a añadir',backup:'Las partidas se añadirán a la tarjeta seleccionada. Se creará una copia antes de guardar.'}:{import:'Import saves',export:'Export saves',manage:'Manage memory cards',card:'1. Choose the memory card',pick:'2. Choose save files',review:'3. Review and confirm',select:'Select card',chooseSave:'2. Choose a save or export the entire card',prepare:'Review import',confirm:'Confirm import',cancel:'Back',ready:'Saves to add',backup:'Saves will be added to the selected card. A backup will be created before writing.'};
+let ps2CardMode='manage';
+async function openPs2Cards(mode,toggle=false){
+ if(ps2ExportBusy||contentRunning||running||systemRunning||!state.ps2_card_export)return;
+ const panel=$('ps2-card-export'),list=$('ps2-card-items'),note=$('ps2-card-note'),step=$('ps2-wizard-step');
+ if(toggle&&!panel.hidden&&mode===ps2CardMode){panel.hidden=true;list.replaceChildren();return;}
+ ps2CardMode=mode;panel.hidden=false;list.replaceChildren();note.textContent='';step.textContent=mode==='manage'?'':ps2WizardWords.card;
+ ps2ExportBusy=true;
  try{
   const data=await(await api('/api/v1/ps2/cards')).json();
   if(!data.cards.length){note.textContent=pt?'Nenhum memory card disponível.':es?'No hay tarjetas disponibles.':'No memory cards available.';return;}
@@ -2164,18 +2169,18 @@ $('ps2-cards-list').addEventListener('click',async()=>{
     finally{ps2ExportBusy=false;button.disabled=false;}
    });
    const manage=document.createElement('button'),panel=document.createElement('div');
-   manage.textContent=pt?'Gerenciar saves':es?'Gestionar partidas':'Manage saves';manage.setAttribute('aria-expanded','false');panel.className='ps2-save-detail';panel.hidden=true;
+   manage.textContent=mode==='manage'?(pt?'Gerenciar saves':es?'Gestionar partidas':'Manage saves'):ps2WizardWords.select;manage.setAttribute('aria-expanded','false');panel.className='ps2-save-detail';panel.hidden=true;
    manage.addEventListener('click',async()=>{
     if(ps2ExportBusy||contentRunning)return;
-    if(!panel.hidden){panel.hidden=true;manage.setAttribute('aria-expanded','false');return;}
+    if(!panel.hidden){panel.hidden=true;panel.replaceChildren();manage.setAttribute('aria-expanded','false');return;}
     // Keep only one expanded card, just like the rest of the portal's detail views.
-    for(const detail of list.querySelectorAll('.ps2-save-detail'))detail.hidden=true;
+    for(const detail of list.querySelectorAll('.ps2-save-detail')){detail.hidden=true;detail.replaceChildren();}
     for(const control of list.querySelectorAll('[aria-expanded]'))control.setAttribute('aria-expanded','false');
     ps2ExportBusy=true;manage.disabled=true;note.textContent='';
     try{
      const editor=await ps2ReadCard(card);panel.replaceChildren();panel.hidden=false;manage.setAttribute('aria-expanded','true');
      const records=editor.details(),heading=document.createElement('h3'),saves=document.createElement('ul'),capacity=document.createElement('p'),meter=document.createElement('progress');
-     heading.textContent=pt?'Saves ('+records.length+')':es?'Partidas ('+records.length+')':'Saves ('+records.length+')';
+     heading.textContent=(mode==='import'?ps2WizardWords.pick:mode==='export'?ps2WizardWords.chooseSave:(pt?'Saves':es?'Partidas':'Saves'))+' · '+card.name+' ('+records.length+')';
      const space=editor.space();panel.append(heading);
      if(space){capacity.textContent=size(space.free)+(pt?' livres de ':es?' libres de ':' free of ')+size(space.total);meter.max=space.total;meter.value=space.total-space.free;meter.setAttribute('aria-label',capacity.textContent);meter.className='ps2-card-capacity';panel.append(capacity,meter);}
      saves.className='items';panel.append(saves);
@@ -2218,29 +2223,39 @@ $('ps2-cards-list').addEventListener('click',async()=>{
        }catch(error){note.textContent=ps2EditError(error);}
        finally{ps2ExportBusy=false;contentRunning=false;currentXHR=null;remove.disabled=false;try{await refresh();}catch{}render();}
       });
-      cancel.className='ps2-delete-cancel';saveActions.append(exportSave,remove,cancel);row.append(title,saveActions);saves.append(row);
+      cancel.className='ps2-delete-cancel';if(mode==='manage')saveActions.append(exportSave,remove,cancel);else if(mode==='export')saveActions.append(exportSave);row.append(title,saveActions);saves.append(row);
      }
      const input=document.createElement('input'),add=document.createElement('button'),hint=document.createElement('p'),drop=document.createElement('label'),pick=document.createElement('strong'),formats=document.createElement('span'),pickedName=document.createElement('span'),buttons=document.createElement('div');
-     input.type='file';input.multiple=true;input.accept='.psu,.sps,.xps,.max,.cbs,.zip';add.textContent=pt?'Importar saves':es?'Importar partidas':'Import saves';add.className='primary';add.disabled=true;
+     input.type='file';input.multiple=true;input.accept='.psu,.sps,.xps,.max,.cbs,.zip';add.textContent=ps2WizardWords.prepare;add.className='primary';add.disabled=true;
+     let prepared=null;const review=document.createElement('p'),back=document.createElement('button');review.className='ps2-save-review';review.setAttribute('aria-live','polite');review.hidden=true;back.textContent=ps2WizardWords.cancel;back.hidden=true;
+     const resetReview=()=>{prepared=null;review.hidden=true;back.hidden=true;input.disabled=false;add.textContent=ps2WizardWords.prepare;add.disabled=!input.files.length;};
+     back.addEventListener('click',()=>{if(!ps2ExportBusy)resetReview();});
      drop.className='drop';pick.textContent=pt?'Selecionar saves':es?'Seleccionar partidas':'Choose saves';formats.textContent='PSU, MAX, CBS, SPS, XPS';pickedName.className='picked';buttons.className='actions';
-     input.addEventListener('change',()=>{const selected=Array.from(input.files);pickedName.textContent=selected.length===1?selected[0].name:selected.length?selected.length+(pt?' arquivos selecionados':es?' archivos seleccionados':' files selected'):'';add.disabled=!selected.length;});
-     drop.append(input,pick,formats,pickedName);buttons.append(add);
+     input.addEventListener('change',()=>{resetReview();const selected=Array.from(input.files);pickedName.textContent=selected.length===1?selected[0].name:selected.length?selected.length+(pt?' arquivos selecionados':es?' archivos seleccionados':' files selected'):'';add.disabled=!selected.length;});
+     drop.append(input,pick,formats,pickedName);buttons.append(back,add);
      hint.textContent=pt?'Os saves serão adicionados a '+card.name+'. Um backup separado será criado.':es?'Las partidas se añadirán a '+card.name+'. Se creará una copia.':'Saves will be added to '+card.name+'. A separate backup will be created.';
      add.addEventListener('click',async()=>{
       const selected=Array.from(input.files),pending=state.content||{};
       if(!selected.length||ps2ExportBusy||running||contentRunning||systemRunning||state.system?.busy||state.transfer?.busy)return;
-      if(pending.id&&pending.phase!=='complete'&&pending.tag!=='ps2card'){note.textContent=libraryReason(Error('busy'));return;}
+      if(pending.id&&pending.phase!=='complete'&&!pending.tag?.startsWith('ps2edit:')){note.textContent=libraryReason(Error('busy'));return;}
       if(selected.length>16||selected.reduce((n,f)=>n+f.size,0)>72*1024*1024){note.textContent=pt?'Selecione até 16 saves, com no máximo 72 MiB no total.':es?'Selecciona hasta 16 partidas, con un máximo de 72 MiB en total.':'Select up to 16 saves, no more than 72 MiB in total.';return;}
       ps2ExportBusy=true;contentRunning=true;stopped=false;rates=[];add.disabled=true;note.textContent='';render();
       try{
-       const current=await ps2ReadCard(card);
-       const result=await ps2ImportBatch(current,selected,(index,total)=>{
+       if(!prepared){
+        const current=await ps2ReadCard(card);
+        const result=await ps2ImportBatch(current,selected,(index,total)=>{
+         if(stopped)throw Error('paused');
+         note.textContent=(pt?'Preparando saves':es?'Preparando partidas':'Preparing saves')+' '+(index+1)+'/'+total;
+        },card.folder);
         if(stopped)throw Error('paused');
-        note.textContent=(pt?'Preparando saves':es?'Preparando partidas':'Preparing saves')+' '+(index+1)+'/'+total;
-       },card.folder);
+        prepared={result,revision:current.revision};
+        review.textContent=ps2WizardWords.review+' · '+card.name+'\n'+ps2WizardWords.ready+': '+result.names.join(', ')+'\n'+ps2WizardWords.backup;
+        review.hidden=false;back.hidden=false;input.disabled=true;add.textContent=ps2WizardWords.confirm;note.textContent='';return;
+       }
+       const {result,revision}=prepared;
        const filename=card.name+(card.folder?'.zip':'');
        const output=new File([result.bytes],filename,{lastModified:0,type:'application/octet-stream'});
-       const target={key:'content',base:'/api/v1/content/uploads',tag:'ps2edit:'+current.revision,metadata:{kind:'ps2edit',application:current.revision,destination:'internal'},rate:'ps2-import-rate',eta:'ps2-import-eta'};
+       const target={key:'content',base:'/api/v1/content/uploads',tag:'ps2edit:'+revision,metadata:{kind:'ps2edit',application:revision,destination:'internal'},rate:'ps2-import-rate',eta:'ps2-import-eta'};
        if(pending.id&&pending.phase!=='complete'&&(pending.name!==filename||pending.tag!==target.tag))throw Error('busy');
        $('ps2-import-kind').value='ps2card';
        note.textContent=pt?'Atualizando cartão…':es?'Actualizando tarjeta…':'Updating card…';
@@ -2250,19 +2265,27 @@ $('ps2-cards-list').addEventListener('click',async()=>{
         if(result.names.some(name=>!updated.list().includes(name)))throw Error('ps2_card_fat');
         panel.hidden=true;manage.setAttribute('aria-expanded','false');
         note.textContent=(pt?'Saves adicionados a ':es?'Partidas añadidas a ':'Saves added to ')+card.name;
-        input.value='';pickedName.textContent='';
+        input.value='';pickedName.textContent='';resetReview();
        }
-      }catch(error){note.textContent=ps2EditError(error);}
+      }catch(error){resetReview();note.textContent=ps2EditError(error);}
       finally{ps2ExportBusy=false;contentRunning=false;currentXHR=null;add.disabled=!input.files.length;try{await refresh();}catch{}render();}
      });
-     panel.append(drop,buttons,hint);
+     if(mode!=='export')panel.append(drop,review,buttons,hint);
     }catch(error){panel.hidden=true;manage.setAttribute('aria-expanded','false');note.textContent=ps2EditError(error);}
     finally{ps2ExportBusy=false;manage.disabled=false;}
    });
-   if(card.folder||card.bytes!==131072)actions.append(button,manage);else actions.append(button);item.append(label,actions,panel);list.append(item);
+   if(mode!=='import')actions.append(button);
+   if(card.folder||card.bytes!==131072)actions.append(manage);
+   else if(mode==='import')continue;
+   item.append(label,actions,panel);list.append(item);
   }
+  if(!list.children.length)note.textContent=pt?'Nenhum cartão PS2 compatível.':es?'No hay tarjetas PS2 compatibles.':'No compatible PS2 cards.';
  }catch(error){note.textContent=libraryReason(error);}
-});
+ finally{ps2ExportBusy=false;render();}
+}
+for(const [id,mode] of [['ps2-wizard-import','import'],['ps2-wizard-export','export'],['ps2-cards-list','manage']]){
+ $(id).textContent=ps2WizardWords[mode];$(id).addEventListener('click',()=>openPs2Cards(mode,true));
+}
 $('ps2-step-one').textContent=pt?'Memory cards':es?'Tarjetas de memoria':'Memory cards';
 $('ps2-cards-list').textContent=pt?'Gerenciar memory cards':es?'Gestionar tarjetas':'Manage memory cards';
 const ps2Accept={ps2bios:'.bin,.rom',ps2card:'.ps2,.mcr,.mcd,.mc2,.bin,.zip',ps2hdd:'.raw',ps2usb:'.raw,.img,.bin'};

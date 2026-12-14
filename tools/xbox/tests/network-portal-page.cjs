@@ -479,6 +479,7 @@ async function navigationScenario(language){
   assert.equal(page('ps2-game-tools').hidden,false);
   assert.equal(page('game-remove').hidden,true);
   click(page('ps2-game-cards'));assert.equal(page('view-system').hidden,false);assert.equal(page('ps2-import').hidden,false);
+  await delay();assert.equal(page('ps2-card-export').hidden,false,'game shortcut opens save assistant');
   click(page('tab-games'));click(page('tab-games'));await delay();
  }
  click(page('games').children[0]);await delay();assert.equal(page('switch-game-tools').hidden,false);assert.equal(page('ps2-game-tools').hidden,true);
