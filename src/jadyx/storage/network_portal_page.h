@@ -176,6 +176,13 @@ a.pill#nx-open{color:var(--canvas);background:var(--text);border-color:transpare
 .ps2-card-manager .ps2-save-detail{flex:1 0 100%;min-width:0;border-top:1px solid var(--line);padding-top:16px;margin-top:2px}
 .ps2-card-manager .ps2-save-detail .items{margin:12px 0 16px}
 .ps2-card-manager .ps2-save-detail .items li{background:var(--surface)}
+.ps2-card-manager .ps2-save-detail .ps2-save-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,180px),1fr));gap:10px}
+.ps2-card-manager .ps2-save-grid>li{min-width:0;display:flex;flex-direction:column;align-items:stretch;gap:10px;padding:12px;border:1px solid var(--line);border-radius:12px}
+.ps2-save-grid .ps2-save-label{display:flex;flex-direction:column;align-items:center;text-align:center;gap:6px;min-width:0;overflow-wrap:anywhere}
+.ps2-save-preview{display:grid;place-items:center;width:96px;height:96px;border-radius:12px;background:var(--canvas);color:var(--muted);font-weight:700;flex:none}
+.ps2-save-preview canvas{width:96px;height:96px}
+.ps2-save-grid .row-actions{width:100%;flex-wrap:wrap;justify-content:center}
+.ps2-save-grid .row-actions button{flex:1;min-width:0}
 .ps2-card-manager .ps2-save-detail .drop{padding:24px 16px}
 .ps2-card-capacity{display:block;width:100%;height:6px;margin:10px 0 16px;border:0;border-radius:999px;overflow:hidden;background:var(--graphite);accent-color:var(--cyan)}
 .ps2-card-capacity::-webkit-progress-bar{background:var(--graphite)}.ps2-card-capacity::-webkit-progress-value{background:var(--cyan);border-radius:999px}.ps2-card-capacity::-moz-progress-bar{background:var(--cyan)}
@@ -1482,6 +1489,78 @@ function ps2PrepareBlankCard(input){
  bytes.fill(255,good2*16*stride,(good2+1)*16*stride);
  return bytes;
 }
+// Same bounded static mesh/texture preview as the native PS2 save browser.
+// Decode only the save's declared display icon; unsupported models are optional.
+function ps2IconFilename(sys){
+ if(sys.length<324||String.fromCharCode(...sys.subarray(0,4))!=='PS2D')return '';
+ const raw=sys.subarray(260,324),end=raw.indexOf(0);
+ if(end<=0)return '';
+ const name=String.fromCharCode(...raw.subarray(0,end));
+ return /^[\x20-\x7e]+$/.test(name)&&!/[\\/:<>"|?*]/.test(name)&&name!=='.'&&name!=='..'?name:'';
+}
+function ps2RenderSaveIcon(data){
+ const S=96;
+ if(!data||data.length<40||data.length>2*1024*1024)return null;
+ const v=new DataView(data.buffer,data.byteOffset,data.byteLength),u16=p=>v.getUint16(p,true),u32=p=>v.getUint32(p,true),fixed=p=>v.getInt16(p,true)/4096;
+ const shapes=u32(4),type=u32(8),count=u32(16);
+ if(u32(0)!==0x10000||!shapes||shapes>32||!count||count>12000||count%3)return null;
+ const stride=8*shapes+16,animation=20+count*stride;
+ if(animation+20>data.length)return null;
+ let p=animation+20;const frames=u32(animation+16);
+ if(frames>256)return null;
+ for(let i=0;i<frames;i++){
+  if(p+8>data.length)return null;
+  const shape=u32(p),keys=u32(p+4);p+=8;
+  if(shape>=shapes||keys>(data.length-p)/8)return null;p+=keys*8;
+ }
+ const texture=new Uint32Array(16384),color=c=>(0xff000000|(Math.floor((c&31)*255/31)<<16)|(Math.floor(((c>>5)&31)*255/31)<<8)|Math.floor(((c>>10)&31)*255/31))>>>0;
+ if(!(type&4))texture.fill(0xffffffff);
+ else if(type&8){
+  if(p+4>data.length)return null;
+  const bytes=u32(p);p+=4;if(!bytes||bytes%2||bytes>data.length-p)return null;
+  const end=p+bytes;let out=0;
+  while(p<end&&out<texture.length){
+   if(p+2>end)return null;const token=u16(p);p+=2;
+   const run=token>=0xff00?65536-token:token;
+   if(!run||run>texture.length-out)return null;
+   if(token>=0xff00){if(run>(end-p)/2)return null;for(let i=0;i<run;i++){texture[out++]=color(u16(p));p+=2;}}
+   else{if(p+2>end)return null;texture.fill(color(u16(p)),out,out+run);p+=2;out+=run;}
+  }
+  if(out!==texture.length||p!==end)return null;
+ }else{if(data.length-p<32768)return null;for(let i=0;i<texture.length;i++)texture[i]=color(u16(p+i*2));}
+ const clamp=(n,a,b)=>Math.max(a,Math.min(b,n)),vertices=[];
+ let minx=Infinity,miny=Infinity,maxx=-Infinity,maxy=-Infinity;
+ for(let i=0;i<count;i++){
+  const a=20+i*stride,n=a+8*shapes;let rx=0,ry=0,depth=0;
+  for(let shape=0;shape<shapes;shape++){
+   const at=a+shape*8,x=fixed(at),y=fixed(at+2),z=fixed(at+4);
+   const px=x*.8660254+z*.5,pz=-x*.5+z*.8660254,py=y*.9659258-pz*.258819,pd=y*.258819+pz*.9659258;
+   minx=Math.min(minx,px);maxx=Math.max(maxx,px);miny=Math.min(miny,py);maxy=Math.max(maxy,py);
+   if(!shape){rx=px;ry=py;depth=pd;}
+  }
+  vertices.push({x:rx,y:ry,z:depth,u:fixed(n+8),v:fixed(n+10),light:clamp(.75+.25*(fixed(n)*.25-fixed(n+2)*.5+fixed(n+4)*.7),.45,1)});
+ }
+ const extent=Math.max(maxx-minx,maxy-miny);if(extent<.0001)return null;
+ const scale=(S-12)/extent;for(const a of vertices){a.x=(a.x-(minx+maxx)/2)*scale+S/2;a.y=(a.y-(miny+maxy)/2)*scale+S/2;}
+ const pixels=new Uint8ClampedArray(S*S*4),depth=new Float32Array(S*S);depth.fill(-1e9);
+ const edge=(a,b,x,y)=>(x-a.x)*(b.y-a.y)-(y-a.y)*(b.x-a.x);
+ let budget=3000000,drawn=false;
+ for(let i=0;i<count;i+=3){
+  const a=vertices[i],b=vertices[i+1],c=vertices[i+2],area=edge(a,b,c.x,c.y);if(Math.abs(area)<.001)continue;
+  const x0=clamp(Math.floor(Math.min(a.x,b.x,c.x)),0,S-1),x1=clamp(Math.ceil(Math.max(a.x,b.x,c.x)),0,S-1);
+  const y0=clamp(Math.floor(Math.min(a.y,b.y,c.y)),0,S-1),y1=clamp(Math.ceil(Math.max(a.y,b.y,c.y)),0,S-1);
+  budget-=(x1-x0+1)*(y1-y0+1);if(budget<0)return null;
+  for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++){
+   const wa=edge(b,c,x+.5,y+.5)/area,wb=edge(c,a,x+.5,y+.5)/area,wc=1-wa-wb;
+   if(wa<0||wb<0||wc<0)continue;
+   const z=wa*a.z+wb*b.z+wc*c.z,j=y*S+x;if(z<=depth[j])continue;
+   const u=clamp(Math.trunc((wa*a.u+wb*b.u+wc*c.u)*127),0,127),w=clamp(Math.trunc((wa*a.v+wb*b.v+wc*c.v)*127),0,127);
+   const color=texture[w*128+u],light=wa*a.light+wb*b.light+wc*c.light,at=j*4;
+   pixels[at]=Math.floor(((color>>16)&255)*light);pixels[at+1]=Math.floor(((color>>8)&255)*light);pixels[at+2]=Math.floor((color&255)*light);pixels[at+3]=255;depth[j]=z;drawn=true;
+  }
+ }
+ return drawn?pixels:null;
+}
 function ps2CardEditor(input) {
  const fail=code=>{throw Error(code);};
  const bytes=ps2PrepareBlankCard(input).slice(), view=b=>new DataView(b.buffer,b.byteOffset,b.byteLength);
@@ -1594,12 +1673,12 @@ function ps2CardEditor(input) {
   let available=0;for(let i=1;i<usable;i++)if(get(i)===free&&!owners.has(i))available++;
   return {free:available*1024,total:usable*1024};
  }
- function details(){
-  const records=[];
+ function details(previews=false){
+  const records=[];let previewBudget=24;
   for(let i=2;i<rootCount;i++){
    const d=entry(rootData,i);if(!dir(d))continue;
    const id=name(d),count=u32(d,4),data=readData(chain(u32(d,16),ceil(count,2)),count*512);
-   let title='',size=ceil(count,2)*1024,files=0;
+   let title='',size=ceil(count,2)*1024,files=0,displayIcon='';
    for(let j=2;j<count;j++){
     const e=entry(data,j);if(!exists(e))continue;
     if(!file(e))continue;
@@ -1607,6 +1686,7 @@ function ps2CardEditor(input) {
     if(name(e).toLowerCase()!=='icon.sys'||len<260||len>4096)continue;
     const icon=readData(chain(u32(e,16),ceil(len,1024)),len);
     if(String.fromCharCode(...icon.subarray(0,4))!=='PS2D')continue;
+    displayIcon=ps2IconFilename(icon);
     // icon.sys: 192-byte header, 68-byte Shift-JIS title.
     const raw=icon.subarray(192,260),zero=raw.indexOf(0),line=raw.subarray(0,zero<0?raw.length:zero);
     try{title=new TextDecoder('shift_jis',{fatal:true}).decode(line).replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g,' ').replace(/\s+/g,' ').trim();}
@@ -1618,7 +1698,15 @@ function ps2CardEditor(input) {
     const dt=new Date(Date.UTC(year,month-1,day,date[3],date[2],date[1]));
     if(dt.getUTCMonth()===month-1&&dt.getUTCDate()===day)modified=dt.toISOString().slice(0,10);
    }
-   records.push({id,title:title||id,bytes:size,files,modified});
+   const record={id,title:title||id,bytes:size,files,modified};
+   if(previews&&displayIcon&&previewBudget>0){
+    for(let j=2;j<count;j++){
+     const e=entry(data,j),len=u32(e,4);
+     if(!file(e)||name(e)!==displayIcon||!len||len>2*1024*1024)continue;
+     --previewBudget;try{record.preview=ps2RenderSaveIcon(readData(chain(u32(e,16),ceil(len,1024)),len));}catch{}break;
+    }
+   }
+   records.push(record);
   }
   return records.sort((a,b)=>a.title.localeCompare(b.title)||a.id.localeCompare(b.id));
  }
@@ -1976,18 +2064,23 @@ function ps2FolderEditor(input){
   }
   return {name:rawName(d),mode:mode(d),created:d.slice(8,16),modified:d.slice(24,32),entry:d,files};
  }
- function details(){
+ function details(previews=false){
+  let previewBudget=24;
   return roots().map(id=>{
-   let title=id,size=0,files=0;
+   let title=id,size=0,files=0,displayIcon='';
    for(const [path,item] of entries){
     if(!path.startsWith(id+'/')||item.directory||path.slice(id.length+1).split('/').some(reserved))continue;
     size+=item.data.length;files++;
     if(path.toLowerCase()===(id+'/icon.sys').toLowerCase()&&item.data.length>=260&&String.fromCharCode(...item.data.subarray(0,4))==='PS2D'){
+     displayIcon=ps2IconFilename(item.data);
      const raw=item.data.subarray(192,260),z=raw.indexOf(0);
      try{title=new TextDecoder('shift_jis',{fatal:true}).decode(raw.subarray(0,z<0?raw.length:z)).replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g,' ').trim()||id;}catch{}
     }
    }
-   return {id,title,bytes:size,files,modified:''};
+   const record={id,title,bytes:size,files,modified:''};
+   const model=displayIcon?entries.get(id+'/'+displayIcon):null;
+   if(previews&&previewBudget>0&&model&&!model.directory){--previewBudget;try{record.preview=ps2RenderSaveIcon(model.data);}catch{}}
+   return record;
   }).sort((a,b)=>a.title.localeCompare(b.title)||a.id.localeCompare(b.id));
  }
  function readTree(id){
@@ -2197,11 +2290,11 @@ async function openPs2Cards(mode,toggle=false){
     ps2ExportBusy=true;manage.disabled=true;note.textContent='';
     try{
      const editor=await ps2ReadCard(card);panel.replaceChildren();panel.hidden=false;manage.setAttribute('aria-expanded','true');
-     const records=editor.details(),heading=document.createElement('h3'),saves=document.createElement('ul'),capacity=document.createElement('p'),meter=document.createElement('progress');
+     const records=editor.details(true),heading=document.createElement('h3'),saves=document.createElement('ul'),capacity=document.createElement('p'),meter=document.createElement('progress');
      heading.textContent=(mode==='import'?ps2WizardWords.pick:mode==='export'?ps2WizardWords.chooseSave:(pt?'Saves':es?'Partidas':'Saves'))+' · '+card.name+' ('+records.length+')';
      const space=editor.space();panel.append(heading);
      if(space){capacity.textContent=size(space.free)+(pt?' livres de ':es?' libres de ':' free of ')+size(space.total);meter.max=space.total;meter.value=space.total-space.free;meter.setAttribute('aria-label',capacity.textContent);meter.className='ps2-card-capacity';panel.append(capacity,meter);}
-     saves.className='items';panel.append(saves);
+     saves.className='items ps2-save-grid';panel.append(saves);
      if(!records.length){const empty=document.createElement('li');empty.className='empty';empty.textContent=pt?'Nenhum save.':es?'Sin partidas.':'No saves.';saves.append(empty);}
      let armedDelete=null;
      const deleteButtons=new Map();
@@ -2210,6 +2303,12 @@ async function openPs2Cards(mode,toggle=false){
      for(const record of records){
       const name=record.id,row=document.createElement('li'),title=document.createElement('span'),exportSave=document.createElement('button');
       const saveName=document.createElement('b'),saveMeta=document.createElement('small');
+      const icon=document.createElement('span');icon.className='ps2-save-preview';icon.textContent='PS2';icon.setAttribute('aria-hidden','true');
+      if(record.preview){
+       const canvas=document.createElement('canvas');canvas.width=96;canvas.height=96;
+       const ctx=canvas.getContext?.('2d');if(ctx){const image=ctx.createImageData(96,96);image.data.set(record.preview);ctx.putImageData(image,0,0);icon.textContent='';icon.append(canvas);}
+      }
+      title.className='ps2-save-label';title.append(icon);
       saveName.textContent=record.title;saveMeta.textContent=[record.title===name?'':name,size(record.bytes),record.modified?new Intl.DateTimeFormat(pt?'pt-BR':es?'es':'en',{timeZone:'UTC',dateStyle:'medium'}).format(new Date(record.modified+'T00:00:00Z')):''].filter(Boolean).join(' · ');title.append(saveName,saveMeta);exportSave.textContent=pt?'Exportar':es?'Exportar':'Export';
       exportSave.addEventListener('click',async()=>{
        if(ps2ExportBusy||contentRunning)return;

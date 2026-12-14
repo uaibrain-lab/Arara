@@ -515,7 +515,7 @@ async function navigationScenario(language){
  assert.ok(wizard.cards['Mcd001.ps2'].every(x=>x===255),'other card unchanged');assert.equal(detail.hidden,true);
  await click(page('ps2-wizard-export'));const exported=page('ps2-card-items').children[1];await click(exported.children[1].children[1]);
  const exportedDetail=exported.children[2];assert.equal(exportedDetail.children.some(c=>c.className==='drop'),false,'export has no import form');
- const row=exportedDetail.children.find(c=>c.className==='items').children[0];assert.equal(row.children[1].children.length,1,'export has no delete action');
+ const row=exportedDetail.children.find(c=>c.className==='items ps2-save-grid').children[0];assert.equal(row.children[1].children.length,1,'export has no delete action');
  await click(row.children[1].children[0]);assert.equal(wizard.downloads.length,1);assert.equal(wizard.uploads.length,1,'export is read-only');
  wizard.cards['Unused.ps2']=new Uint8Array(8192*1024).fill(255);
  await click(page('ps2-cards-list'));const archiveActions=page('ps2-card-items').children[2].children[1];
@@ -617,6 +617,18 @@ assert.throws(()=>routing.gameDestination('game.iso','game.x360.iso','ps2',true)
 assert.throws(()=>routing.gameDestination('game.iso','game.iso','',false),/iso_platform/);
 const ps2EditorSource=script.slice(script.indexOf('function ps2ParseSaveEntries('),script.indexOf('let ps2ExportBusy=false;'));
 const ps2Editor=vm.runInNewContext(ps2EditorSource+'\nps2CardEditor');
+{
+ const {ps2RenderSaveIcon,ps2IconFilename}=vm.runInNewContext(ps2EditorSource+'\n({ps2RenderSaveIcon,ps2IconFilename})');
+ const pos=20+3*24+20,model=new Uint8Array(pos+32768),v=new DataView(model.buffer);
+ v.setUint32(0,0x10000,true);v.setUint32(4,1,true);v.setUint32(8,7,true);v.setUint32(16,3,true);
+ for(const [i,x,y] of [[0,-4096,-4096],[1,4096,-4096],[2,0,4096]]){v.setInt16(20+i*24,x,true);v.setInt16(22+i*24,y,true);v.setInt16(32+i*24,4096,true);}
+ for(let i=pos;i<model.length;i+=2)v.setUint16(i,31,true);
+ const rgba=ps2RenderSaveIcon(model);assert.equal(rgba.length,96*96*4);assert.ok(rgba.some((x,i)=>i%4===3&&x===255));assert.ok(rgba.some((x,i)=>i%4===0&&x>0));
+ const rle=model.slice(0,pos+8),rv=new DataView(rle.buffer);rv.setUint32(8,15,true);rv.setUint32(pos,4,true);rv.setUint16(pos+4,16384,true);rv.setUint16(pos+6,31,true);
+ assert.deepEqual(ps2RenderSaveIcon(rle),rgba);assert.equal(ps2RenderSaveIcon(rle.slice(0,-1)),null);
+ const sys=new Uint8Array(324);sys.set([80,83,50,68]);sys.set(Array.from('view.ico',c=>c.charCodeAt(0)),260);
+ assert.equal(ps2IconFilename(sys),'view.ico');sys.set([46,46,47],260);assert.equal(ps2IconFilename(sys),'');
+}
 assert.equal(testPs2CardEditor(ps2Editor),22);
 
 /* MAX and CodeBreaker fixture checks: independent arithmetic encoder and Node zlib. */
