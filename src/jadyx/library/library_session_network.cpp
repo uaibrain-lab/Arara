@@ -93,7 +93,7 @@ void LibrarySession::PollNetwork(TimePoint now) {
         if (update.revision != system_page.update.revision) dirty = true;
         system_page.update = std::move(update);
         if (system_page.updates_open && system_page.update.phase == Updates::Phase::Ready) {
-            const bool storage_idle = !configuration.busy && !picker && !validation.valid() &&
+            const bool storage_idle = !configuration.busy && !global_ps2_card_task.valid() && !ps2_storage_task.valid() && !picker && !validation.valid() &&
                 !content_session && !loading && !setup_future.valid() &&
                 network_portal.BlockForLocalOperation();
             updater.InstallIfReady(storage_idle);
@@ -141,7 +141,7 @@ void LibrarySession::PollNetwork(TimePoint now) {
             system_pending ? StorageJob::PortalSystem : state.removal.phase == "pending" ? StorageJob::PortalRemoval :
             state.transfer.phase == "ready" ? StorageJob::PortalGame :
             state.content.phase == "ready" ? std::optional{StorageJob::PortalContent} : std::nullopt;
-        if (next_job && !configuration.busy && !loading &&
+        if (next_job && !configuration.busy && !global_ps2_card_task.valid() && !ps2_storage_task.valid() && !loading &&
             !setup_future.valid() && !picker && !validation.valid() && !content_session && !game_options.open) {
             StartStorageJob(*next_job, state);
         }

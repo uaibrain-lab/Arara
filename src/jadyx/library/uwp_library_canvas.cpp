@@ -1578,6 +1578,16 @@ private:
                         (pt?L"Importar memory card":es?L"Importar memory card":L"Import memory card");
                     rows.push_back({Kind::Open,label,{},std::wstring{L"Portal Arara"}});
                 }
+                if(e.pane==EngineSettingsPane::Ps2Saves){
+                    std::wstring kind{Ps2CardKindLabels[e.card_kind%Ps2CardKindLabels.size()]};
+                    if(e.card_kind==5)kind=pt?L"Pasta":es?L"Carpeta":L"Folder";
+                    std::wstring card=e.card_files.empty()?(pt?L"Nenhum":es?L"Ninguno":L"None"):L"—";
+                    if(e.backup_card<e.card_files.size()){
+                        try{card=winrt::to_hstring(e.card_files[e.backup_card]).c_str();}catch(...){}
+                    }
+                    rows.push_back({Kind::Choice,pt?L"Criar memory card":es?L"Crear memory card":L"Create memory card",{},std::move(kind)});
+                    rows.push_back({Kind::Choice,pt?L"Copiar memory card":es?L"Copiar memory card":L"Back up memory card",{},std::move(card)});
+                }
             }else if(e.pane==EngineSettingsPane::Xenia){
                 const auto& v=e.xenia;
                 const std::wstring_view effect[]{L"Bilinear",L"CAS",L"FSR"};
@@ -2860,7 +2870,9 @@ private:
             }
         }
         Type(page_name, TypeRole::HeadlineLarge, px, 122, pw, Palette::Text);
-        Type(Tr(page_about), TypeRole::Body, px, 176, pw, Palette::TextSecondary);
+        const auto locale=I18n::CurrentUiLanguage().tag;
+        const std::wstring_view busy_text=locale.starts_with(L"pt")?L"Salvando memory card…":locale.starts_with(L"es")?L"Guardando memory card…":L"Saving memory card…";
+        Type(configuration.engines.card_busy?busy_text:std::wstring_view{Tr(page_about)}, TypeRole::Body, px, 176, pw, Palette::TextSecondary);
         const auto rows = SettingsRows(view, category);
         if (rows.empty()) return;
         std::size_t selected = !in_pane ? SIZE_MAX :

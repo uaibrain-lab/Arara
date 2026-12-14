@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "jadyx/library/library_session.h"
 #include "jadyx/storage/atomic_file.h"
-#include "jadyx/library/ps2_local_files.h"
+#include "jadyx/library/ps2_card_operations.h"
 #include <windows.h>
 #include <winrt/Windows.ApplicationModel.h>
 
@@ -15,24 +15,6 @@ std::filesystem::path Gow3GraphicsPath() {
     // Isolated engine user directory; the embedded launch adapter must use this
     // same directory for --user, as the original loader uses user/graphics.cfg.
     return std::filesystem::path{folder.Path().c_str()} / L"gow3" / L"user" / L"graphics.cfg";
-}
-bool CreateNativePs2Card(unsigned kind) {
-    if (kind > 5) return false;
-    try {
-        const std::filesystem::path root{
-            winrt::Windows::ApplicationModel::Package::Current().InstalledLocation().Path().c_str()};
-        if (!std::filesystem::is_regular_file(root / L"PS2-Native-Dependencies.json") ||
-            !std::filesystem::is_regular_file(root / L"uaibrain_ps2_embedded.dll")) return false;
-        // Keep the packaged module loaded for the process, as native_ps2.h does.
-        static HMODULE module = LoadPackagedLibrary(L"uaibrain_ps2_embedded.dll", 0);
-        if (!module) return false;
-        using CreateCard = int (*)(const wchar_t*, int);
-        const auto create = reinterpret_cast<CreateCard>(GetProcAddress(module, "uaibrain_ps2_core_create_card_v2"));
-        if (!create) return false;
-        const auto stamp = std::chrono::system_clock::now().time_since_epoch().count();
-        const std::wstring name = L"Arara-" + std::to_wstring(stamp) + L".ps2";
-        return create(name.c_str(), static_cast<int>(kind)) != 0;
-    } catch (...) { return false; }
 }
 bool CreateNativePs2Hdd(unsigned kind) {
     constexpr std::array sizes{40u,80u,120u,250u,500u,1000u};
@@ -50,22 +32,6 @@ bool CreateNativePs2Hdd(unsigned kind) {
         const auto stamp = std::chrono::system_clock::now().time_since_epoch().count();
         const std::wstring name = L"Arara-HDD-" + std::to_wstring(stamp) + L".raw";
         return create(name.c_str(), sizes[kind]) != 0;
-    } catch (...) { return false; }
-}
-bool BackupNativePs2Card(const std::string& source) {
-    try {
-        const std::filesystem::path root{
-            winrt::Windows::ApplicationModel::Package::Current().InstalledLocation().Path().c_str()};
-        if (!std::filesystem::is_regular_file(root / L"PS2-Native-Dependencies.json") ||
-            !std::filesystem::is_regular_file(root / L"uaibrain_ps2_embedded.dll")) return false;
-        static HMODULE module = LoadPackagedLibrary(L"uaibrain_ps2_embedded.dll", 0);
-        if (!module) return false;
-        using BackupCard = int (*)(const wchar_t*, const wchar_t*);
-        const auto backup = reinterpret_cast<BackupCard>(GetProcAddress(module, "uaibrain_ps2_core_backup_card_v2"));
-        if (!backup) return false;
-        const auto stamp = std::chrono::system_clock::now().time_since_epoch().count();
-        const std::wstring name = L"Arara-Backup-" + std::to_wstring(stamp) + L".ps2";
-        return backup(winrt::to_hstring(source).c_str(),name.c_str()) != 0;
     } catch (...) { return false; }
 }
 std::vector<std::string> Ps2ImageFiles(bool usb) {

@@ -344,6 +344,8 @@ private:
     winrt::Windows::Foundation::IAsyncOperation<StorageFolder> picker{nullptr};
     std::future<std::string> validation;
     std::future<bool> ps2_storage_task;
+    // Global card operation owns no session references; future joins on destruction.
+    std::future<bool> global_ps2_card_task;
     std::jthread validation_worker;
     std::string selected_path;
     bool resize = false, window_closed = false;

@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: Copyright 2026 Jadyx Project
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "jadyx/library/library_session.h"
+#include "jadyx/library/ps2_local_files.h"
 
 #include <memory>
 
@@ -107,7 +108,7 @@ std::optional<std::string> LibrarySession::Run() {
     while (true) {
         window.Dispatcher().ProcessEvents(CoreProcessEventsOption::ProcessAllIfPresent);
         const auto now = std::chrono::steady_clock::now();
-        network_portal.SetUploadsAvailable(!configuration.busy && !picker && !validation.valid() &&
+        network_portal.SetUploadsAvailable(!configuration.busy && !global_ps2_card_task.valid() && !ps2_storage_task.valid() && !picker && !validation.valid() &&
             !game_options.open && !content_session && !settings && !system_page.open &&
             updater.CurrentPhase() != Updates::Phase::Downloading && updater.CurrentPhase() != Updates::Phase::Verifying &&
             updater.CurrentPhase() != Updates::Phase::Preparing && updater.CurrentPhase() != Updates::Phase::Requested);
@@ -117,6 +118,19 @@ std::optional<std::string> LibrarySession::Run() {
         ReadPad(now);
         ReadBattery(now);
         if (window_closed || QuitRequested()) return std::nullopt;
+        if(global_ps2_card_task.valid()){
+            actions=0;pressed_tab.reset();
+            if(global_ps2_card_task.wait_for(std::chrono::milliseconds{0})==std::future_status::ready){
+                bool ok=false;try{ok=global_ps2_card_task.get();}catch(...){}
+                auto& e=configuration.engines;e.card_busy=false;
+                try{e.card_files=Ps2LocalFiles(false);e.backup_card=0;}catch(...){}
+                configuration.notice=Tr(ok?T::SettingsSaved:T::SystemSaveFailed);dirty=true;
+            }
+            // Draw the busy state, but do not dispatch navigation, launch or file operations.
+            if(dirty||canvas->Animating())Draw();
+            else std::this_thread::sleep_for(std::chrono::milliseconds{8});
+            continue;
+        }
         if (app_mode) {
             if (actions & Quit) return std::nullopt;
             actions = 0;

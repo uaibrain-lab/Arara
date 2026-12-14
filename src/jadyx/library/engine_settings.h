@@ -10,6 +10,10 @@ struct EngineSettingsPage {
     EngineSettingsPane pane{};
     std::size_t row{};
     bool loaded{};
+    unsigned card_kind{};
+    std::vector<std::string> card_files;
+    std::size_t backup_card{};
+    bool card_busy{};
     Ps2GraphicsSettings ps2;
     Gow3GraphicsSettings gow3;
     XeniaDisplaySettings xenia;
@@ -130,11 +134,15 @@ inline std::string UpdateGlobalPs2File(std::string_view text,std::size_t index,s
     return UpdateGlobalPs2Value(text,index,file);
 }
 constexpr bool HasPs2ImportRow(EngineSettingsPane p){return p==EngineSettingsPane::Ps2System||p==EngineSettingsPane::Ps2Saves;}
+inline constexpr std::size_t Ps2CreateCardRow=EnginePs2Saves.size()+1;
+inline constexpr std::size_t Ps2BackupCardRow=EnginePs2Saves.size()+2;
+inline constexpr std::array<std::wstring_view,6> Ps2CardKindLabels{L"PS2 8 MB",L"PS2 16 MB",L"PS2 32 MB",L"PS2 64 MB",L"PS1 128 KB",L"Folder"};
 inline constexpr std::size_t EngineSettingsCount(EngineSettingsPane p) {
     switch(p){case EngineSettingsPane::List:return 4;
     case EngineSettingsPane::Xenia:return XeniaDisplayRows;
     case EngineSettingsPane::Ps2:return Ps2Panes.size();
     case EngineSettingsPane::Gow3:return Gow3GraphicsKeys.size();
+    case EngineSettingsPane::Ps2Saves:return Ps2BackupCardRow+1;
     default:return EnginePs2Rows(p).size()+(HasPs2ImportRow(p)?1:0);}
 }
 }

@@ -274,6 +274,7 @@ void LibrarySession::OnKeyDown(KeyEventArgs const& e) {
 }
 
 void LibrarySession::OnPointerPressed(PointerEventArgs const& e) {
+    if(global_ps2_card_task.valid()){e.Handled(true);return;}
     const auto p = e.CurrentPoint().Position();
     const auto dpi = winrt::Windows::Graphics::Display::DisplayInformation::GetForCurrentView().RawPixelsPerViewPixel() * oversize;
     const auto scale = std::max(0.01f, std::min(width / 1280.0f, height / 720.0f));

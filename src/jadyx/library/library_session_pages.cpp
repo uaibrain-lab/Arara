@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "jadyx/library/library_session.h"
 #include "jadyx/library/engine_settings_storage.h"
+#include "jadyx/library/ps2_card_operations.h"
 
 #include <unordered_set>
 
@@ -335,6 +336,10 @@ void LibrarySession::HandleConfigurationPage() {
             }else if(e.pane==EngineSettingsPane::Ps2 && (actions&(Play|Right))){
                 e.pane=Ps2Panes[e.row];e.row=0;
                 configuration.notice.clear();
+                if(e.pane==EngineSettingsPane::Ps2Saves){
+                    try{e.card_files=Ps2LocalFiles(false);e.backup_card=0;}
+                    catch(...){e.card_files.clear();configuration.notice=Tr(T::SystemSaveFailed);}
+                }
             }else if(HasPs2ImportRow(e.pane)&&e.row==EnginePs2Rows(e.pane).size()){
                 if(actions&(Play|Right)){
                     if(loading||setup_future.valid())configuration.notice=Tr(T::WaitForCheck);
@@ -344,6 +349,45 @@ void LibrarySession::HandleConfigurationPage() {
                         configuration.network_screen=network_portal.Status().running||StartPortal();
                         configuration.network=network_portal.Status();
                         configuration.network_action=1;
+                    }
+                }
+            }else if(e.pane==EngineSettingsPane::Ps2Saves &&
+                       (e.row==Ps2CreateCardRow||e.row==Ps2BackupCardRow)){
+                const bool create=e.row==Ps2CreateCardRow;
+                if(!create && (actions&(Play|Left|Right|Up|Down))){
+                    // Re-enumerate after portal imports. Keep the chosen source by name.
+                    const auto old=e.backup_card<e.card_files.size()?e.card_files[e.backup_card]:std::string{};
+                    try{
+                        e.card_files=Ps2LocalFiles(false);
+                        const auto found=std::find(e.card_files.begin(),e.card_files.end(),old);
+                        e.backup_card=found==e.card_files.end()?0:static_cast<std::size_t>(found-e.card_files.begin());
+                        // A disappeared source must never silently become another card.
+                        if((actions&Play)&&!old.empty()&&found==e.card_files.end()){
+                            configuration.notice=Tr(T::SystemSaveFailed);dirty=true;actions=0;return;
+                        }
+                    }catch(...){e.card_files.clear();e.backup_card=0;}
+                }
+                if(actions&(Left|Right)){
+                    if(create)e.card_kind=(e.card_kind+((actions&Left)?5:1))%6;
+                    else if(!e.card_files.empty()){
+                        const auto count=e.card_files.size();
+                        e.backup_card=(e.backup_card+((actions&Left)?count-1:1))%count;
+                    }
+                }else if(actions&Play){
+                    if(loading||setup_future.valid()||validation.valid()||ps2_storage_task.valid())
+                        configuration.notice=Tr(T::WaitForCheck);
+                    else if(!create && e.card_files.empty())configuration.notice=Tr(T::SystemSaveFailed);
+                    else if(!network_portal.BlockForLocalOperation())configuration.notice=Tr(T::NetworkBusy);
+                    else{
+                        try{
+                            const auto kind=e.card_kind;
+                            const auto source=create?std::string{}:e.card_files[e.backup_card];
+                            global_ps2_card_task=std::async(std::launch::async,[create,kind,source]{
+                                winrt::init_apartment(winrt::apartment_type::multi_threaded);
+                                return create?CreateNativePs2Card(kind):BackupNativePs2Card(source);
+                            });
+                            e.card_busy=true;configuration.notice.clear();
+                        }catch(...){configuration.notice=Tr(T::SystemSaveFailed);}
                     }
                 }
             }else if(e.pane!=EngineSettingsPane::List && e.pane!=EngineSettingsPane::Ps2 && (actions&(Play|Left|Right))){
