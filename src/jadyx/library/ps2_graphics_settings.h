@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <vector>
 #include <map>
+#include <iterator>
 
 namespace Jadyx {
 // Only native settings confirmed in the pinned XBSX2 source are exposed here.
@@ -1829,6 +1830,7 @@ inline std::string PatchPs2QuickGraphics(std::string_view text, std::map<std::st
         if(line.ends_with('\n')) line.remove_suffix(1);
         if(line.ends_with('\r')) line.remove_suffix(1);
         if(line.starts_with('[')&&line.ends_with(']')) {
+            if(graphics) insert_missing();
             graphics=line=="[Graphics]";
         }
         if(graphics) {
@@ -1846,8 +1848,7 @@ inline std::string PatchPs2QuickGraphics(std::string_view text, std::map<std::st
         out+=raw;
     }
     if(!edits.empty()) {
-        // A trailing Graphics section is accepted by the existing parser and
-        // native INI reader; avoid altering intervening sections.
+        // Create Graphics only if it was absent, or finish the final section.
         if(!out.empty()&&out.back()!='\n') out+='\n';
         if(!graphics) out+="[Graphics]\n";
         insert_missing();
