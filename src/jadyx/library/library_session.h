@@ -226,6 +226,7 @@ private:
     void HandleConfigurationPage();
     void OpenHomeCategory();
     void ActivateFilesRow();
+    void ActivateFilesAction(size_t action);
     void HandleControllerPanel();
     void HandleNavigation();
     void HandlePin(bool on_game);
