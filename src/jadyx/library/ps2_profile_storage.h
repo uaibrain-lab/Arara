@@ -49,6 +49,24 @@ inline Ps2GraphicsSettings ReadPs2Settings(const std::filesystem::path& path) {
     if (in.bad() || !in.eof()) throw std::runtime_error("PS2 profile read failed");
     return ParsePs2Graphics(bytes);
 }
+inline bool PersistPs2QuickGraphics(std::string_view launch_path,const std::map<std::string,int>& edits) {
+    if (edits.empty()) return true;
+    const auto path=Ps2GameSettingsPath(launch_path);
+    std::error_code ec;
+    const auto status=std::filesystem::status(path,ec);
+    std::string original;
+    if(ec==std::errc::no_such_file_or_directory || (!ec && status.type()==std::filesystem::file_type::not_found)) {
+        // First per-game override.
+    } else {
+        if(ec || !std::filesystem::is_regular_file(status)) return false;
+        const auto size=std::filesystem::file_size(path,ec);
+        if(ec || size>2u*1024u*1024u) return false;
+        auto bytes=ReadWholeFile(path);
+        if(!bytes || bytes->size()>2u*1024u*1024u) return false;
+        original=std::move(*bytes);
+    }
+    return WriteFileAtomically(path,PatchPs2QuickGraphics(original,edits));
+}
 inline std::filesystem::path Ps2SessionSettingsPath() { return Ps2LocalRoot() / L"jadyx-ps2-session.ini"; }
 inline bool PreparePs2SessionSettings(std::string_view path, bool& resume) {
     auto effective = MergePs2Settings(ReadPs2Settings(Ps2GlobalSettingsPath()),ReadPs2Settings(Ps2GameSettingsPath(path)));
