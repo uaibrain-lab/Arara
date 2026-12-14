@@ -480,10 +480,10 @@ function dom(){return{style:{},dataset:{},classList:{add(){},remove(){},toggle()
 // PS2 cards are downloaded through the authenticated API, not an unprotected link.
 assert.ok(header.includes('id="ps2-cards-list"'));
 assert.ok(header.includes("api('/api/v1/ps2/cards')"));
-assert.ok(header.includes("api('/api/v1/ps2/card?name='+encodeURIComponent(card.name))"));
+assert.ok(header.includes("api('/api/v1/ps2/cards/file?name='+encodeURIComponent(card.name))"));
 assert.ok(header.includes('blob.size!==card.bytes'));
 assert.ok(header.includes("link.download=card.folder?card.name+'.zip':card.name"));
-assert.ok(header.includes("'.ps2,.mcd,.mc2,.mcr,.bin,.zip'"));
+assert.ok(header.includes("ps2card:'.ps2,.mcr,.mcd,.mc2,.bin,.zip'"));
 
 // Synthetic card filesystem regression: no real save data or native build required.
 function testPs2CardEditor(editor){

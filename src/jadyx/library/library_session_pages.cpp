@@ -438,8 +438,8 @@ void LibrarySession::HandleConfigurationPage() {
                 if(actions&(Left|Right)){
                     if(create)e.card_kind=(e.card_kind+((actions&Left)?5:1))%6;
                     else if(!e.card_files.empty()){
-                        const auto count=e.card_files.size();
-                        e.backup_card=(e.backup_card+((actions&Left)?count-1:1))%count;
+                        const auto card_count=e.card_files.size();
+                        e.backup_card=(e.backup_card+((actions&Left)?card_count-1:1))%card_count;
                     }
                 }else if(actions&Play){
                     if(loading||setup_future.valid()||validation.valid()||ps2_storage_task.valid())

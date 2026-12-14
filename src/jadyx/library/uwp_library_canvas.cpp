@@ -379,7 +379,7 @@ public:
         animating = intro_active || scroll.Running(now) || focus_in.Running(now) || focus_out.Running(now) ||
                     hero.Running(now) || backdrop_fade.Running(now) || tab_slide.Running(now) ||
                     filter_slide.Running(now) || management_collapse.Running(now) ||
-                    list_scroll.Running(now) || grid_scroll.Running(now);
+                    list_scroll.Running(now) || grid_scroll.Running(now) || ps2_focus_in.Running(now);
     }
     /// Only this, over the whole screen, while Jadyx runs as an App: games do not fit its memory.
     void DrawAppMode(std::uint64_t memory_mib) {
@@ -4036,6 +4036,8 @@ private:
     ComPtr<ID2D1DeviceContext> target;
     ComPtr<IWICImagingFactory> wic;
     ComPtr<ID2D1PathGeometry> controller_outline;
+    ComPtr<ID2D1PathGeometry> ps2_pad_outline;
+    ComPtr<ID2D1LinearGradientBrush> ps2_pad_shading;
     /// L, R, ZL, ZR.
     std::array<ComPtr<ID2D1PathGeometry>, 4> controller_shoulders;
     ComPtr<ID2D1PathGeometry> pad_outline; ///< The header's controller (DrawPadGlyph).
@@ -4073,6 +4075,8 @@ private:
     Tween grid_scroll{0, std::chrono::milliseconds{220}, EaseFocus};
     Tween scroll{0, std::chrono::milliseconds{320}, EaseFocus};
     Tween focus_in{1, std::chrono::milliseconds{220}, EaseFocus};
+    Tween ps2_focus_in{1, std::chrono::milliseconds{120}, EaseFocus};
+    std::size_t ps2_focus_key=static_cast<std::size_t>(-1);
     Tween focus_out{0, std::chrono::milliseconds{220}, EaseFocus};
     Tween hero{1, std::chrono::milliseconds{360}, EaseHero};
     Tween backdrop_fade{1, std::chrono::milliseconds{400}, EaseHero};
