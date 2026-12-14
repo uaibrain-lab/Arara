@@ -1,4 +1,4 @@
-name: Arara central signed Xbox test preview
+name: Arara signed PS2 and Switch Xbox preview
 on:
   push:
     branches: [test/arara-central-preview-20261214]
@@ -21,12 +21,12 @@ jobs:
         run: |
           set -euo pipefail
           for attempt in $(seq 1 190); do
-            result=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/49304244062")
-            test "$(jq -r .head_sha <<< "$result")" = 'da23629e8459d82e9906fd036b3965217b1bd7be'
-            test "$(jq -r .head_branch <<< "$result")" = 'staging/universal-hub-static-20261202'
+            result=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/49354964146")
+            test "$(jq -r .head_sha <<< "$result")" = '0ca79a082dee4f967dc00c14258c3e93d6abc09d'
+            test "$(jq -r .head_branch <<< "$result")" = 'feature/universal-hub'
             if [ "$(jq -r .status <<< "$result")" = completed ]; then
               test "$(jq -r .conclusion <<< "$result")" = success
-              artifacts=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/49304244062/artifacts")
+              artifacts=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/49354964146/artifacts")
               for name in jadyx-build spirv-to-dxil ps2-runtime ps2-integration-unsigned; do
                 test "$(jq --arg name "$name" '[.artifacts[] | select(.name == $name and .expired == false)] | length' <<< "$artifacts")" = 1
               done
@@ -42,36 +42,36 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: da23629e8459d82e9906fd036b3965217b1bd7be
+          ref: 0ca79a082dee4f967dc00c14258c3e93d6abc09d
           persist-credentials: false
       - uses: actions/checkout@v7
         with:
           repository: uaibrain-lab/XBSX2test
-          ref: 53fdc347658d595198bcf6707e7a48890e20f10f
+          ref: d0aaab9cfbb2a649fdba5894c0592b23273591e7
           path: _ps2-source
           persist-credentials: false
       - uses: actions/download-artifact@v8
         with:
           github-token: ${{ github.token }}
-          run-id: 49304244062
+          run-id: 49354964146
           name: jadyx-build
           path: build-uwp/bin
       - uses: actions/download-artifact@v8
         with:
           github-token: ${{ github.token }}
-          run-id: 49304244062
+          run-id: 49354964146
           name: spirv-to-dxil
           path: mesa-out
       - uses: actions/download-artifact@v8
         with:
           github-token: ${{ github.token }}
-          run-id: 49304244062
+          run-id: 49354964146
           name: ps2-runtime
           path: ps2-runtime
       - uses: actions/download-artifact@v8
         with:
           github-token: ${{ github.token }}
-          run-id: 49304244062
+          run-id: 49354964146
           name: ps2-integration-unsigned
           path: verified-central
       - name: Pack isolated central preview and sign with a dedicated test certificate
@@ -79,7 +79,7 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           # Verify the pristine source before changing only test package identity.
-          $proof = & tools/xbox/host-build-provenance.ps1 -Verify -ExpectedCommit 'da23629e8459d82e9906fd036b3965217b1bd7be'
+          $proof = & tools/xbox/host-build-provenance.ps1 -Verify -ExpectedCommit '0ca79a082dee4f967dc00c14258c3e93d6abc09d'
           $env:ARARA_VERIFIED_HOST_PROOF = (Resolve-Path $proof).Path
           $stage = Join-Path $env:RUNNER_TEMP 'stage-verified-proof.ps1'
           @'
@@ -89,13 +89,13 @@ jobs:
           $mfPath = (Resolve-Path dist/uwp/AppxManifest.xml).Path
           [xml]$mf = Get-Content $mfPath -Raw
           if ($mf.Package.Properties.DisplayName -ne 'Arara' -or $mf.Package.Applications.Application.VisualElements.DisplayName -ne 'Arara') { throw 'Wrong source branding' }
-          if ((& git rev-parse HEAD).Trim() -ne 'da23629e8459d82e9906fd036b3965217b1bd7be') { throw 'Wrong source checkout' }
-          $mf.Package.Identity.Version = '0.4.4.2'
+          if ((& git rev-parse HEAD).Trim() -ne '0ca79a082dee4f967dc00c14258c3e93d6abc09d') { throw 'Wrong source checkout' }
+          $mf.Package.Identity.Version = '0.4.4.3'
           $mf.Package.Identity.Name = 'Arara.Test.Central.20261214'
           $mf.Package.Identity.Publisher = 'CN=AraraCentralTest20261214'
-          $mf.Package.Properties.DisplayName = 'Arara Test'
-          $mf.Package.Properties.PublisherDisplayName = 'Arara Test'
-          $mf.Package.Applications.Application.VisualElements.DisplayName = 'Arara Test'
+          $mf.Package.Properties.DisplayName = 'Arara'
+          $mf.Package.Properties.PublisherDisplayName = 'Arara'
+          $mf.Package.Applications.Application.VisualElements.DisplayName = 'Arara'
           $mf.Save($mfPath)
           $packArgs = @{
             Library = $true
@@ -139,10 +139,10 @@ jobs:
           $appx = (Resolve-Path build-uwp/package/jadyx.appx).Path
           & $sdk.FullName sign /fd SHA256 /sha1 $cert.Thumbprint $appx
           if ($LASTEXITCODE -ne 0) { throw 'Signing failed' }
-          Export-Certificate -Cert $cert -FilePath out/Arara-Central-Test.cer -Type CERT | Out-Null
+          Export-Certificate -Cert $cert -FilePath out/Arara.cer -Type CERT | Out-Null
           # The CurrentUser root store prompts interactively on Windows; use the
           # elevated, ephemeral runner's machine store instead, with force.
-          & certutil.exe -f -addstore Root out/Arara-Central-Test.cer
+          & certutil.exe -f -addstore Root out/Arara.cer
           if ($LASTEXITCODE -ne 0) { throw 'Runner test certificate trust failed' }
           & $sdk.FullName verify /pa /v $appx
           if ($LASTEXITCODE -ne 0) { throw 'Signature verification failed' }
@@ -153,14 +153,14 @@ jobs:
               if (!$archive.GetEntry($entry)) { throw "APPX entry missing: $entry" }
             }
           } finally { $archive.Dispose() }
-          Copy-Item $appx out/Arara-Central-Test-x64.appx
+          Copy-Item $appx out/Arara-x64.appx
           Copy-Item build-uwp/package/Microsoft.VCLibs.x64.14.00.appx out/
-          @('Test identity unchanged: Arara.Test.Central.20261214; version 0.4.4.2. Install as an update, do not uninstall the old app. Trust the new test certificate if required.', 'Includes PS2 and Eden; universal achievements Store, Xenia and GoW III not enabled in this preview.', 'Host: da23629e8459d82e9906fd036b3965217b1bd7be (central; verified against the original integration APPX)', 'PS2: 53fdc347658d595198bcf6707e7a48890e20f10f', 'Source CI: 49304244062; Xbox gameplay not validated.', 'Install APPX, CER and VCLibs via Xbox Device Portal in Dev Mode; set app type Game.') | Set-Content out/README.txt
-          [ordered]@{ centralCommit = 'da23629e8459d82e9906fd036b3965217b1bd7be'; sourceRun = 49304244062; version = '0.4.4.2'; identity = 'Arara.Test.Central.20261214'; scope = @('Eden','PS2'); hardwareValidated = $false } | ConvertTo-Json | Set-Content out/BUILD-INFO.json
+          @('Test identity unchanged: Arara.Test.Central.20261214; version 0.4.4.3. Install as an update, do not uninstall the old app. Trust the new test certificate if required.', 'Includes PS2 and Eden; universal achievements Store, Xenia and GoW III not enabled in this preview.', 'Host: 0ca79a082dee4f967dc00c14258c3e93d6abc09d (central; verified against the original integration APPX)', 'PS2: d0aaab9cfbb2a649fdba5894c0592b23273591e7', 'Source CI: 49354964146; Xbox gameplay not validated.', 'Install APPX, CER and VCLibs via Xbox Device Portal in Dev Mode; set app type Game.') | Set-Content out/README.txt
+          [ordered]@{ centralCommit = '0ca79a082dee4f967dc00c14258c3e93d6abc09d'; sourceRun = 49354964146; version = '0.4.4.3'; identity = 'Arara.Test.Central.20261214'; scope = @('Eden','PS2'); hardwareValidated = $false } | ConvertTo-Json | Set-Content out/BUILD-INFO.json
           Get-ChildItem out -File | Sort-Object Name | ForEach-Object { "$((Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower())  $($_.Name)" } | Set-Content out/SHA256SUMS.txt
       - uses: actions/upload-artifact@v7
         with:
-          name: Arara-Central-Test-Xbox-x64
+          name: Arara-PS2-Switch-Xbox-x64
           path: out/*
           if-no-files-found: error
           retention-days: 7
