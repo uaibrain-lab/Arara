@@ -65,6 +65,28 @@ int main() {
         if (entry.relative_path == "disc.ps2.iso") assert(entry.platform == Jadyx::GamePlatform::PS2);
         if (entry.relative_path == "disc.x360.iso") assert(entry.platform == Jadyx::GamePlatform::Xbox360);
     }
+    // Visible titles never leak ISO routing suffixes or dump annotations.
+    Jadyx::LibraryEntry ps2{};
+    ps2.platform = Jadyx::GamePlatform::PS2;
+    ps2.name = L"Dragon Ball Z - Budokai 3 (USA) (Greatest Hits).ps2";
+    ps2.launch_path = "Dragon Ball Z - Budokai 3 (USA) (Greatest Hits).ps2.iso";
+    assert(Jadyx::LibraryDisplayTitle(ps2) == L"Dragon Ball Z - Budokai 3");
+    assert(ps2.launch_path == "Dragon Ball Z - Budokai 3 (USA) (Greatest Hits).ps2.iso");
+    assert(ps2.name == L"Dragon Ball Z - Budokai 3 (USA) (Greatest Hits).ps2");
+    ps2.name = L"Game (Story Mode) [Europe].PS2.ISO";
+    assert(Jadyx::LibraryDisplayTitle(ps2) == L"Game (Story Mode)");
+    ps2.name = L"Game (Disc 2).chd";
+    assert(Jadyx::LibraryDisplayTitle(ps2) == L"Game (Disc 2)");
+    Jadyx::LibraryEntry x360{};
+    x360.platform = Jadyx::GamePlatform::Xbox360;
+    x360.name = L"Game (USA).X360";
+    assert(Jadyx::LibraryDisplayTitle(x360) == L"Game");
+    Jadyx::LibraryEntry sw{};
+    sw.name = L"Game (Special Edition)";
+    assert(Jadyx::LibraryDisplayTitle(sw) == sw.name);
+    assert(Jadyx::LibraryPlatformLabel(ps2.platform) == L"PlayStation 2");
+    assert(Jadyx::LibraryPlatformLabel(x360.platform) == L"Xbox 360");
+    assert(Jadyx::LibraryPlatformLabel(sw.platform) == L"Nintendo Switch");
     // A graphics edit must not overwrite other engine settings or future values.
     const std::string current = "# engine\r\nrender_resolution=900p\r\nasync_shaders=0\n"
                                 "deferred_readback=future\nstale_readback=1";
