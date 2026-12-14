@@ -222,9 +222,9 @@ a.pill#nx-open{color:var(--canvas);background:var(--text);border-color:transpare
 <div class="panel" id="upload-panel" hidden><div class="panel-top"><p id="job" role="status" aria-live="polite"></p><span class="pct" id="percent"></span></div>
 <progress id="progress" max="1" value="0"></progress><div class="stats"><p id="confirmed"></p><p id="rate"></p><p id="eta"></p><p id="queue"></p></div></div></section>
 <section class="card" id="ps2-import" hidden><button class="back" id="ps2-back">← Library</button><div class="head"><h2 id="ps2-import-title">PlayStation 2</h2><p id="ps2-import-hint">Games and system files.</p></div>
-<div class="actions ps2-game-actions"><button class="primary" id="ps2-add-games">Add PS2 games</button></div><div class="field"><label for="ps2-import-kind" id="ps2-kind-label">Type</label><select id="ps2-import-kind"><option value="ps2bios">BIOS</option><option value="ps2card">Memory card</option><option value="ps2hdd">HDD image (.raw)</option><option value="ps2usb">USB image</option></select></div>
-<label class="drop"><input id="ps2-import-file" type="file" accept=".bin,.rom"><strong id="ps2-import-pick">Choose file</strong><span class="picked" id="ps2-picked"></span></label><div class="actions"><button class="primary" id="ps2-import-send">Import</button><button id="ps2-import-pause">Pause</button><button class="danger" id="ps2-import-discard">Discard partial</button></div><p id="ps2-import-note" role="status" aria-live="polite"></p><p id="ps2-import-rate"></p><p id="ps2-import-eta"></p>
-<div class="panel"><h3 id="ps2-step-one">1. System setup</h3><p id="ps2-bios-status" role="status"></p><p id="ps2-cards-status"></p><div class="actions"><button id="ps2-choose-bios">Import BIOS</button><button id="ps2-choose-card">Import memory card</button><button id="ps2-cards-list">Export memory cards</button></div><div id="ps2-card-export" class="ps2-card-manager" hidden><ul id="ps2-card-items" class="items"></ul><p id="ps2-card-note" role="status" aria-live="polite"></p></div></div></section>
+<div class="head-actions ps2-game-actions"><button class="primary" id="ps2-add-games">Add PS2 games</button></div><nav class="seg" role="tablist"><button id="ps2-tab-cards" role="tab" aria-selected="true">Memory cards</button><button id="ps2-tab-system" role="tab" aria-selected="false">System files</button></nav><div id="ps2-import-tools" hidden><div class="field"><label for="ps2-import-kind" id="ps2-kind-label">Type</label><select id="ps2-import-kind"><option value="ps2bios">BIOS</option><option value="ps2card">Memory card</option><option value="ps2hdd">HDD image (.raw)</option><option value="ps2usb">USB image</option></select></div>
+<label class="drop"><input id="ps2-import-file" type="file" accept=".bin,.rom"><strong id="ps2-import-pick">Choose file</strong><span class="picked" id="ps2-picked"></span></label><div class="actions"><button class="primary" id="ps2-import-send">Import</button><button id="ps2-import-pause">Pause</button><button class="danger" id="ps2-import-discard">Discard partial</button></div><p id="ps2-import-note" role="status" aria-live="polite"></p><p id="ps2-import-rate"></p><p id="ps2-import-eta"></p><div class="actions"><button id="ps2-choose-bios">Import BIOS</button><button id="ps2-choose-card">Import memory card</button></div><p id="ps2-bios-status" role="status"></p></div>
+<div id="ps2-card-area"><div class="head-row"><div class="head"><h3 id="ps2-step-one">Memory cards</h3><p id="ps2-cards-status"></p></div><div class="head-actions"><button id="ps2-cards-list">Refresh</button><button id="ps2-import-card-shortcut">Import card</button></div></div><div id="ps2-card-export" class="ps2-card-manager"><p id="ps2-card-note" role="status" aria-live="polite"></p><ul id="ps2-card-items" class="items"></ul></div></div></section>
 <section id="library" class="card" hidden><p id="library-note" role="status" aria-live="polite"></p>
 <div id="library-list"><div class="head-row"><div class="head"><h2 id="library-title">Your library</h2><p id="library-intro">Open a game to manage its updates, DLC and save, or to delete it.</p></div><div class="head-actions"><button id="library-ps2" hidden>PlayStation 2</button><button class="primary" id="library-add" hidden></button></div></div>
 <details class="panel" id="save-batch"><summary id="save-batch-title"></summary>
@@ -1296,7 +1296,7 @@ function followLibrary(){
  if(phase!==lastContent){lastContent=phase;if(s.phase==='complete'&&s.tag===kind+':'+gameId)loadContents();}
  if(pane==='library'&&Date.now()-libraryAt>10000)loadLibrary();
 }
-function choosePane(next){pane=next;$('message').textContent='';if(next==='library')loadLibrary();render();}
+function choosePane(next){pane=next;$('message').textContent='';if(next==='library')loadLibrary();render();if(next==='ps2')void showPs2Section('cards');}
 $('library-add').addEventListener('click',()=>{if(!running)setGameImportMode(false);choosePane('games');});
  $('upload-back').addEventListener('click',()=>choosePane(ps2GameMode&&state.ps2_card_export?'ps2':'library'));
  $('library-ps2').addEventListener('click',()=>{if(!state.ps2_card_export||running||contentRunning||systemRunning||state.system?.busy)return;choosePane('ps2');});
@@ -1497,7 +1497,7 @@ $('nx-send').addEventListener('click',async()=>{
 $('game-back').addEventListener('click',()=>{gameId='';armed='';render();});
 $('ps2-game-cards').addEventListener('click',()=>{
  if(!state.ps2_card_export||libraryBusy()||games.find(g=>g.id===gameId)?.platform!=='ps2')return;
- gameId='';armed='';choosePane('ps2');$('ps2-cards-list').click();
+ gameId='';armed='';choosePane('ps2');
 });
 $('kind-update').addEventListener('click',()=>chooseKind('update'));$('kind-dlc').addEventListener('click',()=>chooseKind('dlc'));
 $('kind-save').addEventListener('click',()=>chooseKind('save'));
@@ -2305,10 +2305,9 @@ function ps2SaveDownload(data,filename){
  link.href=url;link.download=filename;document.body.appendChild(link);link.click();link.remove();
  setTimeout(()=>URL.revokeObjectURL(url),60000);
 }
-$('ps2-cards-list').addEventListener('click',async()=>{
+async function loadPs2Cards(){
  if(ps2ExportBusy||contentRunning||running||systemRunning)return;
  const panel=$('ps2-card-export'),list=$('ps2-card-items'),note=$('ps2-card-note');
- if(!panel.hidden){panel.hidden=true;return;}
  panel.hidden=false;list.replaceChildren();note.textContent='';
  try{
   const data=await(await api('/api/v1/ps2/cards')).json();
@@ -2429,14 +2428,44 @@ $('ps2-cards-list').addEventListener('click',async()=>{
     }catch(error){panel.hidden=true;manage.setAttribute('aria-expanded','false');note.textContent=ps2EditError(error);}
     finally{ps2ExportBusy=false;manage.disabled=false;}
    });
-   if(card.folder||card.bytes!==131072)actions.append(button,manage);else actions.append(button);item.append(label,actions,panel);list.append(item);
+   const deleteCard=document.createElement('button'),cancelCard=document.createElement('button');
+   deleteCard.className='danger';deleteCard.textContent=pt?'Excluir cartão':es?'Eliminar tarjeta':'Delete card';
+   cancelCard.textContent=pt?'Cancelar':es?'Cancelar':'Cancel';cancelCard.hidden=true;let deletionRevision='';
+   cancelCard.addEventListener('click',()=>{deletionRevision='';cancelCard.hidden=true;deleteCard.textContent=pt?'Excluir cartão':es?'Eliminar tarjeta':'Delete card';note.textContent='';});
+   deleteCard.addEventListener('click',async()=>{
+    if(ps2ExportBusy||libraryBusy())return;
+    ps2ExportBusy=true;deleteCard.disabled=true;
+    try{
+     if(!deletionRevision){
+      const response=await api('/api/v1/ps2/cards/file?name='+encodeURIComponent(card.name));const bytes=new Uint8Array(await response.arrayBuffer());
+      if(!bytes.length||bytes.length>72*1024*1024||(!card.folder&&bytes.length!==card.bytes))throw Error('disk');
+      deletionRevision=sha256(bytes);deleteCard.textContent=pt?'Confirmar exclusão':es?'Confirmar eliminación':'Confirm deletion';cancelCard.hidden=false;
+      note.textContent=(pt?'Excluir o cartão inteiro e todos os saves: ':es?'Eliminar toda la tarjeta y sus partidas: ':'Delete the entire card and all saves: ')+card.name+(pt?'. Backup automático; ajuste os perfis que usam este cartão.':es?'. Copia automática; ajusta los perfiles que lo usan.':'. Automatic backup; adjust profiles using this card.');return;
+     }
+     await api('/api/v1/ps2/cards/delete-card?name='+encodeURIComponent(card.name)+'&revision='+deletionRevision,{method:'POST'});
+     item.remove();note.textContent=pt?'Cartão removido da lista. Backup preservado.':es?'Tarjeta eliminada de la lista. Copia conservada.':'Card removed from list. Backup retained.';
+    }catch(error){deletionRevision='';cancelCard.hidden=true;deleteCard.textContent=pt?'Excluir cartão':es?'Eliminar tarjeta':'Delete card';note.textContent=ps2EditError(error);}
+    finally{ps2ExportBusy=false;deleteCard.disabled=false;try{await refresh();}catch{}render();}
+   });
+   if(card.folder||card.bytes!==131072)actions.append(manage,button);else actions.append(button);actions.append(deleteCard,cancelCard);item.append(label,actions,panel);list.append(item);
   }
  }catch(error){note.textContent=libraryReason(error);}
-});
-$('ps2-step-one').textContent=pt?'Configurar o PS2':es?'Configurar PS2':'System setup';
+}
+async function showPs2Section(section){
+ const cards=section==='cards';$('ps2-card-area').hidden=!cards;$('ps2-import-tools').hidden=cards;
+ $('ps2-tab-cards').ariaSelected=String(cards);$('ps2-tab-system').ariaSelected=String(!cards);
+ if(cards)await loadPs2Cards();
+}
+$('ps2-tab-cards').addEventListener('click',()=>showPs2Section('cards'));
+$('ps2-tab-system').addEventListener('click',()=>showPs2Section('system'));
+$('ps2-cards-list').addEventListener('click',loadPs2Cards);
+$('ps2-import-card-shortcut').addEventListener('click',()=>{void showPs2Section('system');$('ps2-import-kind').value='ps2card';$('ps2-import-kind').dispatchEvent(new Event('change'));$('ps2-import-file').click();});
+$('ps2-tab-cards').textContent='Memory cards';$('ps2-tab-system').textContent=pt?'Arquivos do sistema':es?'Archivos del sistema':'System files';
+$('ps2-step-one').textContent='Memory cards';
+$('ps2-import-card-shortcut').textContent=pt?'Importar cartão':es?'Importar tarjeta':'Import card';
 $('ps2-choose-bios').textContent=pt?'Importar BIOS':es?'Importar BIOS':'Import BIOS';
 $('ps2-choose-card').textContent=pt?'Importar memory card':es?'Importar tarjeta':'Import memory card';
-$('ps2-cards-list').textContent=pt?'Gerenciar memory cards':es?'Gestionar tarjetas':'Manage memory cards';
+$('ps2-cards-list').textContent=pt?'Atualizar':es?'Actualizar':'Refresh';
 for(const [id,kind] of [['ps2-choose-bios','ps2bios'],['ps2-choose-card','ps2card']])$(id).addEventListener('click',()=>{
  const select=$('ps2-import-kind');select.value=kind;
  select.dispatchEvent(new Event('change'));$('ps2-import-file').click();
