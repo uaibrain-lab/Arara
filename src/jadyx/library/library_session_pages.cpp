@@ -342,7 +342,7 @@ bool LibrarySession::HandleQuit() {
                 }else if(IsPs2Settings(e.pane)){
                     e.row=static_cast<std::size_t>(std::find(Ps2Panes.begin(),Ps2Panes.end(),e.pane)-Ps2Panes.begin());
                     e.pane=EngineSettingsPane::Ps2;
-                }else {e.row=e.pane==EngineSettingsPane::Ps2?1:e.pane==EngineSettingsPane::Xenia?2:3;e.pane=EngineSettingsPane::List;}
+                }else {e.row=e.pane==EngineSettingsPane::Switch?0:e.pane==EngineSettingsPane::Ps2?1:e.pane==EngineSettingsPane::Xenia?2:3;e.pane=EngineSettingsPane::List;}
                 configuration.selected=HomeGraphics;
                 configuration.notice.clear();
             } else if (configuration.files) { configuration.files = false; configuration.selected = HomeFiles; }
@@ -392,7 +392,7 @@ void LibrarySession::HandlePageShortcuts() {
                 auto failure = configuration.notice;
                 SwitchTab(LibraryTab::Settings);
                 configuration.files = true;
-                configuration.selected = FilesNetwork;
+                configuration.selected = GeneralFilesNetworkRow;
                 configuration.notice = std::move(failure);
             }
         }
@@ -465,7 +465,7 @@ void LibrarySession::HandleConfigurationPage() {
             }else if(e.pane==EngineSettingsPane::List && (actions&(Play|Right))){
                 configuration.notice.clear();
                 if(e.row==0){
-                    graphics_page.open=true;graphics_page.cursor={};system_page.notice.clear();
+                    e.pane=EngineSettingsPane::Switch;e.row=0;
                 }else{
                     e.pane=e.row==1?EngineSettingsPane::Ps2:e.row==2?EngineSettingsPane::Xenia:EngineSettingsPane::Gow3;
                     e.row=0;e.loaded=false;
@@ -476,6 +476,12 @@ void LibrarySession::HandleConfigurationPage() {
                         e.loaded=true;
                     }catch(...){configuration.notice=Tr(T::SystemSaveFailed);}
                 }
+            }else if(e.pane==EngineSettingsPane::Switch && (actions&(Play|Right))){
+                if(e.row==0){
+                    graphics_page.open=true;graphics_page.cursor={};system_page.notice.clear();
+                }else ActivateFilesAction(e.row);
+            }else if(e.pane==EngineSettingsPane::Switch){
+                // No other engine's settings handler may consume a Switch row.
             }else if(e.pane==EngineSettingsPane::Ps2 && (actions&(Play|Right))){
                 e.pane=Ps2Panes[e.row];e.row=0;
                 configuration.notice.clear();
@@ -591,21 +597,25 @@ void LibrarySession::OpenHomeCategory() {
 }
 
 void LibrarySession::ActivateFilesRow() {
+    ActivateFilesAction(GeneralFilesAction(configuration.selected));
+}
+
+void LibrarySession::ActivateFilesAction(size_t action) {
     if (loading || setup_future.valid()) configuration.notice = Tr(T::WaitForCheck);
-    else if (configuration.selected < FilesNetwork && !network_portal.BlockForLocalOperation()) {
+    else if (action < FilesNetwork && !network_portal.BlockForLocalOperation()) {
         configuration.notice=Tr(T::NetworkBusy);
     }
-    else if (configuration.selected == 3 || configuration.selected == 4) {
+    else if (action == 3 || action == 4) {
         std::vector<std::uint64_t> bases;
         for (const auto& e : scan.entries) if (e.program_id) bases.push_back(FileSys::GetBaseTitleID(e.program_id));
         metadata_worker.request_stop();
         content_session = std::make_unique<Content::ContentSession>(0, "",
-            configuration.selected == 3 ? Content::Kind::Update : Content::Kind::Dlc,
+            action == 3 ? Content::Kind::Update : Content::Kind::Dlc,
             std::move(bases), std::move(metadata_worker));
         metadata = {}; game_options.open = true; game_options.game = 0;
         game_options.activate = false; game_options.focus = GameOptionsFocus::Content;
     }
-    else if (configuration.selected == FilesNetwork) {
+    else if (action == FilesNetwork) {
         if (network_portal.Status().running) {
             configuration.network_screen = true;
             configuration.network_action = 1;
@@ -616,7 +626,7 @@ void LibrarySession::ActivateFilesRow() {
         }
         configuration.network = network_portal.Status();
     }
-    else if (configuration.selected == FilesNetworkAddress) {
+    else if (action == FilesNetworkAddress) {
         network_portal.Stop();
         const auto old = configuration.network_addresses.empty() ? std::string{} :
             configuration.network_addresses[configuration.network_selected].ipv4;
@@ -628,21 +638,21 @@ void LibrarySession::ActivateFilesRow() {
         configuration.network = network_portal.Status();
         configuration.notice.clear();
     }
-    else if (configuration.selected == FilesNetworkCode) {
+    else if (action == FilesNetworkCode) {
         if (!network_portal.RenewCode()) configuration.notice = Tr(T::NetworkStopped);
         else configuration.notice.clear();
         configuration.network = network_portal.Status();
         configuration.network_screen = configuration.network.running;
         configuration.network_action = 1;
     }
-    else if (configuration.selected >= FilesSources) {
+    else if (action >= FilesSources) {
         try {
-            ForgetGameFolder(configuration.status.sources[configuration.selected - FilesSources].token);
+            ForgetGameFolder(configuration.status.sources[action - FilesSources].token);
             configuration.notice = Tr(T::FolderRemoved);
             configuration.selected = 0; RefreshSetup(); StartScan();
         } catch (...) { configuration.notice = Tr(T::FolderRemoveFailed); }
     } else {
-        picker_kind = static_cast<unsigned>(configuration.selected);
+        picker_kind = static_cast<unsigned>(action);
         try {
             winrt::Windows::Storage::Pickers::FolderPicker folder_picker;
             folder_picker.SuggestedStartLocation(winrt::Windows::Storage::Pickers::PickerLocationId::ComputerFolder);
