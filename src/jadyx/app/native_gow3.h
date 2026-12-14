@@ -170,23 +170,40 @@ inline int RunNativeGow3(const winrt::Windows::UI::Core::CoreWindow& window,
         }
         // The context and plan remain alive through OS thread exit even
         // on an exception. Never detach a running native guest.
+        // The future outlives the guard, including exceptional unwinding.
+        // Do not let std::future's destructor or a synchronous stop block
+        // CoreWindow dispatch while a native guest still owns the window.
+        std::future<int> stop_attempt;
         struct JoinOnExit {
             HANDLE handle;
             Gow3HostApi api;
-            ~JoinOnExit() {
-                if (WaitForSingleObject(handle, 0) != WAIT_OBJECT_0) {
-                    do {
-                        api.stop();
-                    } while (WaitForSingleObject(handle, 20) != WAIT_OBJECT_0);
+            std::future<int>& attempt;
+            const decltype(pump)& dispatch;
+            ~JoinOnExit() noexcept {
+                while (WaitForSingleObject(handle, 0) != WAIT_OBJECT_0) {
+                    dispatch();
+                    if (attempt.valid()) {
+                        if (attempt.wait_for(std::chrono::milliseconds(0)) != std::future_status::ready)
+                            continue;
+                        try { (void)attempt.get(); } catch (...) {}
+                    }
+                    try {
+                        const auto stop=api.stop;
+                        attempt=std::async(std::launch::async,[stop] { return stop(); });
+                    } catch (...) { ::Sleep(50); }
                 }
+                // Even after native exit, a stop coordinator can still
+                // hold engine resources; keep dispatching until it returns.
+                while(attempt.valid() && attempt.wait_for(std::chrono::milliseconds(0)) != std::future_status::ready)
+                    dispatch();
+                if(attempt.valid()) { try { (void)attempt.get(); } catch (...) {} }
                 CloseHandle(handle);
             }
-        } guest{native, api};
+        } guest{native, api, stop_attempt, pump};
         struct Pad { Gamepad pad; bool armed; };
         std::vector<Pad> pads;
         const auto chord = GamepadButtons::Menu | GamepadButtons::View;
         bool stop_requested = false, stop_accepted = false;
-        std::future<int> stop_attempt;
         auto next_stop_attempt = Clock::now();
         auto stop_since = Clock::time_point{};
         auto next_stop_report = Clock::time_point{};
