@@ -35,7 +35,7 @@ inline constexpr std::array<Ps2Row, 1616> Ps2Rows{
     Ps2Row{Ps2Page::Graphics,"Graphics","UseDebugDevice",L"Graphics debug device",L"Dispositivo gráfico de depuração",Ps2Value::Toggle,0,1,1},
     Ps2Row{Ps2Page::Graphics,"Graphics","UseDebugBlend",L"Debug blending",L"Blending de depuração",Ps2Value::Toggle,0,1,1},
     Ps2Row{Ps2Page::Graphics,"Graphics","FMVAspectRatioSwitch",L"FMV aspect override",L"Proporção de vídeos FMV",Ps2Value::FmvAspect,0,4,1},
-    Ps2Row{Ps2Page::Graphics,"Graphics","Resolution",L"Internal resolution",L"Resolução interna",Ps2Value::Resolution,1,3,1},
+    Ps2Row{Ps2Page::Graphics,"Graphics","Resolution",L"Internal resolution",L"Resolução interna",Ps2Value::Resolution,1,6,1},
     Ps2Row{Ps2Page::Graphics,"Graphics","Vsync",L"VSync",L"VSync",Ps2Value::Toggle,0,1,1},
     Ps2Row{Ps2Page::Graphics,"Graphics","Aspect",L"Aspect ratio",L"Proporção de tela",Ps2Value::Aspect,0,3,1},
     Ps2Row{Ps2Page::Graphics,"Graphics","Widescreen",L"Widescreen patches",L"Patches widescreen",Ps2Value::Toggle,0,1,1},
@@ -2082,7 +2082,11 @@ inline std::wstring Ps2SettingLabel(std::size_t index, int value, bool pt) {
     if (value < row.min || value > row.max) return pt ? L"Manter atual" : L"Keep current";
     switch (row.type) {
     case Ps2Value::Toggle: return value ? (pt ? L"Ativado" : L"On") : (pt ? L"Desativado" : L"Off");
-    case Ps2Value::Resolution: return std::to_wstring(value) + L"x";
+    case Ps2Value::Resolution: {
+        constexpr std::array labels{L"1x",L"2x (~720p)",L"3x (~1080p)",L"4x (~1440p)",L"5x (~1800p)",L"6x (~2160p)"};
+        if (value == 1) return pt ? L"1x (Nativa)" : L"1x (Native)";
+        return labels[static_cast<std::size_t>(value-1)];
+    }
     case Ps2Value::Percent: return std::to_wstring(value) + L"%";
     case Ps2Value::TenthsPercent: return std::to_wstring(value/10)+(pt?L",":L".")+std::to_wstring(value%10)+L"%";
     case Ps2Value::Milliseconds: return std::to_wstring(value) + L" ms";
