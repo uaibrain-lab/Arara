@@ -117,7 +117,11 @@ std::optional<std::string> LibrarySession::Run() {
     while (true) {
         window.Dispatcher().ProcessEvents(CoreProcessEventsOption::ProcessAllIfPresent);
         const auto now = std::chrono::steady_clock::now();
-        network_portal.SetUploadsAvailable(!configuration.busy && !picker && !validation.valid() &&
+        network_portal.SetUploadsAvailable(
+#ifdef ARARA_ACHIEVEMENTS_ENABLED
+            !AchievementTransferBusy() &&
+#endif
+            !configuration.busy && !picker && !validation.valid() &&
             !game_options.open && !content_session && !settings && !system_page.open &&
             updater.CurrentPhase() != Updates::Phase::Downloading && updater.CurrentPhase() != Updates::Phase::Verifying &&
             updater.CurrentPhase() != Updates::Phase::Preparing && updater.CurrentPhase() != Updates::Phase::Requested);

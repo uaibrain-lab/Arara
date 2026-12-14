@@ -178,6 +178,7 @@ private:
     void HandleImportConfirm();
 #ifdef ARARA_ACHIEVEMENTS_ENABLED
     bool HandleAchievementTransfer();
+    bool AchievementTransferBusy() const {return achievement_review_serial!=0||achievement_review_work.valid();}
 #endif
     void HandleNetworkScreen();
     void PollImport();
@@ -283,6 +284,7 @@ private:
 #ifdef ARARA_ACHIEVEMENTS_ENABLED
     std::uint64_t achievement_review_serial{};
     std::future<bool> achievement_review_work;
+    bool achievement_review_approved{};
 #endif
     PortalFaultLog portal_faults{Common::FS::GetEdenPath(Common::FS::EdenPath::LogDir)};
     PortalAddress portal_address;   // Where the running portal listens.

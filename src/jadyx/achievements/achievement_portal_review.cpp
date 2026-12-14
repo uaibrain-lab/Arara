@@ -12,7 +12,8 @@ bool LibrarySession::HandleAchievementTransfer(){
         if(achievement_review_work.wait_for(std::chrono::seconds{0})!=std::future_status::ready)return true;
         bool ok=false;try{ok=achievement_review_work.get();}catch(...){}
         achievement_review_serial=0;configuration.confirm_import=false;
-        configuration.notice=Tr(ok?T::ImportDone:T::ImportFailedKept);
+        if(ok&&!achievement_review_approved)configuration.notice.clear();
+        else configuration.notice=Tr(ok?T::ImportDone:T::ImportFailedKept);
         dirty=true;return true;
     }
     auto snapshot=achievement_portal->TryReview();
@@ -27,6 +28,7 @@ bool LibrarySession::HandleAchievementTransfer(){
             const bool approve=!(actions&Quit)&&(actions&Play)&&configuration.network_action==1;
             // Keep this modal until the worker returns; no game launch or
             // second operation can occur while it owns the restore.
+            achievement_review_approved=approve;
             auto* portal=achievement_portal.get();
             try{
                 achievement_review_work=std::async(std::launch::async,[portal,serial,approve]{
@@ -44,12 +46,23 @@ bool LibrarySession::HandleAchievementTransfer(){
        !configuration.network_screen||configuration.network_update||
        configuration.confirm_import||configuration.busy||import_progress.confirmation.load()||
        picker||validation.valid()||loading||setup_future.valid()||content_session||
-       game_options.open||system_page.name_editor||panel.BindingEditorOpen())return false;
+       game_options.open||system_page.name_editor||panel.BindingEditorOpen()||
+       updater.CurrentPhase()==Updates::Phase::Preparing||updater.CurrentPhase()==Updates::Phase::Requested)return false;
     // Do not treat a previously pressed A as confirmation of a new upload.
     auto name=Utf8ToUtf16(snapshot->name);
     for(auto& ch:name)if(ch<32||ch==127)ch=L' ';
     if(name.size()>64)name.resize(64);
-    configuration.review_text=name+L"\n\n"+std::to_wstring(snapshot->awards)+L"  •  "+std::to_wstring(snapshot->games)+L"\n"+std::to_wstring(snapshot->total/1024)+L" KiB";
+    const auto language=I18n::CurrentUiLanguage().tag;
+    const bool pt=language.starts_with(L"pt"),es=language.starts_with(L"es");
+    const auto title=pt?L"Restaurar perfil":es?L"Restaurar perfil":L"Restore profile";
+    const auto awards=pt?L"Conquistas":es?L"Logros":L"Achievements";
+    const auto games=pt?L"Jogos":es?L"Juegos":L"Games";
+    const auto sessions=pt?L"Sessões":es?L"Sesiones":L"Sessions";
+    const auto note=pt?L"Os dados existentes serão preservados.":es?L"Se conservarán los datos existentes.":L"Existing data will be preserved.";
+    configuration.review_text=std::wstring(title)+L": "+name+L"\n\n"+
+        awards+std::wstring(L": ")+std::to_wstring(snapshot->awards)+L"\n"+
+        games+std::wstring(L": ")+std::to_wstring(snapshot->games)+L"\n"+
+        sessions+std::wstring(L": ")+std::to_wstring(snapshot->sessions)+L"\n\n"+note;
     achievement_review_serial=snapshot->serial;
     configuration.confirm_import=true;configuration.network_action=0;
     actions=0;pressed_tab.reset();dirty=true;return true;
