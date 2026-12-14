@@ -94,27 +94,44 @@ jobs:
         with:
           name: ps2-runtime
           path: ps2-runtime
-      - name: Verify one unsigned APPX contains the current native engine
+      - name: Build and verify one APPX containing both engines
+        id: package
         shell: powershell
+        env:
+          JADYX_PFX_BASE64: ${{ secrets.JADYX_PFX_BASE64 }}
+          JADYX_PFX_PASSWORD: ${{ secrets.JADYX_PFX_PASSWORD }}
         run: |
           $ErrorActionPreference = 'Stop'
           $packArgs = @{
             Library = $true
             RequireShaders = $true
             RequireHostProvenance = $true
-            Unsigned = $true
             Ps2RuntimeDir = (Resolve-Path ps2-runtime).Path
             Ps2ForkSourceDir = (Resolve-Path _ps2-source).Path
             SpirvToDxil = (Resolve-Path mesa-out/spirv_to_dxil.dll).Path
           }
-          & tools/xbox/package-appx.ps1 @packArgs
+          # Reuse the established distribution certificate, never create a new signer.
+          $signed = [bool]($env:JADYX_PFX_BASE64 -and $env:JADYX_PFX_PASSWORD)
+          $pfx = Join-Path $env:RUNNER_TEMP 'arara-preview-signing.pfx'
+          try {
+            if ($signed) {
+              [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:JADYX_PFX_BASE64))
+              $packArgs.PfxPath = $pfx
+            } else {
+              $packArgs.Unsigned = $true
+              Write-Warning 'Distribution signing secret unavailable; verification package only.'
+            }
+            & tools/xbox/package-appx.ps1 @packArgs
+          } finally {
+            if (Test-Path -LiteralPath $pfx) { Remove-Item -LiteralPath $pfx -Force }
+          }
           Add-Type -AssemblyName System.IO.Compression.FileSystem
           $archive = [IO.Compression.ZipFile]::OpenRead((Resolve-Path build-uwp/package/jadyx.appx).Path)
           try {
             foreach ($entry in @('AppxManifest.xml','jadyx.exe','Arara-Host-Provenance.json','uaibrain_ps2_embedded.dll','PS2-Build-Provenance.json','PS2-Native-Dependencies.json','resources.pri')) {
               if (!$archive.GetEntry($entry)) { throw "APPX entry missing: $entry" }
             }
-            if ($archive.GetEntry('AppxSignature.p7x')) { throw 'Unexpected signature in verification package' }
+            if ([bool]($archive.GetEntry('AppxSignature.p7x')) -ne $signed) { throw 'Unexpected APPX signature state' }
             $reader = New-Object IO.StreamReader($archive.GetEntry('Arara-Host-Provenance.json').Open())
             try { $proof = $reader.ReadToEnd() | ConvertFrom-Json } finally { $reader.Dispose() }
             if ($proof.commit -ne $env:GITHUB_SHA) { throw 'APPX provenance differs from integration commit' }
@@ -130,8 +147,25 @@ jobs:
               }
             } finally { $sha.Dispose() }
           } finally { $archive.Dispose() }
-          Write-Host 'PS2_SINGLE_APPX_VERIFIED: unsigned, hardware test still pending'
+          if ($signed) {
+            foreach ($file in @('jadyx.cer','Microsoft.VCLibs.x64.14.00.appx')) {
+              if (!(Test-Path (Join-Path 'build-uwp/package' $file) -PathType Leaf)) { throw "Install dependency missing: $file" }
+            }
+          }
+          "signed=$($signed.ToString().ToLowerInvariant())" >> $env:GITHUB_OUTPUT
+          Write-Host 'PS2_SINGLE_APPX_VERIFIED: hardware test still pending'
       - uses: actions/upload-artifact@v7
+        if: steps.package.outputs.signed == 'true'
+        with:
+          name: Arara-PS2-Switch-install
+          path: |
+            build-uwp/package/jadyx.appx
+            build-uwp/package/jadyx.cer
+            build-uwp/package/Microsoft.VCLibs.x64.14.00.appx
+          if-no-files-found: error
+          retention-days: 7
+      - uses: actions/upload-artifact@v7
+        if: steps.package.outputs.signed == 'false'
         with:
           name: ps2-integration-unsigned
           path: build-uwp/package/jadyx.appx
