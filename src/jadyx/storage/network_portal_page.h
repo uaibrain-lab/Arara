@@ -2114,6 +2114,7 @@ const ps2EditError=error=>{
   ps2_card_fat:pt?'Estrutura do cartão inválida.':es?'Estructura de tarjeta inválida.':'Invalid card filesystem.',
   ps2_card_ecc:pt?'Erro de integridade ECC no cartão.':es?'Error de integridad ECC.':'Card ECC integrity error.',
   ps2_card_journal:pt?'O cartão precisa de recuperação. A importação foi bloqueada para preservar os dados.':es?'La tarjeta necesita recuperación. Se bloqueó la importación para proteger los datos.':'The card needs recovery. Import was blocked to protect your data.',
+  ps2_save_preservation:pt?'A importação alteraria saves existentes. Nada foi substituído.':es?'La importación alteraría partidas existentes. No se reemplazó nada.':'The import would change existing saves. Nothing was replaced.',
   ps2_card_changed:pt?'O cartão mudou. Feche e abra novamente a lista de saves.':es?'La tarjeta cambió. Vuelve a abrir la lista de partidas.':'The card changed. Reopen the save list.',
   ps2_save_format:pt?'Save inválido ou incompatível.':es?'Partida PSU inválida o incompatible.':'Invalid or unsupported save.',
   ps2_save_exists:pt?'Esse save já existe no cartão; nada foi substituído.':es?'La partida ya existe; no se ha reemplazado.':'Save already exists; nothing was replaced.',
