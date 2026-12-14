@@ -993,7 +993,13 @@ void LibrarySession::ReadPad(TimePoint now) {
                     }
                     if (hit(GamepadButtons::Y)) actions |= library ? Pin : Refresh;
                     if (hit(GamepadButtons::Menu)) actions |= Options;
-                    if (hit(GamepadButtons::View)) actions |= Panel;
+                    // View is contextual in the library, just like Menu. Global controller
+                    // configuration is reached explicitly through Settings, not a game shortcut.
+                    if (hit(GamepadButtons::View) && library && !header_focus &&
+                        !profile_menu && !picker && !validation.valid() &&
+                        (tab == LibraryTab::Home ||
+                         (tab == LibraryTab::Library && !filter_focus && shelf_focus < shelf.size())) &&
+                        selected < scan.entries.size()) actions |= Options;
                     if (hit(GamepadButtons::LeftShoulder)) actions |= PreviousTab;
                     if (hit(GamepadButtons::RightShoulder)) actions |= NextTab;
                 }
