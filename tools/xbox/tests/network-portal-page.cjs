@@ -71,7 +71,7 @@ async function browserScenario(options){
  const fetch=async(url,request={})=>{
   if(url==='/api/v1/pair')return response(200,{session:'test-session'});
   assert.equal(request.headers.Authorization,'Bearer test-session');
-  if(url==='/api/v1/status')return response(200,{uploads:true,transfer:job});
+  if(url==='/api/v1/status')return response(200,{uploads:true,transfer:job,ps2_card_export:!!options.ps2});
   if(url==='/api/v1/uploads'){
    if(options.collision&&writes===0&&element('name').value===name)return response(409,{error:'exists'});
    assert.equal(request.headers['Tus-Resumable'],'1.0.0');
@@ -237,7 +237,7 @@ async function libraryScenario(language){
  click(element('games').children[0]);await delay();
  assert.equal(element('game').hidden,false);assert.equal(element('game-name').textContent,'Game');assert.equal(element('items').children.length,1);
  // One press arms the deletion; only the second sends it.
- let remove=()=>element('items').children[0].children[1];
+ let remove=()=>element('items').children[0].children[1].children.at(-1);
  await click(remove());assert.ok(!requests.some(r=>r.startsWith('DELETE')),'first press never deletes');
  await click(remove());assert.ok(requests.includes('DELETE /api/v1/library/'+app+'/content/'+item));
  await delay();assert.equal(element('items').children[0].tag,'li');assert.equal(element('items').children[0].className,'empty');
@@ -449,9 +449,14 @@ async function navigationScenario(language){
  };
  const click=n=>n.listeners.click();
  // Nothing uploading: the library comes first and importing is one press away, without its controls.
- let page=await open({uploads:true,transfer:{},library:true,system_supported:true,system:{phase:'idle',available:true},logs:{supported:true}});
+ let page=await open({uploads:true,transfer:{},library:true,ps2_card_export:true,system_supported:true,system:{phase:'idle',available:true},logs:{supported:true}});
  assert.equal(page('library').hidden,false);assert.equal(page('upload').hidden,true);assert.equal(page('library-add').hidden,false);
- click(page('library-add'));assert.equal(page('upload').hidden,false);assert.equal(page('library').hidden,true);assert.equal(page('upload-back').hidden,false);
+ assert.equal(page('ps2-import').hidden,true);assert.equal(page('library-ps2').hidden,false);
+ click(page('library-ps2'));assert.equal(page('library').hidden,true);assert.equal(page('ps2-import').hidden,false);assert.equal(page('upload').hidden,true);
+ click(page('ps2-add-games'));assert.equal(page('ps2-import').hidden,true);assert.equal(page('upload').hidden,false);assert.equal(page('files').accept,'.chd,.iso');
+ click(page('upload-back'));assert.equal(page('ps2-import').hidden,false);assert.equal(page('upload').hidden,true);
+ click(page('ps2-back'));assert.equal(page('ps2-import').hidden,true);assert.equal(page('library').hidden,false);
+ click(page('library-add'));assert.match(page('files').accept,/\.nsp/);assert.equal(page('upload').hidden,false);assert.equal(page('library').hidden,true);assert.equal(page('upload-back').hidden,false);
  for(const id of ['pause','discard','rename','upload-panel','name-field'])assert.equal(page(id).hidden,true,id+' waits for an upload');
  page('files').files=[{name:'a.nsp',size:1}];page('files').listeners.change();assert.equal(page('name-field').hidden,false,'one file can be named');
  page('files').files=[{name:'a.nsp',size:1},{name:'b.nsp',size:1}];page('files').listeners.change();assert.equal(page('name-field').hidden,true,'several keep their names');
@@ -470,7 +475,11 @@ async function navigationScenario(language){
  page=await open({uploads:true,library:true,transfer:{id:'a'.repeat(32),name:'a.nsp',phase:'paused',length:100,received:40,offset:40}});
  assert.equal(page('upload').hidden,false);assert.equal(page('library').hidden,true);
  for(const id of ['pause','discard','rename','upload-panel','name-field'])assert.equal(page(id).hidden,false,id+' with an upload');
- assert.match(page('library-add').textContent,/40 %/);
+ assert.match(page('library-add').textContent,/40 %/);assert.equal(page('library-ps2').hidden,true);
+ page=await open({uploads:true,library:true,ps2_card_export:true,transfer:{id:'b'.repeat(32),name:'a.ps2.iso',phase:'paused',length:100,received:40,offset:40}});
+ assert.equal(page('upload').hidden,false);assert.equal(page('files').accept,'.chd,.iso');assert.equal(page('name').value,'a.ps2.iso');
+ page=await open({uploads:true,library:true,ps2_card_export:true,transfer:{},content:{id:'c'.repeat(32),tag:'ps2card',phase:'paused'}});
+ assert.equal(page('ps2-import').hidden,false);assert.equal(page('ps2-import-kind').value,'ps2card');assert.equal(page('library').hidden,true);
  // No system imports: the logs stay reachable. Neither: no tab.
  page=await open({uploads:true,transfer:{},logs:{supported:true}});
  assert.equal(page('tab-system').hidden,false);assert.equal(page('cat-keys').hidden,true);assert.equal(page('cat-logs').hidden,false);assert.equal(page('upload').hidden,false);
