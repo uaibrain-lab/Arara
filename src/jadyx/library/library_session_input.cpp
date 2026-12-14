@@ -204,9 +204,15 @@ void LibrarySession::OnKeyDown(KeyEventArgs const& e) {
         e.Handled(true);
         return;
     }
+    auto& wizard=game_options.open?game_options.ps2_wizard:configuration.engines.ps2_wizard;
+    if(wizard.Active()){
+        if(e.VirtualKey()==VirtualKey::Escape){wizard.Cancel();dirty=true;}
+        e.Handled(true);return;
+    }
     if (BindingEditor* const editor = panel.OpenEditor()) {
         const auto key = e.VirtualKey();
         const auto code = static_cast<unsigned>(key);
+        if(IsGamepadVirtualKey(code)&&editor==&panel.pad_map){e.Handled(true);return;}
         if (editor->capturing && editor == &panel.keyboard) {
             // The console sends each pad press here too, starting with the A that opened this.
             if (!IsGamepadVirtualKey(code)) {
@@ -311,6 +317,9 @@ void LibrarySession::OnPointerPressed(PointerEventArgs const& e) {
         else {profile_menu=false;header_focus=0;actions=0;}
         dirty=true;e.Handled(true);return;
     }
+    if(game_options.ps2_wizard.Active()||configuration.engines.ps2_wizard.Active()){
+        e.Handled(true);return;
+    }
     const bool handled = PressDialog(x, y) || PressGameOptions(x, y) || PressUpdatePage(x, y) || PressHeader(x, y) ||
                          PressOnline(x, y) || PressConfiguration(x, y) || PressKeyboardEditor(x, y) || PressPadPicker(x, y);
     if (!handled) {
@@ -372,6 +381,9 @@ bool LibrarySession::PressGameOptions(float x, float y) {
             game_options.focus = GameOptionsFocus::ManagerTabs;
             dirty = true;
         } else if (target.hit == LibraryHit::ManagerRow) {
+            if(game_options.ps2 && GameOptions(game_options.foreign,game_options.ps2,game_options.gow3)[game_options.selected]==GameOption::Ps2Controls && target.index==SIZE_MAX){
+                actions|=AddFolder;dirty=true;return true;
+            }
             if (game_options.gow3 && GameOptions(game_options.foreign, game_options.ps2, game_options.gow3)[game_options.selected] == GameOption::Gow3Graphics && target.index < 4) {
                 game_options.gow3_graphics_row = target.index; actions |= Play;
             } else if (const auto page = Ps2OptionPage(GameOptions(game_options.foreign, game_options.ps2, game_options.gow3)[game_options.selected]);
@@ -853,7 +865,18 @@ void LibrarySession::ReadMapTarget(TimePoint now) {
 }
 
 void LibrarySession::ReadPad(TimePoint now) {
+    const bool was_capturing=panel.pad_map.open&&panel.pad_map.capturing;
     ReadMapTarget(now);
+    if(was_capturing){
+        // A captured press is never also an editor action in this frame.
+        actions=0;previous=target_previous=static_cast<GamepadButtons>(0xFFFFFFFFu);
+        stick_navigation.Reset();target_stick.Reset();manager_dpad.Reset();trigger_tabs.Reset();
+        return;
+    }
+    auto& wizard=game_options.open?game_options.ps2_wizard:configuration.engines.ps2_wizard;
+    if(wizard.Active()&&(!pad||pad->id!=wizard.device_id)){
+        wizard.phase=Ps2BindingWizard::Phase::Cancelled;actions=0;dirty=true;return;
+    }
     if (pad) {
         try {
             const auto reading = ReadMenuController(*pad).gamepad;
@@ -864,7 +887,7 @@ void LibrarySession::ReadPad(TimePoint now) {
                 SwapControllerFaceButtons(*pad, options.swap_face_buttons));
             previous = buttons;
             auto hit = [&](GamepadButtons b) { return (edges & b) == b; };
-            if(game_options.open && game_options.ps2_binding_picker && game_options.ps2_binding_capture) {
+            if(wizard.Active() || (game_options.open && game_options.ps2_binding_picker && game_options.ps2_binding_capture)) {
                 // The native PS2 setting stores Xbox positions, not the launcher face-button swap.
                 // Accept exactly one input, after all previous navigation inputs are released.
                 constexpr std::array physical{GamepadButtons::A,GamepadButtons::B,GamepadButtons::X,GamepadButtons::Y,
@@ -879,6 +902,10 @@ void LibrarySession::ReadPad(TimePoint now) {
                 values[18]=-reading.LeftThumbstickX; values[19]=reading.LeftThumbstickX;
                 values[20]=reading.RightThumbstickY; values[21]=-reading.RightThumbstickY;
                 values[22]=-reading.RightThumbstickX; values[23]=reading.RightThumbstickX;
+                if(wizard.Active()){
+                    dirty|=wizard.Update(values,now);
+                    actions=0;manager_dpad.Reset();stick_navigation.Reset();trigger_tabs.Reset();return;
+                }
                 const bool neutral=std::none_of(values.begin(),values.end(),[](double v){return v>.25;});
                 auto& phase=game_options.ps2_binding_capture;
                 // A timeout cancels detection, but held inputs must never leak into the picker.
@@ -896,7 +923,8 @@ void LibrarySession::ReadPad(TimePoint now) {
                         game_options.ps2_binding_choice=candidate;
                         phase=3;dirty=true;
                     }
-                } else if((phase==3 || phase==4) && neutral) {phase=0;dirty=true;}
+                } else if(phase==3 && neutral) {phase=5;dirty=true;}
+                else if(phase==4 && neutral) {phase=0;dirty=true;}
                 actions=0;
                 manager_dpad.Reset();stick_navigation.Reset();trigger_tabs.Reset();
                 return;
@@ -986,7 +1014,9 @@ void LibrarySession::ReadPad(TimePoint now) {
                     const bool library = !settings && !configuration.open && !game_options.open &&
                                          !missing_content;
                     if (hit(GamepadButtons::X)) {
-                        if (system_page.updates_open) actions |= Quit;
+                        if (game_options.open && game_options.ps2 &&
+                            (game_options.ps2_binding_picker || GameOptions(game_options.foreign,game_options.ps2,game_options.gow3)[game_options.selected]==GameOption::Ps2Controls)) actions|=AddFolder;
+                        else if (system_page.updates_open) actions |= Quit;
                         else if (settings || content_session || missing_content) actions |= Swap;
                         else if (library) actions |= Refresh;
                         else if (!configuration.open) actions |= AddFolder;

@@ -330,6 +330,8 @@ public:
             Round(0, 0, 1280, 94, 0, Palette::Canvas);
             DrawHeader(view, now);
         }
+        if(view.game_options.page.ps2_wizard.Active())DrawPs2Wizard(view.game_options.page.ps2_wizard);
+        else if(configuration.engines.ps2_wizard.Active())DrawPs2Wizard(configuration.engines.ps2_wizard);
         if (!view.system.updates_open && !management && !configuration.network_screen && !configuration.open &&
             view.tab != LibraryTab::Settings && view.tab != LibraryTab::Online && !view.controller_panel &&
             !view.missing_content && !panel.BindingEditorOpen()) {
@@ -1597,6 +1599,10 @@ private:
                         }
                     }
                     rows.push_back({Kind::Choice,std::move(name), {},std::move(value)});
+                }
+                if(e.pane==EngineSettingsPane::Ps2Controls){
+                    rows.push_back({Kind::Open,pt?L"Mapear controle 1":es?L"Asignar mando 1":L"Map controller 1",{},L""});
+                    rows.push_back({Kind::Open,pt?L"Mapear controle 2":es?L"Asignar mando 2":L"Map controller 2",{},L""});
                 }
                 if(HasPs2ImportRow(e.pane)){
                     const auto label=e.pane==EngineSettingsPane::Ps2System?
@@ -3124,13 +3130,13 @@ private:
         return tween.Value(now);
     }
     /// The game's options, and the option page open over them.
-    void DrawPs2BindingDiagram(const Ps2Row* selected, std::wstring_view assigned, bool pt) {
+    void DrawPs2BindingDiagram(const Ps2Row* selected, std::wstring_view assigned, bool pt, bool highlight=true) {
         Round(80,300,500,274,16,Palette::Row);
         std::string_view key=selected ? selected->key : "";
         const auto prefix=key.find("Bind_");
         key=selected && selected->type==Ps2Value::Binding && prefix!=std::string_view::npos ?
             key.substr(prefix+5) : std::string_view{};
-        const auto active=[&](std::string_view part){return key==part;};
+        const auto active=[&](std::string_view part){return highlight&&key==part;};
         if (!ps2_pad_outline) {
             ComPtr<ID2D1Factory> factory;
             target->GetFactory(&factory);
@@ -3246,6 +3252,33 @@ private:
             Type(pt?selected->pt:selected->en,TypeRole::LabelLarge,106,530,228,Palette::Text);
             Type(assigned,TypeRole::LabelLarge,342,530,210,Palette::Accent,1,TextAlign::Trailing);
         }
+    }
+    void DrawPs2Wizard(const Ps2BindingWizard& wizard) {
+        using Phase=Ps2BindingWizard::Phase;
+        const bool pt=I18n::CurrentUiLanguage().tag.starts_with(L"pt");
+        hits.clear();
+        Round(0,0,1280,720,0,Palette::Canvas,.97f);
+        Type(L"PlayStation 2",TypeRole::LabelLarge,80,100,1120,Palette::TextSecondary);
+        Type(pt?L"Mapear controle":L"Map controller",TypeRole::HeadlineLarge,80,130,1120,Palette::Text);
+        const auto progress=std::to_wstring(std::min(wizard.step+1,Ps2BindingCount))+L" / "+std::to_wstring(Ps2BindingCount);
+        Type(progress,TypeRole::HeadlineMedium,850,140,350,Palette::Accent,1,TextAlign::Trailing);
+        Round(80,196,1120,8,4,Palette::Row);
+        Round(80,196,1120*static_cast<float>(wizard.step)/Ps2BindingCount,8,4,Palette::Accent);
+        const auto rows=Ps2BindingRows(wizard.port);
+        const auto idx=rows[std::min(wizard.step,Ps2BindingCount-1)];
+        if(idx>=Ps2Rows.size())return;
+        const auto& def=Ps2Rows[idx];
+        const auto label=wizard.candidate>=0?Ps2SettingLabel(idx,wizard.candidate,pt):std::wstring{L"—"};
+        DrawPs2BindingDiagram(&def,label,pt,wizard.blink||wizard.phase==Phase::Release);
+        const bool release=wizard.phase==Phase::Neutral||wizard.phase==Phase::Release||wizard.phase==Phase::CancelRelease;
+        Type(pt?L"Controle ":L"Controller ",TypeRole::LabelLarge,630,315,400,Palette::TextHint);
+        Type(std::to_wstring(wizard.port),TypeRole::LabelLarge,740,315,100,Palette::TextHint);
+        Type(pt?def.pt:def.en,TypeRole::HeadlineMedium,630,356,550,Palette::Text);
+        Type(wizard.duplicate?(pt?L"Botão já usado. Tente outro.":L"Input already used. Try another."):
+             release?(pt?L"Solte os botões":L"Release the inputs"):
+             (pt?L"Pressione o botão correspondente":L"Press the matching input"),
+             TypeRole::BodyLarge,630,405,550,Palette::Accent,1,TextAlign::Leading,2);
+        Type(pt?L"Menu + View  ·  Cancelar":L"Menu + View  ·  Cancel",TypeRole::LabelLarge,80,644,1120,Palette::TextSecondary);
     }
     void DrawGameOptions(const GameOptionsView& view) {
         hits.clear();
@@ -3395,7 +3428,7 @@ private:
             } else if (const auto page = Ps2OptionPage(option)) {
                 const bool pt = I18n::CurrentUiLanguage().tag.starts_with(L"pt");
                 const auto& settings = view.page.ps2_graphics;
-                Card(56, 214, 1168, 392, 24);
+                Round(56,214,1168,414,18,Palette::Surface,.72f);
                 Icon(GameOptionIcon(option), 80, 234, Palette::Text);
                 constexpr std::array en_titles{L"Graphics", L"Audio", L"Controls", L"System", L"Saves"};
                 constexpr std::array pt_titles{L"Gráficos", L"Áudio", L"Controles", L"Sistema", L"Saves"};
@@ -3445,6 +3478,9 @@ private:
                         }
                     }
                     DrawPs2BindingDiagram(selected,binding,pt);
+                    Round(94,580,472,36,10,Palette::RowActive);
+                    Type(pt?L"X  ·  Mapear todos os botões":L"X  ·  Map all inputs",TypeRole::LabelLarge,104,587,452,Palette::Text,1,TextAlign::Center);
+                    AddHit(94,580,472,36,LibraryHit::ManagerRow,SIZE_MAX);
                 }
                 const float rx=diagram?600.0f:80.0f, rw=diagram?600.0f:1120.0f;
                 const float label_width=diagram?330.0f:720.0f, value_x=diagram?958.0f:840.0f, value_width=diagram?220.0f:336.0f;
@@ -3603,12 +3639,6 @@ private:
                 about += part;
             };
             add(game.display_version);
-            if (std::any_of(game.build_id.begin(), game.build_id.end(), [](auto byte) { return byte != 0; })) {
-                std::wstring build = L"Build ";
-                constexpr wchar_t hex[] = L"0123456789ABCDEF";
-                for (auto byte : game.build_id) { build += hex[byte >> 4]; build += hex[byte & 15]; }
-                add(build);
-            }
             Type(about, TypeRole::Label, title_left, top + 28, title_width, Palette::TextHint);
             target->PopAxisAlignedClip();
         }
@@ -3624,8 +3654,10 @@ private:
         for (std::size_t i = 0; i < options.size(); ++i) {
             const float left = 100 + static_cast<float>(i) * tab_width;
             const bool active = i == view.page.selected;
-            if (active) Round(left, sections + 4, tab_width - 4, 36, 18,
-                (view.page.focus == GameOptionsFocus::Sections) ? Palette::Accent : Palette::RowActive);
+            if (active) {
+                Round(left,sections+4,tab_width-4,36,10,Palette::RowActive);
+                Round(left+12,sections+37,tab_width-28,3,1.5f,Palette::Accent);
+            }
             auto tab_label = Tr(GameOptionTitle(options[i]));
             if (const auto page = Ps2OptionPage(options[i])) {
                 constexpr std::array en{L"Graphics", L"Audio", L"Controls", L"System", L"Saves"};
@@ -3633,8 +3665,7 @@ private:
                 tab_label = I18n::CurrentUiLanguage().tag.starts_with(L"pt") ? pt[static_cast<std::size_t>(*page)] : en[static_cast<std::size_t>(*page)];
             }
             Type(tab_label, TypeRole::LabelLarge, left + 6, sections + 12,
-                tab_width - 16, active && (view.page.focus == GameOptionsFocus::Sections) ? Palette::OnAccent :
-                active ? Palette::Text : Palette::TextHint, 1, TextAlign::Center);
+                tab_width - 16, active ? Palette::Text : Palette::TextSecondary, 1, TextAlign::Center);
             AddHit(left, sections + 4, tab_width - 4, 36, LibraryHit::GameOptionSelect, i);
         }
         // A confirmation names the key that confirms on this controller ("{0}").
