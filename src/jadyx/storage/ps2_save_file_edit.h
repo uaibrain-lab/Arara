@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 #include "jadyx/storage/ps2_card_export.h"
+#include "jadyx/storage/atomic_file.h"
 #include "jadyx/storage/ps2_save_delete.h"
 #include "jadyx/storage/ps2_folder_snapshot.h"
 #include "jadyx/storage/ps2_folder_tree.h"
@@ -274,6 +275,39 @@ inline std::string ReplacePs2CardWithImportedSaves(const std::filesystem::path& 
         DeleteFileFromAppW(tmp.c_str());return "disk";
     }
     return {};
+}
+// Remove from the active memory-card directory, retaining the exact original
+// outside the list. The browser confirms the revision before publication.
+inline Ps2CardEditResult ArchivePs2MemoryCard(const std::filesystem::path& root,
+        std::string_view name,std::string_view revision){
+    namespace fs=std::filesystem;
+    if(!SafePs2CardName(name)||revision.size()!=64||!Ps2ExportDirectory(root))return {"file"};
+    const auto target=root/fs::path(std::u8string(name.begin(),name.end()));
+    std::shared_ptr<Ps2CardReader> reader;
+    if(Ps2FolderCard(target)){
+        std::string snapshot;
+        if(auto error=ExportPs2FolderBackup(target,snapshot);!error.empty())return {error};
+        if(Ps2FolderRevision(snapshot)!=revision)return {"ps2_card_changed"};
+    }else{
+        reader=OpenPs2ExportCard(root,name);
+        if(!reader||!Ps2CardSize(reader->size))return {"file"};
+        std::vector<std::uint8_t> bytes(reader->size);
+        for(std::size_t at=0;at<bytes.size();){
+            DWORD n{};const auto count=static_cast<DWORD>(std::min<std::size_t>(65536,bytes.size()-at));
+            if(!ReadFile(reader->handle,bytes.data()+at,count,&n,nullptr)||n!=count)return {"disk"};
+            at+=n;
+        }
+        if(Ps2CardRevision(bytes)!=revision)return {"ps2_card_changed"};
+    }
+    std::error_code ec;
+    const auto backups=root/L".arara-backups";
+    fs::create_directories(backups,ec);
+    if(ec||!Ps2ExportDirectory(backups))return {"disk"};
+    const auto stamp=std::chrono::system_clock::now().time_since_epoch().count();
+    const auto backup=backups/(std::to_wstring(stamp)+L"-"+target.filename().wstring());
+    reader.reset();
+    if(!MoveFileFromAppW(target.c_str(),backup.c_str()))return {"disk"};
+    return {{},backup.filename().string(),{},0};
 }
 inline Ps2CardEditResult DeletePs2ManagedSave(const std::filesystem::path& root,
     std::string_view card_name,std::string_view save_id,std::string_view revision){
