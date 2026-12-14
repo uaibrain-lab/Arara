@@ -26,6 +26,7 @@
 #include "jadyx/i18n/localization.h"
 #include "jadyx/library/game_library.h"
 #include "jadyx/library/ps2_profile_storage.h"
+#include "jadyx/library/ps2_live_graphics.h"
 #include "jadyx/library/play_history.h"
 #include "jadyx/storage/storage_path.h"
 #include "jadyx/storage/uwp_rom_storage.h"
@@ -96,13 +97,14 @@ inline int RunNativePs2(const winrt::Windows::UI::Core::CoreWindow& window,
     using MenuOverlay = int (*)(uint32_t);
     const auto menu_submit = reinterpret_cast<MenuSubmit>(GetProcAddress(module, "uaibrain_ps2_core_menu_submit_v2"));
     const auto menu_result = reinterpret_cast<Status>(GetProcAddress(module, "uaibrain_ps2_core_menu_result_v2"));
+    const auto menu_adjusted_value = reinterpret_cast<Status>(GetProcAddress(module, "uaibrain_ps2_core_menu_adjusted_value_v2"));
     const auto menu_paused = reinterpret_cast<Status>(GetProcAddress(module, "uaibrain_ps2_core_menu_paused_v2"));
     const auto menu_overlay = reinterpret_cast<MenuOverlay>(GetProcAddress(module, "uaibrain_ps2_core_menu_overlay_v2"));
     using MenuDisc = int (*)(const wchar_t*);
     const auto menu_disc = reinterpret_cast<MenuDisc>(GetProcAddress(module, "uaibrain_ps2_core_menu_disc_v2"));
     using MenuExitSave = int (*)(int);
     const auto menu_exit_save = reinterpret_cast<MenuExitSave>(GetProcAddress(module, "uaibrain_ps2_core_menu_exit_save_v2"));
-    const bool menu_available = menu_submit && menu_result && menu_paused && menu_overlay && menu_disc && menu_exit_save;
+    const bool menu_available = menu_submit && menu_result && menu_adjusted_value && menu_paused && menu_overlay && menu_disc && menu_exit_save;
     if (!menu_available) {
         WriteDiag("PS2: required native in-game menu exports missing");
         return NativePs2Unavailable;
@@ -231,6 +233,7 @@ inline int RunNativePs2(const winrt::Windows::UI::Core::CoreWindow& window,
             bool menu_open = false;
             bool quick_settings = false;
             unsigned quick_bank=0;
+            Ps2LiveGraphicsChanges live_graphics;
             // The command IDs remain stable across the ABI. Only their presentation changes.
             constexpr auto& pause_groups=Ps2Pause::Categories;
             constexpr auto& pause_lengths=Ps2Pause::Lengths;
@@ -348,6 +351,8 @@ inline int RunNativePs2(const winrt::Windows::UI::Core::CoreWindow& window,
                         pending = 0;
                         const bool success = outcome == UAIBRAIN_PS2_MENU_SUCCEEDED;
                         notice = success ? 2 : 3;
+                        if(success&&finished==UAIBRAIN_PS2_MENU_ADJUST_SETTING)
+                            live_graphics.Record(menu_adjusted_value());
                         if (finished == UAIBRAIN_PS2_MENU_PAUSE) {
                             if (success && menu_paused() == 1) notice = 0;
                             else if (menu_paused() != 1) menu_open = false;
@@ -486,6 +491,23 @@ inline int RunNativePs2(const winrt::Windows::UI::Core::CoreWindow& window,
                                 request_resume();
                             }
                             continue;
+                        }
+                        if(quick_settings&&quick_bank==1&&pressed(GamepadButtons::Y)){
+                            try{
+                                const auto profile=Ps2GameSettingsPath(path);
+                                const auto bytes=ReadWholeFile(profile);
+                                std::error_code ec;
+                                const bool exists=std::filesystem::exists(profile,ec);
+                                if(ec||(exists&&!bytes)||(bytes&&bytes->size()>2u*1024u*1024u))notice=7;
+                                else if(live_graphics.Empty())notice=0;
+                                else{
+                                    const auto updated=live_graphics.Update(bytes.value_or(""));
+                                    if(updated&&WriteFileAtomically(profile,*updated)){
+                                        live_graphics.Clear();notice=6;
+                                    }else notice=7;
+                                }
+                            }catch(...){notice=7;}
+                            refresh_menu();continue;
                         }
                         if (quick_settings && (pressed(GamepadButtons::LeftShoulder) || pressed(GamepadButtons::RightShoulder))) {
                             quick_bank=(quick_bank+(pressed(GamepadButtons::LeftShoulder)?2u:1u))%3u;

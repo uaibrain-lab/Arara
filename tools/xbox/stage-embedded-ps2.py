@@ -14,7 +14,7 @@ import subprocess
 from pathlib import Path
 
 REQUIRED = ("uaibrain_ps2_embedded.dll",)
-PS2_SOURCE_REVISION = "64255c3021d7fd4a666ae18d8c0e1be789ef6c16"
+PS2_SOURCE_REVISION = "41a6180bac08cf984cce2c1c15f2ba95390a0fae"
 _PE_AMD64 = 0x8664
 _ALLOWED_DLL = re.compile(r"[a-zA-Z0-9_.+-]+[.]dll", re.IGNORECASE)
 # Known D3D12 redistributable side-by-side DLLs from the native engine build.
@@ -44,7 +44,7 @@ def _validate_x64_dll(path: Path) -> None:
 
 _REQUIRED_EXPORTS = frozenset("uaibrain_ps2_core_" + name + "_v2" for name in (
     "api", "session_state", "release", "menu_submit", "menu_result",
-    "menu_paused", "menu_overlay", "menu_disc", "menu_exit_save",
+    "menu_adjusted_value", "menu_paused", "menu_overlay", "menu_disc", "menu_exit_save",
     "create_hdd", "create_card", "backup_card", "audio_options",
     "usb_subtypes", "usb_options", "usb_binding",
 )) | {"uaibrain_ps2_core_bind_achievement_memory_v1"}

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "jadyx/library/engine_settings.h"
 #include "jadyx/app/ps2_pause_navigation.h"
+#include "jadyx/library/ps2_live_graphics.h"
 #include "jadyx/ui/arara_startup_chime.h"
 #include <cassert>
 #include <iostream>
@@ -8,6 +9,20 @@
 #include <utility>
 using namespace Jadyx;
 int main() {
+    Ps2LiveGraphicsChanges live;
+    assert(live.Empty());
+    live.Record(-1);live.Record(1*256+100);assert(live.Empty());
+    live.Record(17*256+6);live.Record(23*256+8);live.Record(18*256+3);
+    const auto saved=live.Update("[Audio]\nVolume=70\n[System]\nBiosFile=my-bios.bin\n[Graphics]\nResolution=2\n[Unknown]\nKeep=yes\n");
+    assert(saved&&saved->find("Keep=yes")!=std::string::npos);
+    const auto parsed_live=ParsePs2Graphics(*saved);
+    assert(parsed_live.values[Ps2ImageProfileIndex("Resolution")]==6);
+    assert(parsed_live.values[Ps2ImageProfileIndex("Anisotropy")]==3);
+    assert(parsed_live.values[Ps2ImageProfileIndex("Aspect")]==2);
+    live.Record(17*256+9);assert(!live.Update(*saved));
+    live.Record(17*256+8);assert(live.Update(*saved));
+    live.Record(18*256+4);assert(!live.Update(*saved));
+    live.Clear();assert(live.Empty());
     assert(Ps2Pause::Categories[0][2]==11);
     assert(Ps2Pause::Lengths[2]==5);
     for(unsigned bank=0;bank<3;++bank){
