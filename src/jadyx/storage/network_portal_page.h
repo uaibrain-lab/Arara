@@ -240,6 +240,8 @@ a.pill#nx-open{color:var(--canvas);background:var(--text);border-color:transpare
 <div id="save-pane" hidden><p id="save-intro"></p><div class="actions"><button id="save-download" class="primary">Download save</button></div>
 <label class="drop"><input id="save-file" type="file" accept=".zip,.7z,.rar"><svg class="ico" viewBox="0 0 24 24"><path d="M12 15V4m0 0L8 8m4-4 4 4"/><path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg>
 <strong id="save-pick">Choose the save (.zip, .7z or .rar)</strong><span id="save-drop">or drop it here</span><span class="picked" id="save-picked"></span></label>
+<label class="folder"><input id="save-folder" type="file" webkitdirectory multiple><svg class="ico" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg><span id="save-folder-label"></span></label>
+<div id="save-folder-preview" role="status" aria-live="polite" hidden><p id="save-folder-summary"></p><label><input id="save-folder-confirm" type="checkbox"> <span id="save-folder-confirm-label"></span></label></div>
 <p id="save-warning"></p><div id="save-error" role="alert" hidden><span id="save-error-text"></span> <button class="link" id="save-error-help" type="button"></button></div>
 <div class="actions"><button id="save-send" class="primary">Load save</button><button id="save-help-toggle" type="button"></button></div>
 <div id="save-help" hidden><pre id="save-tree"></pre><p id="save-pc"></p><p id="save-rules"></p></div></div>
@@ -877,6 +879,73 @@ const saveWords=pt?{
  disk:'The save could not be written; the previous one was kept.',export_disk:'The save could not be read on the console.',
  no_save:'This game has no save on this console yet.',failed:'The save could not be loaded; the previous one was kept.'};
 // The errors the guide answers: what the archive holds, not how it travelled.
+const saveFolderWords=pt?{pick:'Importar pasta de backup',review:'Importar para este jogo e manter uma cópia do save atual',multiple:'Há mais de um save deste jogo no backup. Selecione a pasta de apenas um perfil.',missing:'Não encontrei o jogo nesta pasta. Selecione a pasta identificada pelo ID do jogo.',files:'arquivos',ready:'Pasta encontrada',confirm:'Confirme a importação da pasta.',unsafe:'A pasta contém nomes ou caminhos inválidos.'}:es?{pick:'Importar carpeta de copia',review:'Importar a este juego y conservar una copia de la partida actual',multiple:'Hay varias partidas de este juego. Selecciona la carpeta de un solo perfil.',missing:'No se encontró este juego. Selecciona la carpeta con su ID.',files:'archivos',ready:'Carpeta encontrada',confirm:'Confirma la importación.',unsafe:'La carpeta contiene rutas o nombres no válidos.'}:{pick:'Import backup folder',review:'Import into this game and keep a copy of its current save',multiple:'Multiple saves for this game were found. Choose a single profile folder.',missing:'This game was not found. Choose the folder named with its game ID.',files:'files',ready:'Folder found',confirm:'Confirm the folder import.',unsafe:'The folder contains invalid paths or names.'};
+$('save-folder-label').textContent=saveFolderWords.pick;
+$('save-folder-confirm-label').textContent=saveFolderWords.review;
+Object.assign(saveWords,{folder_multiple:saveFolderWords.multiple,folder_missing:saveFolderWords.missing,folder_confirm:saveFolderWords.confirm,folder_unsafe:saveFolderWords.unsafe});
+let saveFolderPlan=null;
+function resetSaveFolder(){
+ $('save-folder').value='';$('save-folder-confirm').checked=false;$('save-folder-preview').hidden=true;
+ $('save-folder-summary').textContent='';saveFolderPlan=null;
+}
+// A backup can contain several games and profiles. Only one matching title root
+// is accepted; never merge profiles or guess which copy should win.
+function planSaveFolder(files,id){
+ const title=id.toUpperCase(), groups=new Map();
+ if(!/^[0-9A-F]{16}$/.test(title))throw Error('folder_missing');
+ for(const file of files){
+  const path=file.webkitRelativePath||'',parts=path.split('/');
+  if(parts.length<2||parts.some(p=>!p||p==='.'||p==='..'||/[\\\\:\\x00-\\x1f]/.test(p)))throw Error('folder_unsafe');
+  const i=parts.findIndex((p,j)=>j<parts.length-1&&p.toUpperCase()===title);
+  if(i<0)continue;
+  const root=parts.slice(0,i+1).join('/');
+  if(!groups.has(root))groups.set(root,[]);
+  groups.get(root).push({file,path:parts.slice(i+1).join('/')});
+ }
+ if(groups.size>1)throw Error('folder_multiple');
+ if(!groups.size)throw Error('folder_missing');
+ const [root,entries]=groups.entries().next().value;
+ // New account/device layout has an explicit 0 wrapper; legacy saves do not.
+ const modern=/(^|\\/)(account|device)\\//i.test(root);
+ const seen=new Set();let total=0;
+ for(const e of entries){
+  if(modern){if(!e.path.startsWith('0/'))throw Error('folder_unsafe');e.path=e.path.slice(2);}
+  const key=e.path.toLowerCase();
+  if(!key||seen.has(key))throw Error('folder_unsafe');
+  seen.add(key);total+=e.file.size;
+ }
+ if(entries.length>8192||total>1073741824)throw Error('save_limit');
+ return {root,entries,total,title};
+}
+// Standard stored ZIP. CRC is calculated in bounded chunks; original File blobs
+// are used as ZIP parts, so the whole backup is not read into an ArrayBuffer.
+async function packSaveFolder(plan){
+ const table=new Uint32Array(256);
+ for(let i=0;i<256;i++){let c=i;for(let j=0;j<8;j++)c=(c>>>1)^((c&1)?0xedb88320:0);table[i]=c>>>0;}
+ const local=[],central=[];let offset=0,centralSize=0;
+ for(const e of plan.entries){
+  const name=new TextEncoder().encode(plan.title+'/'+e.path);
+  if(name.length>65535)throw Error('folder_unsafe');
+  let crc=0xffffffff;
+  for(let pos=0;pos<e.file.size;pos+=1048576){
+   const bytes=new Uint8Array(await e.file.slice(pos,pos+1048576).arrayBuffer());
+   for(const b of bytes)crc=(crc>>>8)^table[(crc^b)&255];
+  }
+  crc=(crc^0xffffffff)>>>0;
+  const h=new Uint8Array(30+name.length),v=new DataView(h.buffer);
+  v.setUint32(0,0x04034b50,true);v.setUint16(4,20,true);v.setUint16(6,0x800,true);
+  v.setUint16(12,33,true);v.setUint32(14,crc,true);v.setUint32(18,e.file.size,true);v.setUint32(22,e.file.size,true);v.setUint16(26,name.length,true);h.set(name,30);
+  const d=new Uint8Array(46+name.length),w=new DataView(d.buffer);
+  w.setUint32(0,0x02014b50,true);w.setUint16(4,20,true);w.setUint16(6,20,true);w.setUint16(8,0x800,true);
+  w.setUint16(14,33,true);w.setUint32(16,crc,true);w.setUint32(20,e.file.size,true);w.setUint32(24,e.file.size,true);w.setUint16(28,name.length,true);w.setUint32(42,offset,true);d.set(name,46);
+  local.push(h,e.file);central.push(d);offset+=h.length+e.file.size;centralSize+=d.length;
+  if(offset+centralSize+22>1073741824)throw Error('save_limit');
+ }
+ const end=new Uint8Array(22),v=new DataView(end.buffer);
+ v.setUint32(0,0x06054b50,true);v.setUint16(8,plan.entries.length,true);v.setUint16(10,plan.entries.length,true);
+ v.setUint32(12,centralSize,true);v.setUint32(16,offset,true);
+ return new File([...local,...central,end],plan.title+'-save.zip',{type:'application/zip',lastModified:0});
+}
 const saveStructural=['empty','not_save','wrong_game','archive_unsafe','bad_name','not_archive','save_file','save_folder','save_unknown'];
 for(const [id,key]of [['kind-save','tab'],['save-intro','intro'],['save-download','download'],['save-pick','pick'],['save-drop','drop'],['save-send','send'],
  ['save-warning','warning'],['save-help-toggle','help'],['save-error-help','help'],['save-pc','pc'],['save-rules','rules']])$(id).textContent=saveWords[key];
@@ -954,7 +1023,7 @@ function openGame(id,fresh){
  const game=games.find(g=>g.id===id);
  if(!game||gone.has(id)){gameId='';render();return;}
  if(fresh){gameId=id;contents=null;armed='';chooseKind('update');$('library-note').textContent='';$('content-files').value='';$('content-picked').textContent='';
-  $('save-file').value='';$('save-picked').textContent='';clearSaveError();showSaveHelp(false);}
+  $('save-file').value='';$('save-picked').textContent='';resetSaveFolder();clearSaveError();showSaveHelp(false);}
  $('game-name').textContent=game.name;$('game-meta').textContent=[game.developer,game.version].filter(Boolean).join(' · ');
  showCover($('game-art'),id);loadContents();render();
 }
@@ -1082,7 +1151,7 @@ function renderLibrary(){
  const active=s.id&&!['complete','validating','publishing'].includes(s.phase);
  $('content-files').disabled=contentRunning;
  $('content-send').disabled=busy||s.available===false||['ready','validating','publishing'].includes(s.phase);
- $('save-send').disabled=$('content-send').disabled;$('save-file').disabled=contentRunning;$('save-download').disabled=saveDownloading;
+ $('save-send').disabled=$('content-send').disabled;$('save-file').disabled=contentRunning;$('save-folder').disabled=contentRunning;$('save-folder-confirm').disabled=contentRunning;$('save-download').disabled=saveDownloading||contentRunning;
  $('content-pause').disabled=!active||systemRunning;$('content-discard').disabled=!active||systemRunning;
  $('content-job').textContent=(s.name?s.name+'\n':'')+(installing&&install.total?libraryWords.validating+' · '+install.done+' / '+install.total+' MiB':
   libraryWords[s.phase]||words[s.phase]||libraryWords.idle);
@@ -1315,7 +1384,14 @@ $('kind-update').addEventListener('click',()=>chooseKind('update'));$('kind-dlc'
 $('kind-save').addEventListener('click',()=>chooseKind('save'));
 $('save-help-toggle').addEventListener('click',()=>showSaveHelp($('save-help').hidden,false));
 $('save-error-help').addEventListener('click',()=>showSaveHelp(true,true));
-$('save-file').addEventListener('change',()=>{picked('save-picked','save-file');clearSaveError();});
+$('save-file').addEventListener('change',()=>{resetSaveFolder();picked('save-picked','save-file');clearSaveError();});
+$('save-folder').addEventListener('change',()=>{
+ saveFolderPlan=null;$('save-folder-confirm').checked=false;$('save-folder-preview').hidden=true;clearSaveError();
+ $('save-file').value='';$('save-picked').textContent='';
+ const files=Array.from($('save-folder').files);if(!files.length)return;
+ try{saveFolderPlan=planSaveFolder(files,gameId);$('save-folder-summary').textContent=saveFolderWords.ready+': '+saveFolderPlan.root+' · '+saveFolderPlan.entries.length+' '+saveFolderWords.files+' · '+(saveFolderPlan.total/1048576).toFixed(1)+' MiB';$('save-folder-preview').hidden=false;}
+ catch(error){saveError(error);}
+});
 // Fetched with the session header, then handed to the browser as a file.
 $('save-download').addEventListener('click',async()=>{
  if(!gameId||saveDownloading)return;const id=gameId;
@@ -1327,11 +1403,15 @@ $('save-download').addEventListener('click',async()=>{
  }catch(error){saveError(error,true);}finally{saveDownloading=false;render();}
 });
 $('save-send').addEventListener('click',async()=>{
- if(libraryBusy()||!gameId)return;const file=$('save-file').files[0];clearSaveError();$('library-note').textContent='';$('message').textContent='';
- if(!file){saveError(Error('choose'));return;}
- const problem=await checkSave(file);if(problem){saveError(Error(problem));return;}
+ if(libraryBusy()||!gameId)return;let file=$('save-file').files[0];const plan=saveFolderPlan;clearSaveError();$('library-note').textContent='';$('message').textContent='';
+ if(!file&&!plan){saveError(Error('choose'));return;}
+ if(plan&&(plan.title!==gameId.toUpperCase()||!$('save-folder-confirm').checked)){saveError(Error('folder_confirm'));return;}
  contentRunning=true;stopped=false;rates=[];const target=contentTarget();render();
- try{await sendFile(file,file.name,target);$('library-note').textContent=saveWords.loaded;$('save-file').value='';$('save-picked').textContent='';}
+ try{
+  if(plan)file=await packSaveFolder(plan);
+  const problem=await checkSave(file);if(problem)throw Error(problem);
+  await sendFile(file,file.name,target);$('library-note').textContent=saveWords.loaded;$('save-file').value='';$('save-picked').textContent='';resetSaveFolder();
+ }
  catch(error){
   saveError(error);
   // A save the console refused is not resumed: it is dropped so the next file can go.
