@@ -7,57 +7,68 @@ permissions:
   contents: read
   actions: read
 jobs:
+  source-gate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 100
+    steps:
+      - name: Wait for the exact central integration run and reject stale artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          for attempt in $(seq 1 190); do
+            result=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/49300413957")
+            test "$(jq -r .head_sha <<< "$result")" = '4fd3d994db0af26d0f898edbd057ce6d18f193f3'
+            test "$(jq -r .head_branch <<< "$result")" = 'staging/universal-hub-static-20261202'
+            if [ "$(jq -r .status <<< "$result")" = completed ]; then
+              test "$(jq -r .conclusion <<< "$result")" = success
+              artifacts=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/49300413957/artifacts")
+              for name in jadyx-build spirv-to-dxil ps2-runtime ps2-integration-unsigned; do
+                test "$(jq --arg name "$name" '[.artifacts[] | select(.name == $name and .expired == false)] | length' <<< "$artifacts")" = 1
+              done
+              exit 0
+            fi
+            sleep 30
+          done
+          exit 1
   preview:
+    needs: source-gate
     runs-on: windows-2025
     timeout-minutes: 20
     steps:
-      - name: Verify central source run and artifact provenance
-        shell: powershell
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $headers = @{ Authorization = "Bearer $env:GH_TOKEN"; Accept = 'application/vnd.github+json' }
-          $run = Invoke-RestMethod -Headers $headers -Uri "$env:GITHUB_API_URL/repos/$env:GITHUB_REPOSITORY/actions/runs/49211016276"
-          if ($run.head_sha -ne '3ce18634a80a68633e3e5a3c82c1ba52f89073f0' -or $run.head_branch -ne 'staging/universal-hub-static-20261202' -or $run.conclusion -ne 'success') { throw 'Central source run did not pass' }
-          $list = Invoke-RestMethod -Headers $headers -Uri "$env:GITHUB_API_URL/repos/$env:GITHUB_REPOSITORY/actions/runs/49211016276/artifacts"
-          $expected = @{ 'jadyx-build' = 16717277819; 'spirv-to-dxil' = 16716886965; 'ps2-runtime' = 16717253428; 'ps2-integration-unsigned' = 16717743081 }
-          foreach ($name in $expected.Keys) {
-            $artifact = @($list.artifacts | Where-Object { $_.name -eq $name -and $_.id -eq $expected[$name] -and !$_.expired })
-            if ($artifact.Count -ne 1) { throw "Missing expected central artifact $name" }
-          }
       - uses: actions/checkout@v7
         with:
-          ref: 3ce18634a80a68633e3e5a3c82c1ba52f89073f0
+          ref: 4fd3d994db0af26d0f898edbd057ce6d18f193f3
           persist-credentials: false
       - uses: actions/checkout@v7
         with:
           repository: uaibrain-lab/XBSX2test
-          ref: 66f5835993f34de44f44a3c4b12dee50a2d5c28e
+          ref: 53fdc347658d595198bcf6707e7a48890e20f10f
           path: _ps2-source
           persist-credentials: false
       - uses: actions/download-artifact@v8
         with:
           github-token: ${{ github.token }}
-          run-id: 49211016276
+          run-id: 49300413957
           name: jadyx-build
           path: build-uwp/bin
       - uses: actions/download-artifact@v8
         with:
           github-token: ${{ github.token }}
-          run-id: 49211016276
+          run-id: 49300413957
           name: spirv-to-dxil
           path: mesa-out
       - uses: actions/download-artifact@v8
         with:
           github-token: ${{ github.token }}
-          run-id: 49211016276
+          run-id: 49300413957
           name: ps2-runtime
           path: ps2-runtime
       - uses: actions/download-artifact@v8
         with:
           github-token: ${{ github.token }}
-          run-id: 49211016276
+          run-id: 49300413957
           name: ps2-integration-unsigned
           path: verified-central
       - name: Pack isolated central preview and sign with a dedicated test certificate
@@ -67,7 +78,8 @@ jobs:
           $mfPath = (Resolve-Path dist/uwp/AppxManifest.xml).Path
           [xml]$mf = Get-Content $mfPath -Raw
           if ($mf.Package.Properties.DisplayName -ne 'Arara' -or $mf.Package.Applications.Application.VisualElements.DisplayName -ne 'Arara') { throw 'Wrong source branding' }
-          if ((& git rev-parse HEAD).Trim() -ne '3ce18634a80a68633e3e5a3c82c1ba52f89073f0') { throw 'Wrong source checkout' }
+          if ((& git rev-parse HEAD).Trim() -ne '4fd3d994db0af26d0f898edbd057ce6d18f193f3') { throw 'Wrong source checkout' }
+          $mf.Package.Identity.Version = '0.4.4.2'
           $mf.Package.Identity.Name = 'Arara.Test.Central.20261214'
           $mf.Package.Identity.Publisher = 'CN=AraraCentralTest20261214'
           $mf.Package.Properties.DisplayName = 'Arara Test'
@@ -97,7 +109,7 @@ jobs:
             finally { $stream.Dispose() }
           }
           try {
-            $names = @('jadyx.exe','uaibrain_ps2_embedded.dll','PS2-Build-Provenance.json','spirv_to_dxil.dll')
+            $names = @('jadyx.exe','uaibrain_ps2_embedded.dll','PS2-Build-Provenance.json','Arara-Host-Provenance.json','spirv_to_dxil.dll')
             $assets = @($original.Entries | Where-Object { $_.FullName.Replace('\','/') -like 'Assets/*' -and $_.Name } | ForEach-Object { $_.FullName.Replace('\','/') })
             if ($assets.Count -lt 7) { throw 'Arara branding assets absent in central artifact' }
             $a = @{}; $b = @{}
@@ -131,8 +143,8 @@ jobs:
           } finally { $archive.Dispose() }
           Copy-Item $appx out/Arara-Central-Test-x64.appx
           Copy-Item build-uwp/package/Microsoft.VCLibs.x64.14.00.appx out/
-          @('Isolated test identity: Arara.Test.Central.20261214; no existing Jadyx data is replaced.', 'Includes PS2 and Eden; universal achievements Store, Xenia and GoW III not enabled in this preview.', 'Host: 3ce18634a80a68633e3e5a3c82c1ba52f89073f0 (central; verified against the original integration APPX)', 'PS2: 66f5835993f34de44f44a3c4b12dee50a2d5c28e', 'Source CI: 49211016276; Xbox gameplay not validated.', 'Install APPX, CER and VCLibs via Xbox Device Portal in Dev Mode; set app type Game.') | Set-Content out/README.txt
-          [ordered]@{ centralCommit = '3ce18634a80a68633e3e5a3c82c1ba52f89073f0'; sourceRun = 49211016276; unsignedArtifact = 16717743081; identity = 'Arara.Test.Central.20261214'; scope = @('Eden','PS2'); hardwareValidated = $false } | ConvertTo-Json | Set-Content out/BUILD-INFO.json
+          @('Test identity unchanged: Arara.Test.Central.20261214; version 0.4.4.2. Install as an update, do not uninstall the old app. Trust the new test certificate if required.', 'Includes PS2 and Eden; universal achievements Store, Xenia and GoW III not enabled in this preview.', 'Host: 4fd3d994db0af26d0f898edbd057ce6d18f193f3 (central; verified against the original integration APPX)', 'PS2: 53fdc347658d595198bcf6707e7a48890e20f10f', 'Source CI: 49300413957; Xbox gameplay not validated.', 'Install APPX, CER and VCLibs via Xbox Device Portal in Dev Mode; set app type Game.') | Set-Content out/README.txt
+          [ordered]@{ centralCommit = '4fd3d994db0af26d0f898edbd057ce6d18f193f3'; sourceRun = 49300413957; version = '0.4.4.2'; identity = 'Arara.Test.Central.20261214'; scope = @('Eden','PS2'); hardwareValidated = $false } | ConvertTo-Json | Set-Content out/BUILD-INFO.json
           Get-ChildItem out -File | Sort-Object Name | ForEach-Object { "$((Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower())  $($_.Name)" } | Set-Content out/SHA256SUMS.txt
       - uses: actions/upload-artifact@v7
         with:
