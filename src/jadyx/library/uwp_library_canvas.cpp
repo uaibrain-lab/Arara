@@ -2809,6 +2809,7 @@ private:
             try{(void)ps2_worker.get();}catch(...){}
             ps2_worker_cancel.reset();ps2_worker_key.clear();
         }
+        if(!ps2_worker.valid())ps2_worker_key.clear();
     }
     bool DrawPs2AnimatedPreview(const Ps2ManagedSave& save,const std::string& revision,float x,float y,float side){
         const auto key=revision+":"+save.id;
