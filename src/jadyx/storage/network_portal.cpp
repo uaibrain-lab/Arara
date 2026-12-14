@@ -30,6 +30,7 @@
 #include <winrt/Windows.Storage.h>
 #include "jadyx/storage/ps2_import.h"
 #include "jadyx/storage/ps2_card_export.h"
+#include "jadyx/storage/ps2_save_file_edit.h"
 #include "jadyx/library/save_transfer.h"
 
 namespace Jadyx {
@@ -916,6 +917,48 @@ struct NetworkPortal::Impl {
                     if(ec){Reply(res,500,{{"error","disk"}});return;}
                 }
                 Reply(res,200,{{"cards",std::move(list)}});
+            }catch(...){Reply(res,500,{{"error","disk"}});}
+        });
+        server->Post("/api/v1/ps2/cards/delete-save",[this,authorized](const auto& req,auto& res){
+            try{
+                std::lock_guard lock{admission};
+                if(!authorized(req)){Reply(res,401,{{"error","session"}});return;}
+                if(req.get_param_value_count("name")!=1||req.get_param_value_count("save")!=1||
+                   req.get_param_value_count("revision")!=1||!req.body.empty()){
+                    Reply(res,400,{{"error","file"}});return;
+                }
+                const auto card=req.get_param_value("name"),hex=req.get_param_value("save"),revision=req.get_param_value("revision");
+                if(hex.empty()||hex.size()>64||hex.size()%2||revision.size()!=64||!SafePs2CardName(card)){
+                    Reply(res,400,{{"error","file"}});return;
+                }
+                const auto digit=[](char c)->int{return c>='0'&&c<='9'?c-'0':c>='a'&&c<='f'?c-'a'+10:-1;};
+                std::string save;
+                for(std::size_t i=0;i<hex.size();i+=2){
+                    const auto a=digit(hex[i]),b=digit(hex[i+1]);
+                    if(a<0||b<0){Reply(res,400,{{"error","file"}});return;}
+                    save+=static_cast<char>(a*16+b);
+                }
+                if(!std::all_of(revision.begin(),revision.end(),[&](char c){return digit(c)>=0;})){
+                    Reply(res,400,{{"error","file"}});return;
+                }
+                if(!ps2_export_available||ps2_export_active.load()||RemovalActive()||
+                   (system&&system->Snapshot().busy)||(upload&&upload->Snapshot().busy)||(content&&content->Snapshot().busy)){
+                    Reply(res,409,{{"error","busy"}});return;
+                }
+                if(system&&!system->BlockForLocalOperation()){Reply(res,409,{{"error","busy"}});return;}
+                if(!BlockUploads()){
+                    if(system)system->SetAvailable(imports_available);
+                    Reply(res,409,{{"error","busy"}});return;
+                }
+                struct Restore {Impl* owner;~Restore(){
+                    owner->RestoreUploads();if(owner->system)owner->system->SetAvailable(owner->imports_available);
+                }} restore{this};
+                const auto result=DeletePs2SaveFromFile(ps2_cards_root,card,save,revision);
+                if(!result.error.empty()){
+                    const int status=result.error=="busy"||result.error=="ps2_card_changed"?409:result.error=="disk"?500:400;
+                    Reply(res,status,{{"error",result.error},{"backup",result.backup}});return;
+                }
+                Reply(res,200,{{"backup",result.backup},{"revision",result.revision},{"freed",result.freed}});
             }catch(...){Reply(res,500,{{"error","disk"}});}
         });
         server->Get("/api/v1/ps2/cards/file",[this,authorized](const auto& req,auto& res){
