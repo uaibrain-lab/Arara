@@ -64,15 +64,50 @@ inline std::wstring Ps2SaveDisplayName(std::string_view id,std::string_view titl
 }
 inline std::vector<std::string> ManageablePs2Cards(){
     std::vector<std::string> out;
-    for(const auto& card:ListPs2ExportCards(Ps2LocalRoot()/L"memcards"))
+    const auto root=Ps2LocalRoot()/L"memcards";
+    for(const auto& card:ListPs2ExportCards(root))
         if(card.size>=8388608&&Ps2CardSize(card.size)&&SafePs2CardName(card.name))out.push_back(card.name);
+    for(const auto& name:Ps2LocalFiles(false))
+        if(SafePs2CardName(name)&&Ps2FolderCard(root/std::filesystem::path(std::u8string(name.begin(),name.end()))))out.push_back(name);
+    std::sort(out.begin(),out.end());out.erase(std::unique(out.begin(),out.end()),out.end());
     return out;
 }
 inline Ps2SaveManagerResult InspectNativePs2Card(const std::string& name){
     Ps2SaveManagerResult out;
     try{
         if(!SafePs2CardName(name)){out.error="file";return out;}
-        auto source=OpenPs2ExportCard(Ps2LocalRoot()/L"memcards",name);
+        const auto root=Ps2LocalRoot()/L"memcards";
+        const auto path=root/std::filesystem::path(std::u8string(name.begin(),name.end()));
+        if(Ps2FolderCard(path)){
+            std::string zip;
+            out.error=ExportPs2FolderBackup(path,zip);
+            if(!out.error.empty())return out;
+            const auto snapshot=Ps2FolderSnapshot::Parse(zip);
+            if(!snapshot){out.error="ps2_card_format";return out;}
+            out.revision=Ps2FolderRevision(zip);
+            std::size_t icon_budget=128;
+            for(const auto& id:snapshot->Saves()){
+                const auto prefix=id+"/";
+                Ps2ManagedSave save{id,Ps2SaveDisplayName(id),0,{}};
+                for(const auto& e:snapshot->entries)if(e.path.starts_with(prefix))save.bytes+=e.data.size();
+                const auto* sys=snapshot->Find(prefix+"icon.sys");
+                if(sys&&sys->data.size()>=324&&std::memcmp(sys->data.data(),"PS2D",4)==0){
+                    const auto* first=sys->data.data()+192;const auto* last=std::find(first,first+68,std::uint8_t(0));
+                    save.title=Ps2SaveDisplayName(id,{reinterpret_cast<const char*>(first),std::size_t(last-first)});
+                    const auto* model=sys->data.data()+260;const auto* end=std::find(model,model+64,std::uint8_t(0));
+                    const std::string filename(reinterpret_cast<const char*>(model),end-model);
+                    if(!filename.empty()&&filename.find('/')==std::string::npos&&icon_budget){
+                        if(const auto* icon=snapshot->Find(prefix+filename);icon&&!icon->directory){
+                            --icon_budget;save.icon=RenderPs2SaveIcon(icon->data);
+                        }
+                    }
+                }
+                out.saves.push_back(std::move(save));
+            }
+            std::sort(out.saves.begin(),out.saves.end(),[](const auto& a,const auto& b){return a.title==b.title?a.id<b.id:a.title<b.title;});
+            return out;
+        }
+        auto source=OpenPs2ExportCard(root,name);
         std::vector<std::uint8_t> bytes;
         if(!ReadPs2CardImage(source,bytes)){out.error="busy";return out;}
         out.revision=Ps2CardRevision(bytes);
@@ -89,7 +124,7 @@ inline Ps2SaveManagerResult InspectNativePs2Card(const std::string& name){
 inline Ps2SaveManagerResult DeleteNativePs2Save(const std::string& card,const std::string& save,const std::string& revision){
     Ps2SaveManagerResult out;
     try{
-        const auto edit=DeletePs2SaveFromFile(Ps2LocalRoot()/L"memcards",card,save,revision);
+        const auto edit=DeletePs2ManagedSave(Ps2LocalRoot()/L"memcards",card,save,revision);
         if(!edit.error.empty()){out.error=edit.error;out.backup=edit.backup;return out;}
         out=InspectNativePs2Card(card);
         out.deleted=true;out.backup=edit.backup;
