@@ -95,6 +95,7 @@ inline int RunNativePs2(const winrt::Windows::UI::Core::CoreWindow& window,
     using MenuOverlay = int (*)(uint32_t);
     const auto menu_submit = reinterpret_cast<MenuSubmit>(GetProcAddress(module, "uaibrain_ps2_core_menu_submit_v2"));
     const auto menu_result = reinterpret_cast<Status>(GetProcAddress(module, "uaibrain_ps2_core_menu_result_v2"));
+    const auto menu_adjusted_value = reinterpret_cast<Status>(GetProcAddress(module, "uaibrain_ps2_core_menu_adjusted_value_v2"));
     const auto menu_paused = reinterpret_cast<Status>(GetProcAddress(module, "uaibrain_ps2_core_menu_paused_v2"));
     const auto menu_overlay = reinterpret_cast<MenuOverlay>(GetProcAddress(module, "uaibrain_ps2_core_menu_overlay_v2"));
     using MenuDisc = int (*)(const wchar_t*);
@@ -230,6 +231,7 @@ inline int RunNativePs2(const winrt::Windows::UI::Core::CoreWindow& window,
             bool menu_open = false;
             bool quick_settings = false;
             unsigned quick_bank=0;
+            std::map<std::string,int> graphics_edits;
             // The command IDs remain stable across the ABI. Only their presentation changes.
             constexpr int pause_groups[6][6]={{0,1,11,13,3,5},{1,2,10,9},{11,1,2,7,8},{13},{3,4,12},{5,6}};
             constexpr int pause_lengths[6]={6,4,5,1,3,2};
@@ -347,6 +349,10 @@ inline int RunNativePs2(const winrt::Windows::UI::Core::CoreWindow& window,
                         pending = 0;
                         const bool success = outcome == UAIBRAIN_PS2_MENU_SUCCEEDED;
                         notice = success ? 2 : 3;
+                        if (finished == UAIBRAIN_PS2_MENU_ADJUST_SETTING && menu_adjusted_value) {
+                            const int value = menu_adjusted_value();
+                            if (success) CollectPs2QuickGraphics(graphics_edits,value);
+                        }
                         if (finished == UAIBRAIN_PS2_MENU_PAUSE) {
                             if (success && menu_paused() == 1) notice = 0;
                             else if (menu_paused() != 1) menu_open = false;
@@ -485,6 +491,14 @@ inline int RunNativePs2(const winrt::Windows::UI::Core::CoreWindow& window,
                                 request_resume();
                             }
                             continue;
+                        }
+                        if (quick_settings && quick_bank==1 && pressed(GamepadButtons::Y)) {
+                            if (graphics_edits.empty()) { notice=0; refresh_menu(); continue; }
+                            bool saved=false;
+                            try { saved=PersistPs2QuickGraphics(path,graphics_edits); } catch (...) {}
+                            if (saved) { graphics_edits.clear(); notice=2; }
+                            else { notice=3; WriteDiag("PS2: could not persist confirmed graphics settings"); }
+                            refresh_menu(); continue;
                         }
                         if (quick_settings && (pressed(GamepadButtons::LeftShoulder) || pressed(GamepadButtons::RightShoulder))) {
                             quick_bank=(quick_bank+(pressed(GamepadButtons::LeftShoulder)?2u:1u))%3u;
