@@ -1533,6 +1533,33 @@ private:
                 }
                 rows.push_back(std::move(item));
             }
+        } else if(category==HomeGraphics && !view.graphics.open){
+            const auto& e=view.configuration.engines;
+            const auto tag=I18n::CurrentUiLanguage().tag;
+            const bool pt=tag.starts_with(L"pt"),es=tag.starts_with(L"es");
+            if(e.pane==EngineSettingsPane::Ps2){
+                for(std::size_t k=0;k<EnginePs2Rows.size();++k){
+                    const auto index=EnginePs2Index(k);
+                    const auto& def=Ps2Rows[index];
+                    std::wstring value=e.loaded?Ps2SettingLabel(index,e.ps2.values[index],pt):L"—";
+                    if(es&&e.loaded&&e.ps2.values[index]==-1)value=L"Mantener actual";
+                    else if(es&&e.loaded&&def.type==Ps2Value::Toggle)value=e.ps2.values[index]?L"Activado":L"Desactivado";
+                    rows.push_back({Kind::Choice,std::wstring{pt?std::wstring_view{def.pt}:es?EnginePs2Rows[k].es:std::wstring_view{def.en}}, {},std::move(value)});
+                }
+            }else if(e.pane==EngineSettingsPane::Gow3){
+                const auto& v=e.gow3.choices;
+                const std::wstring_view names[]{pt?L"Resolução interna":es?L"Resolución interna":L"Internal resolution",
+                    pt?L"Shaders assíncronos":es?L"Shaders asíncronos":L"Async shaders",
+                    pt?L"Leitura adiada da GPU":es?L"Lectura diferida de GPU":L"Deferred readback",
+                    pt?L"Reutilizar leitura da GPU":es?L"Reutilizar lectura de GPU":L"Stale readback"};
+                for(std::size_t k=0;k<Gow3GraphicsKeys.size();++k)
+                    rows.push_back({Kind::Choice,std::wstring{names[k]}, {},!e.loaded?std::wstring{L"—"}:
+                        k==0?std::wstring{Gow3ResolutionLabels[v[0]]}:std::wstring{Tr(v[k]?T::Yes:T::No)}});
+            }else{
+                rows.push_back({Kind::Open,L"Nintendo Switch",{},L"Eden"});
+                rows.push_back({Kind::Open,L"PlayStation 2",{},L"XBSX2"});
+                rows.push_back({Kind::Open,L"God of War III",{},L""});
+            }
         } else if (category == HomeGraphics) {
             // The sections, or the open one's rows (graphics_page.h).
             const auto section = view.graphics.open ? view.graphics.cursor.section : std::nullopt;
@@ -2664,7 +2691,8 @@ private:
         const auto& configuration = view.configuration;
         const auto& status = configuration.status;
         const std::size_t category = SettingsCategory(view);
-        const bool in_pane = view.system.open || view.graphics.open || configuration.files || view.controller_panel;
+        const bool in_pane = view.system.open || view.graphics.open || configuration.files || view.controller_panel ||
+                             configuration.engines.pane != EngineSettingsPane::Closed;
         // The page's kicker: what it is and which build is installed.
         Type(Upper(Tr(T::SettingsTitle)), TypeRole::Caps, Margin, 96, SettingsListWidth,
              Palette::TextSecondary);
@@ -2672,7 +2700,7 @@ private:
         static constexpr std::array<ConfigurationIcon, HomeRowCount> icons{
             ConfigurationIcon::Settings, ConfigurationIcon::Display, ConfigurationIcon::Controller,
             ConfigurationIcon::Folder};
-        static constexpr std::array<T, HomeRowCount> titles{T::SettingsGeneral, T::SettingsSwitchGraphics, T::ControllersAndKeyboard,
+        static constexpr std::array<T, HomeRowCount> titles{T::SettingsGeneral, T::SettingsEmulators, T::ControllersAndKeyboard,
                                                             T::FileManager};
         for (std::size_t i = 0; i < HomeRowCount; ++i) {
             const float x = SettingsListX, y = SettingsListTop + i * SettingsListStride;
@@ -2689,10 +2717,7 @@ private:
                 summary = SystemRowValue(view.system, SystemPage::UserName) + L" · " +
                           SystemRowValue(view.system, SystemPage::InterfaceLanguage);
             } else if (i == HomeGraphics) {
-                const auto& settings = view.graphics.settings;
-                summary = (settings.frame_gen ? std::wstring{Tr(T::FrameGen)}
-                                              : GraphicsRowValue(settings, GraphicsRow::Upscaling)) +
-                          L" · " + GraphicsRowValue(settings, GraphicsRow::Shaders);
+                summary = L"Switch · PS2 · GoW III";
             } else if (i == HomeControllers) {
                 const auto label = ControllerLabel(view.panel.devices, view.options.controller_id);
                 summary = view.options.controller_id.empty() ? I18n::Format(T::AutomaticValue, {label}) : label;
@@ -2745,9 +2770,9 @@ private:
                  view.loading ? std::wstring{L"…"} : std::to_wstring(view.scan.entries.size()));
         }
         // The category's page.
-        static constexpr std::array<T, HomeRowCount> pages{T::SettingsGeneral, T::SettingsSwitchGraphics, T::ControllersAndKeyboard,
+        static constexpr std::array<T, HomeRowCount> pages{T::SettingsGeneral, T::SettingsEmulators, T::ControllersAndKeyboard,
                                                            T::FileManager};
-        static constexpr std::array<T, HomeRowCount> about{T::SystemSubtitle, T::SettingsSwitchGraphicsHint, T::ControllerSubtitle,
+        static constexpr std::array<T, HomeRowCount> about{T::SystemSubtitle, T::SettingsEmulatorsHint, T::ControllerSubtitle,
                                                            T::FilesSubtitle};
         const float px = SettingsPaneX, pw = SettingsPaneWidth;
         // A controller section's own title replaces the page's (controller_sections.h).
@@ -2763,6 +2788,7 @@ private:
             }
         }
         // As a graphics section's (graphics_page.h).
+        if(category==HomeGraphics && view.graphics.open){page_title=T::SettingsSwitchGraphics;page_about=T::SettingsSwitchGraphicsHint;}
         if (category == HomeGraphics && view.graphics.open && view.graphics.cursor.section) {
             page_title = GraphicsSectionTitle(*view.graphics.cursor.section);
             page_about = GraphicsSectionHint(*view.graphics.cursor.section);
@@ -2771,13 +2797,16 @@ private:
             page_title = T::PerformanceStats;
             page_about = T::StatsPageHint;
         }
-        Type(Tr(page_title), TypeRole::HeadlineLarge, px, 122, pw, Palette::Text);
+        const auto engine=configuration.engines.pane;
+        const auto title=category==HomeGraphics && !view.graphics.open && engine==EngineSettingsPane::Ps2?std::wstring_view{L"PlayStation 2"}:
+            category==HomeGraphics && !view.graphics.open && engine==EngineSettingsPane::Gow3?std::wstring_view{L"God of War III"}:std::wstring_view{Tr(page_title)};
+        Type(title, TypeRole::HeadlineLarge, px, 122, pw, Palette::Text);
         Type(Tr(page_about), TypeRole::Body, px, 176, pw, Palette::TextSecondary);
         const auto rows = SettingsRows(view, category);
         if (rows.empty()) return;
         std::size_t selected = !in_pane ? SIZE_MAX :
             category == HomeSystem ? (view.system.stats_open ? view.system.stats_selected : view.system.selected) :
-            category == HomeGraphics ? view.graphics.cursor.selected :
+            category == HomeGraphics ? (view.graphics.open?view.graphics.cursor.selected:configuration.engines.row) :
             category == HomeFiles ? configuration.selected : view.controller_row;
         // A live list (the DSU page's) can shrink between the session's step and this draw.
         if (selected != SIZE_MAX && selected >= rows.size()) selected = rows.size() - 1;

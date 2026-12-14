@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: Copyright 2026 Jadyx Project
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "jadyx/library/library_session.h"
+#include "jadyx/library/engine_settings_storage.h"
 
 #include <unordered_set>
 
@@ -111,6 +112,7 @@ void LibrarySession::SwitchTab(LibraryTab to) {
     if (tab == LibraryTab::Settings) {
         system_page.open = graphics_page.open = false;
         configuration.open = configuration.files = false;
+        configuration.engines = {};
         settings = return_to_configuration = false;
         panel.expanded = false;
         panel.CloseBindingEditors();
@@ -253,7 +255,13 @@ bool LibrarySession::HandleQuit() {
         }
         else if (settings) { settings = false; configuration.open = return_to_configuration; return_to_configuration = false; dirty = true; actions &= ~Quit; }
         else if (configuration.open) {
-            if (configuration.files) { configuration.files = false; configuration.selected = HomeFiles; }
+            if (configuration.engines.pane != EngineSettingsPane::Closed) {
+                auto& e=configuration.engines;
+                if(e.pane==EngineSettingsPane::List)e={};
+                else {e.row=e.pane==EngineSettingsPane::Ps2?1:2;e.pane=EngineSettingsPane::List;}
+                configuration.selected=HomeGraphics;
+                configuration.notice.clear();
+            } else if (configuration.files) { configuration.files = false; configuration.selected = HomeFiles; }
             else configuration.open = false;
             dirty = true; actions &= ~Quit;
         }
@@ -301,6 +309,42 @@ void LibrarySession::HandlePageShortcuts() {
 
 void LibrarySession::HandleConfigurationPage() {
     if (configuration.open && !settings && !picker && !configuration.busy) {
+        auto& e=configuration.engines;
+        if(e.pane!=EngineSettingsPane::Closed && !graphics_page.open){
+            const auto count=EngineSettingsCount(e.pane);
+            e.row=std::min(e.row,count-1);
+            if(actions&Up)e.row=(e.row+count-1)%count;
+            if(actions&Down)e.row=(e.row+1)%count;
+            if(e.pane==EngineSettingsPane::List && (actions&(Play|Right))){
+                configuration.notice.clear();
+                if(e.row==0){
+                    graphics_page.open=true;graphics_page.cursor={};system_page.notice.clear();
+                }else{
+                    e.pane=e.row==1?EngineSettingsPane::Ps2:EngineSettingsPane::Gow3;
+                    e.row=0;e.loaded=false;
+                    try{
+                        if(e.pane==EngineSettingsPane::Ps2)e.ps2=ReadPs2Settings(Ps2GlobalSettingsPath());
+                        else e.gow3=ReadGlobalGow3Settings();
+                        e.loaded=true;
+                    }catch(...){configuration.notice=Tr(T::SystemSaveFailed);}
+                }
+            }else if(e.pane!=EngineSettingsPane::List && (actions&(Play|Left|Right))){
+                bool saved=false;
+                try{
+                    if(e.loaded)saved=e.pane==EngineSettingsPane::Ps2?
+                        ChangeGlobalPs2Setting(e.ps2,e.row,(actions&Left)!=0):
+                        ChangeGlobalGow3Setting(e.gow3,e.row,(actions&Left)!=0);
+                    else {
+                        if(e.pane==EngineSettingsPane::Ps2)e.ps2=ReadPs2Settings(Ps2GlobalSettingsPath());
+                        else e.gow3=ReadGlobalGow3Settings();
+                        e.loaded=true;
+                        configuration.notice.clear();dirty=true;actions=0;return;
+                    }
+                }catch(...){}
+                configuration.notice=Tr(saved?T::SettingsSaved:T::SystemSaveFailed);
+            }
+            dirty|=actions!=0;actions=0;return;
+        }
         const auto count = ConfigurationRowCount(configuration);
         if (actions & Up) configuration.selected = (configuration.selected + count - 1) % count;
         if (actions & Down) configuration.selected = (configuration.selected + 1) % count;
@@ -321,9 +365,9 @@ void LibrarySession::OpenHomeCategory() {
     case HomeFiles: configuration.files = true; configuration.selected = 0; break;
     case HomeControllers: settings = true; return_to_configuration = true; setting_row = 0; controller_section = 0; break;
     case HomeGraphics:
-        graphics_page.open = true;
-        graphics_page.cursor = {};
-        system_page.notice.clear();
+        configuration.engines = {};
+        configuration.engines.pane = EngineSettingsPane::List;
+        configuration.notice.clear();
         break;
     default:
         system_page.open = true;

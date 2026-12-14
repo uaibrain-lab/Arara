@@ -733,6 +733,8 @@ enum class Text : std::uint16_t {
     SettingsGeneral,
     SettingsSwitchGraphics,
     SettingsSwitchGraphicsHint,
+    SettingsEmulators,
+    SettingsEmulatorsHint,
     UpscalingGain,
     UpscalingCost,
     FrameGen,

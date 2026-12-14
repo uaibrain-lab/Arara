@@ -454,7 +454,8 @@ bool LibrarySession::PressOnline(float x, float y) {
 bool LibrarySession::PressConfiguration(float x, float y) {
     if (configuration.open && !content_session && !panel.BindingEditorOpen() && !panel.expanded) {
         const auto target = canvas->HitAt(x, y);
-        const bool in_page = system_page.open || graphics_page.open || configuration.files || settings;
+        const bool in_page = system_page.open || graphics_page.open || configuration.files || settings ||
+                             configuration.engines.pane != EngineSettingsPane::Closed;
         const size_t shown = system_page.open ? HomeSystem : graphics_page.open ? HomeGraphics :
                              configuration.files ? HomeFiles : settings ? HomeControllers : configuration.selected;
         auto category = target.hit == LibraryHit::Category ? std::optional<size_t>{target.index} :
@@ -466,6 +467,7 @@ bool LibrarySession::PressConfiguration(float x, float y) {
         } else if (category && !(in_page && *category == shown)) {
             // Another category: leave the open page and enter it.
             system_page.open = graphics_page.open = configuration.files = settings = return_to_configuration = false;
+            configuration.engines = {};
             panel.notice.clear();
             configuration.selected = *category;
             actions |= Play;
@@ -474,6 +476,10 @@ bool LibrarySession::PressConfiguration(float x, float y) {
             if (system_page.open && system_page.stats_open) system_page.stats_selected = target.index;
             else if (system_page.open) system_page.selected = target.index;
             else if (graphics_page.open) graphics_page.cursor.selected = target.index;
+            else if(configuration.engines.pane!=EngineSettingsPane::Closed){
+                if(target.index>=EngineSettingsCount(configuration.engines.pane))return true;
+                configuration.engines.row=target.index;
+            }
             else if (configuration.files) configuration.selected = target.index;
             else setting_row = static_cast<unsigned>(target.index);
             actions |= Play;

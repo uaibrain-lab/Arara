@@ -783,6 +783,8 @@ const Catalog PortugueseBrazilCatalog = MakeCatalog({
     {Text::SettingsGeneral, L"Geral"},
     {Text::SettingsSwitchGraphics, L"Nintendo Switch"},
     {Text::SettingsSwitchGraphicsHint, L"Gráficos e desempenho do Nintendo Switch"},
+    {Text::SettingsEmulators, L"Emuladores"},
+    {Text::SettingsEmulatorsHint, L"Configurações gerais de cada emulador."},
     {Text::UpscalingGain, L"imagem mais nítida na TV"},
     {Text::UpscalingCost, L"um pouco de GPU"},
     {Text::FrameGen, L"Geração de quadros"},

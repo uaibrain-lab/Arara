@@ -1,0 +1,36 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#pragma once
+#include "jadyx/library/ps2_profile_storage.h"
+#include "jadyx/library/engine_settings.h"
+
+namespace Jadyx {
+inline std::filesystem::path GlobalGow3SettingsPath() {
+    return Ps2LocalRoot() / L"gow3" / L"user" / L"graphics.cfg";
+}
+inline Gow3GraphicsSettings ReadGlobalGow3Settings(){
+    const auto path=GlobalGow3SettingsPath();
+    const auto bytes=ReadWholeFile(path);
+    if(!bytes&&std::filesystem::exists(path))throw std::runtime_error("GoW3 settings unreadable");
+    return ParseGow3Graphics(bytes.value_or(""));
+}
+inline bool ChangeGlobalGow3Setting(Gow3GraphicsSettings& result,std::size_t row,bool previous){
+    if(row>=Gow3GraphicsKeys.size())return false;
+    const auto path=GlobalGow3SettingsPath();
+    const auto bytes=ReadWholeFile(path);
+    if(!bytes&&std::filesystem::exists(path))return false;
+    const auto current=ParseGow3Graphics(bytes.value_or(""));
+    const auto count=row==0?Gow3Resolutions.size():2;
+    const auto choice=(current.choices[row]+(previous?count-1:1))%count;
+    const auto updated=UpdateGow3GraphicsChoice(bytes.value_or(""),row,choice);
+    if(!WriteFileAtomically(path,updated))return false;
+    result=ParseGow3Graphics(updated);return true;
+}
+inline bool ChangeGlobalPs2Setting(Ps2GraphicsSettings& result,std::size_t row,bool previous){
+    const auto index=EnginePs2Index(row);
+    if(index>=Ps2Rows.size())return false;
+    auto current=ReadPs2Settings(Ps2GlobalSettingsPath());
+    CyclePs2Setting(current,index,previous);
+    if(!WriteFileAtomically(Ps2GlobalSettingsPath(),SerializePs2Graphics(current)))return false;
+    result=std::move(current);return true;
+}
+}

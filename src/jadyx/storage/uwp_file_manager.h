@@ -9,6 +9,7 @@
 #include <winrt/Windows.Storage.h>
 #include "jadyx/storage/network_portal.h"
 #include "jadyx/storage/system_import.h"
+#include "jadyx/library/engine_settings.h"
 #include <mutex>
 
 namespace Jadyx {
@@ -22,6 +23,7 @@ struct FileSetupStatus {
 struct ConfigurationPanel {
     bool open{};
     bool files{};
+    EngineSettingsPage engines;
     bool busy{};
     size_t selected{};
     FileSetupStatus status;
