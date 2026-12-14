@@ -16,6 +16,7 @@ public:
         std::uint64_t serial{};
         std::string profile;
         arara::achievements::Image image;
+        std::int64_t revision{};
     };
     std::optional<AvatarReview> ReviewAvatar() const {
         std::lock_guard lock{avatar_mutex_};return avatar_review_;
@@ -29,10 +30,8 @@ public:
         std::lock_guard lock{avatar_mutex_};
         if(!avatar_review_||avatar_review_->serial!=serial)return false;
         try{
-            const auto active=store_.active_profile();
-            if(!active||*active!=avatar_review_->profile){ClearAvatar("failed");return false;}
-            auto key=store_.put_image(avatar_review_->image);
-            store_.set_avatar(*active,key);
+            store_.set_reviewed_avatar(avatar_review_->profile,avatar_review_->revision,
+                avatar_review_->image);
             ClearAvatar("complete");return true;
         }catch(...){ClearAvatar("failed");return false;}
     }
@@ -71,14 +70,14 @@ private:
         std::lock_guard lock{avatar_mutex_};
         if(owner.empty()||bytes.size()!=256u*256u*4u||avatar_review_||
            avatar_serial_==std::numeric_limits<std::uint64_t>::max())return false;
-        const auto active=store_.active_profile();
+        const auto active=store_.active_identity();
         if(!active)return false;
         arara::achievements::Image image{256,256,{bytes.begin(),bytes.end()}};
         // Browser crop is RGB against an opaque neutral background.
         // Reject transparent or noncanonical uploads rather than trust MIME.
         for(std::size_t i=3;i<image.rgba.size();i+=4)if(image.rgba[i]!=255)return false;
         avatar_owner_=owner;
-        avatar_review_=AvatarReview{++avatar_serial_,*active,std::move(image)};
+        avatar_review_=AvatarReview{++avatar_serial_,active->profile.id,std::move(image),active->revision};
         avatar_phase_="review";return true;
     }
     void ClearAvatar(const char* phase){
