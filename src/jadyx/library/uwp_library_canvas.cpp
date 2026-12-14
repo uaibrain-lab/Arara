@@ -3246,8 +3246,8 @@ private:
                     if(view.page.ps2_macro_bank) subgroup+=L" · Macro "+std::to_wstring(view.page.ps2_macro_bank);
                 }
                 if (*page == Ps2Page::System) {
-                    constexpr std::array en{L"Emulation",L"Network and HDD",L"USB",L"Hotkeys",L"RetroAchievements",L"USB bindings"};
-                    constexpr std::array br{L"Emulação",L"Rede e HDD",L"USB",L"Atalhos",L"RetroAchievements",L"Controles USB"};
+                    constexpr std::array en{L"Emulation",L"Network and HDD",L"USB",L"Hotkeys",L"USB bindings"};
+                    constexpr std::array br{L"Emulação",L"Rede e HDD",L"USB",L"Atalhos",L"Controles USB"};
                     subgroup=(pt ? br : en)[view.page.ps2_system_bank];
                 }
                 if (view.page.ps2_storage_busy) scope_label = pt ? L"Criando armazenamento..." : L"Creating storage...";
@@ -3255,7 +3255,7 @@ private:
                 if(!subgroup.empty()) Type(subgroup,TypeRole::LabelLarge,350,268,600,Palette::Text,1,TextAlign::Center);
                 const std::wstring position=std::to_wstring(count?std::min(view.page.ps2_graphics_row+1,count):0)+L" / "+std::to_wstring(count);
                 Type(position,TypeRole::Label,960,272,240,Palette::TextHint,1,TextAlign::Trailing);
-                if(count==0 && *page==Ps2Page::System && view.page.ps2_system_bank==5)
+                if(count==0 && *page==Ps2Page::System && view.page.ps2_system_bank==4)
                     Type(pt?L"Selecione um periférico USB com controles configuráveis":L"Select a USB peripheral with configurable controls",TypeRole::BodyLarge,100,330,1080,Palette::TextHint);
                 const bool diagram=*page==Ps2Page::Controls && view.page.ps2_macro_bank==0;
                 if(diagram) {
