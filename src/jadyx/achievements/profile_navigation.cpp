@@ -54,14 +54,23 @@ bool LibrarySession::HandleProfileNavigation(){
         catch(...){n.failed=true;}
         n.loading=false;dirty=true;return true;
     }
-    if(n.route==ProfileRoute::edit&&system_page.name_editor){
+    if((n.route==ProfileRoute::edit||n.creating)&&system_page.name_editor){
         actions=0;pressed_tab.reset();
         if(!finish_name_editor)return true;
         const bool accept=*finish_name_editor;finish_name_editor.reset();
+        const bool creating=n.creating;n.creating=false;
         auto name=system_page.name_editor->Value();system_page.name_editor.reset();
         while(!name.empty()&&name.back()==L' ')name.pop_back();
         while(!name.empty()&&name.front()==L' ')name.erase(name.begin());
         if(accept&&!name.empty()){
+            if(creating){
+                auto* runtime=achievement_runtime;n.loading=true;
+                try{profile_switch_work=std::async(std::launch::async,[runtime,name=Utf16ToUtf8(name)]{
+                    auto id=NewProfileId();runtime->store.create_and_select_profile(id,name);
+                    return ReadProfile(*runtime,id);
+                });}catch(...){n.loading=false;n.failed=true;}
+                dirty=true;return true;
+            }
             const auto id=n.active.id;auto* runtime=achievement_runtime;
             n.loading=true;
             try{profile_edit_work=std::async(std::launch::async,[runtime,id,name=Utf16ToUtf8(name)]{
@@ -78,7 +87,7 @@ bool LibrarySession::HandleProfileNavigation(){
             if(n.route==ProfileRoute::achievements){
                 if(result.game.empty())n.hub.replace(std::move(result.hub));
                 else n.hub.show_game(std::move(result.game),std::move(result.rows));
-            }else if(n.route==ProfileRoute::profiles)n.profiles.Replace(std::move(result.profiles),result.profile);
+            }else if(n.route==ProfileRoute::profiles){n.profiles.Replace(std::move(result.profiles),result.profile);n.create_focus=n.profiles.Profiles().empty();}
             else n.recap.replace(std::move(result.recap));
         }catch(...){n.failed=true;}
         n.loading=false;dirty=true;
@@ -177,9 +186,21 @@ bool LibrarySession::HandleProfileNavigation(){
         if(keys&Quit)n.route=ProfileRoute::menu;
     }else if(n.route==ProfileRoute::profiles){
         if(keys&Quit)n.route=ProfileRoute::menu;
-        else if(keys&Up)n.profiles.Move(-1);
-        else if(keys&Down)n.profiles.Move(1);
-        else if(keys&Play){
+        else if(keys&Up){
+            if(n.create_focus&&!n.profiles.Profiles().empty())n.create_focus=false;
+            else n.profiles.Move(-1);
+        }else if(keys&Down){
+            if(n.profiles.Profiles().empty()||n.profiles.Focus()+1>=n.profiles.Profiles().size())n.create_focus=true;
+            else n.profiles.Move(1);
+        }else if(keys&Play){
+            if(n.create_focus){
+                // End paired work before changing the active identity.
+                if(network_portal.Status().running){n.failed=true;dirty=true;return true;}
+                n.creating=true;system_page.name_editor.emplace(L"",32);
+                system_page.editor_purpose=EditorPurpose::UserName;
+                system_page.editor_notice.clear();finish_name_editor.reset();
+                dirty=true;return true;
+            }
             const auto id=n.profiles.Selected();
             // Switching while paired could redirect an in-flight export or
             // avatar operation. Require closing the existing portal first.

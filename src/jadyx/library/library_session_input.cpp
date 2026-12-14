@@ -291,6 +291,14 @@ void LibrarySession::OnPointerPressed(PointerEventArgs const& e) {
             auto hit=canvas->HitAt(x,y);
             if(hit.hit==LibraryHit::ProfileRoute&&hit.index<4){profile_navigation.edit_focus=hit.index;actions|=Play;}
         }
+        if(profile_navigation.route==AchievementView::ProfileRoute::profiles&&!profile_navigation.loading&&!profile_navigation.failed){
+            auto hit=canvas->HitAt(x,y);
+            if(hit.hit==LibraryHit::ProfileRoute){
+                auto& n=profile_navigation;const auto count=n.profiles.Profiles().size();
+                if(hit.index==count){n.create_focus=true;actions|=Play;}
+                else if(hit.index<count){n.create_focus=false;while(n.profiles.Focus()<hit.index)n.profiles.Move(1);while(n.profiles.Focus()>hit.index)n.profiles.Move(-1);actions|=Play;}
+            }
+        }
         e.Handled(true);return;
     }
     if(CanOpenProfile()&&canvas->HitAt(x,y).hit==LibraryHit::ProfileHeader){

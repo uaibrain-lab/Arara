@@ -17,6 +17,7 @@ struct ProfileNavigation {
     std::shared_ptr<const Ach::Image> avatar_image;
     std::shared_ptr<const Ach::Image> review_image;
     bool header_focus=false,loading=false,failed=false;
+    bool create_focus=false,creating=false;
     std::wstring notice;
 };
 struct NavigationData {
@@ -83,18 +84,19 @@ inline void DrawProfileRoute(UiPainter& p,const ProfileNavigation& n,std::wstrin
         return;
     }
     if(n.route==ProfileRoute::profiles){
-        // This route is selection only; editing/creation remains a separate
-        // central route. Never advertise actions without their implementation.
         p.Round(0,0,1280,720,0,Palette::Canvas);
         p.Type(menu[4],TypeRole::HeadlineLarge,64,36,1152,Palette::Text);
         const auto& rows=n.profiles.Profiles();
         for(auto i=n.profiles.First();i<std::min(rows.size(),n.profiles.First()+ProfilePage::Visible);++i){
             const float y=116+88.f*float(i-n.profiles.First());
-            p.SelectionCard(64,y,1152,78,i==n.profiles.Focus(),12);
+            p.SelectionCard(64,y,1152,78,!n.create_focus&&i==n.profiles.Focus(),12);
             p.Type(Utf8ToUtf16(rows[i].name),TypeRole::HeadlineSmall,84,y+24,850,Palette::Text);
             if(rows[i].id==n.active.id)p.Type(NavProfileLabels(lang).active,TypeRole::LabelLarge,940,y+27,250,Palette::TextHint,1,TextAlign::Trailing);
         }
         p.ScrollIndicator(1226,116,430,n.profiles.First(),ProfilePage::Visible,rows.size());
+        p.SelectionCard(64,574,1152,64,n.create_focus,12);
+        p.Type(L"+",TypeRole::HeadlineMedium,84,588,42,Palette::Text);
+        p.Type(NavProfileLabels(lang).create,TypeRole::HeadlineSmall,136,592,1050,Palette::Text);
         p.Prompt(L"A",ButtonColor::A,NavProfileLabels(lang).choose,64,674);
         p.Prompt(L"B",ButtonColor::B,labels.back,1040,674);return;
     }

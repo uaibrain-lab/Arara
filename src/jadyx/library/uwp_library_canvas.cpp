@@ -199,6 +199,12 @@ public:
                 if(n.route==AchievementView::ProfileRoute::edit&&!n.loading&&!n.failed){
                     for(unsigned i=0;i<4;++i)AddHit(448,122+i*102.f,768,88,LibraryHit::ProfileRoute,i);
                 }
+                if(n.route==AchievementView::ProfileRoute::profiles&&!n.loading&&!n.failed){
+                    const auto count=n.profiles.Profiles().size();
+                    for(auto i=n.profiles.First();i<std::min(count,n.profiles.First()+AchievementView::ProfilePage::Visible);++i)
+                        AddHit(64,116+88.f*float(i-n.profiles.First()),1152,78,LibraryHit::ProfileRoute,i);
+                    AddHit(64,574,1152,64,LibraryHit::ProfileRoute,count);
+                }
                 if(view.system.name_editor)DrawNameEditor(view.system);
                 winrt::check_hresult(target->EndDraw());winrt::check_hresult(swapchain->Present(1,0));animating=false;return;
             }

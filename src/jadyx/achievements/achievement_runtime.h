@@ -32,8 +32,7 @@ struct Runtime {
         if(!profiles.empty())return; // multiple profiles require explicit selection
         const auto settings=LoadSystemSettings();
         const auto id=NewProfileId();
-        store.create_profile(id,Utf16ToUtf8(settings.user_name.empty()?std::wstring(DefaultUserName):settings.user_name));
-        store.select_profile(id);
+        store.create_and_select_profile(id,Utf16ToUtf8(settings.user_name.empty()?std::wstring(DefaultUserName):settings.user_name));
     }
 };
 // Sole process-wide service: repeated library construction does not recover
