@@ -188,6 +188,8 @@ inline int RunNativeGow3(const winrt::Windows::UI::Core::CoreWindow& window,
         bool stop_requested = false, stop_accepted = false;
         std::future<int> stop_attempt;
         auto next_stop_attempt = Clock::now();
+        auto stop_since = Clock::time_point{};
+        auto next_stop_report = Clock::time_point{};
         while (WaitForSingleObject(native, 0) != WAIT_OBJECT_0) {
             pump();
             if (closed) stop_requested = true;
@@ -219,6 +221,26 @@ inline int RunNativeGow3(const winrt::Windows::UI::Core::CoreWindow& window,
             if (exit_state==2 || exit_state==3) stop_requested=true;
             else if (!closed && !stop_accepted && !stop_attempt.valid())
                 stop_requested=false; // cancellation before terminal publication only
+            // Observe a stalled shutdown without abandoning a native worker.
+            // A deferred save must remain cancellable, and no deadline grants
+            // ownership of a still-live guest to the library.
+            const auto now = Clock::now();
+            if (stop_requested) {
+                if (stop_since == Clock::time_point{}) {
+                    stop_since = now;
+                    next_stop_report = now + 2s;
+                }
+                if (now >= next_stop_report) {
+                    WriteDiag("GoW3: stop pending ms=" + std::to_string(
+                        std::chrono::duration_cast<std::chrono::milliseconds>(now - stop_since).count()) +
+                        ", accepted=" + std::to_string(stop_accepted) +
+                        ", in_flight=" + std::to_string(stop_attempt.valid()) +
+                        ", menu_state=" + std::to_string(exit_state));
+                    next_stop_report = now + 5s;
+                }
+            } else {
+                stop_since = {};
+            }
             // NX arming may wait for the guest VM/pager and GPU locks. Keep
             // CoreWindow dispatch running while the sole coordinator requests
             // stop; a save lease can defer it without freezing the UI thread.
@@ -274,11 +296,17 @@ inline int RunNativeGow3(const winrt::Windows::UI::Core::CoreWindow& window,
             return NativeGow3ReleaseFailed;
         }
         WriteDiag("GoW3: release and rearm succeeded");
+        // Process already queued CoreWindow work after the renderer has
+        // released ownership and before the host creates a new presenter.
+        try { window.Dispatcher().ProcessEvents(CoreProcessEventsOption::ProcessAllIfPresent); }
+        catch (...) { closed = true; }
         if (closed) return 0;
         // Negative runtime status denotes a contained native failure, not
         // a successful user-confirmed exit. The library owns failure UI.
         if (status < 0) return 2;
-        return (accepted && (stop_requested || status == 0)) ? RETURN_TO_LIBRARY : 2;
+        // A requested stop must not conceal a positive loader error.
+        // The engine reports successful pre-entry cancellation as zero.
+        return (accepted && status == 0) ? RETURN_TO_LIBRARY : 2;
     } catch (...) {
         WriteDiag("GoW3: post-bind lifecycle failure; refusing library restoration");
         return NativeGow3ReleaseFailed;
