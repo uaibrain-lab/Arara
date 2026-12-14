@@ -155,8 +155,26 @@ std::optional<std::string> LibrarySession::Run() {
             if(global_ps2_card_task.wait_for(std::chrono::milliseconds{0})==std::future_status::ready){
                 bool ok=false;try{ok=global_ps2_card_task.get();}catch(...){}
                 auto& e=configuration.engines;e.card_busy=false;
-                try{e.card_files=Ps2LocalFiles(false);e.backup_card=0;}catch(...){}
-                configuration.notice=Tr(ok?T::SettingsSaved:T::SystemSaveFailed);dirty=true;
+                if(global_ps2_save_result){
+                    auto result=std::move(global_ps2_save_result);
+                    const auto tag=I18n::CurrentUiLanguage().tag;
+                    const bool pt=tag.starts_with(L"pt"),es=tag.starts_with(L"es");
+                    if(ok){
+                        e.managed_saves=std::move(result->saves);e.card_revision=std::move(result->revision);
+                        e.pane=EngineSettingsPane::Ps2ManageSaves;e.row=0;e.confirm_save.clear();
+                        configuration.notice=result->deleted?(pt?L"Save excluído · backup criado":es?L"Partida eliminada · copia creada":L"Save deleted · backup created"):L"";
+                    }else{
+                        e.managed_saves.clear();e.card_revision.clear();e.confirm_save.clear();
+                        e.pane=EngineSettingsPane::Ps2ManageCards;e.row=0;
+                        if(result->deleted)configuration.notice=pt?L"Save excluído. Reabra o cartão.":es?L"Partida eliminada. Abre la tarjeta.":L"Save deleted. Reopen the card.";
+                        else if(result->error=="ps2_card_changed")configuration.notice=pt?L"O cartão mudou. Abra novamente.":es?L"La tarjeta cambió. Vuelve a abrirla.":L"Card changed. Reopen it.";
+                        else configuration.notice=Tr(T::SystemSaveFailed);
+                    }
+                }else{
+                    try{e.card_files=Ps2LocalFiles(false);e.backup_card=0;}catch(...){}
+                    configuration.notice=Tr(ok?T::SettingsSaved:T::SystemSaveFailed);
+                }
+                dirty=true;
             }
             // Draw the busy state, but do not dispatch navigation, launch or file operations.
             if(dirty||canvas->Animating())Draw();

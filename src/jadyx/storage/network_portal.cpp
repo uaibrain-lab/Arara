@@ -32,6 +32,8 @@
 #include "jadyx/library/engine_settings.h"
 #include "jadyx/storage/atomic_file.h"
 #include "jadyx/storage/ps2_card_export.h"
+#include "jadyx/storage/ps2_save_file_edit.h"
+#include "jadyx/storage/ps2_folder_snapshot.h"
 #include "jadyx/library/save_transfer.h"
 
 namespace Jadyx {
@@ -41,59 +43,7 @@ using Json = nlohmann::json;
 /// The largest save archive a game's Save tab takes (SaveMaxImportBytes in save_transfer.h).
 constexpr std::uint64_t SaveUploadLimit = 1ull << 30;
 
-// Lock every source file against writes/deletion throughout ZIP creation, and
-// reject reparse points and any change to the directory tree during the export.
-std::string ExportPs2FolderBackup(const std::filesystem::path& root,std::string& zip){
-    namespace fs=std::filesystem;
-    struct Handles{
-        std::vector<HANDLE> items;
-        ~Handles(){for(auto h:items)CloseHandle(h);}
-        bool Lock(const fs::path& path,bool directory,std::uint64_t& bytes){
-            HANDLE h=CreateFileFromAppW(path.c_str(),GENERIC_READ,FILE_SHARE_READ,nullptr,OPEN_EXISTING,
-                FILE_FLAG_OPEN_REPARSE_POINT|(directory?FILE_FLAG_BACKUP_SEMANTICS:0),nullptr);
-            if(h==INVALID_HANDLE_VALUE)return false;
-            FILE_STANDARD_INFO info{};FILE_BASIC_INFO basic{};
-            if(!GetFileInformationByHandleEx(h,FileStandardInfo,&info,sizeof(info))||
-               !GetFileInformationByHandleEx(h,FileBasicInfo,&basic,sizeof(basic))||
-               bool(info.Directory)!=directory||(basic.FileAttributes&FILE_ATTRIBUTE_REPARSE_POINT)||
-               info.EndOfFile.QuadPart<0){CloseHandle(h);return false;}
-            try{items.push_back(h);}catch(...){CloseHandle(h);throw;}
-            bytes=directory?0:static_cast<std::uint64_t>(info.EndOfFile.QuadPart);return true;
-        }
-    } locks;
-    std::uint64_t unused=0;
-    if(!locks.Lock(root,true,unused))return "busy";
-    using Tree=std::map<std::wstring,std::pair<bool,std::uint64_t>>;
-    const auto scan=[&](Tree& tree,bool lock)->std::string{
-        std::error_code ec;std::uint64_t total=0;
-        fs::recursive_directory_iterator it(root,ec),end;
-        if(ec)return "disk";
-        for(;it!=end;it.increment(ec)){
-            if(ec)return "disk";
-            const auto relative=it->path().lexically_relative(root);
-            const auto encoded=relative.generic_u8string();
-            const std::string name(encoded.begin(),encoded.end());
-            if(tree.size()>=4096||!Ps2FolderPath(name))return "save_limit";
-            const auto attr=Ps2FileAttributes(it->path());
-            if(attr==INVALID_FILE_ATTRIBUTES||(attr&FILE_ATTRIBUTE_REPARSE_POINT))return "file";
-            const bool directory=(attr&FILE_ATTRIBUTE_DIRECTORY)!=0;
-            std::uint64_t bytes=0;
-            if(lock){if(!locks.Lock(it->path(),directory,bytes))return "busy";}
-            else if(!directory){bytes=it->file_size(ec);if(ec)return "disk";}
-            if(bytes>Ps2FolderBackupLimit-total)return "save_limit";
-            total+=bytes;tree.emplace(relative.generic_wstring(),std::pair{directory,bytes});
-        }
-        return ec?"disk":std::string{};
-    };
-    Tree before,after;
-    if(auto error=scan(before,true);!error.empty())return error;
-    if(!IsPs2FolderMarker(root))return "file";
-    if(auto error=ExportSaveFolder(root,zip);!error.empty())return error;
-    if(auto error=scan(after,false);!error.empty())return error;
-    if(before!=after){zip.clear();return "busy";}
-    if(zip.size()>72ull*1024*1024){zip.clear();return "save_limit";}
-    return {};
-}
+
 // Presence only, not a claim that the native BIOS loader accepts every file.
 // Polling the portal never reads the ROM contents or exports any filenames.
 std::size_t Ps2BiosSettingIndex() {
@@ -946,6 +896,48 @@ struct NetworkPortal::Impl {
                     if(ec){Reply(res,500,{{"error","disk"}});return;}
                 }
                 Reply(res,200,{{"cards",std::move(list)}});
+            }catch(...){Reply(res,500,{{"error","disk"}});}
+        });
+        server->Post("/api/v1/ps2/cards/delete-save",[this,authorized](const auto& req,auto& res){
+            try{
+                std::lock_guard lock{admission};
+                if(!authorized(req)){Reply(res,401,{{"error","session"}});return;}
+                if(req.get_param_value_count("name")!=1||req.get_param_value_count("save")!=1||
+                   req.get_param_value_count("revision")!=1||!req.body.empty()){
+                    Reply(res,400,{{"error","file"}});return;
+                }
+                const auto card=req.get_param_value("name"),hex=req.get_param_value("save"),revision=req.get_param_value("revision");
+                if(hex.empty()||hex.size()>400||hex.size()%2||revision.size()!=64||!SafePs2CardName(card)){
+                    Reply(res,400,{{"error","file"}});return;
+                }
+                const auto digit=[](char c)->int{return c>='0'&&c<='9'?c-'0':c>='a'&&c<='f'?c-'a'+10:-1;};
+                std::string save;
+                for(std::size_t i=0;i<hex.size();i+=2){
+                    const auto a=digit(hex[i]),b=digit(hex[i+1]);
+                    if(a<0||b<0){Reply(res,400,{{"error","file"}});return;}
+                    save+=static_cast<char>(a*16+b);
+                }
+                if(!std::all_of(revision.begin(),revision.end(),[&](char c){return digit(c)>=0;})){
+                    Reply(res,400,{{"error","file"}});return;
+                }
+                if(!ps2_export_available||ps2_export_active.load()||RemovalActive()||
+                   (system&&system->Snapshot().busy)||(upload&&upload->Snapshot().busy)||(content&&content->Snapshot().busy)){
+                    Reply(res,409,{{"error","busy"}});return;
+                }
+                if(system&&!system->BlockForLocalOperation()){Reply(res,409,{{"error","busy"}});return;}
+                if(!BlockUploads()){
+                    if(system)system->SetAvailable(imports_available);
+                    Reply(res,409,{{"error","busy"}});return;
+                }
+                struct Restore {Impl* owner;~Restore(){
+                    owner->RestoreUploads();if(owner->system)owner->system->SetAvailable(owner->imports_available);
+                }} restore{this};
+                const auto result=DeletePs2ManagedSave(ps2_cards_root,card,save,revision);
+                if(!result.error.empty()){
+                    const int status=result.error=="busy"||result.error=="ps2_card_changed"?409:result.error=="disk"?500:400;
+                    Reply(res,status,{{"error",result.error},{"backup",result.backup}});return;
+                }
+                Reply(res,200,{{"backup",result.backup},{"revision",result.revision},{"freed",result.freed}});
             }catch(...){Reply(res,500,{{"error","disk"}});}
         });
         server->Get("/api/v1/ps2/cards/file",[this,authorized](const auto& req,auto& res){

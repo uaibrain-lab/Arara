@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: Copyright 2026 Jadyx Project
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "jadyx/library/uwp_library_canvas.h"
+#include "jadyx/storage/ps2_save_icon.h"
 #include "jadyx/updates/update_ui.h"
 #include <ctime>
 
@@ -8,6 +9,9 @@
 #include <array>
 #include <cmath>
 #include <optional>
+#include <future>
+#include <memory>
+#include <atomic>
 #include <unordered_map>
 #include <utility>
 #include <vector>
@@ -176,6 +180,7 @@ public:
         const auto& configuration = view.configuration;
         const auto now = Tween::Clock::now();
         SyncLanguage();
+        if(configuration.engines.pane!=EngineSettingsPane::Ps2ManageSaves||!configuration.open||configuration.network_screen||configuration.confirm_import)StopPs2IconPreview();
         prompt_family = PromptFamily::Keyboard;
         if (panel.xbox) prompt_family = PromptFamily::Xbox;
         else if (const auto index = SelectController(panel.devices, options.controller_id))
@@ -587,7 +592,7 @@ public:
     void InvalidateCovers() { avatar_source.reset(); avatar_bitmap.Reset(); covers.clear(); pictures.clear(); backdrops.clear(); backdrop_now.clear(); backdrop_before.clear(); }
     bool Animating() const {
         const auto since = Tween::Clock::now() - last_frame;
-        return animating || (ambient && since >= AmbientFrame) || (online_pulse && since >= PulseFrame);
+        return animating || (ambient && since >= AmbientFrame) || (online_pulse && since >= PulseFrame) || (ps2_preview_active && since >= std::chrono::milliseconds{32});
     }
     LibraryTarget HitAt(float x, float y) const {
         // Drawn last is on top: the header over the rows scrolling under it.
@@ -1645,6 +1650,24 @@ private:
                 rows.push_back({Kind::Open,pt?L"Controles":es?L"Mandos":L"Controls"});
                 rows.push_back({Kind::Open,pt?L"Arquivos do sistema":es?L"Archivos del sistema":L"System files",{},KeysValue(view.configuration.status)+L" · "+FirmwareValue(view.configuration.status)});
                 rows.push_back({Kind::Open,pt?L"Sistema":es?L"Sistema":L"System"});
+            }else if(e.pane==EngineSettingsPane::Ps2ManageCards){
+                for(const auto& card:e.manage_cards){
+                    std::wstring name;try{name=winrt::to_hstring(card).c_str();}catch(...){name=L"—";}
+                    rows.push_back({Kind::Open,std::move(name),{},{}});
+                }
+                if(rows.empty())rows.push_back({Kind::Value,pt?L"Nenhum cartão compatível":es?L"Ninguna tarjeta compatible":L"No compatible cards",{},{}});
+            }else if(e.pane==EngineSettingsPane::Ps2ManageSaves){
+                for(const auto& save:e.managed_saves){
+                    std::wstring id;for(unsigned char c:save.id)id+=c>=32&&c<127?static_cast<wchar_t>(c):L'?';
+                    rows.push_back({Kind::Open,save.title,save.title==id?L"":id,std::to_wstring(save.bytes/1024)+L" KB"});
+                }
+                if(rows.empty())rows.push_back({Kind::Value,pt?L"Nenhum save":es?L"Ninguna partida":L"No saves",{},{}});
+            }else if(e.pane==EngineSettingsPane::Ps2ConfirmDelete){
+                const auto it=std::find_if(e.managed_saves.begin(),e.managed_saves.end(),[&](const auto& s){return s.id==e.confirm_save;});
+                rows.push_back({Kind::Open,pt?L"Cancelar":es?L"Cancelar":L"Cancel",{},{}});
+                SettingsRow remove{Kind::Open,pt?L"Excluir save":es?L"Eliminar partida":L"Delete save",
+                    it==e.managed_saves.end()?L"":it->title,pt?L"Excluir":es?L"Eliminar":L"Delete"};
+                remove.warning=true;rows.push_back(std::move(remove));
             }else if(e.pane==EngineSettingsPane::Ps2){
                 const std::wstring_view names[]{pt?L"Gráficos":es?L"Gráficos":L"Graphics",
                     pt?L"Áudio":es?L"Audio":L"Audio",pt?L"Controles":es?L"Mandos":L"Controls",
@@ -1703,6 +1726,7 @@ private:
                     }
                     rows.push_back({Kind::Choice,pt?L"Criar memory card":es?L"Crear memory card":L"Create memory card",{},std::move(kind)});
                     rows.push_back({Kind::Choice,pt?L"Copiar memory card":es?L"Copiar memory card":L"Back up memory card",{},std::move(card)});
+                    rows.push_back({Kind::Open,pt?L"Gerenciar saves":es?L"Gestionar partidas":L"Manage saves",{}, {}});
                 }
             }else if(e.pane==EngineSettingsPane::Xenia){
                 const auto& v=e.xenia;
@@ -2863,7 +2887,125 @@ private:
     }
     /// The Settings tab: the categories at the left with the emulator's data under them, and the
     /// rows of the focused category at the right, live while the list has the focus.
+    std::string ps2_icon_revision;
+    std::unordered_map<std::string,ComPtr<ID2D1Bitmap1>> ps2_save_bitmaps;
+    bool ps2_preview_active{};
+    std::string ps2_preview_key,ps2_worker_key;
+    std::shared_ptr<std::atomic<bool>> ps2_worker_cancel;
+    std::future<Ps2IconAnimation> ps2_worker;
+    Ps2IconAnimation ps2_clip;
+    Tween::Clock::time_point ps2_clip_start{};
+    std::size_t ps2_clip_frame=SIZE_MAX;
+    ComPtr<ID2D1Bitmap1> ps2_clip_bitmap;
+    void StopPs2IconPreview(){
+        ps2_preview_active=false;ps2_preview_key.clear();ps2_clip={};ps2_clip_bitmap.Reset();ps2_clip_frame=SIZE_MAX;
+        if(ps2_worker_cancel)ps2_worker_cancel->store(true,std::memory_order_relaxed);
+        if(ps2_worker.valid()&&ps2_worker.wait_for(std::chrono::milliseconds{0})==std::future_status::ready){
+            try{(void)ps2_worker.get();}catch(...){}
+            ps2_worker_cancel.reset();ps2_worker_key.clear();
+        }
+        if(!ps2_worker.valid())ps2_worker_key.clear();
+    }
+    bool DrawPs2AnimatedPreview(const Ps2ManagedSave& save,const std::string& revision,float x,float y,float side){
+        const auto key=revision+":"+save.id;
+        if(key!=ps2_preview_key){
+            StopPs2IconPreview();ps2_preview_key=key;
+        }
+        if(save.icon_model.empty())return false;
+        if(ps2_worker.valid()&&ps2_worker.wait_for(std::chrono::milliseconds{0})==std::future_status::ready){
+            try{
+                auto clip=ps2_worker.get();
+                if(ps2_worker_key==key&&ps2_worker_cancel&&!ps2_worker_cancel->load(std::memory_order_relaxed)){
+                    ps2_clip=std::move(clip);ps2_clip_start=Tween::Clock::now();
+                    ps2_clip_frame=SIZE_MAX;ps2_clip_bitmap.Reset();
+                }else ps2_worker_key.clear();
+            }catch(...){}
+            ps2_worker_cancel.reset();
+        }
+        if(!ps2_worker.valid()&&ps2_worker_key!=key&&ps2_clip.frames.empty()){
+            try{
+                ps2_worker_cancel=std::make_shared<std::atomic<bool>>(false);
+                const auto cancel=ps2_worker_cancel;
+                ps2_worker_key=key;
+                ps2_worker=std::async(std::launch::async,[data=save.icon_model,cancel]{
+                    return BuildPs2IconAnimation(data,cancel.get());
+                });
+            }catch(...){ps2_worker_key=key;ps2_worker_cancel.reset();}
+        }
+        ps2_preview_active=ps2_worker.valid()||!ps2_clip.frames.empty();
+        if(ps2_clip.frames.empty()||ps2_clip.seconds<=0)return false;
+        const float elapsed=std::chrono::duration<float>(Tween::Clock::now()-ps2_clip_start).count();
+        const auto index=std::min(ps2_clip.frames.size()-1,std::size_t(std::fmod(elapsed,ps2_clip.seconds)/ps2_clip.seconds*ps2_clip.frames.size()));
+        constexpr unsigned N=Ps2SaveIconSide;
+        if(index!=ps2_clip_frame||!ps2_clip_bitmap){
+            const auto& pixels=ps2_clip.frames[index];
+            if(pixels.size()!=N*N)return false;
+            if(!ps2_clip_bitmap){
+                const auto props=D2D1::BitmapProperties1(D2D1_BITMAP_OPTIONS_NONE,D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM,D2D1_ALPHA_MODE_PREMULTIPLIED));
+                if(FAILED(target->CreateBitmap(D2D1::SizeU(N,N),pixels.data(),N*4,&props,&ps2_clip_bitmap)))return false;
+            }else if(FAILED(ps2_clip_bitmap->CopyFromMemory(nullptr,pixels.data(),N*4)))return false;
+            ps2_clip_frame=index;
+        }
+        target->DrawBitmap(ps2_clip_bitmap.Get(),D2D1::RectF(x,y,x+side,y+side),1,D2D1_INTERPOLATION_MODE_LINEAR);
+        return true;
+    }
+    void DrawPs2SaveIcon(const Ps2ManagedSave& save,float x,float y,float side){
+        constexpr unsigned N=Ps2SaveIconSide;
+        if(save.icon.size()==N*N){
+            auto& bitmap=ps2_save_bitmaps[save.id];
+            if(!bitmap){
+                const auto props=D2D1::BitmapProperties1(D2D1_BITMAP_OPTIONS_NONE,
+                    D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM,D2D1_ALPHA_MODE_PREMULTIPLIED));
+                if(FAILED(target->CreateBitmap(D2D1::SizeU(N,N),save.icon.data(),N*4,&props,&bitmap)))bitmap.Reset();
+            }
+            if(bitmap){target->DrawBitmap(bitmap.Get(),D2D1::RectF(x,y,x+side,y+side),1,D2D1_INTERPOLATION_MODE_LINEAR);return;}
+        }
+        // A readable fallback, never a fabricated game-specific picture.
+        Round(x+side*0.16f,y+side*0.16f,side*0.68f,side*0.68f,12,Palette::Graphite);
+        Icon(UiIcon::Game,x+side*0.29f,y+side*0.29f,Palette::TextSecondary,side*0.42f);
+    }
+    void DrawPs2SaveGrid(const LibraryView& view){
+        const auto& e=view.configuration.engines;
+        const auto locale=I18n::CurrentUiLanguage().tag;
+        const bool pt=locale.starts_with(L"pt"),es=locale.starts_with(L"es");
+        if(ps2_icon_revision!=e.card_revision){StopPs2IconPreview();ps2_save_bitmaps.clear();ps2_icon_revision=e.card_revision;}
+        Type(L"PLAYSTATION 2",TypeRole::Caps,48,94,700,0x9bbdff);
+        Type(pt?L"Memory card":es?L"Tarjeta de memoria":L"Memory card",TypeRole::HeadlineLarge,48,120,710,Palette::Text);
+        std::wstring card;try{card=winrt::to_hstring(e.manage_card).c_str();}catch(...){}
+        Type(card,TypeRole::Body,48,170,710,Palette::TextSecondary);
+        const auto count=e.managed_saves.size();
+        constexpr float gx=48,gy=218,stepX=156,stepY=134,w=144,h=122;
+        constexpr auto columns=Ps2SaveGridColumns,visible=columns*Ps2SaveGridRows;
+        if(!count){
+            StopPs2IconPreview();
+            Type(pt?L"Nenhum save":es?L"Ninguna partida":L"No saves",TypeRole::HeadlineSmall,gx,gy+80,780,Palette::TextSecondary,1,TextAlign::Center);
+            return;
+        }
+        const auto focus=std::min(e.row,count-1),first=(focus/visible)*visible;
+        for(std::size_t k=first;k<std::min(count,first+visible);++k){
+            const auto& save=e.managed_saves[k];const auto pos=k-first;
+            const float x=gx+float(pos%columns)*stepX,y=gy+float(pos/columns)*stepY;
+            const bool chosen=k==focus;
+            if(chosen)FocusGlow(x,y,w,h,12,1);
+            Round(x,y,w,h,12,chosen?0x203a68:Palette::Surface,chosen?0.98f:0.72f);
+            Outline(x+0.5f,y+0.5f,w-1,h-1,11.5f,chosen?0x91b9ff:0xffffff,chosen?0.9f:0.08f);
+            DrawPs2SaveIcon(save,x+(w-82)/2,y+4,82);
+            Type(save.title,TypeRole::Label,x+6,y+91,w-12,Palette::Text,1,TextAlign::Center);
+            AddHit(x,y,w,h,LibraryHit::SettingRow,k);
+        }
+        const auto& save=e.managed_saves[focus];
+        constexpr float dx=854,dy=218,dw=378,dh=390;
+        Round(dx,dy,dw,dh,18,Palette::Surface,0.92f);
+        Outline(dx+0.5f,dy+0.5f,dw-1,dh-1,17.5f,0xffffff,0.08f);
+        if(!DrawPs2AnimatedPreview(save,e.card_revision,dx+(dw-174)/2,dy+20,174))DrawPs2SaveIcon(save,dx+(dw-174)/2,dy+20,174);
+        Type(save.title,TypeRole::HeadlineSmall,dx+20,dy+206,dw-40,Palette::Text,1,TextAlign::Center,2);
+        std::wstring id;for(unsigned char c:save.id)id+=c>=32&&c<127?static_cast<wchar_t>(c):L'?';
+        Type(id,TypeRole::Label,dx+20,dy+269,dw-40,Palette::TextSecondary,1,TextAlign::Center);
+        Type(std::to_wstring(save.bytes/1024)+L" KB",TypeRole::BodyLarge,dx+20,dy+300,dw-40,0x9bbdff,1,TextAlign::Center);
+        Type(std::to_wstring(focus+1)+L" / "+std::to_wstring(count),TypeRole::Label,dx+20,dy+345,dw-40,Palette::TextSecondary,1,TextAlign::Center);
+    }
     void DrawSettings(const LibraryView& view) {
+        if(view.configuration.engines.pane==EngineSettingsPane::Ps2ManageSaves){DrawPs2SaveGrid(view);return;}
         using namespace LibraryLayout;
         const auto& configuration = view.configuration;
         const auto& status = configuration.status;
@@ -2973,11 +3115,25 @@ private:
                 page_name=L"PS2 · ";page_name+=(pt?br:es?spanish:en)[index];
             }
         }
+        if(category==HomeGraphics&&IsPs2ManagerPane(engine)){
+            const auto locale=I18n::CurrentUiLanguage().tag;
+            const bool pt=locale.starts_with(L"pt"),es=locale.starts_with(L"es");
+            if(engine==EngineSettingsPane::Ps2ManageCards)page_name=pt?L"Memory cards":es?L"Tarjetas de memoria":L"Memory cards";
+            else if(engine==EngineSettingsPane::Ps2ManageSaves)page_name=pt?L"Salvamentos":es?L"Partidas":L"Saved games";
+            else page_name=pt?L"Excluir save?":es?L"¿Eliminar partida?":L"Delete save?";
+        }
         Type(page_name, TypeRole::HeadlineLarge, px, 122, pw, Palette::Text);
         const auto locale=I18n::CurrentUiLanguage().tag;
         const std::wstring_view busy_text=locale.starts_with(L"pt")?L"Salvando memory card…":locale.starts_with(L"es")?L"Guardando memory card…":L"Saving memory card…";
         const std::wstring_view page_hint=view.system.open&&view.system.scope==SystemScope::Switch?(ui.starts_with(L"pt")?L"Preferências do sistema emulado.":ui.starts_with(L"es")?L"Preferencias del sistema emulado.":L"Emulated system preferences."):category==HomeControllers&&!view.controller_panel?(ui.starts_with(L"pt")?L"Configure as plataformas no seu ritmo.":ui.starts_with(L"es")?L"Configura las plataformas a tu ritmo.":L"Set up platforms at your own pace."):std::wstring_view{Tr(page_about)};
-        Type(configuration.engines.card_busy?busy_text:page_hint, TypeRole::Body, px, 176, pw, Palette::TextSecondary);
+        std::wstring manager_hint;
+        if(IsPs2ManagerPane(engine)){
+            const bool pt=locale.starts_with(L"pt"),es=locale.starts_with(L"es");
+            if(engine==EngineSettingsPane::Ps2ManageCards)manager_hint=pt?L"Selecione um cartão PS2":es?L"Selecciona una tarjeta PS2":L"Select a PS2 card";
+            else if(engine==EngineSettingsPane::Ps2ConfirmDelete)manager_hint=pt?L"Um backup será criado automaticamente.":es?L"Se creará una copia automáticamente.":L"A backup will be created automatically.";
+            else try{manager_hint=winrt::to_hstring(configuration.engines.manage_card).c_str();}catch(...){}
+        }
+        Type(configuration.engines.card_busy?busy_text:manager_hint.empty()?page_hint:std::wstring_view{manager_hint}, TypeRole::Body, px, 176, pw, Palette::TextSecondary);
         const auto rows = SettingsRows(view, category);
         if (rows.empty()) return;
         std::size_t selected = !in_pane ? SIZE_MAX :

@@ -566,7 +566,7 @@ bool LibrarySession::PressConfiguration(float x, float y) {
             else if(configuration.files) configuration.selected=ActualFileRow(configuration,target.index);
             else if(settings)setting_row=static_cast<unsigned>(target.index);
             else if(configuration.engines.pane!=EngineSettingsPane::Closed){
-                if(target.index>=EngineSettingsCount(configuration.engines.pane))return true;
+                if(target.index>=EngineSettingsCount(configuration.engines))return true;
                 configuration.engines.row=target.index;
             }
             else setting_row = static_cast<unsigned>(target.index);
