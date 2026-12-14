@@ -1054,7 +1054,8 @@ struct NetworkPortal::Impl {
                 auto list = Json::array();
                 for (const auto& game : games)
                     list.push_back({{"id", Hex16(game.program_id)}, {"name", game.name},
-                        {"developer", game.developer}, {"version", game.version}, {"removable", game.removable}});
+                        {"developer", game.developer}, {"version", game.version}, {"removable", game.removable},
+                        {"platform", game.ps2 ? "ps2" : "switch"}});
                 Reply(response, 200, {{"revision", revision}, {"games", std::move(list)}});
             } catch (...) { Reply(response, 500, {{"error", "library"}}); }
         });
@@ -1205,7 +1206,7 @@ struct NetworkPortal::Impl {
         if (!library.games) return false;
         try {
             const auto games = library.games().second;
-            return std::any_of(games.begin(), games.end(), [id](const auto& game) { return game.program_id == id; });
+            return std::any_of(games.begin(), games.end(), [id](const auto& game) { return !game.ps2 && game.program_id == id; });
         } catch (...) { return false; }
     }
 
