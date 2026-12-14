@@ -121,6 +121,42 @@ static void test_icon_animation(){
 }
 int main(){
     test_icon();test_icon_animation();
+    for(unsigned stride:{512u,528u}){
+        auto b=make(stride);
+        const auto journal=std::size_t(1022)*16*stride;
+        assert(!Jadyx::Ps2SaveDelete::HasCleanJournal(b));
+        std::fill_n(b.begin()+journal,16*stride,Byte(255));
+        assert(Jadyx::Ps2SaveDelete::HasCleanJournal(b));
+        auto interrupted=b;put(interrupted,journal+stride,0);
+        assert(!Jadyx::Ps2SaveDelete::HasCleanJournal(interrupted));
+        auto zero_erased=b;zero_erased[337]=0x10;
+        put(zero_erased,journal,0);put(zero_erased,journal+stride,0);
+        assert(Jadyx::Ps2SaveDelete::HasCleanJournal(zero_erased));
+        auto original=b;
+        // Extend the root and add a third save without changing any old save.
+        auto imported=b;
+        auto fat=[&](U32 n,U32 value){put(imported,at(stride,9,n*4),value);};
+        fat(1,0x8000000a);fat(10,0xffffffff);fat(11,0x8000000c);fat(12,0xffffffff);fat(13,0xffffffff);
+        put(imported,at(stride,41)+4,5);
+        entry(imported,at(stride,51),"NEW",0x8427,3,11);
+        entry(imported,at(stride,52),".",0x8427,0,0);
+        entry(imported,at(stride,52,512),"..",0x8427,0,0);
+        entry(imported,at(stride,53),"DATA",0x8497,1,13);
+        imported[at(stride,54)]=71;
+        for(auto c:{9u,41u,51u,52u,53u,54u})ecc(imported,stride,c);
+        assert(Jadyx::Ps2SaveDelete::VerifyImportedSaves(original,imported).empty());
+        auto changed=imported;changed[at(stride,47)]^=1;ecc(changed,stride,47);
+        assert(Jadyx::Ps2SaveDelete::VerifyImportedSaves(original,changed)=="ps2_save_preservation");
+        changed=imported;changed[at(stride,49)+32]^=1;ecc(changed,stride,49);
+        assert(Jadyx::Ps2SaveDelete::VerifyImportedSaves(original,changed)=="ps2_save_preservation");
+        changed=imported;changed[at(stride,42)+32]^=1;ecc(changed,stride,42);
+        assert(Jadyx::Ps2SaveDelete::VerifyImportedSaves(original,changed)=="ps2_save_preservation");
+        assert(Jadyx::Ps2SaveDelete::VerifyImportedSaves(original,original)=="ps2_save_format");
+        if(stride==528){
+            changed=imported;changed[at(stride,54)]^=1;
+            assert(Jadyx::Ps2SaveDelete::VerifyImportedSaves(original,changed)=="ps2_card_ecc");
+        }
+    }
     {
         using FS=Jadyx::Ps2SaveDelete;
         auto source=make(528),destination=make(512);
