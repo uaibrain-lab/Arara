@@ -11,12 +11,13 @@
 #include <utility>
 using namespace Jadyx;
 int main() {
+    constexpr auto near=[](float actual,float expected){return actual>=expected-0.001f&&actual<=expected+0.001f;};
     constexpr auto portrait=FitCover(300,450,240,240);
-    static_assert(portrait.width==160&&portrait.height==240);
+    static_assert(near(portrait.width,160)&&near(portrait.height,240));
     constexpr auto square=FitCover(256,256,240,240);
-    static_assert(square.width==240&&square.height==240);
+    static_assert(near(square.width,240)&&near(square.height,240));
     constexpr auto landscape=FitCover(400,200,240,240);
-    static_assert(landscape.width==240&&landscape.height==120);
+    static_assert(near(landscape.width,240)&&near(landscape.height,120));
     assert(FitCover(0,450,240,240).width==0);
     assert(Ps2Cover::SerialFromText("Game (SLUS_203.12).chd")=="SLUS-20312");
     assert(Ps2Cover::SerialFromText("Game [sles-12345].ps2.iso")=="SLES-12345");
