@@ -436,19 +436,24 @@ async function amiiboScenario(language,empty=false){
  click(element('tab-games'));assert.equal(element('view-amiibo').hidden,true);assert.equal(element('upload').hidden,false);
 }
 async function navigationScenario(language){
+ let wizard;
  const open=async status=>{
   const elements=new Map();
+  wizard={cards:{'Mcd001.ps2':new Uint8Array(8192*1024).fill(255),'Mcd002.ps2':new Uint8Array(8192*1024).fill(255)},uploads:[],downloads:[]};
   const make=tag=>{const n={...dom(),tag,value:'',textContent:'',files:[],hidden:false,disabled:false,style:{},dataset:{},children:[],listeners:{},
    addEventListener:(event,callback)=>{n.listeners[event]=callback;},
-   append:(...c)=>n.children.push(...c),replaceChildren:(...c)=>{n.children=c;}};return n;};
+   append:(...c)=>n.children.push(...c),replaceChildren:(...c)=>{n.children=c;},remove(){},
+   querySelectorAll:selector=>n.children.flatMap(c=>[...(selector.startsWith('.')&&c.className===selector.slice(1)?[c]:[]),...c.querySelectorAll(selector)])};return n;};
   const element=id=>{if(!elements.has(id))elements.set(id,make('#'+id));return elements.get(id);};
   const response=data=>({status:200,ok:true,json:async()=>JSON.parse(JSON.stringify(data)),headers:{get:()=>null}});
   const fetch=async url=>url==='/api/v1/pair'?response({session:'test-session'}):url==='/api/v1/status'?response(status):
+   url==='/api/v1/ps2/cards'?response({cards:Object.entries(wizard.cards).map(([name,bytes])=>({name,bytes:bytes.length,folder:false}))}):url.startsWith('/api/v1/ps2/cards/file?name=')?{...response({}),arrayBuffer:async()=>wizard.cards[decodeURIComponent(url.split('=')[1])].slice().buffer}:
    url==='/api/v1/library'?response({revision:1,games:[{id:'0100000000010000',name:'Game',removable:true},{id:'ff00000000000001',name:'PS2 CHD',developer:'PlayStation 2',platform:'ps2',removable:false},{id:'ff00000000000002',name:'PS2 ISO',developer:'PlayStation 2',platform:'ps2',removable:false}]}):response({contents:[]});
-  const context=vm.createContext({document:{getElementById:element,createElement:make,documentElement:{},body:{classList:{toggle(){},add(){},remove(){}},append(){}}},navigator:{language},location:{hash:'',search:''},URLSearchParams,TextEncoder,Uint8Array,Uint32Array,DataView,
-   performance,fetch,URL:{createObjectURL:()=>'blob:x',revokeObjectURL(){}},btoa:v=>Buffer.from(v,'binary').toString('base64'),
+  const context=vm.createContext({document:{getElementById:element,createElement:make,documentElement:{},body:{classList:{toggle(){},add(){},remove(){}},append(){},appendChild(){}}},navigator:{language},location:{hash:'',search:''},URLSearchParams,TextEncoder,Uint8Array,Uint32Array,DataView,
+   performance,fetch,wizard,Blob,File:class{constructor(parts,name){this.bytes=parts[0];this.name=name;}},URL:{createObjectURL:blob=>{wizard.downloads.push(blob);return 'blob:x';},revokeObjectURL(){}},btoa:v=>Buffer.from(v,'binary').toString('base64'),
    setTimeout:(cb,ms)=>{if(!(ms>=6000))queueMicrotask(cb);return 1;},clearTimeout:()=>{},setInterval:()=>1,clearInterval:()=>{}});
   vm.runInContext(script,context);
+  vm.runInContext(`sendFile=async(file,name,target)=>{wizard.uploads.push({name,target});wizard.cards[name]=file.bytes.slice();}`,context);
   element('code').value='1234';await element('pair').listeners.submit({preventDefault(){}});await delay();
   return element;
  };
@@ -487,6 +492,24 @@ async function navigationScenario(language){
  // System: one pane at a time, the job only with a job.
  click(page('tab-system'));assert.equal(page('view-system').hidden,false);assert.equal(page('view-content').hidden,true);
  assert.equal(page('ps2-import').hidden,false,'last system category stays selected');
+ // Guided import: explicit target, local preview, cancel, then confirm.
+ await click(page('ps2-wizard-import'));assert.equal(page('ps2-card-items').children.length,2);
+ const target=page('ps2-card-items').children[1],actions=target.children[1],detail=target.children[2];
+ assert.equal(actions.children.length,1,'import does not expose card export');
+ await click(actions.children[0]);
+ const drop=detail.children.find(c=>c.className==='drop'),input=drop.children[0],review=detail.children.find(c=>c.className==='ps2-save-review'),buttons=detail.children.find(c=>c.className==='actions');
+ const save=new Uint8Array(3072),v=new DataView(save.buffer);
+ for(const [i,name,mode,len] of [[0,'BASLUS-99999',0x8427,3],[1,'.',0x8427,0],[2,'..',0x8427,0],[3,'DATA',0x8497,4]]){v.setUint16(i*512,mode,true);v.setUint32(i*512+4,len,true);save.set(Array.from(name,c=>c.charCodeAt(0)),i*512+64);}
+ save.set([1,2,3,4],2048);input.files=[{name:'test.psu',size:save.length,arrayBuffer:async()=>save.buffer}];input.listeners.change();
+ await click(buttons.children[1]);assert.equal(review.hidden,false);assert.match(review.textContent,/Mcd002\.ps2/);assert.match(review.textContent,/BASLUS-99999/);assert.equal(wizard.uploads.length,0,'preview does not write');
+ click(buttons.children[0]);assert.equal(review.hidden,true);assert.equal(wizard.uploads.length,0,'cancel does not write');
+ await click(buttons.children[1]);assert.equal(review.hidden,false);await click(buttons.children[1]);
+ assert.equal(wizard.uploads.length,1);assert.equal(wizard.uploads[0].name,'Mcd002.ps2');assert.match(wizard.uploads[0].target.tag,/^ps2edit:[a-f0-9]{64}$/);
+ assert.ok(wizard.cards['Mcd001.ps2'].every(x=>x===255),'other card unchanged');assert.equal(detail.hidden,true);
+ await click(page('ps2-wizard-export'));const exported=page('ps2-card-items').children[1];await click(exported.children[1].children[1]);
+ const exportedDetail=exported.children[2];assert.equal(exportedDetail.children.some(c=>c.className==='drop'),false,'export has no import form');
+ const row=exportedDetail.children.find(c=>c.className==='items').children[0];assert.equal(row.children[1].children.length,1,'export has no delete action');
+ await click(row.children[1].children[0]);assert.equal(wizard.downloads.length,1);assert.equal(wizard.uploads.length,1,'export is read-only');
  click(page('cat-keys'));assert.equal(page('ps2-import').hidden,true);
  assert.equal(page('keys-pane').hidden,false);assert.equal(page('firmware-pane').hidden,true);assert.equal(page('log-export').hidden,true);
  assert.equal(page('system-panel').hidden,true);assert.equal(page('system-cancel').hidden,true);
