@@ -16,7 +16,7 @@ namespace Jadyx {
 // No WinRT or emulator state: the console and portal can share this implementation.
 class Ps2SaveDelete {
 public:
-    struct Record {std::string id, title_sjis;std::size_t bytes{};std::vector<std::uint32_t> icon;};
+    struct Record {std::string id, title_sjis;std::size_t bytes{};std::vector<std::uint32_t> icon;std::vector<std::uint8_t> icon_model;};
 private:
     using Byte=std::uint8_t;
     using U32=std::uint32_t;
@@ -98,7 +98,7 @@ private:
     std::vector<Record> records;
     std::size_t claimed{};
     bool render_icons{};
-    std::size_t icon_budget=128;
+    std::size_t icon_budget=128,model_budget=24*1024*1024;
     std::size_t target_index=0;
     void walk(const std::vector<Byte>& data,unsigned depth,bool remove,std::string_view target){
         require(depth<=16);
@@ -141,7 +141,8 @@ private:
                                             raw.insert(raw.end(),block.begin(),block.begin()+take);left-=take;
                                             if(left)cluster=get(cluster)&Free;
                                         }
-                                        --icon_budget;rec.icon=RenderPs2SaveIcon(raw);break;
+                                        --icon_budget;rec.icon=RenderPs2SaveIcon(raw);
+                                        if(!rec.icon.empty()&&raw.size()<=model_budget&&Ps2IconLoopSeconds(raw)>0){model_budget-=raw.size();rec.icon_model=std::move(raw);}break;
                                     }
                                 }
                             }
