@@ -618,7 +618,7 @@ assert.throws(()=>routing.gameDestination('game.iso','game.iso','',false),/iso_p
 const ps2EditorSource=script.slice(script.indexOf('function ps2ParseSaveEntries('),script.indexOf('let ps2ExportBusy=false;'));
 const ps2Editor=vm.runInNewContext(ps2EditorSource+'\nps2CardEditor');
 {
- const {ps2RenderSaveIcon,ps2IconFilename}=vm.runInNewContext(ps2EditorSource+'\n({ps2RenderSaveIcon,ps2IconFilename})');
+ const {ps2RenderSaveIcon,ps2IconFilename,ps2IconLoopSeconds}=vm.runInNewContext(ps2EditorSource+'\n({ps2RenderSaveIcon,ps2IconFilename,ps2IconLoopSeconds})');
  const pos=20+3*24+20,model=new Uint8Array(pos+32768),v=new DataView(model.buffer);
  v.setUint32(0,0x10000,true);v.setUint32(4,1,true);v.setUint32(8,7,true);v.setUint32(16,3,true);
  for(const [i,x,y] of [[0,-4096,-4096],[1,4096,-4096],[2,0,4096]]){v.setInt16(20+i*24,x,true);v.setInt16(22+i*24,y,true);v.setInt16(32+i*24,4096,true);}
@@ -639,6 +639,21 @@ const ps2Editor=vm.runInNewContext(ps2EditorSource+'\nps2CardEditor');
  const zip=api.ps2BuildStoredZip(new Map([['_pcsx2_superblock',{data:new Uint8Array()}]]));
  const folder=api.ps2FolderEditor(api.ps2FolderEditor(zip).importPsu(psu).bytes);
  assert.deepEqual(Array.from(folder.details(true)[0].preview),Array.from(rgba),'real icon from folder card');
+ const anim=20+32*3,tex=anim+68,morph=new Uint8Array(tex+32768),mv=new DataView(morph.buffer);
+ mv.setUint32(0,0x10000,true);mv.setUint32(4,2,true);mv.setUint32(8,7,true);mv.setUint32(16,3,true);
+ for(const [i,x,y] of [[0,-4096,-4096],[1,4096,-4096],[2,0,4096]]){
+  const at=20+i*32;mv.setInt16(at,x,true);mv.setInt16(at+2,y,true);mv.setInt16(at+8,x+2048,true);mv.setInt16(at+10,y,true);mv.setInt16(at+20,4096,true);
+ }
+ mv.setUint32(anim,1,true);mv.setUint32(anim+4,60,true);mv.setFloat32(anim+8,1,true);mv.setUint32(anim+16,2,true);
+ for(let shape=0;shape<2;shape++){const at=anim+20+shape*24;mv.setUint32(at,shape,true);mv.setUint32(at+4,2,true);mv.setFloat32(at+8,0,true);mv.setFloat32(at+12,shape?0:1,true);mv.setFloat32(at+16,60,true);mv.setFloat32(at+20,shape?1:0,true);}
+ for(let i=tex;i<morph.length;i+=2)mv.setUint16(i,31,true);
+ assert.equal(ps2IconLoopSeconds(morph),1);assert.equal(ps2IconLoopSeconds(model),0);
+ const first=ps2RenderSaveIcon(morph,0),middle=ps2RenderSaveIcon(morph,.5),last=ps2RenderSaveIcon(morph,1);
+ assert.ok(first&&middle&&last);assert.notDeepEqual(first,middle);assert.notDeepEqual(middle,last);
+ const malformed=morph.slice();new DataView(malformed.buffer).setFloat32(anim+32,NaN,true);assert.equal(ps2RenderSaveIcon(malformed,.5),null);
+ const animPsu=api.ps2PartsToPsu({name:ascii('BASLUS-ANIM'),mode:0x8427,files:[{name:ascii('icon.sys'),mode:0x8497,data:sys},{name:ascii('view.ico'),mode:0x8497,data:morph}]});
+ const animCard=api.ps2CardEditor(api.ps2CardEditor(new Uint8Array(8192*1024).fill(255)).importPsu(animPsu).bytes);
+ assert.equal(ps2IconLoopSeconds(animCard.details(true)[0].animationModel),1);
  sys.set([46,46,47],260);assert.equal(ps2IconFilename(sys),'');
 }
 assert.equal(testPs2CardEditor(ps2Editor),22);

@@ -181,6 +181,7 @@ a.pill#nx-open{color:var(--canvas);background:var(--text);border-color:transpare
 .ps2-save-grid .ps2-save-label{display:flex;flex-direction:column;align-items:center;text-align:center;gap:6px;min-width:0;overflow-wrap:anywhere}
 .ps2-save-preview{display:grid;place-items:center;width:96px;height:96px;border-radius:12px;background:var(--canvas);color:var(--muted);font-weight:700;flex:none}
 .ps2-save-preview canvas{width:96px;height:96px}
+.ps2-save-grid .ps2-icon-play{font-size:12px;min-height:32px;padding:4px 8px}
 .ps2-save-grid .row-actions{width:100%;flex-wrap:wrap;justify-content:center}
 .ps2-save-grid .row-actions button{flex:1;min-width:0}
 .ps2-card-manager .ps2-save-detail .drop{padding:24px 16px}
@@ -1498,7 +1499,14 @@ function ps2IconFilename(sys){
  const name=String.fromCharCode(...raw.subarray(0,end));
  return /^[\x20-\x7e]+$/.test(name)&&!/[\\/:<>"|?*]/.test(name)&&name!=='.'&&name!=='..'?name:'';
 }
-function ps2RenderSaveIcon(data){
+function ps2IconLoopSeconds(data){
+ if(!data||data.length<40||data.length>2*1024*1024)return 0;
+ const v=new DataView(data.buffer,data.byteOffset,data.byteLength),u32=p=>v.getUint32(p,true);
+ const shapes=u32(4),count=u32(16),a=20+count*(8*shapes+16);
+ if(u32(0)!==0x10000||shapes<2||shapes>32||!count||count>12000||count%3||a+20>data.length||u32(a)!==1||!u32(a+4)||!u32(a+16))return 0;
+ const speed=v.getFloat32(a+8,true);return Number.isFinite(speed)&&speed>0?Math.min(10,Math.max(.3,u32(a+4)/(60*speed))):0;
+}
+function ps2RenderSaveIcon(data,phase=-1){
  const S=96;
  if(!data||data.length<40||data.length>2*1024*1024)return null;
  const v=new DataView(data.buffer,data.byteOffset,data.byteLength),u16=p=>v.getUint16(p,true),u32=p=>v.getUint32(p,true),fixed=p=>v.getInt16(p,true)/4096;
@@ -1508,11 +1516,27 @@ function ps2RenderSaveIcon(data){
  if(animation+20>data.length)return null;
  let p=animation+20;const frames=u32(animation+16);
  if(frames>256)return null;
+ const weights=new Float32Array(shapes),animate=Number.isFinite(phase)&&phase>=0&&shapes>1&&frames>0;
+ const time=Math.min(1,Math.max(0,phase))*u32(animation+4);
  for(let i=0;i<frames;i++){
   if(p+8>data.length)return null;
   const shape=u32(p),keys=u32(p+4);p+=8;
-  if(shape>=shapes||keys>(data.length-p)/8)return null;p+=keys*8;
+  if(shape>=shapes||keys>(data.length-p)/8)return null;
+  if(animate&&keys){
+   let lastTime=0,lastWeight=0,value=0,found=false;
+   for(let k=0;k<keys;k++){
+    const t=v.getFloat32(p+k*8,true),w=v.getFloat32(p+k*8+4,true);
+    if(!Number.isFinite(t)||!Number.isFinite(w)||t<lastTime||w<0||w>1.001)return null;
+    if(!found&&time<=t){const f=t>lastTime?Math.min(1,Math.max(0,(time-lastTime)/(t-lastTime))):1;value=lastWeight+(w-lastWeight)*f;found=true;}
+    lastTime=t;lastWeight=w;
+   }
+   weights[shape]=found?value:lastWeight;
+  }
+  p+=keys*8;
  }
+ const sum=weights.reduce((a,b)=>a+b,0);
+ if(!animate||sum<.00001){weights.fill(0);weights[0]=1;}
+ else for(let i=0;i<shapes;i++)weights[i]/=sum;
  const texture=new Uint32Array(16384),color=c=>(0xff000000|(Math.floor((c&31)*255/31)<<16)|(Math.floor(((c>>5)&31)*255/31)<<8)|Math.floor(((c>>10)&31)*255/31))>>>0;
  if(!(type&4))texture.fill(0xffffffff);
  else if(type&8){
@@ -1536,7 +1560,7 @@ function ps2RenderSaveIcon(data){
    const at=a+shape*8,x=fixed(at),y=fixed(at+2),z=fixed(at+4);
    const px=x*.8660254+z*.5,pz=-x*.5+z*.8660254,py=y*.9659258-pz*.258819,pd=y*.258819+pz*.9659258;
    minx=Math.min(minx,px);maxx=Math.max(maxx,px);miny=Math.min(miny,py);maxy=Math.max(maxy,py);
-   if(!shape){rx=px;ry=py;depth=pd;}
+   rx+=px*weights[shape];ry+=py*weights[shape];depth+=pd*weights[shape];
   }
   vertices.push({x:rx,y:ry,z:depth,u:fixed(n+8),v:fixed(n+10),light:clamp(.75+.25*(fixed(n)*.25-fixed(n+2)*.5+fixed(n+4)*.7),.45,1)});
  }
@@ -1674,7 +1698,7 @@ function ps2CardEditor(input) {
   return {free:available*1024,total:usable*1024};
  }
  function details(previews=false){
-  const records=[];let previewBudget=24;
+  const records=[];let previewBudget=24,animationBudget=4*1024*1024;
   for(let i=2;i<rootCount;i++){
    const d=entry(rootData,i);if(!dir(d))continue;
    const id=name(d),count=u32(d,4),data=readData(chain(u32(d,16),ceil(count,2)),count*512);
@@ -1703,7 +1727,7 @@ function ps2CardEditor(input) {
     for(let j=2;j<count;j++){
      const e=entry(data,j),len=u32(e,4);
      if(!file(e)||name(e)!==displayIcon||!len||len>2*1024*1024)continue;
-     --previewBudget;try{record.preview=ps2RenderSaveIcon(readData(chain(u32(e,16),ceil(len,1024)),len));}catch{}break;
+     --previewBudget;try{const model=readData(chain(u32(e,16),ceil(len,1024)),len);record.preview=ps2RenderSaveIcon(model);if(record.preview&&model.length<=animationBudget&&ps2IconLoopSeconds(model)>0){animationBudget-=model.length;record.animationModel=model;}}catch{}break;
     }
    }
    records.push(record);
@@ -2065,7 +2089,7 @@ function ps2FolderEditor(input){
   return {name:rawName(d),mode:mode(d),created:d.slice(8,16),modified:d.slice(24,32),entry:d,files};
  }
  function details(previews=false){
-  let previewBudget=24;
+  let previewBudget=24,animationBudget=4*1024*1024;
   return roots().map(id=>{
    let title=id,size=0,files=0,displayIcon='';
    for(const [path,item] of entries){
@@ -2079,7 +2103,7 @@ function ps2FolderEditor(input){
    }
    const record={id,title,bytes:size,files,modified:''};
    const model=displayIcon?entries.get(id+'/'+displayIcon):null;
-   if(previews&&previewBudget>0&&model&&!model.directory){--previewBudget;try{record.preview=ps2RenderSaveIcon(model.data);}catch{}}
+   if(previews&&previewBudget>0&&model&&!model.directory){--previewBudget;try{record.preview=ps2RenderSaveIcon(model.data);if(record.preview&&model.data.length<=animationBudget&&ps2IconLoopSeconds(model.data)>0){animationBudget-=model.data.length;record.animationModel=model.data;}}catch{}}
    return record;
   }).sort((a,b)=>a.title.localeCompare(b.title)||a.id.localeCompare(b.id));
  }
@@ -2249,11 +2273,12 @@ function ps2SaveDownload(data,filename){
  setTimeout(()=>URL.revokeObjectURL(url),60000);
 }
 const ps2WizardWords=pt?{import:'Importar saves',export:'Exportar saves',manage:'Gerenciar memory cards',card:'1. Escolha o memory card',pick:'2. Escolha os arquivos de save',review:'3. Revise e confirme',select:'Selecionar cartão',chooseSave:'2. Escolha o save ou exporte o cartão inteiro',prepare:'Revisar importação',confirm:'Confirmar importação',cancel:'Voltar',ready:'Saves a adicionar',backup:'O cartão selecionado receberá os saves. Um backup será criado antes de gravar.'}:es?{import:'Importar partidas',export:'Exportar partidas',manage:'Gestionar tarjetas',card:'1. Elige la tarjeta',pick:'2. Elige los archivos',review:'3. Revisa y confirma',select:'Elegir tarjeta',chooseSave:'2. Elige la partida o exporta toda la tarjeta',prepare:'Revisar importación',confirm:'Confirmar importación',cancel:'Volver',ready:'Partidas a añadir',backup:'Las partidas se añadirán a la tarjeta seleccionada. Se creará una copia antes de guardar.'}:{import:'Import saves',export:'Export saves',manage:'Manage memory cards',card:'1. Choose the memory card',pick:'2. Choose save files',review:'3. Review and confirm',select:'Select card',chooseSave:'2. Choose a save or export the entire card',prepare:'Review import',confirm:'Confirm import',cancel:'Back',ready:'Saves to add',backup:'Saves will be added to the selected card. A backup will be created before writing.'};
-let ps2CardMode='manage';
+let ps2CardMode='manage',ps2StopPreview=null;
 async function openPs2Cards(mode,toggle=false){
  if(ps2ExportBusy||contentRunning||running||systemRunning||!state.ps2_card_export)return;
  const panel=$('ps2-card-export'),list=$('ps2-card-items'),note=$('ps2-card-note'),step=$('ps2-wizard-step');
  if(toggle&&!panel.hidden&&mode===ps2CardMode){panel.hidden=true;list.replaceChildren();return;}
+ if(ps2StopPreview)ps2StopPreview();
  ps2CardMode=mode;panel.hidden=false;list.replaceChildren();note.textContent='';step.textContent=mode==='manage'?'':ps2WizardWords.card;
  ps2ExportBusy=true;
  try{
@@ -2283,6 +2308,7 @@ async function openPs2Cards(mode,toggle=false){
    manage.textContent=mode==='manage'?(pt?'Gerenciar saves':es?'Gestionar partidas':'Manage saves'):ps2WizardWords.select;manage.setAttribute('aria-expanded','false');panel.className='ps2-save-detail';panel.hidden=true;
    manage.addEventListener('click',async()=>{
     if(ps2ExportBusy||contentRunning)return;
+    if(ps2StopPreview)ps2StopPreview();
     if(!panel.hidden){panel.hidden=true;panel.replaceChildren();manage.setAttribute('aria-expanded','false');return;}
     // Keep only one expanded card, just like the rest of the portal's detail views.
     for(const detail of list.querySelectorAll('.ps2-save-detail')){detail.hidden=true;detail.replaceChildren();}
@@ -2306,7 +2332,32 @@ async function openPs2Cards(mode,toggle=false){
       const icon=document.createElement('span');icon.className='ps2-save-preview';icon.textContent='PS2';icon.setAttribute('aria-hidden','true');
       if(record.preview){
        const canvas=document.createElement('canvas');canvas.width=96;canvas.height=96;
-       const ctx=canvas.getContext?.('2d');if(ctx){const image=ctx.createImageData(96,96);image.data.set(record.preview);ctx.putImageData(image,0,0);icon.textContent='';icon.append(canvas);}
+       const ctx=canvas.getContext?.('2d');
+        if(ctx){
+         const image=ctx.createImageData(96,96),draw=pixels=>{image.data.set(pixels);ctx.putImageData(image,0,0);};
+         draw(record.preview);icon.textContent='';icon.append(canvas);
+         if(record.animationModel){
+          const play=document.createElement('button'),playText=pt?'Animar ícone':es?'Animar icono':'Animate icon';
+          play.type='button';play.className='ps2-icon-play';play.textContent=playText;
+          function stop(){if(ps2StopPreview===stop)ps2StopPreview=null;draw(record.preview);play.textContent=playText;}
+          play.addEventListener('click',()=>{
+           if(ps2ExportBusy)return;
+           if(ps2StopPreview){const previous=ps2StopPreview;previous();if(previous===stop)return;}
+           const seconds=ps2IconLoopSeconds(record.animationModel);if(!seconds)return;
+           const frames=Math.max(4,Math.min(48,Math.ceil(seconds*12))),delay=seconds*1000/frames;
+           let frame=0;play.textContent=pt?'Parar':es?'Parar':'Stop';ps2StopPreview=stop;
+           const tick=()=>{
+            if(ps2StopPreview!==stop)return;
+            if(!canvas.isConnected||panel.hidden||$('ps2-card-export').hidden||$('ps2-import').hidden||document.hidden||frame>=frames){stop();return;}
+            const pixels=ps2RenderSaveIcon(record.animationModel,frame/frames);
+            if(!pixels){stop();return;}
+            draw(pixels);frame++;setTimeout(tick,delay);
+           };
+           tick();
+          });
+          title.append(play);
+         }
+        }
       }
       title.className='ps2-save-label';title.append(icon);
       saveName.textContent=record.title;saveMeta.textContent=[record.title===name?'':name,size(record.bytes),record.modified?new Intl.DateTimeFormat(pt?'pt-BR':es?'es':'en',{timeZone:'UTC',dateStyle:'medium'}).format(new Date(record.modified+'T00:00:00Z')):''].filter(Boolean).join(' · ');title.append(saveName,saveMeta);exportSave.textContent=pt?'Exportar':es?'Exportar':'Export';

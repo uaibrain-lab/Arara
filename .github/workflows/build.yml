@@ -102,6 +102,13 @@ jobs:
           if (-not (Test-Path "C:\Strawberry\perl\bin\perl.exe")) { throw "Strawberry Perl is missing from the runner" }
           # The runner image pins the compiler: objects built by another one are not reused.
           "image=$env:ImageOS-$env:ImageVersion" >> $env:GITHUB_OUTPUT
+          # Generated OpenSSL makefiles contain absolute checkout paths.
+          $sha = [System.Security.Cryptography.SHA256]::Create()
+          try {
+              $root = [System.IO.Path]::GetFullPath($env:GITHUB_WORKSPACE)
+              $workspaceHash = [BitConverter]::ToString($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($root))).Replace('-', '').ToLowerInvariant()
+              "workspace_hash=$workspaceHash" >> $env:GITHUB_OUTPUT
+          } finally { $sha.Dispose() }
 
       # Newer runner images ship only the newest MSVC. The pinned one is installed side by side
       # from the Visual Studio catalog: its x86.x64 component brings the Store CRT a UWP build needs.
@@ -180,7 +187,7 @@ jobs:
         uses: actions/cache/restore@v6
         with:
           path: build-uwp/_deps/openssl-build
-          key: openssl-uwp-sccache-${{ steps.tools.outputs.image }}-msvc${{ env.JADYX_VCVARS_VER }}-${{ hashFiles('cpmfile.json', 'CMakePresets.json', 'CMakeLists.txt', 'CMakeModules/**') }}
+          key: openssl-uwp-v2-${{ steps.tools.outputs.workspace_hash }}-${{ steps.tools.outputs.image }}-msvc${{ env.JADYX_VCVARS_VER }}-${{ hashFiles('cpmfile.json', 'CMakePresets.json', 'CMakeLists.txt', 'CMakeModules/**', '.patch/openssl*/**') }}
 
       # Its post step read the stats after "Compiler cache stats" had stopped the server, so its
       # annotation always said 0 hits. That step writes the real ones to the run summary instead.
