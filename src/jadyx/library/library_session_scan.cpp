@@ -74,10 +74,13 @@ void LibrarySession::RefreshPlay(std::string_view keep) {
         if (!keep.empty() && scan.entries[i].launch_path == keep) selected = i;
     // The last game played opens in the rail, where the played games are.
     rail = selected < LibraryLayout::RailCount(scan.entries);
+    const bool import_focused = tab == LibraryTab::Library && !filter_focus &&
+                                LibraryLayout::HasImportTile(filter) && shelf_focus == shelf.size();
     shelf = LibraryLayout::Shelf(scan.entries, filter);
     shelf_focus = 0;
     for (size_t i = 0; i < shelf.size(); ++i)
         if (shelf[i] == selected) shelf_focus = i;
+    if (import_focused) shelf_focus = shelf.size();
     // Covers and background reads follow positions: start them over for the new order.
     metadata_dirty = true;
     retained_page = SIZE_MAX;

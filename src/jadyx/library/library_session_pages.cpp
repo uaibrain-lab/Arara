@@ -268,14 +268,32 @@ void LibrarySession::HandlePageShortcuts() {
     if (actions & AddFolder && !settings && !picker && !configuration.busy && !validation.valid() &&
         !configuration.open)
         SwitchTab(LibraryTab::Settings);
-    // The import tile opens the file manager on the Settings tab.
+    // The import tile is a direct portal entry, not a trip through Settings.
+    // Preserve the current tab/filter/focus so Back returns to this tile.
     if (actions & Play && tab == LibraryTab::Library && !filter_focus && shelf_focus >= shelf.size() &&
-        LibraryLayout::HasImportTile(filter) && !settings && !configuration.open && !picker &&
-        !validation.valid()) {
-        SwitchTab(LibraryTab::Settings);
-        configuration.files = true;
-        configuration.selected = 0;
-        actions &= ~Play;
+        LibraryLayout::HasImportTile(filter) && !settings && !configuration.open && !game_options.open) {
+        actions = 0;
+        pressed_tab.reset();
+        if (loading || setup_future.valid() || configuration.busy || picker ||
+            validation.valid() || content_session) {
+            notice = Tr(T::WaitForCheck);
+        } else {
+            configuration.notice.clear();
+            configuration.network_update = false;
+            configuration.network_screen = network_portal.Status().running || StartPortal();
+            configuration.network = network_portal.Status();
+            configuration.network_action = 1;
+            if (!configuration.network_screen) {
+                // Keep the real network diagnosis and offer the existing local
+                // import options when a network is unavailable.
+                auto failure = configuration.notice;
+                SwitchTab(LibraryTab::Settings);
+                configuration.files = true;
+                configuration.selected = FilesNetwork;
+                configuration.notice = std::move(failure);
+            }
+        }
+        dirty = true;
     }
     // The configuration closed itself (Back): its tab goes with it.
     if (tab == LibraryTab::Settings && !configuration.open && !settings) { tab = LibraryTab::Home; dirty = true; }
@@ -600,9 +618,11 @@ void LibrarySession::Draw() {
     // the focus on the same game.
     if (tab == LibraryTab::Library && !loading) {
         const auto focused = shelf_focus < shelf.size() ? shelf[shelf_focus] : SIZE_MAX;
+        const bool import_focused = !filter_focus && LibraryLayout::HasImportTile(filter) &&
+                                    shelf_focus == shelf.size();
         shelf = LibraryLayout::Shelf(scan.entries, filter);
         const size_t count = shelf.size() + (LibraryLayout::HasImportTile(filter) ? 1 : 0);
-        shelf_focus = std::min(shelf_focus, count ? count - 1 : 0);
+        shelf_focus = import_focused ? shelf.size() : std::min(shelf_focus, count ? count - 1 : 0);
         for (size_t i = 0; i < shelf.size(); ++i)
             if (shelf[i] == focused) shelf_focus = i;
         if (shelf_focus < shelf.size()) selected = shelf[shelf_focus];

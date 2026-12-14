@@ -242,6 +242,9 @@ public:
             // Settings dims the art further: its own page, not a dialog over the library.
             Round(0, 0, 1280, 720, 0, Palette::Canvas, 0.62f);
             DrawSettings(view);
+        } else if (view.tab == LibraryTab::Library && !view.loading) {
+            // The collection's import tile must exist even on a fresh install.
+            DrawShelf(view, now);
         } else if (game) {
             if (view.tab == LibraryTab::Home) {
                 DrawRows(view, now);
@@ -1041,7 +1044,7 @@ private:
         if (ShelfTop + static_cast<float>((count - 1) / Columns) * ShelfRowHeight - offset + Tile > FooterTop)
             MoreBelow(1280 - Margin / 2, FooterTop - 20, 0.8f);
     }
-    /// The collection's last tile: opens the file manager to add games.
+    /// The collection's last tile: opens Arara Portal to add games.
     void DrawImportTile(float x, float y, float amount, float alpha) {
         using LibraryLayout::Tile;
         const float size = Tile * (1 + 0.06f * amount);
@@ -1053,7 +1056,6 @@ private:
         const float cx = left + size / 2, cy = top + size / 2 - 8;
         Round(cx - 14, cy - 1.5f, 28, 3, 1.5f, Palette::Text, alpha);
         Round(cx - 1.5f, cy - 14, 3, 28, 1.5f, Palette::Text, alpha);
-        Type(L"NSP · XCI", TypeRole::Caps, left, cy + 26, size, Palette::TextSecondary, alpha, TextAlign::Center);
         const float text = y + Tile + 10 + 6 * amount;
         Type(Tr(T::ImportTitle), TypeRole::LabelLarge, x, text, Tile,
              amount > 0.5f ? Palette::Text : Palette::TextSecondary, alpha);
