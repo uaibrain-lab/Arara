@@ -218,7 +218,7 @@ public:
         }
         const float intro_time = startup_intro ?
             std::chrono::duration<float>(now - *startup_intro).count() : 2.0f;
-        const bool intro_active = intro_time < 0.9f;
+        const bool intro_active = intro_time < 1.85f;
         using LibraryLayout::LibraryTab;
         const bool library = !view.loading && view.selected < scan.entries.size();
         const LibraryEntry* game = library ? &scan.entries[view.selected] : nullptr;
@@ -346,8 +346,8 @@ public:
         }
 #endif
         if (view.missing_content) Content::DrawMissingContent(*this);
-        // Use time already spent scanning; never sleep or postpone a ready library.
-        if (view.loading && intro_active && view.tab == LibraryTab::Home &&
+        // Animate once even when the library finishes scanning immediately.
+        if (intro_active && view.tab == LibraryTab::Home &&
             !management && !configuration.open && !configuration.network_screen &&
             !configuration.confirm_import && !view.system.updates_open && !view.controller_panel &&
             !view.missing_content && !panel.BindingEditorOpen() && !view.system.name_editor) {
@@ -356,14 +356,14 @@ public:
                 intro_logo = LoadAssetBitmap(L"LaunchLogo.png");
             }
             if (intro_logo) {
-                const float p = std::clamp(intro_time / 0.6f, 0.0f, 1.0f);
+                const float p = std::clamp(intro_time / 0.85f, 0.0f, 1.0f);
                 const float ease = 1 - (1 - p) * (1 - p) * (1 - p);
-                const float fade = std::clamp((0.9f - intro_time) / 0.23f, 0.0f, 1.0f);
+                const float fade = std::clamp((1.85f - intro_time) / 0.38f, 0.0f, 1.0f);
                 Round(0, 0, 1280, 720, 0, 0x101114, fade);
                 const auto size = intro_logo->GetSize();
-                const float h = 370 * (0.9f + 0.1f * ease);
+                const float h = 370 * (0.68f + 0.32f * ease);
                 const float w = h * size.width / size.height;
-                const float y = (720 - h) / 2 + 12 * (1 - ease);
+                const float y = (720 - h) / 2 + 34 * (1 - ease);
                 target->DrawBitmap(intro_logo.Get(), D2D1::RectF((1280-w)/2, y, (1280+w)/2, y+h),
                                    ease * fade, D2D1_INTERPOLATION_MODE_LINEAR);
             }

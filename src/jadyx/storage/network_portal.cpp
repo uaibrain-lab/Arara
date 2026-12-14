@@ -29,6 +29,8 @@
 #include <winrt/Windows.Networking.Connectivity.h>
 #include <winrt/Windows.Storage.h>
 #include "jadyx/storage/ps2_import.h"
+#include "jadyx/library/engine_settings.h"
+#include "jadyx/storage/atomic_file.h"
 #include "jadyx/storage/ps2_card_export.h"
 #include "jadyx/library/save_transfer.h"
 
@@ -94,6 +96,34 @@ std::string ExportPs2FolderBackup(const std::filesystem::path& root,std::string&
 }
 // Presence only, not a claim that the native BIOS loader accepts every file.
 // Polling the portal never reads the ROM contents or exports any filenames.
+std::size_t Ps2BiosSettingIndex() {
+    for(std::size_t i=0;i<Ps2Rows.size();++i)
+        if(std::string_view(Ps2Rows[i].section)=="System"&&std::string_view(Ps2Rows[i].key)=="BiosFile")
+            return i;
+    return Ps2Rows.size();
+}
+std::string ActivePs2Bios(const std::filesystem::path& root) {
+    const auto bytes=ReadWholeFile(root/L"jadyx-ps2.ini");
+    const auto index=Ps2BiosSettingIndex();
+    if(!bytes||bytes->size()>2u*1024u*1024u||index>=Ps2Rows.size())return {};
+    const auto name=ParsePs2Graphics(*bytes).files[index];
+    if(!SafePs2Filename(name))return {};
+    std::error_code ec;
+    const auto file=root/L"bios"/std::filesystem::path(std::u8string(name.begin(),name.end()));
+    return std::filesystem::is_regular_file(file,ec)&&!ec?name:std::string{};
+}
+bool ActivateImportedPs2Bios(const std::filesystem::path& root,std::string_view name) {
+    const auto index=Ps2BiosSettingIndex();
+    if(index>=Ps2Rows.size()||!SafePs2Filename(name))return false;
+    const auto config=root/L"jadyx-ps2.ini";
+    std::error_code ec;
+    const bool exists=std::filesystem::exists(config,ec);
+    if(ec)return false;
+    const auto bytes=ReadWholeFile(config);
+    if((exists&&!bytes)||(bytes&&bytes->size()>2u*1024u*1024u))return false;
+    const auto updated=UpdateGlobalPs2File(bytes.value_or(""),index,name);
+    return WriteFileAtomically(config,updated)&&ActivePs2Bios(root)==name;
+}
 Json Ps2SetupStatus(const std::filesystem::path& root) {
     Json result={{"known",false},{"bios",0},{"cards",0}};
     try {
@@ -115,7 +145,7 @@ Json Ps2SetupStatus(const std::filesystem::path& root) {
             if(ec) throw std::runtime_error("ps2_status");
             return total;
         };
-        result={{"known",true},{"bios",count(L"bios",true)},{"cards",count(L"memcards",false)}};
+        result={{"known",true},{"bios",count(L"bios",true)},{"cards",count(L"memcards",false)},{"active_bios",ActivePs2Bios(root)}};
     } catch(...) {}
     return result;
 }
@@ -1589,7 +1619,11 @@ std::string NetworkPortal::FinalizeContent(const ContentValidator& validate) {
         if (IsPs2ImportTag(snapshot.tag)) {
             if (developer) return "destination";
             const auto local = winrt::Windows::Storage::ApplicationData::Current().LocalFolder().Path();
-            return ImportPs2File(path, std::filesystem::path{local.c_str()}, snapshot.name, snapshot.tag, stop);
+            const auto root=std::filesystem::path{local.c_str()};
+            const auto imported=ImportPs2File(path,root,snapshot.name,snapshot.tag,stop);
+            if(!imported.empty())return imported;
+            if(snapshot.tag=="ps2bios"&&!ActivateImportedPs2Bios(root,snapshot.name))return "bios_activation";
+            return {};
         }
         return validate(path, snapshot.tag, developer, stop);
     });
