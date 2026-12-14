@@ -53,7 +53,7 @@ body:has(#pair[hidden]) .status-off{display:none}body:has(#pair[hidden]) .status
 #connection{margin-top:16px;font-size:14px;color:var(--hint)}#connection:empty{display:none}
 .app{display:none}body:has(#pair[hidden]) .app{display:block}body:has(#pair[hidden]) .gate{display:none}
 .view{max-width:960px;margin:0 auto}
-.head-row{display:flex;align-items:flex-start;justify-content:space-between;gap:20px;margin-bottom:24px}.head-row .head{margin:0}.head-row button{flex:none}.head-actions{display:flex;flex-wrap:wrap;gap:10px;justify-content:flex-end}.ps2-game-actions{margin:0 0 24px}#ps2-import .drop{padding:24px 16px}#ps2-import #ps2-bios-status,#ps2-import #ps2-cards-status{margin-top:6px}
+.head-row{display:flex;align-items:flex-start;justify-content:space-between;gap:20px;margin-bottom:24px}.head-row .head{margin:0}.head-row button{flex:none}.head-actions{display:flex;flex-wrap:wrap;gap:10px;justify-content:flex-end}#ps2-import .ps2-status{margin:0 0 20px}#ps2-import select{display:block;width:100%;min-height:48px;margin-bottom:16px;padding:0 16px;font:inherit;color:var(--text);background:var(--canvas);border:1px solid var(--field);border-radius:12px}#ps2-import select:focus-visible{outline:2px solid var(--text);outline-offset:3px}#ps2-import-note{margin-top:12px;color:var(--cyan)}#ps2-import-note:empty{display:none}#ps2-import .drop{padding:24px 16px}#ps2-import #ps2-bios-status,#ps2-import #ps2-cards-status{margin-top:6px}
 .items:empty{display:none}#amiibo-results{margin:16px 0 0}#amiibo-items{margin:0}
 .amiibo-tools{display:flex;gap:10px;margin-bottom:12px}.amiibo-tools button{flex:none;height:48px}
 #amiibo-search{flex:1;min-width:0;height:48px;padding:0 16px;font:inherit;background:var(--canvas);color:var(--text);border:1px solid var(--field);border-radius:12px}#amiibo-search:focus{outline:none;border-color:var(--text)}
@@ -221,12 +221,8 @@ a.pill#nx-open{color:var(--canvas);background:var(--text);border-color:transpare
 <button class="danger" id="discard">Discard partial file</button></div>
 <div class="panel" id="upload-panel" hidden><div class="panel-top"><p id="job" role="status" aria-live="polite"></p><span class="pct" id="percent"></span></div>
 <progress id="progress" max="1" value="0"></progress><div class="stats"><p id="confirmed"></p><p id="rate"></p><p id="eta"></p><p id="queue"></p></div></div></section>
-<section class="card" id="ps2-import" hidden><button class="back" id="ps2-back">← Library</button><div class="head"><h2 id="ps2-import-title">PlayStation 2</h2><p id="ps2-import-hint">Games and system files.</p></div>
-<div class="actions ps2-game-actions"><button class="primary" id="ps2-add-games">Add PS2 games</button></div><div class="field"><label for="ps2-import-kind" id="ps2-kind-label">Type</label><select id="ps2-import-kind"><option value="ps2bios">BIOS</option><option value="ps2card">Memory card</option><option value="ps2hdd">HDD image (.raw)</option><option value="ps2usb">USB image</option></select></div>
-<label class="drop"><input id="ps2-import-file" type="file" accept=".bin,.rom"><strong id="ps2-import-pick">Choose file</strong><span class="picked" id="ps2-picked"></span></label><div class="actions"><button class="primary" id="ps2-import-send">Import</button><button id="ps2-import-pause">Pause</button><button class="danger" id="ps2-import-discard">Discard partial</button></div><p id="ps2-import-note" role="status" aria-live="polite"></p><p id="ps2-import-rate"></p><p id="ps2-import-eta"></p>
-<div class="panel"><h3 id="ps2-step-one">1. System setup</h3><p id="ps2-bios-status" role="status"></p><p id="ps2-cards-status"></p><div class="actions"><button id="ps2-choose-bios">Import BIOS</button><button id="ps2-choose-card">Import memory card</button><button id="ps2-cards-list">Export memory cards</button></div><div id="ps2-card-export" class="ps2-card-manager" hidden><ul id="ps2-card-items" class="items"></ul><p id="ps2-card-note" role="status" aria-live="polite"></p></div></div></section>
 <section id="library" class="card" hidden><p id="library-note" role="status" aria-live="polite"></p>
-<div id="library-list"><div class="head-row"><div class="head"><h2 id="library-title">Your library</h2><p id="library-intro">Open a game to manage its updates, DLC and save, or to delete it.</p></div><div class="head-actions"><button id="library-ps2" hidden>PlayStation 2</button><button class="primary" id="library-add" hidden></button></div></div>
+<div id="library-list"><div class="head-row"><div class="head"><h2 id="library-title">Your library</h2><p id="library-intro">Open a game to manage its updates, DLC and save, or to delete it.</p></div><div class="head-actions"><button class="primary" id="library-add" hidden></button></div></div>
 <div class="grid" id="games"></div><p id="library-empty" hidden>No games yet.</p></div>
 <div id="game" hidden><button class="back" id="game-back">← Library</button>
 <div class="hero"><div class="art" id="game-art"></div><div><h2 id="game-name"></h2><p id="game-meta"></p></div><button class="danger" id="game-remove">Delete game</button></div>
@@ -284,7 +280,7 @@ a.pill#nx-open{color:var(--canvas);background:var(--text);border-color:transpare
 <label class="drop"><input type="file" accept=".araraprofile" id="profile-file"><strong id="profile-pick">Choose profile backup</strong></label>
 <div class="actions"><button class="primary" id="profile-import">Send backup</button><button id="profile-cancel">Cancel</button></div>
 <progress id="profile-progress" max="1" value="0"></progress><p id="profile-note" role="status" aria-live="polite"></p></section></div>
-<div class="view" id="view-system" hidden><nav class="seg" role="tablist"><button id="cat-keys" role="tab" aria-selected="true">Keys</button><button id="cat-firmware" role="tab" aria-selected="false">Firmware</button><button id="cat-logs" role="tab" aria-selected="false" hidden>Logs</button></nav>
+<div class="view" id="view-system" hidden><nav class="seg" role="tablist"><button id="cat-keys" role="tab" aria-selected="true">Switch · Keys</button><button id="cat-firmware" role="tab" aria-selected="false">Switch · Firmware</button><button id="cat-ps2" role="tab" aria-selected="false" hidden>PlayStation 2</button><button id="cat-logs" role="tab" aria-selected="false" hidden>Logs</button></nav>
 <section id="system-upload" class="card" hidden><div class="head"><h2 id="system-title">Keys and firmware</h2><p id="system-intro">Everything is checked before installing. Your current files stay until you confirm.</p></div>
 <article class="sub" id="keys-pane"><h3 id="keys-title">Import keys</h3><p id="keys-help">ZIP or prod.keys / title.keys.</p>
 <label class="drop"><input id="keys-files" type="file" accept=".keys,.zip" multiple><svg class="ico" viewBox="0 0 24 24"><path d="M12 15V4m0 0L8 8m4-4 4 4"/><path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg>
@@ -299,6 +295,10 @@ a.pill#nx-open{color:var(--canvas);background:var(--text);border-color:transpare
 <div id="system-review" class="review" hidden><p id="system-versions"></p><p id="system-warnings"></p>
 <label id="system-warning-row"><input id="system-warning-accept" type="checkbox"><span id="system-warning-label">I understand and accept these warnings.</span></label>
 <button id="system-confirm" class="primary">Confirm installation</button></div></div><button id="system-cancel" class="danger">Cancel and discard system import</button></section>
+<section class="card" id="ps2-import" hidden><div class="head"><h2 id="ps2-import-title">PlayStation 2</h2><p id="ps2-import-hint">BIOS and memory cards</p></div>
+<div class="panel ps2-status"><p id="ps2-bios-status" role="status"></p><p id="ps2-cards-status" role="status"></p></div><div class="field"><label for="ps2-import-kind" id="ps2-kind-label">Type</label><select id="ps2-import-kind"><option value="ps2bios">BIOS</option><option value="ps2card">Memory card</option><option value="ps2hdd">HDD image (.raw)</option><option value="ps2usb">USB image</option></select></div>
+<label class="drop"><input id="ps2-import-file" type="file" accept=".bin,.rom"><strong id="ps2-import-pick">Choose file</strong><span class="picked" id="ps2-picked"></span></label><div class="actions"><button class="primary" id="ps2-import-send">Import</button><button id="ps2-import-pause">Pause</button><button class="danger" id="ps2-import-discard">Discard partial</button></div><p id="ps2-import-note" role="status" aria-live="polite"></p><p id="ps2-import-rate"></p><p id="ps2-import-eta"></p>
+<div class="panel"><h3 id="ps2-step-one">Memory cards</h3><div class="actions"><button id="ps2-cards-list">Manage memory cards</button></div><div id="ps2-card-export" class="ps2-card-manager" hidden><ul id="ps2-card-items" class="items"></ul><p id="ps2-card-note" role="status" aria-live="polite"></p></div></div></section>
 <section class="card" id="log-export" hidden>
 <h2 id="logs-title"></h2><p id="logs-help"></p>
 <div class="actions"><button id="logs-download" class="primary"></button><button id="logs-cancel" hidden></button>
@@ -353,8 +353,8 @@ const words=pt?{
  attempts:'Too many attempts. Wait one minute.',version:'Incompatible upload version. Reload this page.',idle:'Ready to import.'};
 if(es||pt){document.documentElement.lang=pt?'pt-BR':'es';for(const id of ['title','intro','label','connect','uploadtitle','uploadintro','fileslabel','namelabel','send','rename','pause','discard','privacy',
  'kicker','status-off','status-on','code-hint','files-drop','where-internal','where-developer'])$(id).textContent=words[id];}
-const labels=pt?{'tab-games':'Jogos','tab-system':'Sistema','cat-keys':'Chaves'}
-:es?{'tab-games':'Juegos','tab-system':'Sistema','cat-keys':'Claves'}:{};
+const labels=pt?{'tab-games':'Jogos','tab-system':'Sistema','cat-keys':'Switch · Chaves'}
+:es?{'tab-games':'Juegos','tab-system':'Sistema','cat-keys':'Switch · Claves'}:{};
 const nav=pt?{add:'Adicionar jogos',uploading:'Envio em andamento'}:es?{add:'Añadir juegos',uploading:'Subida en curso'}:{add:'Add games',uploading:'Upload in progress'};
 for(const [id,text]of Object.entries(labels))$(id).textContent=text;
 if(es||pt)document.title='Portal Arara';
@@ -371,7 +371,7 @@ for(const [button]of tabs)$(button).addEventListener('click',()=>{
  if(button==='tab-games'&&again&&state.library){gameId='';armed='';choosePane('library');}
 });
 choose(tabs,'tab-games');
-for(const kind of ['keys','firmware','logs'])$('cat-'+kind).addEventListener('click',()=>{systemPane=kind;render();});
+for(const kind of ['keys','firmware','ps2','logs'])$('cat-'+kind).addEventListener('click',()=>{systemPane=kind;render();});
 const selectedChunk=Number(new URLSearchParams(location.search).get('chunk'));
 const chunk=(selectedChunk===4||selectedChunk===16||selectedChunk===64?selectedChunk:16)*1048576;
 let session='',timer,state={},running=false,stopped=false,currentXHR=null,currentId='',rates=[],pane='library',contentRunning=false,where='internal';
@@ -503,19 +503,21 @@ $('profile-cancel').addEventListener('click',async()=>{
 function render(){
  renderProfiles();if(!$('view-profiles').hidden&&!profileBusy)refreshProfiles();
  const ps2=state.ps2_setup||{};
- $('ps2-bios-status').textContent=ps2.known?(pt?'BIOS: ':es?'BIOS: ':'BIOS: ')+ps2.bios:'';
+ $('ps2-bios-status').textContent=ps2.known?(ps2.active_bios?(pt?'BIOS ativa: ':es?'BIOS activa: ':'Active BIOS: ')+ps2.active_bios:(pt?'Nenhuma BIOS ativa':es?'Ninguna BIOS activa':'No active BIOS')):'';
  $('ps2-cards-status').textContent=ps2.known?(pt?'Memory cards: ':es?'Tarjetas de memoria: ':'Memory cards: ')+ps2.cards:'';
  $('ps2-cards-list').disabled=!state.ps2_card_export||!!state.ps2_card_export_busy||running||contentRunning||systemRunning||!!state.system?.busy||!!state.transfer?.busy;
- $('ps2-choose-bios').disabled=$('ps2-choose-card').disabled=running||contentRunning||systemRunning||!state.content?.available;
+ $('ps2-import-kind').disabled=running||contentRunning||systemRunning||!!state.content?.busy;
  const ps2Transfer=state.content||{}, ps2Own=["ps2bios","ps2card","ps2hdd","ps2usb"].includes(ps2Transfer.tag);
  const ps2Available=!!session&&!!state.uploads&&!!state.ps2_card_export;
- $('library-ps2').hidden=!ps2Available;
- if(pane==='ps2'&&!ps2Available)pane=state.library?'library':'games';
- $('ps2-import').hidden=!ps2Available||pane!=='ps2';
+ $('cat-ps2').hidden=!ps2Available;
+ $('ps2-import').hidden=!ps2Available||systemPane!=='ps2';
  $('ps2-import-send').disabled=running||contentRunning||systemRunning||state.system?.busy||state.transfer?.busy||!ps2Transfer.available||(ps2Transfer.id&&ps2Transfer.phase!=='complete'&&ps2Transfer.tag!==$('ps2-import-kind').value);
- $('ps2-import-pause').disabled=$('ps2-import-discard').disabled=!ps2Own||ps2Transfer.phase==='complete';
+ const ps2Pending=ps2Own&&!!ps2Transfer.id&&ps2Transfer.phase!=='complete';
+ $('ps2-import-pause').hidden=$('ps2-import-discard').hidden=!ps2Pending;
+ $('ps2-import-pause').disabled=$('ps2-import-discard').disabled=!ps2Pending||['validating','publishing'].includes(ps2Transfer.phase);
+ $('ps2-import-rate').hidden=$('ps2-import-eta').hidden=!contentRunning;
  if(session&&!state.library&&pane==='library')pane='games';
- if(session&&!state.system_supported)systemPane='logs';
+ if(session&&((['keys','firmware'].includes(systemPane)&&!state.system_supported)||(systemPane==='ps2'&&!ps2Available)))systemPane=ps2Available?'ps2':'logs';
  renderLogs();
  renderUpdate();
  const s=state.transfer||{};
@@ -539,8 +541,7 @@ function render(){
  $('rename').disabled=running||systemRunning||state.system?.busy||!s.id||s.phase==='complete'||s.phase==='validating'||s.phase==='publishing';
  $('name-field').hidden=!pending&&$('files').files.length!==1;
  $('pause').hidden=$('discard').hidden=$('rename').hidden=!pending;$('upload-panel').hidden=!pending&&!running;
- $('ps2-add-games').disabled=running||contentRunning||systemRunning||!!state.system?.busy||!!state.ps2_card_export_busy||(pending&&!isPs2GameName(s.name||''));
- $('library-ps2').disabled=running||contentRunning||systemRunning||!!state.system?.busy;
+ 
  $('upload-back').hidden=!state.library;$('library-add').hidden=!state.uploads;
  $('library-add').textContent=pending?nav.uploading+' · '+percent(s.received||0,s.length):nav.add;
  if(s.error)$('message').textContent=words[s.error]||words.interrupted;
@@ -571,7 +572,7 @@ async function connected(token){
  if(state.uploads&&state.transfer?.id&&state.transfer.phase!=='complete'){
   setGameImportMode(isPs2GameName(state.transfer.name||''));$('name').value=state.transfer.name||'';pane='games';render();
  }else if(state.uploads&&state.ps2_card_export&&state.content?.id&&state.content.phase!=='complete'&&Object.hasOwn(ps2Accept,state.content.tag)){
-  $('ps2-import-kind').value=state.content.tag;$('ps2-import-file').accept=ps2Accept[state.content.tag];pane='ps2';render();
+  $('ps2-import-kind').value=state.content.tag;$('ps2-import-file').accept=ps2Accept[state.content.tag];systemPane='ps2';choose(tabs,'tab-system');render();
  }
  timer=setInterval(async()=>{if(polling)return;polling=true;try{await refresh();failures=0;$('connection').textContent=words.ok;}catch(error){
  // After the package went to Device Portal, the console going away is the install closing Arara.
@@ -1114,16 +1115,7 @@ function followLibrary(){
 }
 function choosePane(next){pane=next;$('message').textContent='';if(next==='library')loadLibrary();render();}
 $('library-add').addEventListener('click',()=>{if(!running)setGameImportMode(false);choosePane('games');});
- $('upload-back').addEventListener('click',()=>choosePane(ps2GameMode&&state.ps2_card_export?'ps2':'library'));
- $('library-ps2').addEventListener('click',()=>{if(!state.ps2_card_export||running||contentRunning||systemRunning||state.system?.busy)return;choosePane('ps2');});
- $('ps2-back').textContent=libraryWords.back;
- $('ps2-back').addEventListener('click',()=>choosePane(state.library?'library':'games'));
-$('ps2-add-games').textContent=pt?'Adicionar jogos de PS2':es?'Añadir juegos de PS2':'Add PS2 games';
-$('ps2-add-games').addEventListener('click',()=>{
- const s=state.transfer||{};
- if(!state.ps2_card_export||running||contentRunning||systemRunning||state.system?.busy||state.ps2_card_export_busy||(s.id&&s.phase!=='complete'&&!isPs2GameName(s.name||'')))return;
- setGameImportMode(true);$('files').value='';$('name').value='';picked('files-picked','files');choosePane('games');$('files').click();
-});
+ $('upload-back').addEventListener('click',()=>choosePane('library'));
 // Amiibo: small files, one request each, so one bad file never stops the others. The key can be
 // sent or removed from here, never read back.
 const amiiboWords=pt?{
@@ -1350,7 +1342,7 @@ $('content-send').addEventListener('click',async()=>{
 });
 $('content-pause').addEventListener('click',()=>control('pause',contentTarget()));$('content-discard').addEventListener('click',()=>control('discard',contentTarget()));
 const ps2Target=(kind=$('ps2-import-kind').value)=>({key:'content',base:'/api/v1/content/uploads',tag:kind,metadata:{kind},rate:'ps2-import-rate',eta:'ps2-import-eta'});
-$('ps2-import-hint').textContent=pt?'Jogos e arquivos do sistema.':es?'Juegos y archivos del sistema.':'Games and system files.';
+$('ps2-import-hint').textContent=pt?'BIOS e arquivos do sistema':es?'BIOS y archivos del sistema':'BIOS and system files';
 $('ps2-kind-label').textContent=pt?'Arquivo do sistema':es?'Archivo del sistema':'System file';
 $('ps2-import-pick').textContent=pt?'Selecionar arquivo':es?'Seleccionar archivo':'Choose file';
 $('ps2-import-send').textContent=pt||es?'Importar':'Import';
@@ -2158,14 +2150,8 @@ $('ps2-cards-list').addEventListener('click',async()=>{
   }
  }catch(error){note.textContent=libraryReason(error);}
 });
-$('ps2-step-one').textContent=pt?'Configurar o PS2':es?'Configurar PS2':'System setup';
-$('ps2-choose-bios').textContent=pt?'Importar BIOS':es?'Importar BIOS':'Import BIOS';
-$('ps2-choose-card').textContent=pt?'Importar memory card':es?'Importar tarjeta':'Import memory card';
+$('ps2-step-one').textContent=pt?'Memory cards':es?'Tarjetas de memoria':'Memory cards';
 $('ps2-cards-list').textContent=pt?'Gerenciar memory cards':es?'Gestionar tarjetas':'Manage memory cards';
-for(const [id,kind] of [['ps2-choose-bios','ps2bios'],['ps2-choose-card','ps2card']])$(id).addEventListener('click',()=>{
- const select=$('ps2-import-kind');select.value=kind;
- select.dispatchEvent(new Event('change'));$('ps2-import-file').click();
-});
 const ps2Accept={ps2bios:'.bin,.rom',ps2card:'.ps2,.mcr,.mcd,.mc2,.bin,.zip',ps2hdd:'.raw',ps2usb:'.raw,.img,.bin'};
 $('ps2-import-kind').addEventListener('change',()=>{$('ps2-import-file').accept=ps2Accept[$('ps2-import-kind').value]||'';$('ps2-import-file').value='';$('ps2-picked').textContent='';render();});
 $('ps2-import-file').addEventListener('change',()=>picked('ps2-picked','ps2-import-file'));
@@ -2173,9 +2159,10 @@ $('ps2-import-send').addEventListener('click',async()=>{
  const s=state.content||{},target=ps2Target(),file=$('ps2-import-file').files[0];
  if(!file||running||contentRunning||systemRunning||state.system?.busy||state.transfer?.busy||(s.id&&s.phase!=='complete'&&s.tag!==target.tag))return;
  contentRunning=true;stopped=false;rates=[];$('ps2-import-note').textContent='';render();
- try{const name=target.tag==='ps2card'?file.name.replace(/\.(mcd|mc2|mcr|bin)$/i,'.ps2'):file.name;await sendFile(file,name,target);$('ps2-import-note').textContent=pt?'Importado. Selecione no Arara.':'Imported. Select it in Arara.';}
- catch(error){$('ps2-import-note').textContent=libraryReason(error);}
- finally{contentRunning=false;currentXHR=null;try{await refresh();}catch{}render();}
+ try{const name=target.tag==='ps2card'?file.name.replace(/\.(mcd|mc2|mcr|bin)$/i,'.ps2'):file.name;await sendFile(file,name,target);if(target.tag==='ps2bios'&&state.ps2_setup?.active_bios!==name)throw Error('bios_activation');
+ $('ps2-import-note').textContent=target.tag==='ps2bios'?(pt?'BIOS importada e ativada.':es?'BIOS importada y activada.':'BIOS imported and activated.'):(pt?'Importação concluída.':es?'Importación completada.':'Import complete.');$('ps2-import-file').value='';$('ps2-picked').textContent='';}
+ catch(error){$('ps2-import-note').textContent=error.message==='bios_activation'?(pt?'BIOS recebida, mas a ativação não foi confirmada.':es?'BIOS recibida; activación no confirmada.':'BIOS received, but activation was not confirmed.'):libraryReason(error);}
+ finally{contentRunning=false;currentXHR=null;$('ps2-import-rate').textContent='';$('ps2-import-eta').textContent='';try{await refresh();}catch{}render();}
 });
 for(const action of ['pause','discard'])$('ps2-import-'+action).addEventListener('click',()=>{const s=state.content||{};if(Object.hasOwn(ps2Accept,s.tag))control(action,ps2Target(s.tag));});
 const systemWords=pt?{
@@ -2206,11 +2193,11 @@ function systemReason(error){return systemWords[error.message]||words[error.mess
 function renderSystem(){
  const s=state.system||{},r=s.review||{},warnings=r.warnings||[];
  const supported=!!state.system_supported,logs=!!state.logs?.supported;
- for(const kind of ['keys','firmware','logs'])$('cat-'+kind).ariaSelected=String(kind===systemPane);
+ for(const kind of ['keys','firmware','ps2','logs'])$('cat-'+kind).ariaSelected=String(kind===systemPane);
  $('cat-keys').hidden=$('cat-firmware').hidden=!supported;$('cat-logs').hidden=!logs;
  $('keys-pane').hidden=systemPane!=='keys';$('firmware-pane').hidden=systemPane!=='firmware';
- $('system-upload').hidden=!session||!supported||systemPane==='logs';
- $('tab-system').hidden=!supported&&!logs;
+ $('system-upload').hidden=!session||!supported||!['keys','firmware'].includes(systemPane);
+ $('tab-system').hidden=!supported&&!logs&&!state.ps2_card_export;
  if(!supported){if($('tab-system').hidden&&!$('view-system').hidden)choose(tabs,'tab-games');return;}
  for(const kind of ['keys','firmware'])$(kind+'-send').disabled=running||systemRunning||state.transfer?.busy||!s.available||(s.busy&&s.kind!==kind)||!['idle','receiving','complete'].includes(s.phase);
  const job=s.phase==='complete'&&!systemRunning?{}:s;
