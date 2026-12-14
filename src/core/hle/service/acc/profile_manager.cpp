@@ -21,6 +21,7 @@
 #include "common/string_util.h"
 #include "core/file_sys/savedata_factory.h"
 #include "core/hle/service/acc/profile_manager.h"
+#include "core/hle/service/acc/arara_display_profile.h"
 
 namespace Service::Account {
 
@@ -207,6 +208,7 @@ bool ProfileManager::GetProfileBase(std::optional<std::size_t> index, ProfileBas
     const auto& prof_info = profiles[*index];
     profile.user_uuid = prof_info.user_uuid;
     profile.username = prof_info.username;
+    if(const auto display=AraraDisplayFor(prof_info.user_uuid))profile.username=display->username;
     profile.timestamp = prof_info.creation_time;
     return true;
 }

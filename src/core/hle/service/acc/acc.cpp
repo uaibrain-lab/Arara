@@ -27,6 +27,7 @@
 #include "core/hle/service/acc/errors.h"
 #include "core/hle/service/acc/nextendo_acc.h"
 #include "core/hle/service/acc/profile_manager.h"
+#include "core/hle/service/acc/arara_display_profile.h"
 #include "core/hle/service/cmif_serialization.h"
 #include "core/hle/service/glue/glue_manager.h"
 #include "core/hle/service/server_manager.h"
@@ -55,6 +56,27 @@ static void JPGToMemory(void* context, void* data, int len) {
     jpg_image->insert(jpg_image->end(), jpg, jpg + len);
 }
 
+std::vector<u8> EncodeAraraAvatar(int width,int height,const std::vector<u8>& rgba){
+    if(width<1||height<1||width>512||height>512||
+       rgba.size()!=static_cast<std::size_t>(width)*height*4)
+        throw std::invalid_argument("invalid Arara avatar");
+    constexpr int size=256;
+    const int side=std::min(width,height),left=(width-side)/2,top=(height-side)/2;
+    std::vector<u8> rgb(size*size*3);
+    for(int y=0;y<size;++y)for(int x=0;x<size;++x){
+        const int sx=left+std::min(side-1,(2*x+1)*side/(2*size));
+        const int sy=top+std::min(side-1,(2*y+1)*side/(2*size));
+        const auto in=static_cast<std::size_t>(sy*width+sx)*4,out=static_cast<std::size_t>(y*size+x)*3;
+        const unsigned a=rgba[in+3];constexpr unsigned bg[]{28,31,35};
+        for(unsigned c=0;c<3;++c)rgb[out+c]=static_cast<u8>((rgba[in+c]*a+bg[c]*(255-a)+127)/255);
+    }
+    for(int quality:{90,80,65,50}){
+        std::vector<u8> jpeg;
+        if(stbi_write_jpg_to_func(JPGToMemory,&jpeg,size,size,3,rgb.data(),quality)&&
+           !jpeg.empty()&&jpeg.size()<=0x20000)return jpeg;
+    }
+    throw std::runtime_error("Arara avatar encoding failed");
+}
 static void SanitizeJPEGImageSize(std::vector<u8>& image) {
     constexpr std::size_t max_jpeg_image_size = 0x20000;
     constexpr int profile_dimensions = 256;
@@ -513,6 +535,11 @@ protected:
         IPC::ResponseBuilder rb{ctx, 3};
         rb.Push(ResultSuccess);
 
+        if(const auto display=AraraDisplayFor(user_id);display&&!display->jpeg.empty()){
+            ctx.WriteBuffer(display->jpeg);
+            rb.Push(static_cast<u32>(display->jpeg.size()));
+            return;
+        }
         const Common::FS::IOFile image(GetImagePath(user_id), Common::FS::FileAccessMode::Read,
                                        Common::FS::FileType::BinaryFile);
         if (!image.IsOpen()) {
@@ -540,6 +567,10 @@ protected:
         IPC::ResponseBuilder rb{ctx, 3};
         rb.Push(ResultSuccess);
 
+        if(const auto display=AraraDisplayFor(user_id);display&&!display->jpeg.empty()){
+            rb.Push(static_cast<u32>(display->jpeg.size()));
+            return;
+        }
         const Common::FS::IOFile image(GetImagePath(user_id), Common::FS::FileAccessMode::Read,
                                        Common::FS::FileType::BinaryFile);
 

@@ -72,6 +72,10 @@
 #include "video_core/renderer_base.h"
 
 #include "jadyx/app/boot_config.h"
+#ifdef ARARA_ACHIEVEMENTS_ENABLED
+#include "jadyx/achievements/achievement_runtime.h"
+#include "core/hle/service/acc/arara_display_profile.h"
+#endif
 #include "jadyx/app/boot_diag.h"
 #include "jadyx/app/boot_renderer_decls.h"
 #include "jadyx/app/boot_session.h"
@@ -279,6 +283,11 @@ std::optional<int> GameSession::PrepareContent() {
     if (started_by) system.GetUserChannel() = started_by->user_channel;
     else system.GetUserChannel().clear();
     // Before Load: games read the profile name when they start.
+#ifdef ARARA_ACHIEVEMENTS_ENABLED
+    if (!mii_editor && config.play) {
+        // The pinned account overlay is used by both profile managers.
+    } else
+#endif
     if (ApplyUserName(system.GetProfileManager(), LoadSystemSettings().user_name)) {
         WriteDiag("step: profile name from Settings > System");
     }
@@ -381,7 +390,9 @@ std::optional<int> GameSession::LoadGuest() {
         !started_other_program) {
         try {
             const auto file = system.GetFilesystem()->OpenFile(nro_path, FileSys::OpenMode::Read);
-            const auto user = system.GetProfileManager().GetUser(0);
+            const auto index=static_cast<std::size_t>(std::clamp<s32>(
+                Settings::values.current_user.GetValue(),0,static_cast<s32>(Service::Account::MAX_USERS)-1));
+            const auto user = system.GetProfileManager().GetUser(index);
             if (file && user) {
                 pulse_identity = PulseSessions::IdentityFor(nro_path, user->uuid, file->GetSize(),
                                                             content.application, content.version,
@@ -950,6 +961,33 @@ int RunHeadlessBoot(const std::string& launch_path, const BootSurface& surface,
     // A game that starts another of its programs (or restarts itself) gets it on a fresh System,
     // as each library launch does, with the data it left for it.
     std::optional<ProgramChange> program_change;
+#ifdef ARARA_ACHIEVEMENTS_ENABLED
+    // Pin across program changes and all Core teardown. Do not alter the
+    // legacy account, profile file or avatar file.
+    std::optional<Service::Account::AraraDisplayScope> display_scope;
+    std::optional<Common::UUID> mapped_uid;
+    if(config.play&&!mii_editor){
+        try{
+            const auto identity=AchievementView::GetRuntime().store.active_identity();
+            if(!identity)throw std::runtime_error("no active local profile");
+            const auto it=std::find_if(identity->native.begin(),identity->native.end(),
+                [](const auto& binding){return binding.platform=="switch";});
+            if(it==identity->native.end())throw std::runtime_error("Switch account must be explicitly bound");
+            mapped_uid.emplace(it->account);
+            Service::Account::AraraDisplayProfile display;
+            display.uuid=*mapped_uid;
+            display.username=Service::Account::AraraAccountName(identity->profile.name);
+            if(identity->avatar_pixels){
+                const auto& image=*identity->avatar_pixels;
+                display.jpeg=Service::Account::EncodeAraraAvatar(image.width,image.height,image.rgba);
+            }
+            display_scope.emplace(std::move(display));
+        }catch(const std::exception& e){
+            WriteDiag(std::string("Switch profile admission refused: ")+e.what());
+            return 16;
+        }
+    }
+#endif
     for (;;) {
         // The System and its GPU are destroyed before the override is cleared. This
         // covers failures, program changes and returns to the multi-engine library.
@@ -958,6 +996,21 @@ int RunHeadlessBoot(const std::string& launch_path, const BootSurface& surface,
             ~ComputeCompatibilityScope() { D3D12::SetComputeCompatibilityTitle(0); }
         } compute_compatibility_scope;
         Core::System system{};
+#ifdef ARARA_ACHIEVEMENTS_ENABLED
+        if(mapped_uid){
+            auto& profiles=system.GetProfileManager();
+            const auto index=profiles.GetUserIndex(*mapped_uid);
+            // Until account visibility/save isolation is implemented, permit
+            // only the sole registered matching account. Never silently use
+            // another player's NAND account or Pulse snapshot.
+            if(!index||profiles.GetUserCount()!=1){
+                WriteDiag("Switch profile admission refused: missing or multiple native accounts");
+                return 16;
+            }
+            Settings::values.current_user=static_cast<s32>(*index);
+            profiles.OpenUser(*mapped_uid);
+        }
+#endif
         g_gpu_command_failed.store(false, std::memory_order_release);
         VideoCommon::GPUThread::SetExceptionObserver([](const char* message) {
             // Logged here, on the GPU thread: tells a stuck recovery apart from a GPU thread that
