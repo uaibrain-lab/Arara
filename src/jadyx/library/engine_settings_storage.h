@@ -41,12 +41,16 @@ inline bool ChangeGlobalGow3Setting(Gow3GraphicsSettings& result,std::size_t row
     if(!WriteFileAtomically(path,updated))return false;
     result=ParseGow3Graphics(updated);return true;
 }
-inline bool ChangeGlobalPs2Setting(Ps2GraphicsSettings& result,std::size_t row,bool previous){
-    const auto index=EnginePs2Index(row);
+inline bool ChangeGlobalPs2Setting(Ps2GraphicsSettings& result,EngineSettingsPane pane,std::size_t row,bool previous){
+    const auto index=EnginePs2Index(pane,row);
     if(index>=Ps2Rows.size())return false;
-    auto current=ReadPs2Settings(Ps2GlobalSettingsPath());
+    const auto path=Ps2GlobalSettingsPath();
+    const auto bytes=ReadWholeFile(path);
+    if(!bytes&&std::filesystem::exists(path))return false;
+    auto current=ParsePs2Graphics(bytes.value_or(""));
     CyclePs2Setting(current,index,previous);
-    if(!WriteFileAtomically(Ps2GlobalSettingsPath(),SerializePs2Graphics(current)))return false;
-    result=std::move(current);return true;
+    const auto updated=UpdateGlobalPs2Scalar(bytes.value_or(""),index,current.values[index]);
+    if(!WriteFileAtomically(path,updated))return false;
+    result=ParsePs2Graphics(updated);return true;
 }
 }

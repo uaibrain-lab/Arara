@@ -1538,13 +1538,19 @@ private:
             const auto tag=I18n::CurrentUiLanguage().tag;
             const bool pt=tag.starts_with(L"pt"),es=tag.starts_with(L"es");
             if(e.pane==EngineSettingsPane::Ps2){
-                for(std::size_t k=0;k<EnginePs2Rows.size();++k){
-                    const auto index=EnginePs2Index(k);
+                const std::wstring_view names[]{pt?L"Gráficos":es?L"Gráficos":L"Graphics",
+                    pt?L"Áudio":es?L"Audio":L"Audio",pt?L"Controles":es?L"Mandos":L"Controls",
+                    pt?L"Sistema":es?L"Sistema":L"System",pt?L"Salvamentos":es?L"Guardados":L"Saves"};
+                for(auto name:names)rows.push_back({Kind::Open,std::wstring{name}, {},{}});
+            }else if(IsPs2Settings(e.pane)){
+                const auto defs=EnginePs2Rows(e.pane);
+                for(std::size_t k=0;k<defs.size();++k){
+                    const auto index=EnginePs2Index(e.pane,k);
                     const auto& def=Ps2Rows[index];
                     std::wstring value=e.loaded?Ps2SettingLabel(index,e.ps2.values[index],pt):L"—";
                     if(es&&e.loaded&&e.ps2.values[index]==-1)value=L"Mantener actual";
                     else if(es&&e.loaded&&def.type==Ps2Value::Toggle)value=e.ps2.values[index]?L"Activado":L"Desactivado";
-                    rows.push_back({Kind::Choice,std::wstring{pt?std::wstring_view{def.pt}:es?EnginePs2Rows[k].es:std::wstring_view{def.en}}, {},std::move(value)});
+                    rows.push_back({Kind::Choice,std::wstring{pt?std::wstring_view{def.pt}:es?defs[k].es:std::wstring_view{def.en}}, {},std::move(value)});
                 }
             }else if(e.pane==EngineSettingsPane::Xenia){
                 const auto& v=e.xenia;
@@ -2812,7 +2818,7 @@ private:
             page_about = T::StatsPageHint;
         }
         const auto engine=configuration.engines.pane;
-        const auto title=category==HomeGraphics && !view.graphics.open && engine==EngineSettingsPane::Ps2?std::wstring_view{L"PlayStation 2"}:
+        const auto title=category==HomeGraphics && !view.graphics.open && (engine==EngineSettingsPane::Ps2||IsPs2Settings(engine))?std::wstring_view{L"PlayStation 2"}:
             category==HomeGraphics && !view.graphics.open && engine==EngineSettingsPane::Xenia?std::wstring_view{L"Xbox 360"}:
             category==HomeGraphics && !view.graphics.open && engine==EngineSettingsPane::Gow3?std::wstring_view{L"God of War III"}:std::wstring_view{Tr(page_title)};
         Type(title, TypeRole::HeadlineLarge, px, 122, pw, Palette::Text);

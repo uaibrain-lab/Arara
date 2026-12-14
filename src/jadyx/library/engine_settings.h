@@ -5,7 +5,7 @@
 #include "jadyx/library/xenia_display_settings.h"
 
 namespace Jadyx {
-enum class EngineSettingsPane { Closed, List, Ps2, Xenia, Gow3 };
+enum class EngineSettingsPane { Closed, List, Ps2, Xenia, Gow3, Ps2Graphics, Ps2Audio, Ps2Controls, Ps2System, Ps2Saves };
 struct EngineSettingsPage {
     EngineSettingsPane pane{};
     std::size_t row{};
@@ -14,33 +14,114 @@ struct EngineSettingsPage {
     Gow3GraphicsSettings gow3;
     XeniaDisplaySettings xenia;
 };
-struct EnginePs2Row { std::string_view key; std::wstring_view es; };
-inline constexpr std::array EnginePs2Rows{
-    EnginePs2Row{"Resolution",L"Resolución interna"},
-    EnginePs2Row{"Aspect",L"Relación de aspecto"},
-    EnginePs2Row{"Widescreen",L"Parches panorámicos"},
-    EnginePs2Row{"NoInterlace",L"Parches sin entrelazado"},
-    EnginePs2Row{"Vsync",L"VSync"},
-    EnginePs2Row{"TextureFilter",L"Filtrado de texturas"},
-    EnginePs2Row{"Anisotropy",L"Filtrado anisotrópico"},
-    EnginePs2Row{"IntegerScale",L"Escalado entero"},
-    EnginePs2Row{"FXAA",L"FXAA"}
+struct EnginePs2Row { std::string_view section,key; std::wstring_view es; };
+inline constexpr std::array EnginePs2Graphics{
+    EnginePs2Row{"Graphics","Resolution",L"Resolución interna"},
+    EnginePs2Row{"Graphics","Aspect",L"Relación de aspecto"},
+    EnginePs2Row{"Graphics","Widescreen",L"Parches panorámicos"},
+    EnginePs2Row{"Graphics","NoInterlace",L"Parches sin entrelazado"},
+    EnginePs2Row{"Graphics","Vsync",L"VSync"},
+    EnginePs2Row{"Graphics","TextureFilter",L"Filtrado de texturas"},
+    EnginePs2Row{"Graphics","Anisotropy",L"Filtrado anisotrópico"},
+    EnginePs2Row{"Graphics","IntegerScale",L"Escalado entero"},
+    EnginePs2Row{"Graphics","FXAA",L"FXAA"},
+    EnginePs2Row{"Graphics","PresentFilter",L"Filtrado de pantalla"},
+    EnginePs2Row{"Graphics","Deinterlace",L"Desentrelazado"},
+    EnginePs2Row{"Graphics","CAS",L"Nitidez adaptativa CAS"},
+    EnginePs2Row{"Graphics","CASSharpness",L"Intensidad CAS"}
 };
-constexpr std::size_t EnginePs2Index(std::size_t row) {
-    if(row>=EnginePs2Rows.size())return Ps2Rows.size();
+inline constexpr std::array EnginePs2Audio{
+    EnginePs2Row{"Audio","Volume",L"Volumen normal"},
+    EnginePs2Row{"Audio","FastVolume",L"Volumen en avance rápido"},
+    EnginePs2Row{"Audio","Mute",L"Silenciar audio"},
+    EnginePs2Row{"Audio","Buffer",L"Búfer de audio"},
+    EnginePs2Row{"Audio","MinimalLatency",L"Latencia mínima"},
+    EnginePs2Row{"Audio","OutputLatency",L"Latencia de salida"},
+    EnginePs2Row{"Audio","Sync",L"Sincronización de audio"},
+    EnginePs2Row{"Audio","Expansion",L"Expansión de audio"}
+};
+inline constexpr std::array EnginePs2Controls{
+    EnginePs2Row{"Controls","ControllerType",L"Tipo de mando 1"},
+    EnginePs2Row{"Controls","Deadzone",L"Zona muerta del mando 1"},
+    EnginePs2Row{"Controls","VibrationLarge",L"Vibración fuerte del mando 1"},
+    EnginePs2Row{"Controls","VibrationSmall",L"Vibración suave del mando 1"},
+    EnginePs2Row{"Controls","P2_ControllerType",L"Tipo de mando 2"},
+    EnginePs2Row{"Controls","P2_Deadzone",L"Zona muerta del mando 2"},
+    EnginePs2Row{"Controls","P2_VibrationLarge",L"Vibración fuerte del mando 2"},
+    EnginePs2Row{"Controls","P2_VibrationSmall",L"Vibración suave del mando 2"},
+    EnginePs2Row{"Controls","Multitap1",L"Multitap puerto 1"},
+    EnginePs2Row{"Controls","Multitap2",L"Multitap puerto 2"}
+};
+inline constexpr std::array EnginePs2System{
+    EnginePs2Row{"System","FastBoot",L"Arranque rápido"},
+    EnginePs2Row{"System","FastForwardBoot",L"Acelerar arranque"},
+    EnginePs2Row{"System","GameFixes",L"Correcciones automáticas"},
+    EnginePs2Row{"System","Patches",L"Activar parches"},
+    EnginePs2Row{"System","Cheats",L"Activar trucos"},
+    EnginePs2Row{"System","MTVU",L"VU1 multihilo"},
+    EnginePs2Row{"System","FastCDVD",L"Acceso rápido al disco"}
+};
+inline constexpr std::array EnginePs2Saves{
+    EnginePs2Row{"Saves","SaveOnShutdown",L"Guardar estado al salir"},
+    EnginePs2Row{"Saves","ResumeOnBoot",L"Reanudar última sesión"},
+    EnginePs2Row{"Saves","CompressionType",L"Compresión de estado"},
+    EnginePs2Row{"Saves","CompressionLevel",L"Nivel de compresión"},
+    EnginePs2Row{"Saves","Slot1",L"Memory card 1"},
+    EnginePs2Row{"Saves","Slot2",L"Memory card 2"}
+};
+inline constexpr std::array Ps2Panes{EngineSettingsPane::Ps2Graphics,EngineSettingsPane::Ps2Audio,
+    EngineSettingsPane::Ps2Controls,EngineSettingsPane::Ps2System,EngineSettingsPane::Ps2Saves};
+constexpr std::span<const EnginePs2Row> EnginePs2Rows(EngineSettingsPane pane){
+    switch(pane){
+    case EngineSettingsPane::Ps2Graphics:return EnginePs2Graphics;
+    case EngineSettingsPane::Ps2Audio:return EnginePs2Audio;
+    case EngineSettingsPane::Ps2Controls:return EnginePs2Controls;
+    case EngineSettingsPane::Ps2System:return EnginePs2System;
+    case EngineSettingsPane::Ps2Saves:return EnginePs2Saves;
+    default:return {};
+    }
+}
+constexpr bool IsPs2Settings(EngineSettingsPane pane){return !EnginePs2Rows(pane).empty();}
+constexpr std::size_t EnginePs2Index(EngineSettingsPane pane,std::size_t row){
+    const auto rows=EnginePs2Rows(pane);
+    if(row>=rows.size())return Ps2Rows.size();
     for(std::size_t i=0;i<Ps2Rows.size();++i)
-        if(Ps2Rows[i].page==Ps2Page::Graphics &&
-           std::string_view{Ps2Rows[i].section}=="Graphics" &&
-           std::string_view{Ps2Rows[i].key}==EnginePs2Rows[row].key)return i;
+        if(std::string_view{Ps2Rows[i].section}==rows[row].section &&
+           std::string_view{Ps2Rows[i].key}==rows[row].key)return i;
     return Ps2Rows.size();
 }
-static_assert([]{for(std::size_t i=0;i<EnginePs2Rows.size();++i)
-    if(EnginePs2Index(i)==Ps2Rows.size())return false;return true;}());
+static_assert([]{for(auto pane:Ps2Panes)for(std::size_t i=0;i<EnginePs2Rows(pane).size();++i)
+    if(EnginePs2Index(pane,i)==Ps2Rows.size())return false;return true;}());
+// Replace only the selected scalar. Preserve unknown settings, file paths,
+// comments and all other sections, even if the file has repeated sections.
+inline std::string UpdateGlobalPs2Scalar(std::string_view text,std::size_t index,int value){
+    if(index>=Ps2Rows.size())return std::string{text};
+    const auto& def=Ps2Rows[index];
+    if(std::string_view{def.key}.empty() || def.type==Ps2Value::File ||
+       (value!=-1 && (value<def.min||value>def.max)))return std::string{text};
+    std::string result;
+    std::string_view section;
+    while(!text.empty()){
+        const auto end=text.find('\n');
+        auto line=text.substr(0,end), clean=line;
+        if(clean.ends_with('\r'))clean.remove_suffix(1);
+        if(clean.starts_with('[')&&clean.ends_with(']'))section=clean.substr(1,clean.size()-2);
+        const auto eq=clean.find('=');
+        if(section!=def.section||eq==std::string_view::npos||clean.substr(0,eq)!=def.key){
+            result.append(line);
+            if(end!=std::string_view::npos)result+='\n';
+        }
+        text=end==std::string_view::npos?std::string_view{}:text.substr(end+1);
+    }
+    if(!result.empty()&&result.back()!='\n')result+='\n';
+    result+='[';result+=def.section;result+="]\n";result+=def.key;result+='=';
+    result+=std::to_string(value);result+='\n';return result;
+}
 inline constexpr std::size_t EngineSettingsCount(EngineSettingsPane p) {
     switch(p){case EngineSettingsPane::List:return 4;
     case EngineSettingsPane::Xenia:return XeniaDisplayRows;
-    case EngineSettingsPane::Ps2:return EnginePs2Rows.size();
+    case EngineSettingsPane::Ps2:return Ps2Panes.size();
     case EngineSettingsPane::Gow3:return Gow3GraphicsKeys.size();
-    default:return 0;}
+    default:return EnginePs2Rows(p).size();}
 }
 }

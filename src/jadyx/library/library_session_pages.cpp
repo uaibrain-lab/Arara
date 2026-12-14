@@ -258,7 +258,10 @@ bool LibrarySession::HandleQuit() {
             if (configuration.engines.pane != EngineSettingsPane::Closed) {
                 auto& e=configuration.engines;
                 if(e.pane==EngineSettingsPane::List)e={};
-                else {e.row=e.pane==EngineSettingsPane::Ps2?1:e.pane==EngineSettingsPane::Xenia?2:3;e.pane=EngineSettingsPane::List;}
+                else if(IsPs2Settings(e.pane)){
+                    e.row=static_cast<std::size_t>(std::find(Ps2Panes.begin(),Ps2Panes.end(),e.pane)-Ps2Panes.begin());
+                    e.pane=EngineSettingsPane::Ps2;
+                }else {e.row=e.pane==EngineSettingsPane::Ps2?1:e.pane==EngineSettingsPane::Xenia?2:3;e.pane=EngineSettingsPane::List;}
                 configuration.selected=HomeGraphics;
                 configuration.notice.clear();
             } else if (configuration.files) { configuration.files = false; configuration.selected = HomeFiles; }
@@ -329,15 +332,18 @@ void LibrarySession::HandleConfigurationPage() {
                         e.loaded=true;
                     }catch(...){configuration.notice=Tr(T::SystemSaveFailed);}
                 }
-            }else if(e.pane!=EngineSettingsPane::List && (actions&(Play|Left|Right))){
+            }else if(e.pane==EngineSettingsPane::Ps2 && (actions&(Play|Right))){
+                e.pane=Ps2Panes[e.row];e.row=0;
+                configuration.notice.clear();
+            }else if(e.pane!=EngineSettingsPane::List && e.pane!=EngineSettingsPane::Ps2 && (actions&(Play|Left|Right))){
                 bool saved=false;
                 try{
-                    if(e.loaded)saved=e.pane==EngineSettingsPane::Ps2?
-                        ChangeGlobalPs2Setting(e.ps2,e.row,(actions&Left)!=0):
+                    if(e.loaded)saved=IsPs2Settings(e.pane)?
+                        ChangeGlobalPs2Setting(e.ps2,e.pane,e.row,(actions&Left)!=0):
                         e.pane==EngineSettingsPane::Xenia?ChangeGlobalXeniaDisplay(e.xenia,e.row,(actions&Left)!=0):
                         ChangeGlobalGow3Setting(e.gow3,e.row,(actions&Left)!=0);
                     else {
-                        if(e.pane==EngineSettingsPane::Ps2)e.ps2=ReadPs2Settings(Ps2GlobalSettingsPath());
+                        if(IsPs2Settings(e.pane))e.ps2=ReadPs2Settings(Ps2GlobalSettingsPath());
                         else if(e.pane==EngineSettingsPane::Xenia)e.xenia=ReadGlobalXeniaDisplay();
                         else e.gow3=ReadGlobalGow3Settings();
                         e.loaded=true;
