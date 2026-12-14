@@ -287,6 +287,33 @@ target_link_libraries(jadyx PRIVATE d3d11 d3d12 d2d1 dwrite dxgi dxguid windowsc
 # user32 which the from-source OpenSSL pulls (cert store + its fatal-error/service-detection code).
 target_link_libraries(jadyx PRIVATE iphlpapi ws2_32 crypt32 user32)
 
+# Achievement core is supplied as a pinned local checkout and an explicit
+# x64 UWP SQLite static library. Do not resolve a desktop SQLite by accident.
+set(ARARA_ACHIEVEMENTS_SOURCE_DIR "" CACHE PATH "Pinned local achievementstest checkout")
+set(ARARA_ACHIEVEMENTS_SQLITE_LIBRARY "" CACHE FILEPATH "x64 UWP SQLite static library")
+set(ARARA_ACHIEVEMENTS_SQLITE_INCLUDE_DIR "" CACHE PATH "Matching SQLite include directory")
+if (ARARA_ACHIEVEMENTS_SOURCE_DIR)
+    foreach(_required IN ITEMS
+        "${ARARA_ACHIEVEMENTS_SOURCE_DIR}/CMakeLists.txt"
+        "${ARARA_ACHIEVEMENTS_SQLITE_LIBRARY}"
+        "${ARARA_ACHIEVEMENTS_SQLITE_INCLUDE_DIR}/sqlite3.h")
+        if (NOT EXISTS "${_required}" OR IS_DIRECTORY "${_required}")
+            message(FATAL_ERROR "Arara achievements: missing required input: ${_required}")
+        endif()
+    endforeach()
+    # FindSQLite3 in the core must consume exactly the UWP inputs.
+    if(TARGET SQLite::SQLite3)
+        message(FATAL_ERROR "Arara achievements: existing SQLite target needs explicit UWP compatibility review")
+    endif()
+    set(SQLite3_LIBRARY "${ARARA_ACHIEVEMENTS_SQLITE_LIBRARY}" CACHE FILEPATH "SQLite3 UWP library" FORCE)
+    set(SQLite3_INCLUDE_DIR "${ARARA_ACHIEVEMENTS_SQLITE_INCLUDE_DIR}" CACHE PATH "SQLite3 UWP headers" FORCE)
+    add_subdirectory("${ARARA_ACHIEVEMENTS_SOURCE_DIR}" "${CMAKE_CURRENT_BINARY_DIR}/achievements-core" EXCLUDE_FROM_ALL)
+    target_link_libraries(jadyx PRIVATE arara_achievements)
+    target_compile_definitions(jadyx PRIVATE ARARA_ACHIEVEMENTS_ENABLED=1)
+    target_sources(jadyx PRIVATE achievements/achievement_runtime.h achievements/profile_portal.h
+        achievements/achievement_portal_review.cpp)
+endif()
+
 # The HostMemory *FromApp path keys off this for the common headers it includes here too.
 target_compile_definitions(jadyx PRIVATE YUZU_UWP_APPCONTAINER=1)
 

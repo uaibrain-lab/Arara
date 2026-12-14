@@ -60,6 +60,8 @@ public:
         };
     }
     auto Review()const{return transfer_.status();}
+    auto TryReview()const{return transfer_.try_status();}
+    bool Reject(std::uint64_t serial){return transfer_.reject(serial);}
     auto Approve(std::uint64_t serial){return transfer_.approve(serial);}
 private:
     bool StageAvatar(std::string_view owner,std::string_view bytes){

@@ -56,6 +56,16 @@ LibrarySession::LibrarySession(void* window_abi, unsigned swap_width, unsigned s
       app_mode{IsAppModeMemory(app_memory_limit)} {
     network_portal.SetLogDirectory(Common::FS::GetEdenPath(Common::FS::EdenPath::LogDir));
     network_portal.SetLibrary(portal_library.View());
+#ifdef ARARA_ACHIEVEMENTS_ENABLED
+    try {
+        achievement_runtime=&AchievementView::GetRuntime();
+        achievement_portal=std::make_unique<AchievementView::ProfilePortal>(achievement_runtime->store);
+        network_portal.SetProfiles(achievement_portal->View());
+    } catch (...) {
+        achievement_portal.reset();achievement_runtime=nullptr;
+        LOG_WARNING(Frontend,"Arara: local achievement service unavailable");
+    }
+#endif
     network_portal.SetAmiibo(AmiiboForPortal());
     network_portal.SetNextendo({.sign_in_url = [] { return Network::Nextendo::SignInUrl(); },
                                 .finish = [](const std::string& pasted) {
@@ -122,6 +132,17 @@ std::optional<std::string> LibrarySession::Run() {
             actions = 0;
         }
         if (actions && system_page.updated) { system_page.updated = false; dirty = true; }
+#ifdef ARARA_ACHIEVEMENTS_ENABLED
+        if (HandleAchievementTransfer()) {
+            if (resize) {
+                canvas.reset();canvas=std::make_unique<LibraryCanvas>(core_window,width,height);
+                resize=false;dirty=true;
+            }
+            if(dirty||canvas->Animating())Draw();
+            else std::this_thread::sleep_for(std::chrono::milliseconds{8});
+            continue;
+        }
+#endif
         HandleImportConfirm();
         HandleNetworkScreen();
         if (finish_name_editor) {

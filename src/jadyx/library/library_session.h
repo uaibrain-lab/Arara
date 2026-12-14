@@ -20,6 +20,9 @@
 #include "jadyx/storage/nsp_import.h"
 #include "jadyx/storage/portal_fault_log.h"
 #include "jadyx/storage/network_portal.h"
+#ifdef ARARA_ACHIEVEMENTS_ENABLED
+#include "jadyx/achievements/achievement_runtime.h"
+#endif
 
 #include <algorithm>
 #include <chrono>
@@ -173,6 +176,9 @@ private:
     void PollNetwork(TimePoint now);
     void StartStorageJob(StorageJob next, const PortalStatus& state);
     void HandleImportConfirm();
+#ifdef ARARA_ACHIEVEMENTS_ENABLED
+    bool HandleAchievementTransfer();
+#endif
     void HandleNetworkScreen();
     void PollImport();
     void HandleUpdatesPage();
@@ -268,7 +274,16 @@ private:
     Updates::Updater updater;
     // Declared before the portal: its workers read this view until the portal is destroyed.
     PortalLibrarySource portal_library{root, DefaultLibraryCacheDirectory()};
+#ifdef ARARA_ACHIEVEMENTS_ENABLED
+    // Portal is destroyed first; callbacks must never outlive their owner.
+    AchievementView::Runtime* achievement_runtime{};
+    std::unique_ptr<AchievementView::ProfilePortal> achievement_portal;
+#endif
     NetworkPortal network_portal{root,DefaultSystemImportBackend()};
+#ifdef ARARA_ACHIEVEMENTS_ENABLED
+    std::uint64_t achievement_review_serial{};
+    std::future<bool> achievement_review_work;
+#endif
     PortalFaultLog portal_faults{Common::FS::GetEdenPath(Common::FS::EdenPath::LogDir)};
     PortalAddress portal_address;   // Where the running portal listens.
     TimePoint portal_check_at{};
