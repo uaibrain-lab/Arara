@@ -1584,6 +1584,10 @@ private:
                 for(auto name:names)rows.push_back({Kind::Open,std::wstring{name}, {},{}});
             }else if(IsPs2Settings(e.pane)){
                 const auto defs=EnginePs2Rows(e.pane);
+                if(e.pane==EngineSettingsPane::Ps2Graphics){
+                    rows.push_back({Kind::Choice,pt?L"Perfil de imagem":es?L"Perfil de imagen":L"Image profile",{},
+                        e.loaded?std::wstring{Ps2ImageProfileLabel(DetectPs2ImageProfile(e.ps2),pt,es)}:L"—"});
+                }
                 for(std::size_t k=0;k<defs.size();++k){
                     const auto index=EnginePs2Index(e.pane,k);
                     const auto& def=Ps2Rows[index];

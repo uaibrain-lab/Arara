@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-#include "jadyx/library/ps2_graphics_settings.h"
+#include "jadyx/library/engine_settings.h"
 #include "jadyx/ui/arara_startup_chime.h"
 #include <cassert>
 #include <iostream>
@@ -53,6 +53,26 @@ int main() {
     CyclePs2GlobalChoice(raw,resolution,false);assert(raw.values[resolution]==1);
     CyclePs2GlobalChoice(raw,resolution,true);assert(raw.values[resolution]==3);
     assert(ParsePs2Graphics(SerializePs2Graphics(defaults)).values==defaults.values);
+    assert(DetectPs2ImageProfile(Ps2GraphicsSettings{})==1);
+    assert(NextPs2ImageProfile(Ps2GraphicsSettings{},false)==2);
+    const std::string profile_ini="[System]\nBiosFile=my-bios.bin\n[Graphics]\nAspect=2\nResolution=1\n[Custom]\nKeep=yes\n";
+    for(unsigned profile=0;profile<3;++profile){
+        const auto updated=UpdatePs2ImageProfile(profile_ini,profile);
+        const auto selected=ParsePs2Graphics(updated);
+        assert(DetectPs2ImageProfile(selected)==static_cast<int>(profile));
+        assert(selected.values[resolution]==static_cast<int>(profile+1));
+        assert(selected.values[find("Graphics","Aspect")]==2);
+        assert(selected.files[bios]=="my-bios.bin");
+        assert(updated.find("Keep=yes")!=std::string::npos);
+        assert(MergePs2Settings(ApplyPs2InitialChoices(selected),per_game).values[resolution]==3);
+    }
+    auto custom=defaults;custom.values[find("Graphics","FXAA")]=1;
+    assert(DetectPs2ImageProfile(custom)==-1&&NextPs2ImageProfile(custom,false)==1);
+    assert(EngineSettingsCount(EngineSettingsPane::Ps2Graphics)==EnginePs2Graphics.size()+1);
+    assert(IsPs2ImageProfileRow(EngineSettingsPane::Ps2Graphics,0));
+    assert(EnginePs2MenuIndex(EngineSettingsPane::Ps2Graphics,1)==resolution);
+    assert(EnginePs2MenuIndex(EngineSettingsPane::Ps2Graphics,EnginePs2Graphics.size())==find("Graphics","CASSharpness"));
+    assert(EnginePs2MenuIndex(EngineSettingsPane::Ps2Audio,0)==volume);
     assert(Ps2SettingLabel(Ps2Rows.size(),0,true).empty());
     assert(!Ps2RowAvailable(Ps2Rows.size(),nullptr));
     auto parsed=ParsePs2Graphics(SerializePs2Graphics(settings));

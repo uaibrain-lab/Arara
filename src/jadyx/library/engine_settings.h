@@ -133,6 +133,25 @@ inline std::string UpdateGlobalPs2File(std::string_view text,std::size_t index,s
     if(index>=Ps2Rows.size()||Ps2Rows[index].type!=Ps2Value::File||(!file.empty()&&!SafePs2Filename(file)))return std::string{text};
     return UpdateGlobalPs2Value(text,index,file);
 }
+inline std::string UpdatePs2ImageProfile(std::string_view text,unsigned profile){
+    std::string updated{text};
+    if(profile>=3)return updated;
+    for(const auto& choice:Ps2ImageProfileChoices)
+        updated=UpdateGlobalPs2Scalar(updated,Ps2ImageProfileIndex(choice.key),choice.values[profile]);
+    return updated;
+}
+// The preset occupies the first row of Graphics; the regular definitions and
+// their stable indices are unchanged for persistence and other callers.
+constexpr bool IsPs2ImageProfileRow(EngineSettingsPane pane,std::size_t row){
+    return pane==EngineSettingsPane::Ps2Graphics&&row==0;
+}
+constexpr std::size_t EnginePs2MenuIndex(EngineSettingsPane pane,std::size_t row){
+    if(pane==EngineSettingsPane::Ps2Graphics){
+        if(row==0)return Ps2Rows.size();
+        --row;
+    }
+    return EnginePs2Index(pane,row);
+}
 constexpr bool HasPs2ImportRow(EngineSettingsPane p){return p==EngineSettingsPane::Ps2System||p==EngineSettingsPane::Ps2Saves;}
 inline constexpr std::size_t Ps2CreateCardRow=EnginePs2Saves.size()+1;
 inline constexpr std::size_t Ps2BackupCardRow=EnginePs2Saves.size()+2;
@@ -143,6 +162,7 @@ inline constexpr std::size_t EngineSettingsCount(EngineSettingsPane p) {
     case EngineSettingsPane::Ps2:return Ps2Panes.size();
     case EngineSettingsPane::Gow3:return Gow3GraphicsKeys.size();
     case EngineSettingsPane::Ps2Saves:return Ps2BackupCardRow+1;
+    case EngineSettingsPane::Ps2Graphics:return EnginePs2Graphics.size()+1;
     default:return EnginePs2Rows(p).size()+(HasPs2ImportRow(p)?1:0);}
 }
 }

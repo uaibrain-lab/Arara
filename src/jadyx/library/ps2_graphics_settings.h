@@ -2123,6 +2123,54 @@ inline Ps2GraphicsSettings ApplyPs2InitialChoices(Ps2GraphicsSettings settings) 
     }
     return settings;
 }
+// These profiles change only image-quality controls. Aspect ratio, widescreen
+// patches, timings, BIOS, cards and every per-game override remain untouched.
+struct Ps2ImageProfileChoice { std::string_view key; std::array<int,3> values; };
+inline constexpr Ps2ImageProfileChoice Ps2ImageProfileChoices[]{
+    {"Resolution",{1,2,3}},
+    {"TextureFilter",{2,2,2}},
+    {"Anisotropy",{0,2,3}},
+    {"PresentFilter",{1,1,2}},
+    {"FXAA",{0,0,0}},
+    {"CAS",{0,0,0}},
+    {"CASSharpness",{50,50,50}}
+};
+constexpr std::size_t Ps2ImageProfileIndex(std::string_view key){
+    for(std::size_t k=0;k<Ps2Rows.size();++k)
+        if(std::string_view(Ps2Rows[k].section)=="Graphics"&&key==Ps2Rows[k].key)return k;
+    return Ps2Rows.size();
+}
+static_assert([]{
+    for(const auto& choice:Ps2ImageProfileChoices){
+        const auto k=Ps2ImageProfileIndex(choice.key);
+        if(k==Ps2Rows.size())return false;
+        for(const auto value:choice.values)
+            if(value<Ps2Rows[k].min||value>Ps2Rows[k].max)return false;
+    }
+    return true;
+}());
+inline int DetectPs2ImageProfile(const Ps2GraphicsSettings& settings){
+    const auto effective=ApplyPs2InitialChoices(settings);
+    for(int profile=0;profile<3;++profile){
+        bool matches=true;
+        for(const auto& choice:Ps2ImageProfileChoices)
+            if(effective.values[Ps2ImageProfileIndex(choice.key)]!=choice.values[profile]){matches=false;break;}
+        if(matches)return profile;
+    }
+    return -1;
+}
+inline unsigned NextPs2ImageProfile(const Ps2GraphicsSettings& settings,bool previous){
+    const int current=DetectPs2ImageProfile(settings);
+    return current<0?1u:static_cast<unsigned>((current+(previous?2:1))%3);
+}
+inline std::wstring_view Ps2ImageProfileLabel(int profile,bool pt,bool es=false){
+    constexpr std::array br{L"Desempenho · 1x",L"Equilíbrio · 2x",L"Qualidade · 3x"};
+    constexpr std::array en{L"Performance · 1x",L"Balanced · 2x",L"Quality · 3x"};
+    constexpr std::array spanish{L"Rendimiento · 1x",L"Equilibrado · 2x",L"Calidad · 3x"};
+    if(profile<0||profile>2)return pt?L"Personalizado":es?L"Personalizado":L"Custom";
+    return (pt?br:es?spanish:en)[static_cast<std::size_t>(profile)];
+}
+
 inline void CyclePs2GlobalChoice(Ps2GraphicsSettings& settings,std::size_t k,bool previous) {
     if(k>=Ps2Rows.size())return;
     const auto& row=Ps2Rows[k];
