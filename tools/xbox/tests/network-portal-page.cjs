@@ -96,6 +96,7 @@ async function browserScenario(options){
    assert.equal(Number(this.headers['Upload-Offset']),job.offset);
    assert.ok(blob.size>0&&blob.size<=(options.chunk||16)*1048576);
    job.offset+=blob.size;job.received=job.offset;writes++;
+   assert.equal(element('ps2-import-note').textContent,'','BIOS success does not reappear during game upload');
    queueMicrotask(()=>{
     if(options.lostAck&&!lost){lost=true;this.onerror();return;}
     this.status=204;this.onload();
@@ -117,7 +118,11 @@ async function browserScenario(options){
  
  element('files').files=options.queue?[selected,{...selected,name:'second.nsp'}]:[selected];callbacks.get('files:change')();
  if(options.ps2){assert.equal(element('iso-platform-field').hidden,false);element('iso-platform').value='ps2';}
- await callbacks.get('send:click')();
+ element('ps2-import-note').textContent='BIOS imported';
+ const sending=callbacks.get('send:click')();
+ assert.equal(element('ps2-import-note').textContent,'','previous BIOS status cleared on new game');
+ assert.equal(element('progress').value,0,'new transfer starts at zero before fingerprint');
+ await sending;
  if(controlPromise)await controlPromise;
  if(options.different){assert.equal(writes,0);assert.match(element('message').textContent,/distinto/);}
  else if(options.collision){

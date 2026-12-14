@@ -376,6 +376,8 @@ const selectedChunk=Number(new URLSearchParams(location.search).get('chunk'));
 const chunk=(selectedChunk===4||selectedChunk===16||selectedChunk===64?selectedChunk:16)*1048576;
 let session='',timer,state={},running=false,stopped=false,currentXHR=null,currentId='',rates=[],pane='library',contentRunning=false,where='internal';
 let systemPane='keys',systemRunning=false,systemReviewId='',saveDownloading=false;
+let gameProgress=null;
+function clearPs2Notice(){for(const id of ['ps2-import-note','ps2-import-rate','ps2-import-eta'])$(id).textContent='';}
 const delay=ms=>new Promise(r=>setTimeout(r,ms)),mib=n=>(n/1048576).toFixed(1),reason=e=>words[e.message]||words.interrupted;
 const size=n=>n>=1073741824?(n/1073741824).toFixed(2)+' GiB':mib(n)+' MiB',percent=(done,total)=>total?Math.floor(100*Math.min(1,done/total))+' %':'';
 // What a drop zone holds: the file's name, or how many and their total size.
@@ -510,7 +512,7 @@ function render(){
  const ps2Transfer=state.content||{}, ps2Own=["ps2bios","ps2card","ps2hdd","ps2usb"].includes(ps2Transfer.tag);
  const ps2Available=!!session&&!!state.uploads&&!!state.ps2_card_export;
  $('cat-ps2').hidden=!ps2Available;
- $('ps2-import').hidden=!ps2Available||systemPane!=='ps2';
+ 
  $('ps2-import-send').disabled=running||contentRunning||systemRunning||state.system?.busy||state.transfer?.busy||!ps2Transfer.available||(ps2Transfer.id&&ps2Transfer.phase!=='complete'&&ps2Transfer.tag!==$('ps2-import-kind').value);
  const ps2Pending=ps2Own&&!!ps2Transfer.id&&ps2Transfer.phase!=='complete';
  $('ps2-import-pause').hidden=$('ps2-import-discard').hidden=!ps2Pending;
@@ -518,6 +520,7 @@ function render(){
  $('ps2-import-rate').hidden=$('ps2-import-eta').hidden=!contentRunning;
  if(session&&!state.library&&pane==='library')pane='games';
  if(session&&((['keys','firmware'].includes(systemPane)&&!state.system_supported)||(systemPane==='ps2'&&!ps2Available)))systemPane=ps2Available?'ps2':'logs';
+ $('ps2-import').hidden=!ps2Available||systemPane!=='ps2';
  renderLogs();
  renderUpdate();
  const s=state.transfer||{};
@@ -529,13 +532,13 @@ function render(){
  // Both volumes: the internal one and, when present, Dev Mode's storage on D:.
  const gib=bytes=>((bytes||0)/1073741824).toFixed(2)+' GiB';
  $('space').textContent=words.free+': '+(s.developer_available?'\n'+words['where-internal']+' · '+gib(s.free_bytes)+'\n'+words['where-developer']+' · '+gib(s.developer_free_bytes):gib(s.free_bytes));
- const transfer=s.phase==='complete'&&!running?{}:s;
+ const transfer=running&&gameProgress?gameProgress:s.phase==='complete'?{}:s;
  $('job').textContent=(transfer.name?transfer.name+'\n':'')+(words[transfer.phase]||words.idle);
  $('progress').value=transfer.length?Math.min(1,(transfer.received||0)/transfer.length):0;
  $('percent').textContent=percent(transfer.received||0,transfer.length);
  $('confirmed').textContent=words.confirmed+': '+mib(transfer.offset||0)+' / '+mib(transfer.length||0)+' MiB';
  $('files').disabled=running;$('name').disabled=running||s.phase==='validating'||s.phase==='publishing';
- $('send').disabled=running||contentRunning||systemRunning||state.system?.busy||!session||!state.uploads||s.phase==='ready'||s.phase==='validating'||s.phase==='publishing';
+ $('send').disabled=running||contentRunning||systemRunning||state.content?.busy||state.system?.busy||!session||!state.uploads||s.phase==='ready'||s.phase==='validating'||s.phase==='publishing';
  $('pause').disabled=systemRunning||state.system?.busy||!s.id||s.phase==='complete'||s.phase==='validating'||s.phase==='publishing';
  $('discard').disabled=systemRunning||state.system?.busy||!s.id||s.phase==='complete'||s.phase==='validating'||s.phase==='publishing';
  $('rename').disabled=running||systemRunning||state.system?.busy||!s.id||s.phase==='complete'||s.phase==='validating'||s.phase==='publishing';
@@ -544,7 +547,7 @@ function render(){
  
  $('upload-back').hidden=!state.library;$('library-add').hidden=!state.uploads;
  $('library-add').textContent=pending?nav.uploading+' · '+percent(s.received||0,s.length):nav.add;
- if(s.error)$('message').textContent=words[s.error]||words.interrupted;
+ if(!running&&pane==='games'&&!$('view-content').hidden&&s.error&&s.phase!=='complete')$('message').textContent=words[s.error]||words.interrupted;
  renderSystem();
  renderLibrary();
  renderAmiibo();
@@ -646,6 +649,8 @@ function patch(url,offset,blob){return new Promise((resolve,reject)=>{
 const gameTarget={key:'transfer',base:'/api/v1/uploads',tag:'',get metadata(){return {destination:where};},rate:'rate',eta:'eta'};
 for(const id of ['internal','developer'])$('where-'+id).addEventListener('click',()=>{if(!running){where=id;render();}});
 async function sendFile(file,name,target=gameTarget){
+ const game=target===gameTarget;
+ if(game){gameProgress={name,length:file.size,offset:0,received:0,phase:'receiving'};for(const id of ['rate','eta'])$(id).textContent='';render();}
  const signature=await fingerprint(file);if(stopped)throw Error('paused');
  await refresh();let s=state[target.key];
  if(s.id&&s.phase!=='complete'){
@@ -659,6 +664,7 @@ async function sendFile(file,name,target=gameTarget){
  }
  const url=target.base+'/'+currentId;
  let offset=Number((await api(url,{method:'HEAD'})).headers.get('Upload-Offset')),attempts=0;
+ if(game){gameProgress={...gameProgress,id:currentId,offset,received:offset};render();}
  while(offset<file.size){
  if(stopped)throw Error('paused');
  const start=performance.now(),before=offset,blob=file.slice(offset,Math.min(file.size,offset+chunk));
@@ -668,14 +674,17 @@ async function sendFile(file,name,target=gameTarget){
  const elapsed=Math.max(.001,(performance.now()-start)/1000);rates.push({bytes:offset-before,time:elapsed});if(rates.length>8)rates.shift();
  const speed=rates.reduce((a,x)=>a+x.bytes,0)/rates.reduce((a,x)=>a+x.time,0);
  $(target.rate).textContent=words.speed+': '+mib(speed)+' MiB/s';$(target.eta).textContent=words.eta+': '+formatDuration((file.size-offset)/speed);attempts=0;
+ if(game){gameProgress={...gameProgress,offset,received:offset};render();}
  }catch(error){
  if(stopped||error.message==='paused'||error.message==='lost'||!['interrupted','offset'].includes(error.message)||attempts++>=5)throw error;
  await delay(Math.min(3000,250*2**attempts));if(stopped)throw Error('paused');
  offset=Number((await api(url,{method:'HEAD'})).headers.get('Upload-Offset'));
  }
  }
- if(stopped)throw Error('paused');await api(url+'/finish',{method:'POST'});
- for(;;){await delay(500);await refresh();s=state[target.key];if(s.phase==='complete')return;if(s.error)throw Error(s.error);if(stopped||s.phase==='paused')throw Error('paused');}
+ if(stopped)throw Error('paused');
+ if(game){gameProgress={...gameProgress,phase:'validating'};render();}
+ await api(url+'/finish',{method:'POST'});
+ for(;;){await delay(500);await refresh();s=state[target.key];if(stopped)throw Error('paused');if(s.id!==currentId)continue;if(s.error)throw Error(s.error);if(s.phase==='complete')return;if(s.phase==='paused')throw Error('paused');}
 }
 const isoUnassigned=name=>/\.iso$/i.test(name)&&!/\.(ps2|x360)\.iso$/i.test(name);
 const isoField=$('iso-platform-field'),isoPlatform=$('iso-platform');
@@ -725,8 +734,8 @@ for(const id of ['files','content-files','keys-files','firmware-files']){
  for(const event of ['dragleave','drop'])$(id).addEventListener(event,e=>e.target.parentElement.classList.remove('over'));
 }
 $('send').addEventListener('click',async()=>{
- if(running||systemRunning||state.system?.busy)return;const files=Array.from($('files').files);if(!files.length){$('message').textContent=words.choose;return;}
- running=true;stopped=false;rates=[];$('message').textContent='';render();
+ if(running||contentRunning||systemRunning||state.system?.busy||state.content?.busy)return;const files=Array.from($('files').files);if(!files.length){$('message').textContent=words.choose;return;}
+ running=true;stopped=false;rates=[];clearPs2Notice();$('message').textContent='';gameProgress={name:files[0].name,length:files[0].size,offset:0,received:0,phase:'receiving'};render();
  try{
  const platform=ps2GameMode?'ps2':isoPlatform.value;
  const names=files.map(file=>gameDestination(file.name,files.length===1?$('name').value:file.name,platform,ps2GameMode));
@@ -735,7 +744,7 @@ $('send').addEventListener('click',async()=>{
  for(let i=0;i<files.length;i++){if(stopped)break;$('queue').textContent=words.queue+': '+(files.length-i-1);await sendFile(files[i],names[i]);}
  if(!stopped){$('files').value='';$('name').value='';isoPlatform.value=ps2GameMode?'ps2':'';isoField.hidden=true;$('message').textContent=words.complete;}
  }
- catch(error){$('message').textContent=error.message==='ps2_game_format'?(pt?'Selecione jogos PS2 em CHD ou ISO.':es?'Selecciona juegos PS2 en CHD o ISO.':'Choose PS2 CHD or ISO games.'):error.message==='iso_platform'?(pt?'Escolha a plataforma das ISOs sem identificação. Envie plataformas diferentes em grupos separados.':es?'Elige la plataforma de las ISO sin identificar. Envía plataformas distintas por separado.':'Choose the platform for unlabeled ISOs. Upload different platforms in separate groups.'):reason(error);}finally{running=false;currentXHR=null;for(const id of ['rate','eta','queue'])$(id).textContent='';try{await refresh();}catch{}render();}
+ catch(error){$('message').textContent=error.message==='ps2_game_format'?(pt?'Selecione jogos PS2 em CHD ou ISO.':es?'Selecciona juegos PS2 en CHD o ISO.':'Choose PS2 CHD or ISO games.'):error.message==='iso_platform'?(pt?'Escolha a plataforma das ISOs sem identificação. Envie plataformas diferentes em grupos separados.':es?'Elige la plataforma de las ISO sin identificar. Envía plataformas distintas por separado.':'Choose the platform for unlabeled ISOs. Upload different platforms in separate groups.'):reason(error);}finally{running=false;gameProgress=null;currentXHR=null;for(const id of ['rate','eta','queue'])$(id).textContent='';try{await refresh();}catch{}render();}
 });
 async function control(action,target=gameTarget){
  stopped=true;if(currentXHR)currentXHR.abort();$('message').textContent='';
@@ -2153,8 +2162,8 @@ $('ps2-cards-list').addEventListener('click',async()=>{
 $('ps2-step-one').textContent=pt?'Memory cards':es?'Tarjetas de memoria':'Memory cards';
 $('ps2-cards-list').textContent=pt?'Gerenciar memory cards':es?'Gestionar tarjetas':'Manage memory cards';
 const ps2Accept={ps2bios:'.bin,.rom',ps2card:'.ps2,.mcr,.mcd,.mc2,.bin,.zip',ps2hdd:'.raw',ps2usb:'.raw,.img,.bin'};
-$('ps2-import-kind').addEventListener('change',()=>{$('ps2-import-file').accept=ps2Accept[$('ps2-import-kind').value]||'';$('ps2-import-file').value='';$('ps2-picked').textContent='';render();});
-$('ps2-import-file').addEventListener('change',()=>picked('ps2-picked','ps2-import-file'));
+$('ps2-import-kind').addEventListener('change',()=>{$('ps2-import-file').accept=ps2Accept[$('ps2-import-kind').value]||'';$('ps2-import-file').value='';$('ps2-picked').textContent='';clearPs2Notice();render();});
+$('ps2-import-file').addEventListener('change',()=>{clearPs2Notice();picked('ps2-picked','ps2-import-file');});
 $('ps2-import-send').addEventListener('click',async()=>{
  const s=state.content||{},target=ps2Target(),file=$('ps2-import-file').files[0];
  if(!file||running||contentRunning||systemRunning||state.system?.busy||state.transfer?.busy||(s.id&&s.phase!=='complete'&&s.tag!==target.tag))return;
