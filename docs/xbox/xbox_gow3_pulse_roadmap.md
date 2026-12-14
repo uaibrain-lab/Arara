@@ -53,7 +53,7 @@ tests, DLL linking and hardware gameplay are separate evidence levels.
 
 ## 2026-12-13 consolidated lifecycle candidate
 
-Motor revision: `b2814b48cadd1addb14931cc54944f486b169564`. This candidate contains the successive G0
+Motor revision: `0de3c32fe631710de5fec337f62cf4fee3173317`. This candidate contains the successive G0
 changes through checked synchronous exception recovery, swap failure handling,
 cooperative save admission, thread admission, HLE native startup, per-descriptor
 I/O serialization, and pager lock ownership. It is **not a validated G0.1 gate**.
@@ -200,3 +200,5 @@ Guest VMA mutations and hook dispatch now share a transaction gate outside the V
 Physical release now preflights metadata and journals all aliases across disjoint virtual intervals, detaching them as a single host transaction before committing the VMA and physical block tables. The renderer drains affected ranges before detach and re-registers them on rejection. Physical allocation shares the VMA transaction gate. Rollback failure remains fail-closed, and renderer reentrancy, concurrent guest access and memory pressure require execution tests. Save-directory transactions and genuine pause remain open. No new compilation or execution.
 
 Embedded save-directory mounts now stage data and metadata together in private `.arara-save` generations. The current marker selects the committed generation; a checked dirty unmount publishes only after guest descriptors close durably, and failed publication retains the mount lease. Read-only mounts, search and dialog metadata resolve the marker; legacy saves are retained, logical deletion publishes a tombstone. Unpublished stages are invisible; clean stages are removed on normal unmount. Prior committed and abandoned generations are retained pending verified retention/recovery policy. Validate UWP filesystem semantics, path boundaries, external/import interoperability, disk use, concurrent I/O, and interruption at each publish step. No new build or hardware test; atomic durability on Xbox is not yet proven. Remaining G0: retention and interrupted-mount cleanup, safe terminal drain, genuine pause, teardown/rearm and grouped validation.
+
+Save recovery now uses exclusive catalog writer ownership and explicit pending/publication-intent records. A later mount cleans only verified pending stages with no publication intent and no current-marker reference, while retaining legacy, previously committed and ambiguous generations. Delete uses the same writer lock, and mount rechecks the selected version after acquiring ownership. Fixed a stale 512-byte host-mount copy limit and serialized mount publication; sticky metadata I/O failure prevents dirty publication. No new build or console validation. Verify crash ordering, filesystem durability and cross-process locking before accepting G0.2; retention of older committed versions requires a separate policy. Next focus native worker/AV drainage and reversible pause.
