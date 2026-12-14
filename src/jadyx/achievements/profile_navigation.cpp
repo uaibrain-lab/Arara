@@ -35,22 +35,21 @@ void LibrarySession::OpenProfileRoute(ProfileRoute route,std::string game){
 bool LibrarySession::HandleProfileNavigation(){
     auto& n=profile_navigation;
     if(!achievement_runtime)return false;
-    if(profile_portal_return){
+    if(profile_portal_return||n.refresh_identity){
         if(configuration.network_screen||configuration.confirm_import||achievement_review_work.valid())return false;
-        profile_portal_return=false;n.route=ProfileRoute::edit;
-        // Refresh the header after a confirmed photo update.
-        const auto id=n.active.id;auto* runtime=achievement_runtime;
-        if(!id.empty()){
-            n.loading=true;
-            try{profile_edit_work=std::async(std::launch::async,[runtime,id]{return ReadProfile(*runtime,id);});}
+        if(!profile_edit_work.valid()&&!profile_switch_work.valid()&&!profile_work.valid()){
+            if(profile_portal_return)n.route=ProfileRoute::edit;
+            profile_portal_return=false;n.refresh_identity=false;
+            auto* runtime=achievement_runtime;n.loading=true;
+            try{profile_edit_work=std::async(std::launch::async,[runtime]{return ReadProfile(*runtime);});}
             catch(...){n.loading=false;n.failed=true;}
+            dirty=true;
         }
-        dirty=true;
     }
     if(profile_edit_work.valid()){
         actions=0;pressed_tab.reset();
         if(profile_edit_work.wait_for(std::chrono::seconds{0})!=std::future_status::ready)return true;
-        try{auto result=profile_edit_work.get();n.active=std::move(result.profile);n.avatar_image=std::move(result.image);n.hub={};n.recap={};}
+        try{ApplyProfile(n,profile_edit_work.get());}
         catch(...){n.failed=true;}
         n.loading=false;dirty=true;return true;
     }
@@ -95,7 +94,7 @@ bool LibrarySession::HandleProfileNavigation(){
     if(profile_switch_work.valid()){
         actions=0;pressed_tab.reset();
         if(profile_switch_work.wait_for(std::chrono::seconds{0})!=std::future_status::ready)return true;
-        try{auto result=profile_switch_work.get();n.active=std::move(result.profile);n.avatar_image=std::move(result.image);n.hub={};n.recap={};n.route=ProfileRoute::menu;}
+        try{ApplyProfile(n,profile_switch_work.get());n.route=ProfileRoute::menu;}
         catch(...){n.failed=true;}
         n.loading=false;dirty=true;return true;
     }

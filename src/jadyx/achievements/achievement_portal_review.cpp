@@ -12,6 +12,7 @@ bool LibrarySession::HandleAchievementTransfer(){
         if(achievement_review_work.wait_for(std::chrono::seconds{0})!=std::future_status::ready)return true;
         bool ok=false;try{ok=achievement_review_work.get();}catch(...){}
         achievement_review_serial=0;configuration.confirm_import=false;profile_photo_review=false;profile_navigation.review_image.reset();
+        if(ok&&achievement_review_approved)profile_navigation.refresh_identity=true;
         if(ok&&!achievement_review_approved)configuration.notice.clear();
         else configuration.notice=Tr(ok?T::ImportDone:T::ImportFailedKept);
         dirty=true;return true;

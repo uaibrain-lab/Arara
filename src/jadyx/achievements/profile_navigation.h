@@ -10,6 +10,9 @@ enum class ProfileRoute { closed,menu,edit,avatar,achievements,statistics,recap,
 struct ProfileNavigation {
     ProfileRoute route=ProfileRoute::closed;
     Ach::ProfileInfo active;
+    std::int64_t identity_revision{};
+    std::vector<Ach::NativeIdentity> native_identities;
+    bool refresh_identity=false;
     Ach::HubPage hub;
     Ach::RecapPage recap;
     ProfilePage profiles;
@@ -39,14 +42,22 @@ inline std::array<std::wstring_view,5> MenuLabels(std::wstring_view lang){
 struct ProfileMutation {
     Ach::ProfileInfo profile;
     std::shared_ptr<const Ach::Image> image;
+    std::int64_t revision{};
+    std::vector<Ach::NativeIdentity> native;
 };
-inline ProfileMutation ReadProfile(Runtime& runtime,const std::string& id){
-    for(const auto& p:runtime.store.profiles())if(p.id==id){
-        ProfileMutation result{p,{}};
-        if(!p.avatar.empty())if(auto image=runtime.store.image(p.avatar))result.image=std::make_shared<const Ach::Image>(std::move(*image));
-        return result;
-    }
-    throw std::invalid_argument("missing profile");
+inline ProfileMutation ReadProfile(Runtime& runtime,const std::string& id={}){
+    auto snapshot=runtime.store.active_identity();
+    if(!snapshot){if(id.empty())return {};throw std::invalid_argument("missing active profile");}
+    if(!id.empty()&&snapshot->profile.id!=id)throw std::logic_error("active profile changed");
+    ProfileMutation result{std::move(snapshot->profile),{},snapshot->revision,std::move(snapshot->native)};
+    if(snapshot->avatar_pixels)result.image=std::make_shared<const Ach::Image>(std::move(*snapshot->avatar_pixels));
+    return result;
+}
+inline void ApplyProfile(ProfileNavigation& nav,ProfileMutation data){
+    const bool changed=nav.active.id!=data.profile.id||nav.identity_revision!=data.revision;
+    nav.active=std::move(data.profile);nav.identity_revision=data.revision;
+    nav.native_identities=std::move(data.native);
+    if(changed){nav.avatar_image=std::move(data.image);nav.hub={};nav.recap={};}
 }
 inline void DrawProfileRoute(UiPainter& p,const ProfileNavigation& n,std::wstring_view lang,const PaintAsset& asset={}){
 
