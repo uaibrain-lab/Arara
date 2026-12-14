@@ -77,7 +77,7 @@ bool ValidName(const std::string& name, bool system_files = false, const std::st
     std::transform(lower.begin(), lower.end(), lower.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
     const bool allowed = system_files ? lower.ends_with(".zip") || lower.ends_with(".nca") || lower=="prod.keys" || lower=="title.keys"
                          : tag == "ps2bios" ? lower.ends_with(".bin") || lower.ends_with(".rom")
-                         : tag == "ps2card" ? lower.ends_with(".ps2") || lower.ends_with(".zip") || lower.ends_with(".mcd") || lower.ends_with(".mc") || lower.ends_with(".bin") || lower.ends_with(".mem")
+                         : tag == "ps2card" ? lower.ends_with(".ps2") || lower.ends_with(".zip") || lower.ends_with(".mcd") || lower.ends_with(".mc2") || lower.ends_with(".bin") || lower.ends_with(".mcr")
                          : SaveTag(tag) ? lower.ends_with(".zip") || lower.ends_with(".7z") || lower.ends_with(".rar")
                                         : lower.ends_with(".nsp") || lower.ends_with(".xci") || lower.ends_with(".nro") ||
                                           lower.ends_with(".nsz") || lower.ends_with(".xcz") || lower.ends_with(".nca") ||
