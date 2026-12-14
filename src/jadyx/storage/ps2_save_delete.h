@@ -177,7 +177,126 @@ private:
         root_chain=claim(0,(count+1)/2,false);root_data=directory(root_chain,count);
         walk(root_data,0,false,target);
     }
+    struct Tree {
+        std::array<Byte,512> entry{};
+        std::vector<Tree> children;
+        std::vector<Byte> data;
+    };
+    std::vector<U32> chain(U32 first,U32 count) const {
+        std::vector<U32> result;result.reserve(count);
+        for(U32 i=0;i<count;++i){
+            require(first<usable&&owners[first]);result.push_back(first);
+            const auto next=get(first);
+            if(i+1==count)require(next==End);
+            else{require(next!=End&&(next&Used));first=next&Free;}
+        }
+        return result;
+    }
+    Tree export_tree(const Byte* e) const {
+        Tree out;std::copy_n(e,512,out.entry.begin());
+        const auto len=read32(e+4),first=read32(e+16);
+        if(dir(e)){
+            const auto data=directory(chain(first,(len+1)/2),len);
+            for(std::size_t i=2;i<data.size()/512;++i)if(live(data.data()+i*512))out.children.push_back(export_tree(data.data()+i*512));
+        }else{
+            require(file(e));out.data.reserve(len);
+            for(auto c:chain(first,U32((std::uint64_t(len)+1023)/1024))){
+                auto bytes=read(offset+c);const auto take=std::min<std::size_t>(1024,len-out.data.size());
+                out.data.insert(out.data.end(),bytes.begin(),bytes.begin()+take);
+            }
+        }
+        return out;
+    }
+    static std::size_t measure(const Tree& node){
+        if(file(node.entry.data()))return (node.data.size()+1023)/1024;
+        std::size_t total=(node.children.size()+3)/2;
+        for(const auto& child:node.children)total+=measure(child);
+        return total;
+    }
+    void set(U32 n,U32 value){put32(fat[n/256].data()+4*(n%256),value);dirty[n/256]=true;}
+    std::vector<U32> allocate(std::size_t count){
+        std::vector<U32> result;result.reserve(count);
+        for(U32 i=1;i<usable&&result.size()<count;++i)if(!owners[i]&&get(i)==Free)result.push_back(i);
+        require(result.size()==count,"ps2_card_full");
+        for(std::size_t i=0;i<count;++i){owners[result[i]]=true;set(result[i],i+1<count?Used|result[i+1]:End);}
+        return result;
+    }
+    void write_data(const std::vector<U32>& list,std::span<const Byte> data){
+        for(std::size_t i=0;i<list.size();++i){
+            Cluster c{};const auto take=std::min<std::size_t>(1024,data.size()-i*1024);
+            std::copy_n(data.data()+i*1024,take,c.data());write(offset+list[i],c);
+        }
+    }
+    static std::array<Byte,512> dot(std::array<Byte,512> e,bool parent,U32 cluster,U32 index){
+        e[0]=parent?0x26:0x27;e[1]=parent?0xa4:0x84;put32(e.data()+4,0);
+        put32(e.data()+16,cluster);put32(e.data()+20,index);
+        std::fill_n(e.data()+64,32,Byte(0));e[64]='.';if(parent)e[65]='.';
+        return e;
+    }
+    std::array<Byte,512> store(const Tree& node,U32 parent,U32 position,U32 grandparent,U32 parent_position){
+        auto e=node.entry;put32(e.data()+20,0);
+        if(file(e.data())){
+            auto list=allocate((node.data.size()+1023)/1024);
+            put32(e.data()+4,U32(node.data.size()));put32(e.data()+16,list.empty()?End:list.front());
+            write_data(list,node.data);return e;
+        }
+        const auto count=U32(node.children.size()+2);auto list=allocate((count+1)/2);
+        put32(e.data()+4,count);put32(e.data()+16,list.front());
+        std::vector<Byte> data(std::size_t(count)*512);
+        const auto self=dot(e,false,parent,position),up=dot(e,true,grandparent,parent_position);
+        std::copy(self.begin(),self.end(),data.begin());std::copy(up.begin(),up.end(),data.begin()+512);
+        for(std::size_t i=0;i<node.children.size();++i){
+            auto child=store(node.children[i],list.front(),U32(i+2),parent,position);
+            std::copy(child.begin(),child.end(),data.begin()+(i+2)*512);
+        }
+        write_data(list,data);return e;
+    }
+    static std::string fold(std::string s){for(auto& c:s)if(c>='A'&&c<='Z')c+=32;return s;}
+    void import_tree(const Tree& tree){
+        const auto wanted=fold(name(tree.entry.data()));const auto count=root_data.size()/512;
+        std::size_t slot=count;
+        for(std::size_t i=2;i<count;++i){
+            const auto* e=root_data.data()+i*512;
+            if(live(e))require(fold(name(e))!=wanted,"ps2_save_exists");
+            else if(slot==count)slot=i;
+        }
+        const auto next=slot==count?count+1:count;
+        require(next<=4096,"ps2_card_full");
+        const auto needed=measure(tree)+(next+1)/2-root_chain.size();
+        std::size_t available=0;for(U32 i=1;i<usable;++i)if(!owners[i]&&get(i)==Free)++available;
+        require(needed<=available,"ps2_card_full");
+        if((next+1)/2>root_chain.size()){
+            auto extra=allocate(1);set(root_chain.back(),Used|extra.front());root_chain.push_back(extra.front());
+        }
+        auto e=store(tree,0,U32(slot),0,0);
+        root_data.resize(next*512);std::copy(e.begin(),e.end(),root_data.begin()+slot*512);
+        put32(root_data.data()+4,U32(next));write_data(root_chain,root_data);
+        for(std::size_t i=0;i<dirty.size();++i)if(dirty[i])write(fat_physical[i],fat[i]);
+    }
+    static bool same_tree(const Tree& a,const Tree& b){
+        auto x=a.entry,y=b.entry;
+        // Allocation addresses and compacted directory lengths differ.
+        std::fill_n(x.begin()+16,8,Byte(0));std::fill_n(y.begin()+16,8,Byte(0));
+        if(dir(x.data())){std::fill_n(x.begin()+4,4,Byte(0));std::fill_n(y.begin()+4,4,Byte(0));}
+        if(x!=y||a.data!=b.data||a.children.size()!=b.children.size())return false;
+        for(std::size_t i=0;i<a.children.size();++i)if(!same_tree(a.children[i],b.children[i]))return false;
+        return true;
+    }
 public:
+    // Transactional raw-to-raw copy, including 512/528 byte page conversion.
+    // The original source and destination buffers are untouched on failure.
+    static std::string CopySave(std::vector<Byte>& source,std::vector<Byte>& destination,std::string_view id){
+        try{
+            require(&source!=&destination&&safe(id),"ps2_save_format");
+            Ps2SaveDelete from(source,id);require(from.target_index>=2,"ps2_save_format");
+            auto tree=from.export_tree(from.root_data.data()+from.target_index*512);
+            auto staged=destination;Ps2SaveDelete to(staged,{});
+            to.import_tree(tree);
+            Ps2SaveDelete verify(staged,id);require(verify.target_index>=2);
+            require(same_tree(tree,verify.export_tree(verify.root_data.data()+verify.target_index*512)));
+            destination.swap(staged);return {};
+        }catch(const Failure& e){return e.reason;}
+    }
     struct Result {std::string error;std::vector<std::string> saves;std::size_t freed{};std::vector<Record> records;};
     static Result Inspect(std::vector<Byte>& image,bool icons=false){
         try{Ps2SaveDelete fs(image,{},icons);return {{},std::move(fs.names),0,std::move(fs.records)};}
