@@ -138,7 +138,19 @@ std::optional<std::string> LibrarySession::Run() {
                     auto result=std::move(global_ps2_save_result);
                     const auto tag=I18n::CurrentUiLanguage().tag;
                     const bool pt=tag.starts_with(L"pt"),es=tag.starts_with(L"es");
-                    if(ok){
+                    if(result->copy_attempt){
+                        if(ok&&result->copied){
+                            const auto it=std::find_if(e.managed_saves.begin(),e.managed_saves.end(),[&](const auto& x){return x.id==e.confirm_save;});
+                            e.row=it==e.managed_saves.end()?0:static_cast<std::size_t>(it-e.managed_saves.begin());
+                            e.pane=EngineSettingsPane::Ps2ManageSaves;e.confirm_save.clear();e.copy_cards.clear();
+                            configuration.notice=pt?L"Save copiado · backup criado":es?L"Partida copiada · copia creada":L"Save copied · backup created";
+                        }else if(result->error=="ps2_save_exists")configuration.notice=pt?L"Este save já existe no destino.":es?L"La partida ya existe en destino.":L"Save already exists on destination.";
+                        else if(result->error=="ps2_card_full")configuration.notice=pt?L"Memory card sem espaço.":es?L"Tarjeta sin espacio.":L"Memory card is full.";
+                        else if(result->error=="ps2_card_changed"){
+                            e.pane=EngineSettingsPane::Ps2ManageCards;e.row=0;e.confirm_save.clear();e.managed_saves.clear();e.card_revision.clear();
+                            configuration.notice=pt?L"O cartão mudou. Abra novamente.":es?L"La tarjeta cambió. Vuelve a abrirla.":L"Card changed. Reopen it.";
+                        }else configuration.notice=Tr(T::SystemSaveFailed);
+                    }else if(ok){
                         e.managed_saves=std::move(result->saves);e.card_revision=std::move(result->revision);
                         e.pane=EngineSettingsPane::Ps2ManageSaves;e.row=0;e.confirm_save.clear();
                         configuration.notice=result->deleted?(pt?L"Save excluído · backup criado":es?L"Partida eliminada · copia creada":L"Save deleted · backup created"):L"";
