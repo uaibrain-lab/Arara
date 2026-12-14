@@ -882,6 +882,7 @@ const saveWords=pt?{
 const saveFolderWords=pt?{pick:'Importar pasta de backup',review:'Importar para este jogo e manter uma cópia do save atual',multiple:'Há mais de um save deste jogo no backup. Selecione a pasta de apenas um perfil.',missing:'Não encontrei o jogo nesta pasta. Selecione a pasta identificada pelo ID do jogo.',files:'arquivos',ready:'Pasta encontrada',confirm:'Confirme a importação da pasta.',unsafe:'A pasta contém nomes ou caminhos inválidos.'}:es?{pick:'Importar carpeta de copia',review:'Importar a este juego y conservar una copia de la partida actual',multiple:'Hay varias partidas de este juego. Selecciona la carpeta de un solo perfil.',missing:'No se encontró este juego. Selecciona la carpeta con su ID.',files:'archivos',ready:'Carpeta encontrada',confirm:'Confirma la importación.',unsafe:'La carpeta contiene rutas o nombres no válidos.'}:{pick:'Import backup folder',review:'Import into this game and keep a copy of its current save',multiple:'Multiple saves for this game were found. Choose a single profile folder.',missing:'This game was not found. Choose the folder named with its game ID.',files:'files',ready:'Folder found',confirm:'Confirm the folder import.',unsafe:'The folder contains invalid paths or names.'};
 $('save-folder-label').textContent=saveFolderWords.pick;
 $('save-folder-confirm-label').textContent=saveFolderWords.review;
+saveWords.folder_device=pt?'Este save pertence ao dispositivo, não a um jogador. Selecione o backup do perfil antigo.':es?'Esta partida pertenece al dispositivo, no a un jugador. Selecciona la copia del perfil anterior.':'This is a device save, not a player save. Choose the old profile backup.';
 Object.assign(saveWords,{folder_multiple:saveFolderWords.multiple,folder_missing:saveFolderWords.missing,folder_confirm:saveFolderWords.confirm,folder_unsafe:saveFolderWords.unsafe});
 let saveFolderPlan=null;
 function resetSaveFolder(){
@@ -906,7 +907,11 @@ function planSaveFolder(files,id){
  if(!groups.size)throw Error('folder_missing');
  const [root,entries]=groups.entries().next().value;
  // New account/device layout has an explicit 0 wrapper; legacy saves do not.
- const modern=root.split('/').slice(0,-1).some(p=>['account','device'].includes(p.toLowerCase()));
+ const ancestors=root.split('/').slice(0,-1).map(p=>p.toLowerCase());
+ // This endpoint restores account saves only. Explicitly identified device saves
+ // must not be copied into the active account's directory.
+ if(ancestors.includes('device')||ancestors.includes('00000000000000000000000000000000'))throw Error('folder_device');
+ const modern=ancestors.includes('account');
  const seen=new Set();let total=0;
  for(const e of entries){
   if(modern){if(!e.path.startsWith('0/'))throw Error('folder_unsafe');e.path=e.path.slice(2);}
@@ -1406,17 +1411,17 @@ $('save-send').addEventListener('click',async()=>{
  if(libraryBusy()||!gameId)return;let file=$('save-file').files[0];const plan=saveFolderPlan;clearSaveError();$('library-note').textContent='';$('message').textContent='';
  if(!file&&!plan){saveError(Error('choose'));return;}
  if(plan&&(plan.title!==gameId.toUpperCase()||!$('save-folder-confirm').checked)){saveError(Error('folder_confirm'));return;}
- contentRunning=true;stopped=false;rates=[];const target=contentTarget();render();
+ contentRunning=true;stopped=false;rates=[];const target=contentTarget();let attempted=false;render();
  try{
   if(plan)file=await packSaveFolder(plan);
   const problem=await checkSave(file);if(problem)throw Error(problem);
-  await sendFile(file,file.name,target);$('library-note').textContent=saveWords.loaded;$('save-file').value='';$('save-picked').textContent='';resetSaveFolder();
+  attempted=true;await sendFile(file,file.name,target);$('library-note').textContent=saveWords.loaded;$('save-file').value='';$('save-picked').textContent='';resetSaveFolder();
  }
  catch(error){
   saveError(error);
   // A save the console refused is not resumed: it is dropped so the next file can go.
   const s=state.content||{};
-  if(s.id&&s.error&&s.phase==='paused'&&s.tag===target.tag)try{await api(target.base+'/'+s.id,{method:'DELETE'});}catch{}
+  if(attempted&&s.id&&s.error&&s.phase==='paused'&&s.tag===target.tag)try{await api(target.base+'/'+s.id,{method:'DELETE'});}catch{}
  }finally{contentRunning=false;currentXHR=null;try{await refresh();}catch{}render();}
 });
 $('game-remove').addEventListener('click',()=>remove(gameId,'game'));
