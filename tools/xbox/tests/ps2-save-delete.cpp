@@ -63,7 +63,33 @@ static std::vector<Byte> make(unsigned stride){
     for(unsigned i=9;i<=50;++i)ecc(b,stride,i);
     return b;
 }
+static void test_icon(){
+    constexpr unsigned vertices=3,stride=24;
+    std::vector<Byte> icon(20+vertices*stride+20+32768);
+    put(icon,0,0x10000);put(icon,4,1);put(icon,8,7);put(icon,16,vertices);
+    const std::array<std::array<int,2>,3> corners{{{-4096,-4096},{4096,-4096},{0,4096}}};
+    for(unsigned i=0;i<vertices;++i){
+        const auto p=20+i*stride;
+        put(icon,p,U32(corners[i][0]),2);put(icon,p+2,U32(corners[i][1]),2);
+        put(icon,p+12,4096,2);
+    }
+    const auto texture=20+vertices*stride+20;
+    for(std::size_t i=texture;i<icon.size();i+=2)put(icon,i,31,2);
+    auto pixels=Jadyx::RenderPs2SaveIcon(icon);
+    assert(pixels.size()==Jadyx::Ps2SaveIconSide*Jadyx::Ps2SaveIconSide);
+    assert(std::any_of(pixels.begin(),pixels.end(),[](auto c){return (c&0xff000000u)!=0&&(c&0xff0000u)>0;}));
+    auto rle=icon;rle.resize(texture+8);put(rle,8,15);
+    put(rle,texture,4);put(rle,texture+4,16384,2);put(rle,texture+6,31,2);
+    assert(Jadyx::RenderPs2SaveIcon(rle)==pixels);
+    auto literal=rle;literal.resize(texture+14);put(literal,texture,10);
+    put(literal,texture+4,0xfffe,2);put(literal,texture+6,31,2);put(literal,texture+8,31,2);
+    put(literal,texture+10,16382,2);put(literal,texture+12,31,2);
+    assert(Jadyx::RenderPs2SaveIcon(literal)==pixels);
+    rle.pop_back();assert(Jadyx::RenderPs2SaveIcon(rle).empty());
+    icon.resize(texture+3);assert(Jadyx::RenderPs2SaveIcon(icon).empty());
+}
 int main(){
+    test_icon();
     for(unsigned stride:{512u,528u}){
         auto b=make(stride),original=b;
         auto before=Jadyx::Ps2SaveDelete::Inspect(b);
