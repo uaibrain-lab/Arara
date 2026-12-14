@@ -41,6 +41,31 @@ int main() {
         assert(ParsePs2Graphics(SerializePs2Graphics(effective)).values[resolution]==scale);
     }
     assert(ParsePs2Graphics("[Graphics]\nResolution=9\n").values[resolution]==-1);
+    // Acknowledged values are converted from native to profile enums.
+    std::map<std::string,int> live;
+    assert(CollectPs2QuickGraphics(live,17*256+3));
+    assert(CollectPs2QuickGraphics(live,18*256+5));
+    assert(CollectPs2QuickGraphics(live,23*256+16));
+    assert(!CollectPs2QuickGraphics(live,23*256+3));
+    assert(!CollectPs2QuickGraphics(live,17*256+9));
+    assert(!CollectPs2QuickGraphics(live,-1));
+    assert(live.at("Resolution")==3 && live.at("Aspect")==5 && live.at("Anisotropy")==4);
+    const std::string original="# keep\r\n[Graphics]\r\nResolution=1\r\nFutureKey=preserved\r\n[Audio]\r\nVolume=35\r\n";
+    const auto patched=PatchPs2QuickGraphics(original,live);
+    assert(patched.find("# keep\r\n")!=std::string::npos);
+    assert(patched.find("FutureKey=preserved\r\n")!=std::string::npos);
+    assert(patched.find("[Audio]\r\nVolume=35\r\n")!=std::string::npos);
+    assert(patched.find("[Graphics]",patched.find("[Graphics]")+1)==std::string::npos);
+    auto restored=ParsePs2Graphics(patched);
+    assert(restored.values[resolution]==3);
+    for(std::size_t k=0;k<Ps2Rows.size();++k) {
+        if(std::string_view(Ps2Rows[k].key)=="Aspect") assert(restored.values[k]==5);
+        if(std::string_view(Ps2Rows[k].key)=="Anisotropy") assert(restored.values[k]==4);
+    }
+    assert(PatchPs2QuickGraphics("",live).starts_with("[Graphics]\n"));
+    assert(CollectPs2QuickGraphics(live,18*256+0) && live.at("Aspect")==3);
+    assert(CollectPs2QuickGraphics(live,18*256+3) && live.at("Aspect")==2);
+    assert(CollectPs2QuickGraphics(live,18*256+4) && live.at("Aspect")==4);
     Ps2GraphicsSettings overrides;
     auto merged=MergePs2Settings(settings,overrides);
     assert(merged.values==settings.values);
