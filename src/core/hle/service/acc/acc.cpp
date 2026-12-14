@@ -481,6 +481,7 @@ protected:
         ProfileBase profile_base{};
         UserData data{};
         if (profile_manager.GetProfileBaseAndData(user_id, profile_base, data)) {
+            if(const auto* local=system.GetProfileManager().GetPresentation(user_id))profile_base.username=local->username;
             ctx.WriteBuffer(data);
             IPC::ResponseBuilder rb{ctx, 16};
             rb.Push(ResultSuccess);
@@ -497,6 +498,7 @@ protected:
         LOG_DEBUG(Service_ACC, "called user_id=0x{}", user_id.RawString());
         ProfileBase profile_base{};
         if (profile_manager.GetProfileBase(user_id, profile_base)) {
+            if(const auto* local=system.GetProfileManager().GetPresentation(user_id))profile_base.username=local->username;
             IPC::ResponseBuilder rb{ctx, 16};
             rb.Push(ResultSuccess);
             rb.PushRaw(profile_base);
@@ -512,6 +514,11 @@ protected:
 
         IPC::ResponseBuilder rb{ctx, 3};
         rb.Push(ResultSuccess);
+        if(const auto* local=system.GetProfileManager().GetPresentation(user_id);local&&!local->jpeg.empty()){
+            ctx.WriteBuffer(local->jpeg);
+            rb.Push(static_cast<u32>(local->jpeg.size()));
+            return;
+        }
 
         const Common::FS::IOFile image(GetImagePath(user_id), Common::FS::FileAccessMode::Read,
                                        Common::FS::FileType::BinaryFile);
@@ -539,6 +546,10 @@ protected:
         LOG_DEBUG(Service_ACC, "called");
         IPC::ResponseBuilder rb{ctx, 3};
         rb.Push(ResultSuccess);
+        if(const auto* local=system.GetProfileManager().GetPresentation(user_id);local&&!local->jpeg.empty()){
+            rb.Push(static_cast<u32>(local->jpeg.size()));
+            return;
+        }
 
         const Common::FS::IOFile image(GetImagePath(user_id), Common::FS::FileAccessMode::Read,
                                        Common::FS::FileType::BinaryFile);
