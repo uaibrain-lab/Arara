@@ -1,0 +1,86 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include "jadyx/storage/ps2_save_delete.h"
+#include <cassert>
+#include <iostream>
+
+using Byte=std::uint8_t;
+using U32=std::uint32_t;
+static void put(std::vector<Byte>& b,std::size_t at,U32 value,unsigned width=4){
+    for(unsigned i=0;i<width;++i)b.at(at+i)=Byte(value>>(i*8));
+}
+static U32 get(const std::vector<Byte>& b,std::size_t at){
+    U32 result=0;for(unsigned i=0;i<4;++i)result|=U32(b.at(at+i))<<(i*8);return result;
+}
+static std::size_t at(unsigned stride,U32 cluster,U32 byte=0){
+    return std::size_t(cluster)*stride*2+(byte/512)*stride+byte%512;
+}
+static void entry(std::vector<Byte>& b,std::size_t pos,std::string_view name,U32 mode,U32 length,U32 first){
+    put(b,pos,mode,2);put(b,pos+4,length);put(b,pos+16,first);
+    std::copy(name.begin(),name.end(),b.begin()+pos+64);
+}
+static void ecc(std::vector<Byte>& b,unsigned stride,U32 cluster){
+    if(stride==512)return;
+    const auto parity=[](unsigned x){unsigned p=0;while(x){p^=1;x&=x-1;}return p;};
+    for(unsigned page=0;page<2;++page){
+        const auto pos=at(stride,cluster,page*512);
+        for(unsigned chunk=0;chunk<4;++chunk){
+            unsigned c=119,l=127,r=127;
+            for(unsigned i=0;i<128;++i){
+                const unsigned n=b[pos+chunk*128+i];
+                const unsigned masks[]={85,51,15,0,170,204,240};
+                for(unsigned j=0;j<7;++j)c^=parity(n&masks[j])<<j;
+                if(parity(n)){l^=~i;r^=i;}
+            }
+            b[pos+512+chunk*3]=Byte(c);b[pos+513+chunk*3]=Byte(l&127);b[pos+514+chunk*3]=Byte(r);
+        }
+    }
+}
+static std::vector<Byte> make(unsigned stride){
+    std::vector<Byte> b(8192u*stride*2);
+    const std::string magic="Sony PS2 Memory Card Format ";
+    std::copy(magic.begin(),magic.end(),b.begin());
+    put(b,40,512,2);put(b,42,2,2);put(b,44,16,2);put(b,48,8192);
+    put(b,52,41);put(b,56,8135);put(b,64,1023);put(b,68,1022);put(b,80,8);
+    for(unsigned i=0;i<32;++i)put(b,208+i*4,0xffffffff);
+    for(unsigned i=0;i<32;++i){
+        put(b,at(stride,8,i*4),9+i);
+        for(unsigned j=0;j<256;++j)put(b,at(stride,9+i,j*4),0x7fffffff);
+    }
+    // Root spans two clusters, A contains a nested directory, AB must survive.
+    const U32 chains[]={0x80000001,0xffffffff,0x80000003,0xffffffff,0x80000005,
+        0xffffffff,0xffffffff,0x80000008,0xffffffff,0xffffffff};
+    for(unsigned i=0;i<10;++i)put(b,at(stride,9,i*4),chains[i]);
+    auto e=[&](U32 c,U32 p,std::string_view name,U32 mode,U32 len,U32 first){
+        entry(b,at(stride,41+c,p*512),name,mode,len,first);
+    };
+    e(0,0,".",0x8427,4,0);e(0,1,"..",0x8427,0,0);
+    e(1,0,"A",0x8427,3,2);e(1,1,"AB",0x8427,3,7);
+    e(2,0,".",0x8427,0,0);e(2,1,"..",0x8427,0,0);e(3,0,"SUB",0x8427,3,4);
+    e(4,0,".",0x8427,0,2);e(4,1,"..",0x8427,0,0);e(5,0,"DATA",0x8497,1,6);
+    e(7,0,".",0x8427,0,0);e(7,1,"..",0x8427,0,0);e(8,0,"DATA",0x8497,1,9);
+    b[at(stride,47)]=42;b[at(stride,50)]=99;
+    ecc(b,stride,0);ecc(b,stride,8);
+    for(unsigned i=9;i<=50;++i)ecc(b,stride,i);
+    return b;
+}
+int main(){
+    for(unsigned stride:{512u,528u}){
+        auto b=make(stride),original=b;
+        auto before=Jadyx::Ps2SaveDelete::Inspect(b);
+        assert(before.error.empty()&&before.saves==std::vector<std::string>({"A","AB"}));
+        auto invalid=Jadyx::Ps2SaveDelete::Apply(b,"missing");
+        assert(!invalid.error.empty()&&b==original);
+        auto result=Jadyx::Ps2SaveDelete::Apply(b,"A");
+        assert(result.error.empty()&&result.freed==5*1024&&result.saves==std::vector<std::string>({"AB"}));
+        assert(Jadyx::Ps2SaveDelete::Inspect(b).saves==result.saves);
+        for(unsigned i=2;i<=6;++i)assert(get(b,at(stride,9,i*4))==0x7fffffff);
+        assert(std::equal(b.begin()+at(stride,48),b.end(),original.begin()+at(stride,48)));
+        auto last=Jadyx::Ps2SaveDelete::Apply(b,"AB");
+        assert(last.error.empty()&&last.freed==3*1024&&Jadyx::Ps2SaveDelete::Inspect(b).saves.empty());
+        auto alias=original;put(alias,at(stride,49)+16,6);ecc(alias,stride,49);
+        auto copy=alias;assert(!Jadyx::Ps2SaveDelete::Apply(alias,"A").error.empty()&&alias==copy);
+        if(stride==528){auto corrupt=original;corrupt[at(stride,42)+512]^=1;auto saved=corrupt;
+            assert(Jadyx::Ps2SaveDelete::Apply(corrupt,"A").error=="ps2_card_ecc"&&corrupt==saved);}
+    }
+    std::cout<<"PS2_NATIVE_SAVE_DELETE_OK\n";
+}
