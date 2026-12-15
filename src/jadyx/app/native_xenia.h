@@ -17,6 +17,7 @@
 #include <winrt/Windows.Graphics.Display.h>
 #include "jadyx/app/boot_session.h"
 #include "jadyx/app/boot_diag.h"
+#include "jadyx/app/xenia_achievement_runtime.h"
 #include "jadyx/input/native_exit_chord.h"
 #include "jadyx/library/game_library.h"
 #include "jadyx/library/play_history.h"
@@ -90,6 +91,10 @@ inline int RunNativeXenia(const winrt::Windows::UI::Core::CoreWindow& window,
     using Create = void* (*)(IUnknown*, uint32_t, uint32_t, const wchar_t*);
     using Boot = int (*)(void*, const wchar_t*);
     using SetFrameLimit = int (*)(void*, uint32_t);
+    using SetAchievementAdmission = int (*)(void*, XeniaAchievementWorker::Admission, void*);
+    using SetAchievementSink = int (*)(void*, XeniaAchievementWorker::Sink, void*);
+    const auto set_admission = reinterpret_cast<SetAchievementAdmission>(GetProcAddress(module, "uaibrain_xenia_core_set_achievement_admission_v2"));
+    const auto set_sink = reinterpret_cast<SetAchievementSink>(GetProcAddress(module, "uaibrain_xenia_core_set_achievement_sink_v1"));
     using Tick = int (*)(void*, uint32_t, uint32_t, int);
     using Release = int (*)(void*);
     const auto version = reinterpret_cast<Version>(GetProcAddress(module, "uaibrain_xenia_core_abi_v1"));
@@ -110,6 +115,7 @@ inline int RunNativeXenia(const winrt::Windows::UI::Core::CoreWindow& window,
     void* handle = nullptr;
     int result = 2;
     std::optional<PlaySession> history;
+    std::shared_ptr<XeniaAchievementWorker> achievements;
     try {
         const std::filesystem::path local{
             winrt::Windows::Storage::ApplicationData::Current().LocalFolder().Path().c_str()};
@@ -150,6 +156,18 @@ inline int RunNativeXenia(const winrt::Windows::UI::Core::CoreWindow& window,
         int boot_result = 0;
         if (!handle) WriteDiag("Xenia: engine creation failed");
         if (handle && configured && !closed) {
+            // Both exports are required. Older engines keep ordinary gameplay.
+            if (set_admission && set_sink) {
+                try {
+                    achievements = AcquireXeniaAchievementWorker();
+                    if (achievements &&
+                        (set_sink(handle, &XeniaAchievementWorker::Receive, achievements.get()) != 1 ||
+                         set_admission(handle, &XeniaAchievementWorker::Admit, achievements.get()) != 1)) {
+                        // Keep the lease alive until release even after partial registration.
+                        WriteDiag("Xenia: achievement registration rejected");
+                    }
+                } catch (...) { WriteDiag("Xenia: achievement provider unavailable"); }
+            }
             boot_result = boot(handle, native_game.c_str());
             if (boot_result != 1) WriteDiag("Xenia: boot rejected, code " + std::to_string(boot_result));
         }
@@ -187,6 +205,7 @@ inline int RunNativeXenia(const winrt::Windows::UI::Core::CoreWindow& window,
                 if (state == 2) { result = saw_running ? RETURN_TO_LIBRARY : 2; break; }
                 if (state == 1 && !saw_running) {
                     saw_running = true;
+                    if (achievements) achievements->Running();
                     WriteDiag("Xenia: guest running (not first-frame proof)");
                     try { history.emplace(path, 0); } catch (...) {}
                 }
@@ -223,10 +242,15 @@ inline int RunNativeXenia(const winrt::Windows::UI::Core::CoreWindow& window,
         try { released = release(handle) == 1; }
         catch (...) { WriteDiag("Xenia: release raised an exception"); }
         if (!released) {
+            if (achievements) {
+                achievements->Fault();
+                xenia_faulted_achievement_worker = achievements;
+            }
             WriteDiag("Xenia: release failed; refusing to restore host presenter");
             return NativeXeniaReleaseFailed;
         }
     }
+    if (achievements) achievements->Released();
     return closed ? 0 : result;
 }
 } // namespace Jadyx

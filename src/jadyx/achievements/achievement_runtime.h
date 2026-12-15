@@ -3,6 +3,8 @@
 #include "jadyx/achievements/profile_portal.h"
 #include "arara/achievements/session.hpp"
 #include "arara/achievements/ps2_worker.hpp"
+#include "arara/achievements/xenia.hpp"
+#include "jadyx/app/xenia_achievement_runtime.h"
 #include "jadyx/app/ps2_achievement_runtime.h"
 #include <chrono>
 #include <map>
@@ -36,6 +38,8 @@ struct Runtime {
     arara::achievements::Store store;
     arara::achievements::SessionService sessions;
     // Shared Store and SessionService remain the sole universal owners.
+    std::mutex xenia_mutex;
+    std::shared_ptr<Jadyx::XeniaAchievementWorker> xenia_worker;
     std::mutex ps2_mutex;
     std::map<std::string,TrustedPs2Rules,std::less<>> ps2_rules;
     std::shared_ptr<arara::achievements::Ps2SessionWorker> ps2_worker;
@@ -75,7 +79,54 @@ struct Runtime {
         ps2_worker=std::move(worker);
         return lease;
     }
+    std::shared_ptr<Jadyx::XeniaAchievementWorker> PrepareXenia(){
+        using namespace arara::achievements;
+        std::lock_guard lock(xenia_mutex);
+        if(xenia_worker&&!xenia_worker->Finished())return {};
+        if(xenia_worker)xenia_worker->Join();
+        struct State {std::unique_ptr<XeniaAdapter> adapter;};
+        auto state=std::make_shared<State>();
+        Jadyx::XeniaAchievementWorker::Operations ops;
+        ops.context=state;
+        ops.begin=[this,state](std::uint64_t xuid,std::uint32_t title){
+            const auto identity=store.active_identity();
+            if(!identity)return false;
+            // Reject unknown accounts before any catalogue writes. The core
+            // repeats ownership/active-profile validation in its transaction.
+            std::string account(16,'0');
+            const char* digits="0123456789abcdef";
+            auto value=xuid;
+            for(int i=15;i>=0;--i){account[i]=digits[value&15];value>>=4;}
+            bool bound=false;
+            for(const auto& n:identity->native)
+                if(n.platform=="xbox360"&&n.account==account){bound=true;break;}
+            if(!bound)return false;
+            const auto game=XeniaAdapter::game_id(title);
+            auto label=game;
+            for(const auto& known:store.games(identity->profile.id))
+                if(known.game_id==game){label=known.title;break;}
+            auto adapter=std::make_unique<XeniaAdapter>(store,sessions,identity->profile.id,title,xuid);
+            const auto now=std::chrono::duration_cast<std::chrono::seconds>(
+                std::chrono::system_clock::now().time_since_epoch()).count();
+            adapter->begin(NewProfileId(),label,now);
+            state->adapter=std::move(adapter);
+            return true;
+        };
+        ops.sink=[](void* ctx,std::uint32_t kind,std::uint64_t xuid,std::uint32_t title,
+            std::uint32_t id,std::uint32_t points,std::uint32_t secret,
+            const char* game,const char* label,const char* description,const std::uint8_t* icon,
+            std::uint32_t size){
+            auto& s=*static_cast<State*>(ctx);
+            return XeniaAdapter::receive(s.adapter.get(),kind,xuid,title,id,points,secret,
+                                         game,label,description,icon,size);
+        };
+        ops.checkpoint=[state]{state->adapter->checkpoint();};
+        ops.finish=[state]{state->adapter->finish();};
+        xenia_worker=std::make_shared<Jadyx::XeniaAchievementWorker>(std::move(ops));
+        return xenia_worker;
+    }
     ~Runtime(){
+        if(xenia_worker){xenia_worker->Fault();xenia_worker->Join();}
         // Even a faulted native lease can outlive the library. Join its I/O
         // worker before destroying the universal session service and Store.
         if(ps2_worker){ps2_worker->post(arara::achievements::Ps2Phase::released);ps2_worker->join();}
@@ -99,6 +150,9 @@ inline Runtime& GetRuntime(){
     static std::once_flag register_ps2;
     std::call_once(register_ps2,[]{Jadyx::RegisterPs2AchievementProvider(
         [](std::string_view logical_path){return runtime.PreparePs2(logical_path);});});
+    static std::once_flag register_xenia;
+    std::call_once(register_xenia,[]{Jadyx::RegisterXeniaAchievementProvider(
+        []{return runtime.PrepareXenia();});});
     return runtime;
 }
 }
