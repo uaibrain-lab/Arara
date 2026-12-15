@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 #include <chrono>
+#include "xenia_observed_clock.h"
 #include <atomic>
 #include <condition_variable>
 #include <cstdint>
@@ -22,6 +23,7 @@ public:
         std::function<bool(std::uint64_t,std::uint32_t)> begin;
         std::function<bool()> begin_time;
         std::function<void()> checkpoint,finish;
+        std::function<void(std::chrono::milliseconds)> observe;
         Sink sink=nullptr;
         std::shared_ptr<void> context;
     };
@@ -45,7 +47,13 @@ public:
                                   game,label,description,icon,size);
         }catch(...){return 0;}
     }
-    void Running(){std::lock_guard lock(mutex_);running_=true;cv_.notify_one();}
+    void Observe(bool guest_running,bool count_time) {
+        std::lock_guard lock(mutex_);
+        if(stopping_)return;
+        clock_.Observe(XeniaObservedClock::Clock::now(),guest_running&&count_time);
+        if(guest_running&&!running_){running_=true;cv_.notify_one();}
+    }
+    void Running(){Observe(true,true);}
     void Released(){Stop(true);}
     void Fault(){Stop(false);}
     bool Finished() const noexcept{return finished_.load();}
@@ -68,7 +76,7 @@ private:
                     // starts only after the host observes a running guest.
                     if(!ops_.begin_time){finished_.store(true);return;}
                     cv_.wait(lock,[&]{return stopping_||running_;});
-                    if(stopping_){finished_.store(true);return;}
+                    if(stopping_&&(!running_||!released_)){finished_.store(true);return;}
                     lock.unlock();
                     bool tracking=false;
                     try{tracking=ops_.begin_time();}catch(...){}
@@ -79,17 +87,19 @@ private:
                     cv_.wait(lock,[&]{return stopping_||running_;});
                     if(stopping_)break;
                     if(cv_.wait_for(lock,std::chrono::seconds(1),[&]{return stopping_;}))break;
+                    const auto elapsed=clock_.Elapsed();
                     lock.unlock();
-                    try{if(ops_.checkpoint)ops_.checkpoint();}catch(...){}
+                    try{if(ops_.observe)ops_.observe(elapsed);if(ops_.checkpoint)ops_.checkpoint();}catch(...){}
                     lock.lock();
                 }
                 const bool release=released_;
+                const auto elapsed=clock_.Elapsed();
                 lock.unlock();
                 // Only a proven release permits ending a native session.
                 if(release){
                     admitted_.store(false);
                     for(int attempt=0;attempt<3;++attempt){
-                        try{if(ops_.finish)ops_.finish();finished_.store(true);break;}
+                        try{if(ops_.observe)ops_.observe(elapsed);if(ops_.finish)ops_.finish();finished_.store(true);break;}
                         catch(...){}
                     }
                 }
@@ -105,6 +115,7 @@ private:
         cv_.notify_one();
     }
     Operations ops_;
+    XeniaObservedClock clock_;
     std::mutex mutex_;std::condition_variable cv_;std::thread thread_;
     bool started_=false,running_=false,stopping_=false,released_=false;
     std::atomic<bool> admitted_{false},finished_{false};

@@ -194,6 +194,7 @@ inline int RunNativeXenia(const winrt::Windows::UI::Core::CoreWindow& window,
                 // The engine may pump CoreWindow events inside tick. Do not poll
                 // input or record play time after a close delivered by that pump.
                 if (closed) { result = 0; break; }
+                if (achievements) achievements->Observe(state == 1, focused && !input_focus_lost);
                 if (history) {
                     try { history->Tick(state == 1 && focused); }
                     catch (...) { history.reset(); }
@@ -205,7 +206,6 @@ inline int RunNativeXenia(const winrt::Windows::UI::Core::CoreWindow& window,
                 if (state == 2) { result = saw_running ? RETURN_TO_LIBRARY : 2; break; }
                 if (state == 1 && !saw_running) {
                     saw_running = true;
-                    if (achievements) achievements->Running();
                     WriteDiag("Xenia: guest running (not first-frame proof)");
                     try { history.emplace(path, 0); } catch (...) {}
                 }

@@ -123,7 +123,7 @@ struct Runtime {
             auto adapter=std::make_unique<XeniaAdapter>(store,sessions,identity->profile.id,title,xuid);
             const auto now=std::chrono::duration_cast<std::chrono::seconds>(
                 std::chrono::system_clock::now().time_since_epoch()).count();
-            adapter->begin(NewProfileId(),label,now);
+            adapter->begin(NewProfileId(),label,now,true);
             state->adapter=std::move(adapter);
             return true;
         };
@@ -143,8 +143,13 @@ struct Runtime {
             store.upsert_game({state->game,"xbox360",state->label,""});
             const auto now=std::chrono::duration_cast<std::chrono::seconds>(
                 std::chrono::system_clock::now().time_since_epoch()).count();
-            state->time_token=sessions.start(NewProfileId(),state->profile,state->game,"",now);
+            state->time_token=sessions.start(NewProfileId(),state->profile,state->game,"",now,std::nullopt,true);
             return true;
+        };
+        ops.observe=[this,state](std::chrono::milliseconds elapsed){
+            if(state->adapter)state->adapter->observe_elapsed(elapsed);
+            else if(state->time_token&&!sessions.observe_elapsed(state->time_token,elapsed))
+                throw std::runtime_error("Xenia observed time rejected");
         };
         ops.checkpoint=[this,state]{
             if(state->adapter)state->adapter->checkpoint();
