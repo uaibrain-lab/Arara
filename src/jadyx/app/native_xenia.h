@@ -16,6 +16,7 @@
 #include <winrt/Windows.Gaming.Input.h>
 #include <winrt/Windows.Graphics.Display.h>
 #include "jadyx/app/boot_session.h"
+#include "jadyx/app/xenia_pause_policy.h"
 #include "jadyx/app/boot_diag.h"
 #include "jadyx/game/game_menu.h"
 #include "jadyx/game/game_menu_surface.h"
@@ -334,22 +335,15 @@ inline int RunNativeXenia(const winrt::Windows::UI::Core::CoreWindow& window,
                             neutral = false;
                     }
                 }
-                const bool want_pause = !focused || menu.has_value() || (resume_gate && !neutral);
-                if (state == 1 && guest_paused != want_pause) {
-                    if (set_paused(handle, want_pause ? 1 : 0) != 1) {
-                        WriteDiag("Xenia: guest pause/resume failed");
-                        break;
-                    }
-                    guest_paused = want_pause;
-                    // A paused guest releases the gate only after the ABI accepts resume.
-                    if (!want_pause) resume_gate = false;
-                    if (closed) { result = 0; break; }
-                } else if (state == 1 && !guest_paused && resume_gate &&
-                           focused && !menu && neutral) {
-                    // Focus may have been lost and regained in one event pump.
-                    // No pause was accepted, so do not send a spurious resume.
-                    // Require the explicit neutral sample from this iteration.
-                    resume_gate = false;
+                const auto pause_result = ApplyXeniaPause(state == 1, focused,
+                    menu.has_value(), neutral, guest_paused, resume_gate,
+                    [&](bool pause) { return set_paused(handle, pause ? 1 : 0); });
+                if (pause_result == XeniaPauseResult::Rejected) {
+                    WriteDiag("Xenia: guest pause/resume failed");
+                    break;
+                }
+                if (pause_result == XeniaPauseResult::Accepted && closed) {
+                    result = 0; break;
                 }
                 if (focused && state == 1) {
                     const auto pads = Gamepad::Gamepads();
