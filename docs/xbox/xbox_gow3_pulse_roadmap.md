@@ -1,28 +1,92 @@
 # Arara — God of War III: native lifecycle, Pulse and save states
 
-Updated 2026-12-13. Xbox Series S Developer Mode, UWP, one APPX and library.
+Updated 2026-12-15. Xbox Series S Developer Mode, UWP, one APPX and library.
 **Current priority: G0. Pulse and manual save states are planned, not implemented.**
-A gate is complete only when its acceptance evidence exists. Code written, synthetic
+A gate is complete only when its acceptance evidence exists. Code written, module
 tests, DLL linking and hardware gameplay are separate evidence levels.
 
-## Verified baseline
+## Current state (2026-12-15) — read this first
 
-- Motor: uaibrain-lab/gow3_xboxteste @ a0fb26a6585ecba0d716ccee05eb026c4bd635b4.
-- Host: uaibrain-lab/jadyxtest @ 8ab5fb1459f92f5829e730fc65f3e234a838534b
-  (base of this roadmap update; build script pins the motor above).
-- Native entry/ABI, host routing, confirmation menu, terminal drain/release/rearm,
-  callback wrappers, lock ownership, AV worker/orphan handling, save mutation leases,
-  low-stack checks and dynamic executable inventory exist as unvalidated candidate code.
-- NX synthetic Windows tests passed at 1e48616ff4dead466edb68e3c45de7f164056ee9:
-  https://github.com/uaibrain-lab/gow3_xboxteste/actions/runs/49166430609
-- Historical full renderer DLL compile/link with experimental NX enabled passed at
-  cf00c00aaba67ac285dd879c477161f8164f23b5:
-  https://github.com/uaibrain-lab/gow3_xboxteste/actions/runs/49166903371
-  This is NOT a build of the latest motor or launcher, an APPX, a gameplay test,
-  an import-compatibility certification, or proof of successful second boot.
-- Normal NX build flag remains OFF. Current dynamic VM changes, stack policy,
-  worker ownership and host stop coordinator are not compiled or tested.
-- No Series S validation of this embedded integration has been performed.
+This section supersedes everything below it about NX stop, sticky save failures
+and mutation leases of open files. The dated round notes are history.
+
+### Terminal stop (G0.1)
+
+The NX design (revoking execute permission, recovering from the faults) is
+**removed**, with its build flag. `src/runtime_stop.c` now does this:
+
+1. Seal save admission, publish the stop flag, cancel semaphore waits.
+2. Pause each registered guest thread for microseconds and read its RIP. In
+   guest code, no host frame exists above its innermost armed boundary, so it is
+   resumed in that boundary and returns to its own owner. In host code it is left
+   alone and caught on its next return to the guest.
+3. Repeat until no thread is inside a guest entry or callback. The host calls
+   `gow3_uwp_request_guest_stop` until it returns 1.
+
+This covers loops that never call an import. It uses SuspendThread,
+GetThreadContext, SetThreadContext and ResumeThread (the managed-runtime hijack
+pattern). It does not terminate threads, unwind host frames or abandon locks. The
+older rule "no arbitrary suspension of OS threads" still holds for host code:
+nothing is redirected there, and the coordinator takes no lock while a thread is
+paused. Canceled lock and semaphore imports leave directly.
+
+While stopping, guest errors caused by canceled waits no longer change the exit
+status. An access violation in original guest code ends the session with a
+negative status instead of crashing Arara. Faults in host code and stack overflow
+are still not contained.
+
+### Saves and exit (G0.2)
+
+- A writable file outside a save (log, cache) no longer blocks the exit.
+- A failed write, flush or publication affects only its own save: the game gets an
+  error, the stage is discarded, the last committed generation stays, the next save
+  works. Before, one failure disabled every later save and the library return.
+- A crash during a save no longer refuses the exit forever.
+- If the game never closes a save, the pending-exit notice offers "Y  Sair mesmo
+  assim" after 10 s. Only the uncommitted stage is lost.
+- Superseded generations are pruned under the writer lock: the current one, its
+  parent and at most one more remain.
+- Renames across mounts (EXDEV) and trailing dot/space aliases are rejected.
+
+### Second boot (G0.5)
+
+- Direct memory size was cached from the first boot. It now follows the resolution
+  chosen for each session.
+- Cached `SPARTAN_*` path pointers dangled after the environment was restored.
+- Other `static` developer knobs in the renderer are still read once per process.
+
+### Input (G0.4)
+
+Menu and View stay hidden from the game until both are released after the Arara
+chord. The host retries the chord if the overlay is busy instead of losing it.
+
+### Evidence
+
+Motor `c34c030081bae338a9bb871ea93b332f783333e6`, engine CI run
+https://github.com/uaibrain-lab/gow3_xboxteste/actions/runs/49665662739 (Windows,
+clang-cl, synthetic guest code, production modules):
+
+| Check | Result |
+|---|---|
+| Embedded DLL with the full renderer | compiled and linked |
+| Boot, stop, release, rearm: 30 cycles, 13 threads stuck in different ways | pass; slowest stop 32 ms; handles 95 -> 95 |
+| Eviction: 50 sessions x 48 spinning threads on 4 cores | pass; slowest stop 4.1 s (deliberate overload) |
+| Save transactions with real I/O failures | pass |
+| Semaphore lifecycle | pass |
+
+The cycle test covers threads, locks, semaphores, once/TLS and the stop. It does
+not cover loader, GPU, pager, guest memory, audio or AV teardown. The inherited
+revision cf721c1 did not compile (`pool()` undeclared in guest_swap.inc).
+**Not done: host application build, APPX, any run on a console.**
+`tests/run_embedded_win.sh` runs the module tests under Wine.
+
+### Open before a console build
+
+1. Host application build with this pin (only the DLL is linked in the engine CI).
+2. Console: that Xbox permits SetThreadContext inside the package. WindowsApp.lib
+   exports it, but only hardware proves it.
+3. Console: GPU, pager, audio and AV teardown with the real game, then 50 cycles.
+4. `stack_fail` (guest stack canary) still ends the process by design.
 
 ## Product contract
 
@@ -51,7 +115,7 @@ tests, DLL linking and hardware gameplay are separate evidence levels.
   decrypted game files or shader-cache binaries included as a substitute for state.
   No publishing user checkpoints, dumps or saves in source control.
 
-## 2026-12-13 consolidated lifecycle candidate
+## History: 2026-12-13 consolidated lifecycle candidate
 
 Motor revision: `0de3c32fe631710de5fec337f62cf4fee3173317`. This candidate contains the successive G0
 changes through checked synchronous exception recovery, swap failure handling,

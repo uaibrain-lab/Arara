@@ -228,8 +228,10 @@ inline int RunNativeGow3(const winrt::Windows::UI::Core::CoreWindow& window,
                         if (it == pads.end()) { pads.push_back({pad, !down}); }
                         else if (!down) it->armed = true;
                         else if (it->armed) {
-                            it->armed = false;
-                            api.toggle_exit_menu(); // confirm or cancel an uncommitted deferral
+                            // Opens or closes the confirmation, or cancels a deferred exit.
+                            // 0 = the overlay was busy drawing: try again while still held,
+                            // instead of losing the player's press.
+                            it->armed = api.toggle_exit_menu() == 0;
                         }
                     }
                 } catch (...) { pads.clear(); }
@@ -258,9 +260,10 @@ inline int RunNativeGow3(const winrt::Windows::UI::Core::CoreWindow& window,
             } else {
                 stop_since = {};
             }
-            // NX arming may wait for the guest VM/pager and GPU locks. Keep
-            // CoreWindow dispatch running while the sole coordinator requests
-            // stop; a save lease can defer it without freezing the UI thread.
+            // Each call moves the threads it finds inside the game out of it and
+            // returns 1 once none is left, so it is repeated until then. It may
+            // take up to 200 ms: keep it off the thread that dispatches the
+            // window. An unfinished save defers it without stopping anything.
             if (stop_attempt.valid() && stop_attempt.wait_for(0ms) == std::future_status::ready) {
                 try { stop_accepted = stop_attempt.get() != 0; }
                 catch (...) { stop_accepted = false; }
