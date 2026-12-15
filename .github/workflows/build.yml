@@ -207,8 +207,20 @@ jobs:
           -DJADYX_HOST_LTO=${{ inputs.lto && 'ON' || 'OFF' }}
 
       - name: Build
-        shell: cmd
-        run: tools\xbox\build-env.bat cmake --build --preset uwp-x64 --target jadyx
+        shell: powershell
+        run: |
+          cmd /c "tools\xbox\build-env.bat cmake --build --preset uwp-x64 --target jadyx 2>&1" | Tee-Object build-host.log
+          if ($LASTEXITCODE) {
+              $code = $LASTEXITCODE
+              $lines = Select-String -Path build-host.log -Pattern ' error [A-Z]+\d+|fatal error|CMake Error' | Select-Object -First 40 -ExpandProperty Line
+              $text = (($lines -join "`n") -replace '%','%25' -replace "`r",'' -replace "`n",'%0A')
+              Write-Host "::error title=Host build::$text"
+              exit $code
+          }
+
+      - name: Record the host build provenance
+        shell: powershell
+        run: tools/xbox/host-build-provenance.ps1 -ExpectedCommit $env:GITHUB_SHA
 
       - name: Test updater policy, HTTP and recovery
         shell: pwsh
@@ -256,6 +268,7 @@ jobs:
           if-no-files-found: error
           path: |
             build-uwp/bin/jadyx.exe
+            build-uwp/bin/Arara-Host-Provenance.json
             build-uwp/bin/jadyx.pdb
             build-uwp/bin/*.dll
 

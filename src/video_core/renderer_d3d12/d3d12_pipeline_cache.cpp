@@ -94,6 +94,15 @@ std::atomic_bool pipeline_prewarm{true};
 // dispatch from ~82 ms to ~4.5 ms per frame on Series. If another game shows broken compute
 // results (particles, physics, culling) or hangs, try boot.cfg "cs_split=1" first.
 std::atomic<u32> compute_workgroup_split{16};
+// A per-session compatibility override, independent of the user's global diagnostic factor.
+std::atomic_bool compute_preserve_guest_groups{false};
+constexpr u64 ARCEUS_BASE_TITLE = 0x01001F5010DFA000ULL;
+constexpr u32 CompatibleComputeSplit(u32 factor, bool preserve) noexcept {
+    return preserve ? 1 : factor;
+}
+static_assert(CompatibleComputeSplit(16, true) == 1);
+static_assert(CompatibleComputeSplit(16, false) == 16);
+static_assert(CompatibleComputeSplit(1, false) == 1);
 
 std::atomic_bool shuffle_wave_uniform{true};
 std::atomic_bool texture_remap{true};
@@ -104,7 +113,9 @@ constexpr u64 MAX_SPLIT_GROUPS = 256;
 /// The WorkgroupSplitPass factor for the current launch, or 1 to run it as written. Indirect
 /// launches keep their group count on the GPU, where it is not multiplied.
 u32 WorkgroupSplitFor(const Tegra::Engines::KeplerCompute& kepler_compute) {
-    const u32 factor = compute_workgroup_split.load(std::memory_order_relaxed);
+    const u32 factor = CompatibleComputeSplit(
+        compute_workgroup_split.load(std::memory_order_relaxed),
+        compute_preserve_guest_groups.load(std::memory_order_acquire));
     if (factor <= 1 || kepler_compute.GetIndirectComputeAddress()) {
         return 1;
     }
@@ -803,6 +814,14 @@ void SetComputeWorkgroupSplit(u32 factor) {
     compute_workgroup_split.store(factor, std::memory_order_relaxed);
 }
 
+void SetComputeCompatibilityTitle(u64 base_title) {
+    const bool preserve = base_title == ARCEUS_BASE_TITLE;
+    compute_preserve_guest_groups.store(preserve, std::memory_order_release);
+    if (preserve) {
+        LOG_INFO(Render, "D3D12: Arceus compatibility: preserve guest compute workgroups");
+    }
+}
+
 void SetShuffleWaveUniform(bool enabled) {
     shuffle_wave_uniform.store(enabled, std::memory_order_relaxed);
 }
@@ -939,6 +958,16 @@ PipelineCache::PipelineCache(Tegra::MaxwellDeviceMemoryManager& device_memory_,
              GetTotalPipelineWorkers(), caps.wave_lane_count_max, caps.int64,
              caps.vp_and_rt_index_from_any_stage, profile.has_broken_divergent_shuffle_index,
              host_info.support_texture_remap);
+}
+
+PipelineCache::DiskCacheLifetime::DiskCacheLifetime() {
+    GetDxilDiskCache().Close();
+    GetPsoBlobCache().Open({});
+}
+
+PipelineCache::DiskCacheLifetime::~DiskCacheLifetime() {
+    GetDxilDiskCache().Close();
+    GetPsoBlobCache().Open({});
 }
 
 PipelineCache::~PipelineCache() {
@@ -1094,7 +1123,10 @@ void PipelineCache::TickResidency(const CacheMemorySnapshot& snapshot, Scheduler
 }
 
 void PipelineCache::TickPrewarm(const CacheMemorySnapshot& snapshot) {
-    if (prewarm_cursor >= prewarm_order.size() || (prewarm_last && !prewarm_last->IsBuilt()) ||
+    // A failed prewarm can return to Dormant after running out of memory. It is no
+    // longer in flight; do not block the whole queue waiting for a Ready state.
+    if (prewarm_cursor >= prewarm_order.size() ||
+        (prewarm_last && !prewarm_last->IsBuilt() && !prewarm_last->IsDormant()) ||
         !pipeline_prewarm.load(std::memory_order_relaxed) ||
         !PipelineResidencyPolicy::MayPrewarm(snapshot.app_used, snapshot.app_limit)) {
         return;
@@ -1663,6 +1695,34 @@ GraphicsPipeline* PipelineCache::CurrentGraphicsPipelineSlowPath() {
 }
 
 GraphicsPipeline* PipelineCache::BuiltPipeline(GraphicsPipeline* pipeline) {
+    if (!pipeline) {
+        current_pipeline = nullptr;
+        key_reuse.Forget();
+        return nullptr;
+    }
+    // Cached transitions and already recorded GPU work can still reference the failed
+    // object. Never erase or replace that object in-place. Recover only from the current
+    // guest environments, and only once per damaged pipeline in this session.
+    if (auto* replacement = pipeline->RecoveryReplacement()) {
+        pipeline = replacement;
+    } else if (pipeline->IsBuilt() && pipeline->NeedsDxilRecovery() &&
+               pipeline->Key().unique_hashes == graphics_key.unique_hashes &&
+               pipeline->BeginDxilRecovery()) {
+        // This guest pipeline was already serialized on first use. Reuse the current
+        // environments without appending a duplicate entry to the disk pipeline catalog.
+        GraphicsEnvironments environments;
+        GetGraphicsEnvironments(environments, pipeline->Key().unique_hashes);
+        main_pools.ReleaseContents();
+        if (auto rebuilt = CreateGraphicsPipeline(main_pools, pipeline->Key(),
+                                                  environments.Span(), true)) {
+            pipeline->SetRecoveryReplacement(std::move(rebuilt));
+            pipeline = pipeline->RecoveryReplacement();
+            residency_sweep.push_back(pipeline);
+            LOG_INFO(Render, "D3D12: recovering pipeline {:016x} from guest shaders",
+                     pipeline->KeyHash());
+        }
+    }
+    current_pipeline = pipeline;
     pipeline->Touch(residency_frame);
     if (pipeline->MarkDrawn()) {
         if (pipeline->Prewarmed()) {

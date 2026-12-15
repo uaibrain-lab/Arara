@@ -9,6 +9,7 @@
 #include <winrt/Windows.Storage.h>
 #include "jadyx/storage/network_portal.h"
 #include "jadyx/storage/system_import.h"
+#include "jadyx/library/engine_settings.h"
 #include <mutex>
 
 namespace Jadyx {
@@ -22,6 +23,7 @@ struct FileSetupStatus {
 struct ConfigurationPanel {
     bool open{};
     bool files{};
+    EngineSettingsPage engines;
     bool busy{};
     size_t selected{};
     FileSetupStatus status;
@@ -39,8 +41,15 @@ struct ConfigurationPanel {
 /// Rows of the settings home, in order.
 enum ConfigurationHomeRow : size_t { HomeSystem, HomeGraphics, HomeControllers, HomeFiles, HomeRowCount };
 enum FileManagerNetworkRow : size_t { FilesNetwork = 5, FilesNetworkAddress, FilesNetworkCode, FilesSources };
+// Global storage rows exclude Switch-specific imports (actions 1 through 4).
+inline constexpr size_t GeneralFilesAction(size_t row) { return row == 0 ? 0 : row + 4; }
+inline constexpr size_t GeneralFilesNetworkRow = FilesNetwork - 4;
+static_assert(GeneralFilesAction(0)==0 && GeneralFilesAction(1)==FilesNetwork &&
+              GeneralFilesAction(2)==FilesNetworkAddress && GeneralFilesAction(3)==FilesNetworkCode &&
+              GeneralFilesAction(4)==FilesSources && GeneralFilesAction(5)==FilesSources+1);
+static_assert(EngineSettingsCount(EngineSettingsPane::Switch)==5);
 inline size_t ConfigurationRowCount(const ConfigurationPanel& panel) {
-    return panel.files ? FilesSources + panel.status.sources.size() : HomeRowCount;
+    return panel.files ? FilesSources - 4 + panel.status.sources.size() : HomeRowCount;
 }
 inline size_t ConfigurationFirstRow(const ConfigurationPanel& panel) {
     return (panel.selected / 5) * 5;

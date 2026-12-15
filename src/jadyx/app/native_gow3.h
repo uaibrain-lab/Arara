@@ -11,6 +11,8 @@
 #include <vector>
 #include <algorithm>
 #include <windows.h>
+#include <winrt/Windows.ApplicationModel.h>
+#include <winrt/Windows.Foundation.Collections.h>
 #include <winrt/Windows.Storage.h>
 #include <winrt/Windows.UI.Core.h>
 #include <winrt/Windows.Gaming.Input.h>
@@ -23,9 +25,20 @@
 #include "jadyx/settings/gow3_hud_preferences.h"
 
 namespace Jadyx {
+inline constexpr int NativeGow3Unavailable = 10001;
 inline constexpr int NativeGow3ReleaseFailed = 10003;
 inline bool NativeGow3Candidate(std::string_view path) {
     return ClassifyMediaPath(path) == MediaKind::NativePortExecutable;
+}
+
+// The marker is written by stage-embedded-gow3.py after it verified the DLLs.
+inline bool NativeGow3Staged() {
+    try {
+        const std::filesystem::path root{
+            winrt::Windows::ApplicationModel::Package::Current().InstalledLocation().Path().c_str()};
+        return std::filesystem::is_regular_file(root / L"GoW3-Native-Dependencies.json") &&
+               std::filesystem::is_regular_file(root / L"uaibrain_gow3_embedded.dll");
+    } catch (...) { return false; }
 }
 
 // Match the actual exported C ABI of gow3_xboxteste 5cde0d7, not the
@@ -76,10 +89,11 @@ inline int RunNativeGow3(const winrt::Windows::UI::Core::CoreWindow& window,
     using namespace winrt::Windows::Gaming::Input;
     using Clock = std::chrono::steady_clock;
     using namespace std::chrono_literals;
+    if (!NativeGow3Staged() || !NativeGow3Candidate(path)) return NativeGow3Unavailable;
     const auto api = Gow3HostApi::Load();
     if (!api || !NativeGow3Candidate(path) || !surface.core_window) {
         WriteDiag("GoW3: packaged engine ABI unavailable");
-        return 10001;
+        return NativeGow3Unavailable;
     }
     bool closed = false, focused = true;
     const auto on_close = window.Closed(winrt::auto_revoke, [&](auto&&, auto&&) { closed = true; });

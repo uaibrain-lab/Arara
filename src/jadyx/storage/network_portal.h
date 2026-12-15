@@ -77,6 +77,7 @@ struct PortalGame {
     std::uint64_t program_id{};
     std::string name, developer, version;
     bool removable{}; ///< Every dump is in internal storage, so the console can delete it.
+    bool ps2{}; ///< Portal-only identity; no Switch content/save operations are valid.
     bool operator==(const PortalGame&) const = default;
 };
 
@@ -120,6 +121,22 @@ struct PortalAmiibo {
 /// no browser that can sign in, so the player opens the page there and pastes back the address it
 /// ends on. Callbacks run on a portal worker and must be thread safe. The page's address carries
 /// no secret: the code is only worth something with the verifier, which stays in the console.
+struct PortalProfileStatus {
+    std::string phase,error;
+    std::uint64_t received{},total{};
+};
+struct PortalProfiles {
+    std::function<std::string()> export_active;
+    std::function<bool(std::string_view,std::uint64_t)> begin;
+    std::function<bool(std::string_view,std::uint64_t,std::string_view)> append;
+    std::function<bool(std::string_view)> cancel;
+    std::function<PortalProfileStatus()> status;
+    std::function<void()> disconnect;
+    // Only a fixed 256x256 RGBA image crosses HTTP; no encoded file or path.
+    std::function<bool(std::string_view,std::string_view)> stage_avatar;
+    std::function<bool(std::string_view)> cancel_avatar;
+    std::function<std::string()> avatar_phase;
+};
 struct PortalNextendo {
     std::function<std::string()> sign_in_url;                     ///< "" when no sign-in waits
     std::function<std::string(const std::string& pasted)> finish; ///< error word, "" on success
@@ -159,6 +176,7 @@ public:
     // Configure the amiibo files before Start; without them the amiibo routes answer 503.
     void SetAmiibo(PortalAmiibo amiibo);
     // Configure the Nextendo sign-in before Start; without it its routes answer 503.
+    void SetProfiles(PortalProfiles profiles);
     void SetNextendo(PortalNextendo nextendo);
     bool BlockForLocalOperation();
     std::string FinalizeGame(const GameValidator& validate);

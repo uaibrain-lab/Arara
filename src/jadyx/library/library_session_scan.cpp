@@ -3,6 +3,7 @@
 #include "jadyx/library/library_session.h"
 #include "jadyx/app/native_ps2.h"
 #include "jadyx/app/native_xenia.h"
+#include "jadyx/app/native_gow3.h"
 
 #include "core/core.h"
 #include "core/hle/service/filesystem/filesystem.h"
@@ -74,10 +75,13 @@ void LibrarySession::RefreshPlay(std::string_view keep) {
         if (!keep.empty() && scan.entries[i].launch_path == keep) selected = i;
     // The last game played opens in the rail, where the played games are.
     rail = selected < LibraryLayout::RailCount(scan.entries);
+    const bool import_focused = tab == LibraryTab::Library && !filter_focus &&
+                                LibraryLayout::HasImportTile(filter) && shelf_focus == shelf.size();
     shelf = LibraryLayout::Shelf(scan.entries, filter);
     shelf_focus = 0;
     for (size_t i = 0; i < shelf.size(); ++i)
         if (shelf[i] == selected) shelf_focus = i;
+    if (import_focused) shelf_focus = shelf.size();
     // Covers and background reads follow positions: start them over for the new order.
     metadata_dirty = true;
     retained_page = SIZE_MAX;
@@ -289,7 +293,8 @@ void LibrarySession::StartValidation(bool on_game) {
         const auto media = ClassifyMediaPath(path);
         const bool native_ready =
             (NativePs2Candidate(path) && NativePs2Staged()) ||
-            (NativeXeniaCandidate(path) && NativeXeniaStaged());
+            (NativeXeniaCandidate(path) && NativeXeniaStaged()) ||
+            (NativeGow3Candidate(path) && NativeGow3Staged());
         if (IsForeignMedia(media) && !native_ready) {
             notice = Tr(media == MediaKind::AmbiguousDisc ? T::UniversalDiscUnassigned :
                                                            T::UniversalEngineUnavailable);
@@ -328,6 +333,11 @@ void LibrarySession::StartValidation(bool on_game) {
                 const auto file = std::filesystem::path{native};
                 return file.is_absolute() && std::filesystem::is_regular_file(file, ec) && !ec
                     ? std::string{} : I18n::ToUtf8(Tr(T::GameLoadFailed));
+            }
+            if (NativeGow3Candidate(path)) {
+                // The motor opens the dump folder itself: no Switch keys or content.
+                return ResolveDirectGow3Dump(path).empty() ? I18n::ToUtf8(Tr(T::ContentUnavailable))
+                                                           : std::string{};
             }
             if (!HasUsableHeaderKey() && !path.ends_with(".nro"))
                 return I18n::ToUtf8(Tr(T::MissingKeys));

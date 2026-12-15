@@ -952,6 +952,13 @@ void BSD_USA::ExecuteWork(HLERequestContext& ctx, Work work) {
 }
 
 std::pair<s32, Errno> BSD_USA::SocketImpl(Domain domain, Type type, Protocol protocol) {
+    // The type carries the BSD creation flags: SOCK_NONBLOCK (0x20000000) and SOCK_CLOEXEC
+    // (0x10000000, meaningless here). Split them off before the type is checked.
+    constexpr u32 SOCK_FLAG_CLOEXEC = 0x10000000;
+    constexpr u32 SOCK_FLAG_NONBLOCK = 0x20000000;
+    const bool non_blocking = (static_cast<u32>(type) & SOCK_FLAG_NONBLOCK) != 0;
+    type = static_cast<Type>(static_cast<u32>(type) & ~(SOCK_FLAG_CLOEXEC | SOCK_FLAG_NONBLOCK));
+
     // user bsd:u has restrictions on SOCK_SEQPACKET and SOCK_RAW
     if (is_user && (type == Type::SEQPACKET || type == Type::RAW)) {
         if (type == Type::RAW && domain == Domain::INET && protocol == Protocol::ICMP) {
@@ -970,10 +977,6 @@ std::pair<s32, Errno> BSD_USA::SocketImpl(Domain domain, Type type, Protocol pro
                  static_cast<u32>(domain));
         return {-1, Errno::AFNOSUPPORT};
     }
-
-    [[maybe_unused]] const bool unk_flag = (static_cast<u32>(type) & 0x20000000) != 0;
-    UNIMPLEMENTED_IF_MSG(unk_flag, "Unknown flag in type");
-    type = static_cast<Type>(static_cast<u32>(type) & ~0x20000000);
 
     const s32 fd = FindFreeFileDescriptorHandle();
     if (fd < 0) {
@@ -996,7 +999,16 @@ std::pair<s32, Errno> BSD_USA::SocketImpl(Domain domain, Type type, Protocol pro
     }
 
     descriptor.socket->Initialize(Translate(domain), Translate(type), Translate(protocol));
+    if (non_blocking) {
+        const Network::Errno nb_err = descriptor.socket->SetNonBlock(true);
+        if (nb_err == Network::Errno::SUCCESS) {
+            descriptor.flags = static_cast<s32>(Network::FLAG_O_NONBLOCK);
+        } else {
+            LOG_WARNING(Service, "socket fd={} could not be made non-blocking at creation", fd);
+        }
+    }
     descriptor.is_connection_based = IsConnectionBased(type);
+    descriptor.type = type;
     const bool is_connection_based = descriptor.is_connection_based;
     if (type == Type::DGRAM) {
         descriptor.udp = std::make_shared<UdpTraffic>(fd);
@@ -1045,7 +1057,8 @@ std::pair<s32, Errno> BSD_USA::PollImpl(std::vector<u8>& write_buffer, std::span
     }
 
     for (PollFD& pollfd : fds) {
-        ASSERT(False(pollfd.revents));
+        // revents is output only; games can pass it dirty (reused pollfd arrays).
+        pollfd.revents = PollEvents{};
 
         if (pollfd.fd > static_cast<s32>(MAX_FD) || pollfd.fd < 0) {
             LOG_ERROR(Service, "File descriptor handle={} is invalid", pollfd.fd);
@@ -1103,6 +1116,7 @@ std::pair<s32, Errno> BSD_USA::AcceptImpl(s32 fd, std::vector<u8>& write_buffer)
         file_descriptors[new_fd] = FileDescriptor{
             .socket = std::move(result.socket),
             .is_connection_based = descriptor.is_connection_based,
+            .type = descriptor.type,
         };
     }
 
@@ -1221,7 +1235,7 @@ std::pair<s32, Errno> BSD_USA::FcntlImpl(s32 fd, FcntlCmd cmd, s32 arg) {
 
     switch (cmd) {
     case FcntlCmd::GETFL:
-        ASSERT(arg == 0);
+        // GETFL takes no argument; whatever the caller left in it is ignored.
         return {descriptor.flags, Errno::SUCCESS};
     case FcntlCmd::SETFL: {
         const bool enable = (arg & Network::FLAG_O_NONBLOCK) != 0;
@@ -1276,6 +1290,17 @@ Errno BSD_USA::GetSockOptImpl(s32 fd, u32 level, OptName optname, std::vector<u8
         }
         return Translate(getsockopt_err);
     }
+    case OptName::TYPE: {
+        // Read-only: the type the socket was created with. Eventfds share the table but are not
+        // sockets, so they answer ENOTSOCK like any other non-socket descriptor.
+        const Type type = file_descriptors[fd]->type;
+        if (type == Type::Unspecified) {
+            return Errno::NOTSOCK;
+        }
+        optval.resize(sizeof(u32));
+        PutValue(optval, static_cast<u32>(type));
+        return Errno::SUCCESS;
+    }
     default: {
         // Clients that verify an option after setting it close the socket on a zero answer, so
         // echo what the guest set.
@@ -1315,9 +1340,11 @@ Errno BSD_USA::SetSockOptImpl(s32 fd, u32 level, OptName optname, std::span<cons
     Network::SocketBase* const socket = file_descriptors[fd]->socket.get();
 
     if (optname == OptName::LINGER) {
-        ASSERT(optval.size() == sizeof(Linger));
-        auto linger = GetValue<Linger>(optval);
-        ASSERT(linger.onoff == 0 || linger.onoff == 1);
+        // Some titles pass only the on/off word; a missing timeout reads as zero.
+        if (optval.size() < sizeof(u32)) {
+            return Errno::INVAL;
+        }
+        const auto linger = GetValue<Linger>(optval);
 
         return Translate(socket->SetLinger(linger.onoff != 0, linger.linger));
     }
@@ -1334,6 +1361,14 @@ Errno BSD_USA::SetSockOptImpl(s32 fd, u32 level, OptName optname, std::span<cons
     case OptName::REUSEADDR:
         ASSERT(value == 0 || value == 1);
         return Translate(socket->SetReuseAddr(value != 0));
+    case OptName::REUSEPORT:
+        // Lets several sockets bind one port (LAN discovery). The host's SO_REUSEADDR is the
+        // portable equivalent: on Windows it already allows shared binds, and Winsock has no
+        // SO_REUSEPORT.
+        return Translate(socket->SetReuseAddr(value != 0));
+    case OptName::TYPE:
+        // Read-only on every BSD stack.
+        return Errno::NOPROTOOPT;
     case OptName::KEEPALIVE:
         ASSERT(value == 0 || value == 1);
         return Translate(socket->SetKeepAlive(value != 0));
@@ -1350,6 +1385,12 @@ Errno BSD_USA::SetSockOptImpl(s32 fd, u32 level, OptName optname, std::span<cons
         return Translate(socket->SetRcvTimeo(value));
     case OptName::NOSIGPIPE:
         LOG_WARNING(Service, "(STUBBED) setting NOSIGPIPE to {}", value);
+        return Errno::SUCCESS;
+    case OptName::NO_OFFLOAD:
+    case OptName::NO_DDP:
+        // Horizon-only hints for the console's network offload; the host stack has no equivalent.
+        LOG_DEBUG(Service, "(STUBBED) setting optname={:#x} to {}", static_cast<u32>(optname),
+                  value);
         return Errno::SUCCESS;
     default:
         UNIMPLEMENTED_MSG("Unimplemented optname={}", optname);
@@ -1533,6 +1574,7 @@ std::variant<s32, Errno> BSD_USA::DuplicateSocketImpl(s32 fd) {
         .socket = file_descriptors[fd]->socket,
         .flags = file_descriptors[fd]->flags,
         .is_connection_based = file_descriptors[fd]->is_connection_based,
+        .type = file_descriptors[fd]->type,
         .udp = file_descriptors[fd]->udp,
     };
     return new_fd;

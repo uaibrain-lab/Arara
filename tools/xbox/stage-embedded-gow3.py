@@ -11,7 +11,7 @@ from pathlib import Path
 
 HERE = Path(__file__).parent
 validate = runpy.run_path(str(HERE / "stage-embedded-ps2.py"))["_validate_x64_dll"]
-verify_exports = runpy.run_path(str(HERE / "stage-embedded-xenia.py"))["verify_core_exports"]
+_verify_exports = runpy.run_path(str(HERE / "stage-embedded-ps2.py"))["verify_core_exports"]
 CORE = "uaibrain_gow3_embedded.dll"
 DLLS = (CORE, "vulkan_dzn.dll", "dxil.dll", "libwinpthread-1.dll")
 PATCH = "Patches/CUSA01623.xml"
@@ -20,7 +20,8 @@ EXPORTS = {"gow3_uwp_" + name for name in (
     "embedded_abi_version", "prepare_boot_plan", "destroy_boot_plan",
     "bind_host_window", "run_prepared_plan", "request_guest_stop",
     "release_session_quiescent", "rearm_session_quiescent",
-    "toggle_host_exit_menu", "host_exit_menu_state")}
+    "toggle_host_exit_menu", "host_exit_menu_state",
+    "boot_plan_set_hud_defaults")}
 REQUIRED_NOTICES = ("GoW3-LICENSE.txt", "GoW3-CREDITS.md",
                     "Mesa-MIT.txt", "DXC-LICENCE-MIT.txt", "winpthread-COPYING.txt",
                     "shadPS4-GPL-2.0.txt", "FFmpeg-LGPL-2.1.txt")
@@ -47,7 +48,7 @@ def stage(engine, layout, source):
         raise ValueError("GoW III runtime revision mismatch")
     for name in DLLS:
         validate(engine / name)
-    verify_exports(engine / CORE, EXPORTS)
+    _verify_exports(engine / CORE, EXPORTS, "GoW III")
     for directory in (engine / "Patches", engine / "ThirdParty",
                       layout / "Patches", layout / "ThirdParty", layout / "Licenses"):
         if directory.is_symlink():

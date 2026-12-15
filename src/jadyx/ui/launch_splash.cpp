@@ -55,6 +55,7 @@ constexpr float CardWidth = 841.89f, CardHeight = 595.28f;
 constexpr D2D1_POINT_2F GradientFrom{-13.07f / CardWidth, 22.89f / CardHeight};
 constexpr D2D1_POINT_2F GradientTo{831.8f / CardWidth, 562.46f / CardHeight};
 constexpr float LogoHeight = 348.25f;
+constexpr float LogoIntroSeconds = 0.85f;
 /// The indicator: its height and its center's distance from the right and bottom edges.
 constexpr float IndicatorHeight = 62.75f, IndicatorInset = 40.25f;
 /// The step's line right of the indicator: type size, gap to the indicator, the bar under it.
@@ -202,7 +203,7 @@ public:
         background->SetStartPoint({GradientFrom.x * at.width, GradientFrom.y * at.height});
         background->SetEndPoint({GradientTo.x * at.width, GradientTo.y * at.height});
         target->FillRectangle(D2D1::RectF(0, 0, at.width, at.height), background.Get());
-        if (whole) DrawLogo(target, at);
+        if (whole) DrawLogo(target, at, t);
         DrawStep(target, at);
         const float units = at.units * IndicatorHeight / (2 * FrameRadius);
         target->SetTransform(D2D1::Matrix3x2F::Translation(-HexX, -HexY) *
@@ -224,7 +225,7 @@ private:
         logo_pixels = 0;
         target->GetFactory(&factory);
         winrt::check_hresult(target->CreateSolidColorBrush(D2D1::ColorF(0xffffff), &brush));
-        background = Gradient(target, 0x363635, 0x1d1d1b, {0, 0}, {0, 1});
+        background = Gradient(target, 0x15171c, 0x101114, {0, 0}, {0, 1});
         dark = Gradient(target, 0x363635, 0x1d1d1b, {HexX, -25.61f}, {HexX, 283.88f});
         light = Gradient(target, 0xffffff, 0xbdbdbd, {HexX, 21.37f}, {HexX, 255.52f});
         frame = Hexagons(FrameRadius, 8, 0, 0);
@@ -234,7 +235,7 @@ private:
 
     /// The logo, centered and scaled on the CPU once per size: a software target only filters
     /// linearly, which shimmers at this reduction.
-    void DrawLogo(ID2D1RenderTarget* target, const Layout& at) {
+    void DrawLogo(ID2D1RenderTarget* target, const Layout& at, float t) {
         if (!logo) return;
         UINT logo_width = 0, logo_height = 0;
         winrt::check_hresult(logo->GetSize(&logo_width, &logo_height));
@@ -255,11 +256,13 @@ private:
             winrt::check_hresult(target->CreateBitmapFromWicBitmap(converter.Get(), &logo_bitmap));
             logo_pixels = high;
         }
-        const float left = std::round((at.width - static_cast<float>(wide)) / 2);
-        const float top = std::round((at.height - static_cast<float>(high)) / 2);
-        target->DrawBitmap(logo_bitmap.Get(),
-                           D2D1::RectF(left, top, left + static_cast<float>(wide), top + static_cast<float>(high)),
-                           1, D2D1_BITMAP_INTERPOLATION_MODE_NEAREST_NEIGHBOR);
+        const float progress = std::clamp(t / LogoIntroSeconds, 0.0f, 1.0f);
+        const float ease = 1.0f - (1.0f - progress) * (1.0f - progress) * (1.0f - progress);
+        const float scale = 0.9f + 0.1f * ease;
+        const float w = static_cast<float>(wide) * scale, h = static_cast<float>(high) * scale;
+        const float left = (at.width - w) / 2, top = (at.height - h) / 2 + 12 * at.units * (1 - ease);
+        target->DrawBitmap(logo_bitmap.Get(), D2D1::RectF(left, top, left + w, top + h),
+                           ease, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR);
     }
 
     /// What the boot is doing, right-aligned to the left of the indicator, with its bar under it.
@@ -386,8 +389,13 @@ public:
     D3D12::MenuImage Draw(std::pair<u32, u32> screen) {
         const auto [screen_width, screen_height] = screen;
         if (screen_width == 0 || screen_height == 0) return {};
-        const bool whole = !bitmap || screen_width != image.width || screen_height != image.height;
-        if (whole) {
+        const bool recreate = !bitmap || screen_width != image.width || screen_height != image.height;
+        const float t = SecondsOpen();
+        const bool intro = t < LogoIntroSeconds;
+        // Redraw the centre until one fully settled frame has been copied.
+        const bool whole = recreate || intro || intro_last_frame;
+        intro_last_frame = intro;
+        if (recreate) {
             target.Reset();
             bitmap.Reset();
             winrt::check_hresult(wic->CreateBitmap(screen_width, screen_height, GUID_WICPixelFormat32bppPBGRA,
@@ -401,7 +409,7 @@ public:
         }
         const Layout at = LayOut(static_cast<float>(screen_width), static_cast<float>(screen_height));
         target->BeginDraw();
-        painter.Draw(target.Get(), at, SecondsOpen(), whole);
+        painter.Draw(target.Get(), at, t, whole);
         (void)target->EndDraw();
         if (whole) {
             Copy({0, 0, static_cast<INT>(screen_width), static_cast<INT>(screen_height)});
@@ -440,6 +448,7 @@ private:
     ComPtr<ID2D1RenderTarget> target;
     D3D12::MenuImage image; ///< The last frame, kept for the parts that do not change.
     SplashPainter painter;
+    bool intro_last_frame{};
 };
 
 /// The frontend's splash before the renderer exists: a small D3D12 swapchain on the window that

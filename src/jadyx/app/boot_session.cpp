@@ -95,6 +95,9 @@
 #include "jadyx/pulse/pulse_sessions.h"
 #include "jadyx/pulse/pulse_store_gate.h"
 #include "jadyx/settings/uwp_system_settings.h"
+#ifdef ARARA_ACHIEVEMENTS_ENABLED
+#include "jadyx/achievements/achievement_runtime.h"
+#endif
 #include "jadyx/network/error_report.h"
 #include "jadyx/network/nextendo/bcat_sync.h"
 #include "jadyx/network/nextendo/service.h"
@@ -209,6 +212,8 @@ private:
     std::atomic<s64> requested_program{-1};
     bool allow_missing = false;
     std::optional<Common::Pulse::Identity> pulse_identity;
+    Common::UUID native_player{};
+    bool pulse_profile_verified=true;
     bool gpu_started = false, resumed = false;
     std::mutex live_mutex;
     std::condition_variable live_cv;
@@ -278,8 +283,38 @@ std::optional<int> GameSession::PrepareContent() {
     // A program the game started gets what the game left for it; a launch from the library, nothing.
     if (started_by) system.GetUserChannel() = started_by->user_channel;
     else system.GetUserChannel().clear();
-    // Before Load: games read the profile name when they start.
-    if (ApplyUserName(system.GetProfileManager(), LoadSystemSettings().user_name)) {
+    // Freeze the actual native account for this System. Do not guess a
+    // relationship between the Arara profile and an existing NAND account.
+    auto& profiles=system.GetProfileManager();
+    const auto index=static_cast<std::size_t>(std::clamp<s32>(
+        Settings::values.current_user.GetValue(),0,static_cast<s32>(Service::Account::MAX_USERS)-1));
+    native_player=profiles.GetUser(index).value_or(Common::InvalidUUID);
+    bool use_legacy=true;
+#ifdef ARARA_ACHIEVEMENTS_ENABLED
+    if(config.play&&!mii_editor){
+        use_legacy=false;
+        pulse_profile_verified=false;
+        try{
+            const auto identity=AchievementView::GetRuntime().store.active_identity();
+            if(identity&&native_player.IsValid()){
+                const auto account=native_player.RawString();
+                const bool matches=std::any_of(identity->native.begin(),identity->native.end(),
+                    [&](const auto& binding){return binding.platform=="switch"&&binding.account==account;});
+                if(matches){
+                    pulse_profile_verified=true;
+                    bool applied=false;
+                    if(identity->avatar_pixels){
+                        const auto& image=*identity->avatar_pixels;
+                        applied=profiles.SetPresentation(native_player,identity->profile.name,image.rgba,image.width,image.height);
+                    }
+                    if(!applied)applied=profiles.SetPresentation(native_player,identity->profile.name);
+                    WriteDiag(applied?"step: verified Arara Switch presentation":"Arara: native presentation unavailable");
+                }else WriteDiag("Arara: Switch account not bound to active profile; retaining existing native account, Pulse disabled");
+            }
+        }catch(...){WriteDiag("Arara: identity unavailable; retaining native account, Pulse disabled");}
+    }
+#endif
+    if(use_legacy&&ApplyUserName(profiles,LoadSystemSettings().user_name)){
         WriteDiag("step: profile name from Settings > System");
     }
     // Played by hand, a game asking for text gets the on-screen keyboard (uwp_software_keyboard.h);
@@ -377,13 +412,12 @@ std::optional<int> GameSession::LoadGuest() {
     // session kept from a program other than the first would resume into the wrong program.
     const bool started_other_program = started_by && started_by->program_index != 0;
     const bool online_play = Online::InRoom() || Network::Nextendo::ServicePreferences().use_nextendo;
-    if (config.pulse_sessions && PulseSessions::Enabled() && !mii_editor && !online_play &&
+    if (config.pulse_sessions && PulseSessions::Enabled() && pulse_profile_verified && !mii_editor && !online_play &&
         !started_other_program) {
         try {
             const auto file = system.GetFilesystem()->OpenFile(nro_path, FileSys::OpenMode::Read);
-            const auto user = system.GetProfileManager().GetUser(0);
-            if (file && user) {
-                pulse_identity = PulseSessions::IdentityFor(nro_path, user->uuid, file->GetSize(),
+            if (file && native_player.IsValid()) {
+                pulse_identity = PulseSessions::IdentityFor(nro_path, native_player.uuid, file->GetSize(),
                                                             content.application, content.version,
                                                             content.build_id);
             }
@@ -424,6 +458,8 @@ std::optional<int> GameSession::LoadGuest() {
                 }
                 // The services the restore rebuilds talk to the GPU, as in the test bench.
                 EndBootScreen();
+                D3D12::SetComputeCompatibilityTitle(
+                    FileSys::GetBaseTitleID(system.GetApplicationProcessProgramID()));
                 system.GPU().Start();
                 system.GetCpuManager().OnGpuReady();
                 gpu_started = true;
@@ -507,6 +543,8 @@ void GameSession::WatchSentinels() {
 void GameSession::StartGpu() {
     // Start the GPU host thread (null renderer â€” no device) and release the CPU manager.
     if (!gpu_started) {
+        D3D12::SetComputeCompatibilityTitle(
+            FileSys::GetBaseTitleID(system.GetApplicationProcessProgramID()));
         system.GPU().Start();
         WriteDiag("step: GPU host thread started");
         system.GetCpuManager().OnGpuReady();
@@ -947,6 +985,12 @@ int RunHeadlessBoot(const std::string& launch_path, const BootSurface& surface,
     // as each library launch does, with the data it left for it.
     std::optional<ProgramChange> program_change;
     for (;;) {
+        // The System and its GPU are destroyed before the override is cleared. This
+        // covers failures, program changes and returns to the multi-engine library.
+        struct ComputeCompatibilityScope {
+            ComputeCompatibilityScope() { D3D12::SetComputeCompatibilityTitle(0); }
+            ~ComputeCompatibilityScope() { D3D12::SetComputeCompatibilityTitle(0); }
+        } compute_compatibility_scope;
         Core::System system{};
         g_gpu_command_failed.store(false, std::memory_order_release);
         VideoCommon::GPUThread::SetExceptionObserver([](const char* message) {

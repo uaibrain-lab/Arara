@@ -55,4 +55,30 @@ inline std::string UpdateGow3Graphics(std::string_view text, const Gow3GraphicsS
     }
     return result;
 }
+
+// Change only the selected setting. Preserve all other lines (including
+// unrecognized values of known keys), comments and line endings verbatim.
+inline std::string UpdateGow3GraphicsChoice(std::string_view text, std::size_t row,
+                                            std::size_t choice) {
+    if (row >= Gow3GraphicsKeys.size()) return std::string{text};
+    const auto key = Gow3GraphicsKeys[row];
+    std::string result;
+    while (!text.empty()) {
+        const auto end = text.find('\n');
+        const auto line = text.substr(0, end);
+        const auto eq = line.find('=');
+        if (eq == std::string_view::npos || line.substr(0, eq) != key) {
+            result.append(line);
+            if (end != std::string_view::npos) result.push_back('\n');
+        }
+        text = end == std::string_view::npos ? std::string_view{} : text.substr(end + 1);
+    }
+    if (!result.empty() && result.back() != '\n') result.push_back('\n');
+    result.append(key);
+    result.push_back('=');
+    if (row == 0) result.append(Gow3Resolutions[choice % Gow3Resolutions.size()]);
+    else result.push_back(choice ? '1' : '0');
+    result.push_back('\n');
+    return result;
+}
 } // namespace Jadyx

@@ -964,7 +964,8 @@ bool GraphicsPipeline::Evict(Scheduler& scheduler) {
 void GraphicsPipeline::ReleaseDxil() {
     // Pipelines sharing the linked entry, the linked shader cache and live PSO cache entries may
     // still hold the bytes; they are freed with the last one.
-    if (!dxil || !dxil->disk_key || !dxil->stream_output.empty()) {
+    if (keep_recovered_dxil.load(std::memory_order_acquire) || !dxil || !dxil->disk_key ||
+        !dxil->stream_output.empty()) {
         return;
     }
     u64 bytes = 0;
@@ -990,6 +991,7 @@ bool GraphicsPipeline::ReloadDxil() {
                                                static_cast<size_t>(std::popcount(released_stage_mask)));
     if (!stages) {
         dxil_reload_failed.fetch_add(1, std::memory_order_relaxed);
+        dxil_reload_failed_for_pipeline.store(true, std::memory_order_release);
         BUG_TRACK_KEY(ShaderCompile, key.Hash(),
                       "reading back the DXIL of VS {:016x} PS {:016x} from the disk cache failed",
                       key.unique_hashes[1], key.unique_hashes[5]);

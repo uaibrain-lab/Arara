@@ -187,6 +187,12 @@ ArchiveListing ListArchive(std::vector<std::unique_ptr<ArchiveSource>>& volumes,
             listing.error = ArchiveError::Encrypted;
             return listing;
         }
+        if (archive_entry_filetype(entry)==AE_IFDIR && !archive_entry_symlink(entry) && !archive_entry_hardlink(entry)) {
+            auto path=EntryPath(entry);
+            while(!path.empty()&&path.back()=='/')path.pop_back();
+            listing.directories.push_back(std::move(path));
+            continue;
+        }
         if (!IsFile(entry)) continue;
         const auto size = archive_entry_size_is_set(entry) ? archive_entry_size(entry) : 0;
         listing.items.push_back({EntryPath(entry), static_cast<std::uint64_t>(std::max<la_int64_t>(size, 0))});

@@ -1,0 +1,195 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Development-only gate for the embedded God of War III engine: compiles the
+# host and the pinned engine and stages them together. It makes no APPX, signs
+# nothing and publishes nothing. The engine holds no game content.
+name: Native GoW III integration
+on:
+  push:
+    branches: ['g0/host-build-20261215']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: native-gow3-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  # The same Dozen and DXC as the engine's own Xbox build (gow3_xboxteste xbox.yml).
+  MESA_REPOSITORY: Cosmo/mesa_ai_slop_version
+  MESA_COMMIT: a76cd3caa23f14839f15259cd3abbfa400b1b217
+  DXC_URL: https://github.com/microsoft/DirectXShaderCompiler/releases/download/v1.9.2609/dxc_2026_09_29.zip
+  DXC_SHA256: ad31b1fc8443175d204f77a611fdb3ef2ec42759bdc2f1167368de24a4a7e7f1
+jobs:
+  host:
+    uses: ./.github/workflows/build.yml
+    with:
+      package: false
+      lto: false
+  dozen:
+    name: Dozen for UWP
+    runs-on: windows-2025
+    timeout-minutes: 90
+    steps:
+      - name: Restore
+        id: cache
+        uses: actions/cache/restore@v6
+        with:
+          path: ${{ runner.temp }}\dozen
+          key: dozen-uwp-${{ env.MESA_COMMIT }}-msvc14.44
+      - name: Checkout Mesa fork
+        if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/checkout@v7
+        with:
+          repository: ${{ env.MESA_REPOSITORY }}
+          ref: ${{ env.MESA_COMMIT }}
+          path: mesa
+          persist-credentials: false
+      - name: Build
+        if: steps.cache.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          python -m pip install --quiet meson==1.12.1 ninja==1.13.2 Mako==1.4.3 PyYAML==6.0.3 packaging==26.3
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if (-not (Get-ChildItem "$vs\VC\Tools\MSVC" -Directory | Where-Object Name -like '14.44.*')) {
+            Start-Process -Wait -FilePath "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\setup.exe" -ArgumentList `
+              'modify', '--installPath', "`"$vs`"", '--add', 'Microsoft.VisualStudio.Component.VC.14.44.17.14.x86.x64', '--quiet', '--norestart', '--nocache'
+          }
+          Import-Module "$vs\Common7\Tools\Microsoft.VisualStudio.DevShell.dll"
+          Enter-VsDevShell -VsInstallPath $vs -DevCmdArguments '-arch=x64 -host_arch=x64 -vcvars_ver=14.44' -SkipAutomaticLocation | Out-Null
+          $delayLoad = "['/DELAYLOAD:user32.dll', '/DELAYLOAD:gdi32.dll', '/DELAYLOAD:shell32.dll', '/DELAYLOAD:version.dll', 'delayimp.lib']"
+          meson setup build mesa --backend=ninja -Dbuildtype=release -Dplatforms=windows -Dgallium-drivers= `
+            -Dvulkan-drivers=microsoft-experimental -Dllvm=disabled -Dglx=disabled -Degl=disabled -Dgbm=disabled -Dopengl=false `
+            -Dgles1=disabled -Dgles2=disabled -Dspirv-tools=disabled -Dmicrosoft-clc=disabled -Dbuild-tests=false -Dvideo-codecs= `
+            -Dzlib=disabled -Dzstd=disabled -Dexpat=disabled -Db_ndebug=true -Db_vscrt=mt -Dmin-windows-version=10 `
+            "-Dc_link_args=$delayLoad" "-Dcpp_link_args=$delayLoad"
+          meson compile -C build
+          $out = "$env:RUNNER_TEMP\dozen"
+          New-Item -ItemType Directory $out -Force | Out-Null
+          Copy-Item build\src\microsoft\vulkan\vulkan_dzn.dll, mesa\licenses\MIT $out
+      - name: Save
+        if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: ${{ runner.temp }}\dozen
+          key: ${{ steps.cache.outputs.cache-primary-key }}
+      - uses: actions/upload-artifact@v7
+        with:
+          name: gow3-dozen
+          path: ${{ runner.temp }}\dozen\
+          if-no-files-found: error
+          retention-days: 7
+  engine:
+    name: Pinned engine
+    needs: dozen
+    runs-on: windows-2025-vs2026
+    timeout-minutes: 120
+    steps:
+      - name: Git settings
+        run: |
+          git config --global core.autocrlf false
+          git config --global core.longpaths true
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Read the engine pin
+        id: pin
+        shell: pwsh
+        run: |
+          $text = Get-Content tools/xbox/build-embedded-gow3.ps1 -Raw
+          if ($text -notmatch "ExpectedRevision = '([0-9a-f]{40})'") { throw 'Engine pin not found' }
+          "sha=$($Matches[1])" >> $env:GITHUB_OUTPUT
+      - uses: actions/checkout@v7
+        with:
+          repository: uaibrain-lab/gow3_xboxteste
+          ref: ${{ steps.pin.outputs.sha }}
+          path: _gow3
+          submodules: recursive
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: gow3-dozen
+          path: ${{ runner.temp }}\dozen
+      - name: Restore engine dependencies
+        id: deps
+        uses: actions/cache/restore@v6
+        with:
+          path: _gow3\xbox\.local\deps
+          key: gow3-deps-vs2026-${{ hashFiles('_gow3/xbox/scripts/fetch-deps.py', '_gow3/xbox/scripts/build-deps.ps1', '_gow3/xbox/scripts/boost-headers.py') }}
+      - name: DXC and MSYS2 tools
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $zip = "$env:RUNNER_TEMP\dxc.zip"
+          Invoke-WebRequest $env:DXC_URL -OutFile $zip
+          if ((Get-FileHash $zip -Algorithm SHA256).Hash -ne $env:DXC_SHA256) { throw 'DXC download does not match its SHA-256' }
+          Expand-Archive $zip "$env:RUNNER_TEMP\dxc"
+          C:\msys64\usr\bin\bash.exe -lc 'pacman -Sy --noconfirm --needed make diffutils zstd'
+      - name: Build engine dependencies
+        shell: pwsh
+        run: .\_gow3\xbox\scripts\build-deps.ps1
+      - name: Save engine dependencies
+        if: steps.deps.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: _gow3\xbox\.local\deps
+          key: ${{ steps.deps.outputs.cache-primary-key }}
+      - name: Build the packaged engine layout
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          try {
+            & tools/xbox/build-embedded-gow3.ps1 -ForkSourceDir _gow3 -DozenDll "$env:RUNNER_TEMP\dozen\vulkan_dzn.dll" `
+              -MesaLicense "$env:RUNNER_TEMP\dozen\MIT" -DxcRoot "$env:RUNNER_TEMP\dxc" 2>&1 | Tee-Object engine.log
+          } catch {
+            $tail = (Get-Content engine.log -Tail 45 -ErrorAction SilentlyContinue) -join "`n"
+            $text = ("$_`n$tail" -replace '%','%25' -replace "`r",'' -replace "`n",'%0A')
+            Write-Host "::error title=engine::$text"; exit 1
+          }
+      - uses: actions/upload-artifact@v7
+        with:
+          name: gow3-runtime
+          path: _gow3\xbox\.local\arara-embedded-build\embedded-layout\
+          if-no-files-found: error
+          retention-days: 7
+  stage:
+    name: Host and engine together
+    needs: [host, engine]
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Read the engine pin
+        id: pin
+        shell: pwsh
+        run: |
+          if ((Get-Content tools/xbox/build-embedded-gow3.ps1 -Raw) -notmatch "ExpectedRevision = '([0-9a-f]{40})'") { throw 'Engine pin not found' }
+          "sha=$($Matches[1])" >> $env:GITHUB_OUTPUT
+      - uses: actions/checkout@v7
+        with:
+          repository: uaibrain-lab/gow3_xboxteste
+          ref: ${{ steps.pin.outputs.sha }}
+          path: _gow3
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: jadyx-build
+          path: layout
+      - uses: actions/download-artifact@v8
+        with:
+          name: gow3-runtime
+          path: runtime
+      - name: Verify exports, dependencies, collisions and the stack contract
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $out = & python tools/xbox/stage-embedded-gow3.py runtime layout _gow3 2>&1 | Out-String
+          if ($LASTEXITCODE) { Write-Host "::error title=staging::$($out -replace "`r",'' -replace "`n",'%0A')"; exit 1 }
+          # The guest packs stack addresses in 40 bits; the executable decides.
+          $bytes = [IO.File]::ReadAllBytes((Resolve-Path layout/jadyx.exe))
+          $pe = [BitConverter]::ToInt32($bytes, 0x3c)
+          $flags = [BitConverter]::ToUInt16($bytes, $pe + 24 + 70)
+          if ($flags -band 0x20) { Write-Host '::error::jadyx.exe still allows high-entropy addresses'; exit 1 }
+          if (!($flags -band 0x1000)) { Write-Host '::error::jadyx.exe is not an AppContainer image'; exit 1 }
+          Write-Host "::notice title=staged::host $((Get-Item layout/jadyx.exe).Length) bytes, engine $((Get-Item layout/uaibrain_gow3_embedded.dll).Length) bytes, DllCharacteristics 0x$($flags.ToString('x'))"

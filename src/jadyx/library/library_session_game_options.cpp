@@ -16,6 +16,122 @@ std::filesystem::path Gow3GraphicsPath() {
     // same directory for --user, as the original loader uses user/graphics.cfg.
     return std::filesystem::path{folder.Path().c_str()} / L"gow3" / L"user" / L"graphics.cfg";
 }
+Ps2UsbCatalogue ReadNativePs2UsbCatalogue() {
+    Ps2UsbCatalogue result;
+    try {
+        const std::filesystem::path root{
+            winrt::Windows::ApplicationModel::Package::Current().InstalledLocation().Path().c_str()};
+        if (!std::filesystem::is_regular_file(root / L"PS2-Native-Dependencies.json") ||
+            !std::filesystem::is_regular_file(root / L"uaibrain_ps2_embedded.dll")) return result;
+        static HMODULE module=LoadPackagedLibrary(L"uaibrain_ps2_embedded.dll",0);
+        if(!module) return result;
+        using Query=int (*)(int,int,wchar_t*,uint32_t);
+        const auto query=reinterpret_cast<Query>(GetProcAddress(module,"uaibrain_ps2_core_usb_subtypes_v2"));
+        if(!query) return result;
+        for(int type=0;type<static_cast<int>(result.subtypes.size());++type) {
+            const int count=query(type,-1,nullptr,0);
+            if(count<0 || count>16) continue;
+            auto& labels=result.subtypes[type];
+            for(int index=0;index<count;++index) {
+                wchar_t label[256]{};
+                if(query(type,index,label,256)!=1) {labels.clear();break;}
+                labels.emplace_back(label);
+            }
+            result.available[type]=static_cast<int>(labels.size())==count;
+        }
+    } catch (...) {}
+    return result;
+}
+Ps2AudioCatalogue ReadNativePs2AudioCatalogue(const Ps2GraphicsSettings& current,const Ps2GraphicsSettings& global,bool per_game) {
+    Ps2AudioCatalogue result;
+    const int backend=Ps2EffectiveAudioBackend(current,global,per_game);
+    if(backend<0 || backend>2) return result;
+    try {
+        const std::filesystem::path root{winrt::Windows::ApplicationModel::Package::Current().InstalledLocation().Path().c_str()};
+        if(!std::filesystem::is_regular_file(root/L"PS2-Native-Dependencies.json") ||
+           !std::filesystem::is_regular_file(root/L"uaibrain_ps2_embedded.dll")) return result;
+        static HMODULE module=LoadPackagedLibrary(L"uaibrain_ps2_embedded.dll",0);
+        if(!module) return result;
+        using Query=int (*)(int,int,const char*,int,char*,uint32_t,wchar_t*,uint32_t);
+        const auto query=reinterpret_cast<Query>(GetProcAddress(module,"uaibrain_ps2_core_audio_options_v2"));
+        if(!query) return result;
+        const auto driver=Ps2EffectiveAudioToken(current,global,per_game,Ps2AudioRow("Driver"));
+        for(int kind=0;kind<2;++kind) {
+            const int count=query(backend,kind,driver.c_str(),-1,nullptr,0,nullptr,0);
+            if(count<0||count>256) continue;
+            auto& entries=kind?result.devices:result.drivers;
+            for(int i=0;i<count;++i) {
+                char token[4097]{}; wchar_t label[1024]{};
+                if(query(backend,kind,driver.c_str(),i,token,4097,label,1024)!=1 || !SafePs2AudioToken(token)) {entries.clear();break;}
+                entries.emplace_back(token,label);
+            }
+            (kind?result.devices_available:result.drivers_available)=static_cast<int>(entries.size())==count;
+        }
+    } catch(...) {}
+    return result;
+}
+Ps2UsbEndpoints ReadNativePs2UsbEndpoints(const Ps2GraphicsSettings& current,const Ps2GraphicsSettings& global,bool per_game) {
+    Ps2UsbEndpoints result;
+    try {
+        const std::filesystem::path root{winrt::Windows::ApplicationModel::Package::Current().InstalledLocation().Path().c_str()};
+        if(!std::filesystem::is_regular_file(root/L"PS2-Native-Dependencies.json") ||
+           !std::filesystem::is_regular_file(root/L"uaibrain_ps2_embedded.dll")) return result;
+        static HMODULE module=LoadPackagedLibrary(L"uaibrain_ps2_embedded.dll",0);
+        if(!module) return result;
+        using Query=int (*)(int,int,const char*,int,char*,uint32_t,wchar_t*,uint32_t);
+        const auto query=reinterpret_cast<Query>(GetProcAddress(module,"uaibrain_ps2_core_usb_options_v2"));
+        if(!query) return result;
+        for(std::size_t k=0;k<Ps2Rows.size();++k) {
+            if(Ps2Rows[k].type!=Ps2Value::UsbEndpoint) continue;
+            auto& list=result[k];
+            const int type=Ps2EffectiveUsbType(current,global,per_game,k);
+            if(type<=0) {list.status=-2;continue;}
+            const int sub=Ps2EffectiveUsbSubtype(current,global,per_game,k);
+            const char* name=Ps2Rows[k].key+8;
+            const int count=query(type,sub,name,-1,nullptr,0,nullptr,0);
+            list.status=count;
+            if(count<0 || count>256) {if(count>256) list.status=-1;continue;}
+            for(int i=0;i<count;++i) {
+                char token[4097]{};wchar_t label[1024]{};
+                if(query(type,sub,name,i,token,4097,label,1024)!=1 || !SafePs2AudioToken(token)) {
+                    list.entries.clear();list.status=-1;break;
+                }
+                list.entries.emplace_back(token,label);
+            }
+        }
+    } catch(...) {}
+    return result;
+}
+Ps2UsbBindings ReadNativePs2UsbBindings(const Ps2GraphicsSettings& current,const Ps2GraphicsSettings& global,bool per_game) {
+    Ps2UsbBindings result;
+    try {
+        const std::filesystem::path root{winrt::Windows::ApplicationModel::Package::Current().InstalledLocation().Path().c_str()};
+        if(!std::filesystem::is_regular_file(root/L"PS2-Native-Dependencies.json") ||
+           !std::filesystem::is_regular_file(root/L"uaibrain_ps2_embedded.dll")) return result;
+        static HMODULE module=LoadPackagedLibrary(L"uaibrain_ps2_embedded.dll",0);
+        if(!module) return result;
+        using Query=int (*)(int,int,int,char*,uint32_t,wchar_t*,uint32_t);
+        const auto query=reinterpret_cast<Query>(GetProcAddress(module,"uaibrain_ps2_core_usb_binding_v2"));
+        if(!query) return result;
+        for(int port=1;port<=2;++port) {
+            const auto prefix=std::string("USBPort")+std::to_string(port)+"Binding";
+            const auto first=std::find_if(Ps2Rows.begin(),Ps2Rows.end(),[&](const auto& row){return row.key==prefix+"0";});
+            if(first==Ps2Rows.end()) continue;
+            const auto base=static_cast<std::size_t>(first-Ps2Rows.begin());
+            const int type=Ps2EffectiveUsbType(current,global,per_game,base);
+            if(type<=0) continue;
+            const int sub=Ps2EffectiveUsbSubtype(current,global,per_game,base);
+            const int count=query(type,sub,-1,nullptr,0,nullptr,0);
+            for(int i=0;i<count && i<64;++i) {
+                char identity[256]{};wchar_t label[512]{};
+                const int kind=query(type,sub,i,identity,256,label,512);
+                if(kind<1||kind>6||!SafePs2UsbBinding(identity)) continue;
+                result.emplace(base+i,Ps2UsbBindingInfo{identity,std::wstring(L"USB ")+std::to_wstring(port)+L" · "+label,kind});
+            }
+        }
+    } catch(...) {}
+    return result;
+}
 bool CreateNativePs2Card(unsigned kind) {
     if (kind > 5) return false;
     try {
@@ -84,7 +200,14 @@ std::vector<std::string> Ps2LocalFiles(bool bios) {
         auto ext = it->path().extension().wstring();
         std::transform(ext.begin(),ext.end(),ext.begin(),[](wchar_t ch){return ch>=L'A'&&ch<=L'Z'?ch+32:ch;});
         const bool card_extension = ext==L".ps2" || ext==L".mcr" || ext==L".mcd" || ext==L".bin" || ext==L".mc2";
-        if (SafePs2Filename(filename) && (bios ? ext==L".bin"||ext==L".rom" : folder_card || card_extension))
+        bool valid_card = folder_card;
+        if (!bios && regular && card_extension) {
+            const auto size = it->file_size(entry_ec);
+            valid_card = !entry_ec && (size==131072 || size==8388608 || size==16777216 ||
+                size==33554432 || size==67108864 || size==8650752 || size==17301504 ||
+                size==34603008 || size==69206016);
+        }
+        if (SafePs2Filename(filename) && (bios ? ext==L".bin"||ext==L".rom" : valid_card))
             result.push_back(filename);
     }
     std::sort(result.begin(),result.end());
@@ -131,8 +254,12 @@ void LibrarySession::OpenGameOptions(bool on_game) {
         game_options.gow3 = scan.entries[selected].platform == GamePlatform::NativePort;
         if (game_options.gow3) {
             try {
-                if (const auto data = ReadWholeFile(Gow3GraphicsPath()))
+                const auto path = Gow3GraphicsPath();
+                if (const auto data = ReadWholeFile(path)) {
                     game_options.gow3_graphics = ParseGow3Graphics(*data);
+                } else if (std::filesystem::exists(path)) {
+                    Notify(std::chrono::steady_clock::now(), T::SystemSaveFailed);
+                }
             } catch (...) { Notify(std::chrono::steady_clock::now(), T::SystemSaveFailed); }
         }
         if (game_options.ps2) {
@@ -141,6 +268,11 @@ void LibrarySession::OpenGameOptions(bool on_game) {
             game_options.ps2_per_game = true;
             try {
                 game_options.ps2_graphics = ReadPs2Settings(Ps2GameSettingsPath(scan.entries[selected].launch_path));
+                game_options.ps2_global_graphics = ReadPs2Settings(Ps2GlobalSettingsPath());
+                game_options.ps2_usb_catalogue = ReadNativePs2UsbCatalogue();
+                game_options.ps2_audio_catalogue = ReadNativePs2AudioCatalogue(game_options.ps2_graphics,game_options.ps2_global_graphics,true);
+                game_options.ps2_usb_endpoints = ReadNativePs2UsbEndpoints(game_options.ps2_graphics,game_options.ps2_global_graphics,true);
+                game_options.ps2_usb_bindings = ReadNativePs2UsbBindings(game_options.ps2_graphics,game_options.ps2_global_graphics,true);
                 game_options.ps2_bios_files = Ps2LocalFiles(true);
                 game_options.ps2_card_files = Ps2LocalFiles(false);
                 game_options.ps2_hdd_files = Ps2ImageFiles(false);
@@ -148,7 +280,7 @@ void LibrarySession::OpenGameOptions(bool on_game) {
                 game_options.ps2_settings_loaded = true;
             } catch (...) { Notify(std::chrono::steady_clock::now(), T::SystemSaveFailed); }
         }
-        requested_game_option = 0;
+        requested_game_option.reset();
         actions = 0;
         dirty = true;
         }
@@ -156,6 +288,52 @@ void LibrarySession::OpenGameOptions(bool on_game) {
 }
 
 void LibrarySession::HandleGameOptions(TimePoint now) {
+    if(game_options.ps2_binding_picker) {
+        const auto index=*game_options.ps2_binding_picker;
+        if(index>=Ps2Rows.size() || Ps2Rows[index].type!=Ps2Value::Binding || !game_options.ps2_settings_loaded ||
+           (actions & Quit)) {
+            game_options.ps2_binding_picker.reset();game_options.ps2_binding_capture=0;actions=0;requested_game_option.reset();dirty=true;return;
+        }
+        if(game_options.ps2_binding_capture) {
+            // ReadPad owns release gating while the controller is present.
+            // If it disconnects, allow the picker to recover without getting stuck.
+            if(!pad && now>=game_options.ps2_capture_deadline) {game_options.ps2_binding_capture=0;dirty=true;}
+            actions=0;requested_game_option.reset();return;
+        }
+        if(actions & AddFolder) {
+            game_options.ps2_binding_capture=1;
+            game_options.ps2_capture_deadline=now+std::chrono::seconds(10);
+            actions=0;requested_game_option.reset();dirty=true;return;
+        }
+        // 26 entries: inherited, the 24 inputs, and explicitly disabled.
+        auto& choice=game_options.ps2_binding_choice;
+        const int prior_choice=choice;
+        const int cell=choice+1;
+        const bool committing=(actions & Play)!=0 && !(actions & (Left | Right | Up | Down));
+        if(actions & Left) {if(cell%4!=0) choice=cell-2;}
+        else if(actions & Right) {if(cell%4!=3 && cell<25) choice=cell;}
+        else if(actions & Up) {if(cell>=4) choice=cell-5;}
+        else if(actions & Down) {if(cell<24) choice=std::min(25,cell+4)-1;}
+        else if(actions & Play) {
+            auto next=game_options.ps2_graphics;
+            next.values[index]=choice;
+            bool saved=false;
+            try {
+                const auto path=game_options.ps2_per_game?
+                    Ps2GameSettingsPath(scan.entries[game_options.game].launch_path):Ps2GlobalSettingsPath();
+                saved=WriteFileAtomically(path,SerializePs2Graphics(next));
+            } catch (...) {}
+            if(saved) {
+                game_options.ps2_graphics=next;
+                if(!game_options.ps2_per_game) game_options.ps2_global_graphics=next;
+                game_options.ps2_binding_picker.reset();
+            }
+            Notify(now,saved?T::SettingsSaved:T::SystemSaveFailed);
+        }
+        // Do not wake the renderer while this modal is idle.
+        dirty |= choice!=prior_choice || committing;
+        actions=0;requested_game_option.reset();requested_manager_tab.reset();return;
+    }
     if (ps2_storage_task.valid()) {
         actions = 0;
         requested_game_option.reset();
@@ -574,16 +752,21 @@ void LibrarySession::HandlePlainOption(TimePoint now) {
         if (actions & Up) row = (row + 3) % 4;
         if (actions & Down) row = (row + 1) % 4;
         if (actions & (Play | Left | Right)) {
-            auto next = game_options.gow3_graphics;
-            const std::size_t count = row == 0 ? Gow3Resolutions.size() : 2;
-            next.choices[row] = (next.choices[row] + (actions & Left ? count-1 : 1)) % count;
             bool saved = false;
             try {
                 const auto path = Gow3GraphicsPath();
                 const auto original = ReadWholeFile(path);
-                saved = WriteFileAtomically(path, UpdateGow3Graphics(original.value_or(""), next));
+                // Re-read the engine's current values rather than write a stale UI
+                // snapshot. Never replace an existing unreadable configuration.
+                if (original || !std::filesystem::exists(path)) {
+                    const auto current = ParseGow3Graphics(original.value_or(""));
+                    const std::size_t count = row == 0 ? Gow3Resolutions.size() : 2;
+                    const auto choice = (current.choices[row] + (actions & Left ? count - 1 : 1)) % count;
+                    const auto updated = UpdateGow3GraphicsChoice(original.value_or(""), row, choice);
+                    saved = WriteFileAtomically(path, updated);
+                    if (saved) game_options.gow3_graphics = ParseGow3Graphics(updated);
+                }
             } catch (...) {}
-            if (saved) game_options.gow3_graphics = next;
             Notify(now, saved ? T::SettingsSaved : T::SystemSaveFailed);
         }
         dirty = true;
@@ -600,11 +783,21 @@ void LibrarySession::HandlePlainOption(TimePoint now) {
                 const bool per_game = game_options.ps2_settings_loaded ?
                     !game_options.ps2_per_game : game_options.ps2_per_game;
                 auto next = ReadPs2Settings(settings_path(per_game));
+                auto global = ReadPs2Settings(Ps2GlobalSettingsPath());
+                auto usb_catalogue = ReadNativePs2UsbCatalogue();
+                auto audio_catalogue = ReadNativePs2AudioCatalogue(next,global,per_game);
+                auto usb_endpoints = ReadNativePs2UsbEndpoints(next,global,per_game);
+                auto usb_bindings = ReadNativePs2UsbBindings(next,global,per_game);
                 auto bios = Ps2LocalFiles(true);
                 auto cards = Ps2LocalFiles(false);
                 auto hdd = Ps2ImageFiles(false);
                 auto usb = Ps2ImageFiles(true);
                 game_options.ps2_graphics = std::move(next);
+                game_options.ps2_global_graphics = std::move(global);
+                game_options.ps2_usb_catalogue = std::move(usb_catalogue);
+                game_options.ps2_audio_catalogue = std::move(audio_catalogue);
+                game_options.ps2_usb_endpoints = std::move(usb_endpoints);
+                game_options.ps2_usb_bindings = std::move(usb_bindings);
                 game_options.ps2_bios_files = std::move(bios);
                 game_options.ps2_card_files = std::move(cards);
                 game_options.ps2_hdd_files = std::move(hdd);
@@ -617,8 +810,15 @@ void LibrarySession::HandlePlainOption(TimePoint now) {
             dirty = true;
             return;
         }
+        if (*page == Ps2Page::Graphics && (actions & (PreviousManagerTab | NextManagerTab))) {
+            game_options.ps2_graphics_bank = (game_options.ps2_graphics_bank +
+                ((actions & PreviousManagerTab) ? Ps2GraphicsBankCount-1 : 1)) % Ps2GraphicsBankCount;
+            game_options.ps2_graphics_row=0;
+            dirty=true;
+            return;
+        }
         if (*page == Ps2Page::System && (actions & (PreviousManagerTab | NextManagerTab))) {
-            game_options.ps2_system_bank = (game_options.ps2_system_bank + ((actions & PreviousManagerTab) ? 4 : 1)) % 5;
+            game_options.ps2_system_bank = (game_options.ps2_system_bank + ((actions & PreviousManagerTab) ? Ps2SystemBanks.size()-1 : 1)) % Ps2SystemBanks.size();
             game_options.ps2_graphics_row = 0;
             dirty = true;
             return;
@@ -630,14 +830,16 @@ void LibrarySession::HandlePlainOption(TimePoint now) {
             dirty = true;
             return;
         }
-        const auto count = Ps2RowCount(*page, game_options.ps2_pad_port, game_options.ps2_macro_bank, game_options.ps2_system_bank);
+        const auto count = Ps2RowCount(*page, game_options.ps2_pad_port, game_options.ps2_macro_bank, game_options.ps2_system_bank,&game_options.ps2_usb_bindings,game_options.ps2_graphics_bank);
         if (count == 0) return;
         auto& row = game_options.ps2_graphics_row;
         if (row >= count) row = 0;
         if (actions & Up) row = (row + count - 1) % count;
         else if (actions & Down) row = (row + 1) % count;
         if (actions & (Play | Left | Right)) {
-            const auto type = Ps2Rows[Ps2RowIndex(*page, row, game_options.ps2_pad_port, game_options.ps2_macro_bank, game_options.ps2_system_bank)].type;
+            const auto index=Ps2RowIndex(*page,row,game_options.ps2_pad_port,game_options.ps2_macro_bank,game_options.ps2_system_bank,&game_options.ps2_usb_bindings,game_options.ps2_graphics_bank);
+            if(index>=Ps2Rows.size()) return;
+            const auto type=Ps2Rows[index].type;
             if (type == Ps2Value::CreateCard) {
                 if (actions & (Left | Right)) {
                     game_options.ps2_card_create_type = (game_options.ps2_card_create_type + ((actions & Left) ? 5 : 1)) % 6;
@@ -654,15 +856,15 @@ void LibrarySession::HandlePlainOption(TimePoint now) {
                 return;
             }
             if (type == Ps2Value::BackupCard) {
-                const auto count = game_options.ps2_card_files.size();
-                if (count == 0) { Notify(now, T::SystemSaveFailed); dirty = true; return; }
-                auto& selected = game_options.ps2_backup_card_index;
-                selected %= count;
+                const auto card_count = game_options.ps2_card_files.size();
+                if (card_count == 0) { Notify(now, T::SystemSaveFailed); dirty = true; return; }
+                auto& backup_card_index = game_options.ps2_backup_card_index;
+                backup_card_index %= card_count;
                 if (actions & (Left | Right)) {
-                    selected = (selected + ((actions & Left) ? count - 1 : 1)) % count;
+                    backup_card_index = (backup_card_index + ((actions & Left) ? card_count - 1 : 1)) % card_count;
                 } else if (actions & Play) {
                     try {
-                        ps2_storage_task = std::async(std::launch::async, [source = game_options.ps2_card_files[selected]] {
+                        ps2_storage_task = std::async(std::launch::async, [source = game_options.ps2_card_files[backup_card_index]] {
                             winrt::init_apartment(winrt::apartment_type::multi_threaded);
                             return BackupNativePs2Card(source);
                         });
@@ -699,7 +901,12 @@ void LibrarySession::HandlePlainOption(TimePoint now) {
                 return;
             }
             auto next = game_options.ps2_graphics;
-            const auto index = Ps2RowIndex(*page, row, game_options.ps2_pad_port, game_options.ps2_macro_bank, game_options.ps2_system_bank);
+            if(Ps2Rows[index].type==Ps2Value::Binding && (actions & Play) && !(actions & (Left | Right))) {
+                game_options.ps2_binding_picker=index;
+                game_options.ps2_binding_capture=0;
+                game_options.ps2_binding_choice=std::clamp(next.values[index],-1,24);
+                dirty=true;return;
+            }
             if (Ps2Rows[index].type == Ps2Value::File) {
                 const std::string_view section = Ps2Rows[index].section;
                 const auto& files = section == "Network" ? game_options.ps2_hdd_files :
@@ -707,10 +914,55 @@ void LibrarySession::HandlePlainOption(TimePoint now) {
                     *page == Ps2Page::System ? game_options.ps2_bios_files : game_options.ps2_card_files;
                 CyclePs2File(next,index,files,(actions & Left) != 0);
             }
-            else CyclePs2Setting(next,index,(actions & Left) != 0);
+            else if(Ps2Rows[index].type == Ps2Value::UsbBinding) {
+                if(!CyclePs2UsbBinding(next,game_options.ps2_usb_bindings,index,(actions & Left)!=0)) { Notify(now,T::SystemSaveFailed); dirty=true; return; }
+            }
+            else if(Ps2Rows[index].type == Ps2Value::UsbEndpoint) {
+                if(!CyclePs2UsbEndpoint(next,game_options.ps2_usb_endpoints,index,(actions & Left)!=0)) {
+                    Notify(now,T::SystemSaveFailed); dirty=true; return;
+                }
+            }
+            else if(Ps2Rows[index].type == Ps2Value::AudioEndpoint) {
+                if(!CyclePs2AudioEndpoint(next,game_options.ps2_audio_catalogue,index,(actions & Left)!=0)) {
+                    Notify(now,T::SystemSaveFailed); dirty=true; return;
+                }
+                if(std::string_view(Ps2Rows[index].key)=="Driver") {
+                    const auto device=Ps2AudioRow("Device");
+                    if(device<Ps2Rows.size()) next.files[device]="default";
+                }
+            }
+            else if(Ps2Rows[index].type == Ps2Value::UsbSubtype) {
+                if(!CyclePs2UsbSubtype(next,game_options.ps2_global_graphics,game_options.ps2_per_game,
+                                       game_options.ps2_usb_catalogue,index,(actions & Left)!=0)) {
+                    Notify(now,T::SystemSaveFailed); dirty=true; return;
+                }
+                ClearPs2UsbEndpoints(next,index);
+            } else {
+                CyclePs2Setting(next,index,(actions & Left) != 0);
+                if(Ps2Rows[index].type==Ps2Value::AudioBackend) {
+                    for(const auto* key:{"Driver","Device"}) {
+                        const auto k=Ps2AudioRow(key);
+                        if(k<Ps2Rows.size()) next.files[k]=next.values[index]<0?std::string{}:"default";
+                    }
+                }
+                if(Ps2Rows[index].type==Ps2Value::UsbDevice) {
+                    const auto sub=Ps2UsbRow(index,Ps2Value::UsbSubtype);
+                    if(sub<Ps2Rows.size()) next.values[sub]=-1;
+                    ClearPs2UsbEndpoints(next,index);
+                }
+            }
             bool saved = false;
             try { saved = WriteFileAtomically(settings_path(game_options.ps2_per_game), SerializePs2Graphics(next)); } catch (...) {}
-            if (saved) game_options.ps2_graphics = next;
+            if (saved) {
+                game_options.ps2_graphics = next;
+                if(!game_options.ps2_per_game) game_options.ps2_global_graphics=next;
+                if(Ps2Rows[index].type==Ps2Value::AudioBackend || Ps2Rows[index].type==Ps2Value::AudioEndpoint)
+                    game_options.ps2_audio_catalogue=ReadNativePs2AudioCatalogue(next,game_options.ps2_global_graphics,game_options.ps2_per_game);
+                if(Ps2Rows[index].type==Ps2Value::UsbDevice || Ps2Rows[index].type==Ps2Value::UsbSubtype) {
+                    game_options.ps2_usb_endpoints=ReadNativePs2UsbEndpoints(next,game_options.ps2_global_graphics,game_options.ps2_per_game);
+                    game_options.ps2_usb_bindings=ReadNativePs2UsbBindings(next,game_options.ps2_global_graphics,game_options.ps2_per_game);
+                }
+            }
             Notify(now, saved ? T::SettingsSaved : T::SystemSaveFailed);
         }
         dirty = true;

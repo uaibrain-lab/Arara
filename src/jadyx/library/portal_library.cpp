@@ -110,6 +110,27 @@ void PortalLibrarySource::Publish(const std::vector<LibraryEntry>& entries, std:
                         .launch_path = entry.launch_path, .relative_path = entry.relative_path,
                         .files = std::move(files)});
     }
+    // PS2 discs have no Switch title ID. Keep one portal card per actual launch path,
+    // using a portal-only ID in a separate range; never pass that ID to Eden.
+    for (const auto& entry : entries) {
+        if (entry.launch_path.empty() || ClassifyMediaPath(entry.launch_path) != MediaKind::PS2Disc) continue;
+        if (std::any_of(next.begin(), next.end(), [&](const auto& g) {
+                return g.info.ps2 && g.launch_path == entry.launch_path;
+            })) continue;
+        std::uint64_t hash = 14695981039346656037ull;
+        for (unsigned char byte : entry.launch_path) { hash ^= byte; hash *= 1099511628211ull; }
+        constexpr std::uint64_t prefix = 0xff00000000000000ull, mask = 0x00ffffffffffffffull;
+        auto id = prefix | (hash & mask);
+        while (listed(id)) id = prefix | ((id + 1) & mask);
+        const auto known = std::find_if(previous.begin(), previous.end(), [&](const auto& g) {
+            return g.info.ps2 && g.launch_path == entry.launch_path;
+        });
+        const bool cover_ready = !entry.icon.empty() || (known != previous.end() && known->ps2_cover_ready);
+        next.push_back({.info = {.program_id = id, .name = Utf16ToUtf8(LibraryDisplayTitle(entry)),
+                                 .developer = "PlayStation 2", .version = {}, .removable = false, .ps2 = true},
+                        .launch_path = entry.launch_path, .relative_path = entry.relative_path, .files = {},
+                        .ps2_cover_ready = cover_ready});
+    }
     std::lock_guard lock{mutex};
     if (next == games && language_ == language) return;
     games = std::move(next);
@@ -127,7 +148,9 @@ PortalLibrary PortalLibrarySource::View() {
             return std::pair{revision, std::move(list)};
         },
         .cover = [this](std::uint64_t application) { return Cover(application); },
-        .contents = [](std::uint64_t application) {
+        .contents = [this](std::uint64_t application) {
+            const auto game = Find(application);
+            if (!game || game->info.ps2) return std::vector<PortalContent>{};
             Content::Catalog catalog;
             if (Content::DefaultStore().Load(catalog) != Content::Error::None) throw std::runtime_error{"catalog"};
             std::vector<PortalContent> list;
@@ -142,7 +165,8 @@ PortalLibrary PortalLibrarySource::View() {
         },
         .progress = [this] { return std::pair{installed.load() >> 20, install_total.load() >> 20}; },
         .save_export = [this](std::uint64_t application, std::string& zip) -> std::string {
-            if (!Find(application)) return "game";
+            const auto game = Find(application);
+            if (!game || game->info.ps2) return "game";
             return ExportSave(application, zip);
         },
     };
@@ -162,7 +186,7 @@ std::string PortalLibrarySource::Install(const std::filesystem::path& package, c
     const auto application = ContentTagApplication(tag);
     if (!application) return "file";
     const auto game = Find(application);
-    if (!game) return "game";
+    if (!game || game->info.ps2) return "game";
     const auto report = [&](std::uint64_t done, std::uint64_t total) {
         Progress(done, total);
         if (progress) progress(done, total);
@@ -175,7 +199,7 @@ std::string PortalLibrarySource::Install(const std::filesystem::path& package, c
 std::string PortalLibrarySource::Remove(const PortalRemoval& removal, std::stop_token stop,
                                         const Content::Progress& progress) {
     const auto game = Find(removal.application);
-    if (!game) return "game";
+    if (!game || game->info.ps2) return "game";
     if (removal.content.empty()) return RemoveGame(root, game->files);
     if (removal.destination.empty()) return Content::RemoveContent(removal.application, removal.content);
     const auto report = [&](std::uint64_t done, std::uint64_t total) {
@@ -196,7 +220,8 @@ std::optional<std::string> PortalLibrarySource::Cover(std::uint64_t application)
     }
     // The cover belongs to the dump: an update/DLC of the game does not invalidate it.
     const auto stamp = IsStoragePath(game.launch_path) ? 0 : LibraryCache::StampFor(root / game.relative_path);
-    auto record = cache.Load(game.launch_path, stamp, game_language, true);
+    auto record = game.info.ps2 ? cache.Load("ps2-cover:" + game.launch_path, stamp, 0, true)
+                                : cache.Load(game.launch_path, stamp, game_language, true);
     if (!record || record->icon.empty()) return std::nullopt;
     return std::string{record->icon.begin(), record->icon.end()};
 }

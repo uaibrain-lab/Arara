@@ -47,6 +47,7 @@ struct ArchiveListing {
     std::vector<ArchiveItem> items; ///< Regular files only, with their declared sizes.
     std::string format;             ///< libarchive's name for it ("7-Zip", "RAR5"...).
     std::string detail;             ///< libarchive's message when it failed, for the log.
+    std::vector<std::string> directories; ///< Explicit directory entries, including empty directories.
 };
 
 using ArchiveProgress = std::function<void(std::uint64_t done, std::uint64_t total)>;

@@ -274,11 +274,43 @@ void LibrarySession::OnKeyDown(KeyEventArgs const& e) {
 }
 
 void LibrarySession::OnPointerPressed(PointerEventArgs const& e) {
+    if(global_ps2_card_task.valid()){e.Handled(true);return;}
     const auto p = e.CurrentPoint().Position();
     const auto dpi = winrt::Windows::Graphics::Display::DisplayInformation::GetForCurrentView().RawPixelsPerViewPixel() * oversize;
     const auto scale = std::max(0.01f, std::min(width / 1280.0f, height / 720.0f));
     const float x = static_cast<float>((p.X * dpi - (width - 1280 * scale) / 2) / scale);
     const float y = static_cast<float>((p.Y * dpi - (height - 720 * scale) / 2) / scale);
+#ifdef ARARA_ACHIEVEMENTS_ENABLED
+    if(profile_navigation.route!=AchievementView::ProfileRoute::closed&&!configuration.confirm_import){
+        if(system_page.name_editor){PressDialog(x,y);e.Handled(true);return;}
+        auto& nav=profile_navigation;
+        const auto hit=canvas->HitAt(x,y);
+        if(!nav.loading&&!nav.failed){
+            using AchievementView::ProfileRoute;
+            if(nav.route==ProfileRoute::menu){
+                if(hit.hit==LibraryHit::ProfileRoute&&hit.index<5){nav.menu_focus=hit.index;actions|=Play;}
+                else actions|=Quit;
+            }else if(nav.route==ProfileRoute::edit&&hit.hit==LibraryHit::ProfileRoute&&hit.index<4){
+                nav.edit_focus=hit.index;actions|=Play;
+            }else if(nav.route==ProfileRoute::profiles&&hit.hit==LibraryHit::ProfileRoute){
+                const auto count=nav.profiles.Profiles().size();
+                if(hit.index==count){nav.create_focus=true;actions|=Play;}
+                else if(hit.index<count){nav.create_focus=false;
+                    while(nav.profiles.Focus()<hit.index)nav.profiles.Move(1);
+                    while(nav.profiles.Focus()>hit.index)nav.profiles.Move(-1);
+                    actions|=Play;}
+            }
+        }
+        dirty=true;e.Handled(true);return;
+    }
+#endif
+    // A click outside the open popover dismisses it without activating the content behind.
+    if(profile_menu){
+        const auto target=canvas->HitAt(x,y);
+        if(target.hit==LibraryHit::ProfileEdit)actions|=Play;
+        else {profile_menu=false;header_focus=0;actions=0;}
+        dirty=true;e.Handled(true);return;
+    }
     const bool handled = PressDialog(x, y) || PressGameOptions(x, y) || PressUpdatePage(x, y) || PressHeader(x, y) ||
                          PressOnline(x, y) || PressConfiguration(x, y) || PressKeyboardEditor(x, y) || PressPadPicker(x, y);
     if (!handled) {
@@ -343,7 +375,7 @@ bool LibrarySession::PressGameOptions(float x, float y) {
             if (game_options.gow3 && GameOptions(game_options.foreign, game_options.ps2, game_options.gow3)[game_options.selected] == GameOption::Gow3Graphics && target.index < 4) {
                 game_options.gow3_graphics_row = target.index; actions |= Play;
             } else if (const auto page = Ps2OptionPage(GameOptions(game_options.foreign, game_options.ps2, game_options.gow3)[game_options.selected]);
-                page && target.index < Ps2RowCount(*page, game_options.ps2_pad_port, game_options.ps2_macro_bank, game_options.ps2_system_bank)) {
+                page && target.index < Ps2RowCount(*page, game_options.ps2_pad_port, game_options.ps2_macro_bank, game_options.ps2_system_bank,&game_options.ps2_usb_bindings,game_options.ps2_graphics_bank)) {
                 game_options.ps2_graphics_row = target.index; actions |= Play;
             } else if (game_options.page == GameOption::Mods && mod_session) {
                 const auto count = mods_page.tab == Mods::ModsTab::Installed ?
@@ -389,10 +421,19 @@ bool LibrarySession::PressHeader(float x, float y) {
     if ((!settings || configuration.open) && !panel.BindingEditorOpen() && !panel.expanded && !game_options.open &&
         !missing_content && !configuration.busy) {
         const auto target = canvas->HitAt(x, y);
+        if(target.hit==LibraryHit::Profile && HeaderAvailable()){
+            header_focus=0;actions=0;dirty=true;
+#ifdef ARARA_ACHIEVEMENTS_ENABLED
+            if(achievement_runtime){profile_navigation.menu_focus=0;OpenProfileRoute(AchievementView::ProfileRoute::menu);return true;}
+#endif
+            profile_menu=true;return true;
+        }
         if (target.hit == LibraryHit::Tab) {
+            header_focus.reset();profile_menu=false;
             pressed_tab = static_cast<LibraryTab>(target.index);
             return true;
         }
+        if(header_focus){header_focus.reset();dirty=true;}
         if (target.hit == LibraryHit::Controller && !configuration.open) {
             actions |= Panel;
             return true;
@@ -454,7 +495,8 @@ bool LibrarySession::PressOnline(float x, float y) {
 bool LibrarySession::PressConfiguration(float x, float y) {
     if (configuration.open && !content_session && !panel.BindingEditorOpen() && !panel.expanded) {
         const auto target = canvas->HitAt(x, y);
-        const bool in_page = system_page.open || graphics_page.open || configuration.files || settings;
+        const bool in_page = system_page.open || graphics_page.open || configuration.files || settings ||
+                             configuration.engines.pane != EngineSettingsPane::Closed;
         const size_t shown = system_page.open ? HomeSystem : graphics_page.open ? HomeGraphics :
                              configuration.files ? HomeFiles : settings ? HomeControllers : configuration.selected;
         auto category = target.hit == LibraryHit::Category ? std::optional<size_t>{target.index} :
@@ -466,6 +508,7 @@ bool LibrarySession::PressConfiguration(float x, float y) {
         } else if (category && !(in_page && *category == shown)) {
             // Another category: leave the open page and enter it.
             system_page.open = graphics_page.open = configuration.files = settings = return_to_configuration = false;
+            configuration.engines = {};
             panel.notice.clear();
             configuration.selected = *category;
             actions |= Play;
@@ -474,6 +517,10 @@ bool LibrarySession::PressConfiguration(float x, float y) {
             if (system_page.open && system_page.stats_open) system_page.stats_selected = target.index;
             else if (system_page.open) system_page.selected = target.index;
             else if (graphics_page.open) graphics_page.cursor.selected = target.index;
+            else if(configuration.engines.pane!=EngineSettingsPane::Closed){
+                if(target.index>=EngineSettingsCount(configuration.engines))return true;
+                configuration.engines.row=target.index;
+            }
             else if (configuration.files) configuration.selected = target.index;
             else setting_row = static_cast<unsigned>(target.index);
             actions |= Play;
@@ -681,7 +728,7 @@ void LibrarySession::UpdateControllers(TimePoint now) {
     }
     if (catalog_changed && panel.pad_picker.open) BuildPadPicker();
     const unsigned context = configuration.confirm_import ? 1001 : configuration.network_screen ? 1000 : game_options.open ? (7 + static_cast<unsigned>(game_options.selected) * 3 + static_cast<unsigned>(game_options.focus)) :
-        graphics_page.open ? 1002 : system_page.name_editor ? 6 : online_page.open ? 1003 : system_page.open ? 5 :
+        profile_menu ? 1005 : header_focus ? 1004 : graphics_page.open ? 1002 : system_page.name_editor ? 6 : online_page.open ? 1003 : system_page.open ? 5 :
         panel.BindingEditorOpen() ? 3 : panel.expanded ? 2 : settings ? 1 : configuration.open ? 4 : 0;
     if (context != navigation_context) {
         stick_navigation.Reset(); manager_dpad.Reset(); trigger_tabs.Reset(); navigation_context = context;
@@ -817,6 +864,43 @@ void LibrarySession::ReadPad(TimePoint now) {
                 SwapControllerFaceButtons(*pad, options.swap_face_buttons));
             previous = buttons;
             auto hit = [&](GamepadButtons b) { return (edges & b) == b; };
+            if(game_options.open && game_options.ps2_binding_picker && game_options.ps2_binding_capture) {
+                // The native PS2 setting stores Xbox positions, not the launcher face-button swap.
+                // Accept exactly one input, after all previous navigation inputs are released.
+                constexpr std::array physical{GamepadButtons::A,GamepadButtons::B,GamepadButtons::X,GamepadButtons::Y,
+                    GamepadButtons::LeftShoulder,GamepadButtons::RightShoulder,GamepadButtons::None,GamepadButtons::None,
+                    GamepadButtons::LeftThumbstick,GamepadButtons::RightThumbstick,GamepadButtons::View,GamepadButtons::Menu,
+                    GamepadButtons::DPadUp,GamepadButtons::DPadDown,GamepadButtons::DPadLeft,GamepadButtons::DPadRight};
+                std::array<double,24> values{};
+                for(std::size_t k=0;k<physical.size();++k)
+                    if(physical[k]!=GamepadButtons::None) values[k]=(buttons&physical[k])!=GamepadButtons::None?1.0:0.0;
+                values[6]=reading.LeftTrigger; values[7]=reading.RightTrigger;
+                values[16]=reading.LeftThumbstickY; values[17]=-reading.LeftThumbstickY;
+                values[18]=-reading.LeftThumbstickX; values[19]=reading.LeftThumbstickX;
+                values[20]=reading.RightThumbstickY; values[21]=-reading.RightThumbstickY;
+                values[22]=-reading.RightThumbstickX; values[23]=reading.RightThumbstickX;
+                const bool neutral=std::none_of(values.begin(),values.end(),[](double v){return v>.25;});
+                auto& phase=game_options.ps2_binding_capture;
+                // A timeout cancels detection, but held inputs must never leak into the picker.
+                if((phase==1 || phase==2) && now>=game_options.ps2_capture_deadline) {
+                    phase=neutral?0u:4u;dirty=true;
+                }
+                else if(phase==1 && neutral) {phase=2;dirty=true;}
+                else if(phase==2) {
+                    int candidate=-1;
+                    for(std::size_t k=0;k<values.size();++k) if(values[k]>.75) {
+                        if(candidate>=0) {candidate=-2;break;}
+                        candidate=static_cast<int>(k);
+                    }
+                    if(candidate>=0) {
+                        game_options.ps2_binding_choice=candidate;
+                        phase=3;dirty=true;
+                    }
+                } else if((phase==3 || phase==4) && neutral) {phase=0;dirty=true;}
+                actions=0;
+                manager_dpad.Reset();stick_navigation.Reset();trigger_tabs.Reset();
+                return;
+            }
             // The d-pad takes precedence; do not combine opposite directions.
             constexpr auto dpad = GamepadButtons::DPadUp | GamepadButtons::DPadDown |
                                   GamepadButtons::DPadLeft | GamepadButtons::DPadRight;
@@ -909,7 +993,13 @@ void LibrarySession::ReadPad(TimePoint now) {
                     }
                     if (hit(GamepadButtons::Y)) actions |= library ? Pin : Refresh;
                     if (hit(GamepadButtons::Menu)) actions |= Options;
-                    if (hit(GamepadButtons::View)) actions |= Panel;
+                    // View is contextual in the library, just like Menu. Global controller
+                    // configuration is reached explicitly through Settings, not a game shortcut.
+                    if (hit(GamepadButtons::View) && library && !header_focus &&
+                        !profile_menu && !picker && !validation.valid() &&
+                        (tab == LibraryTab::Home ||
+                         (tab == LibraryTab::Library && !filter_focus && shelf_focus < shelf.size())) &&
+                        selected < scan.entries.size()) actions |= Options;
                     if (hit(GamepadButtons::LeftShoulder)) actions |= PreviousTab;
                     if (hit(GamepadButtons::RightShoulder)) actions |= NextTab;
                 }

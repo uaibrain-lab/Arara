@@ -63,6 +63,8 @@ param(
     [string] $SpirvToDxil = "..\mesa-build\build-uwp\src\microsoft\spirv_to_dxil\spirv_to_dxil.dll",
     # Fail instead of warning when the shader path is missing: a renderer test without it draws nothing.
     [switch] $RequireShaders,
+    # Fail closed if the executable/branding provenance differs from this checkout.
+    [switch] $RequireHostProvenance,
     # Optional local diagnostic DXIL sidecars; never bundled by default.
     [string] $MaterialProbeShaders,
     [ValidateRange(6, 8)]
@@ -78,7 +80,7 @@ param(
     # Package version for the staged manifest (MAJOR.MINOR.BUILD.REVISION). The manifest in the
     # repo is left as it is.
     [string] $Version,
-    # A second app next to the release one: identity Jadyx.Canary, tile "Jadyx Canary". Windows
+    # A second app next to the release one: identity Jadyx.Canary, tile "Arara Canary". Windows
     # keeps its own LocalState (keys, firmware, saves, shaders); the games folder is shared.
     [switch] $Canary,
     # Signing certificate as a PFX file (CI), its password in $env:JADYX_PFX_PASSWORD. Without it
@@ -245,6 +247,10 @@ if (Test-Path $layout) { Remove-Item $layout -Recurse -Force }
 New-Item -ItemType Directory -Path $layout -Force | Out-Null
 
 Copy-Item $exe $layout
+if ($RequireHostProvenance) {
+    $proof = & (Join-Path $repo 'tools/xbox/host-build-provenance.ps1') -BuildDir $BuildDir -Verify -Executable $exe
+    Copy-Item -LiteralPath $proof -Destination $layout
+}
 Copy-Item (Join-Path $repo "dist\uwp\AppxManifest.xml") $layout
 Copy-Item (Join-Path $repo "dist\uwp\Assets") $layout -Recurse
 
@@ -354,8 +360,8 @@ if ($mf.Package.Identity.Publisher -ne $PublisherCN) {
 }
 if ($Canary) {
     $mf.Package.Identity.Name = "Jadyx.Canary"
-    $mf.Package.Properties.DisplayName = "Jadyx Canary"
-    $mf.Package.Applications.Application.VisualElements.DisplayName = "Jadyx Canary"
+    $mf.Package.Properties.DisplayName = "Arara Canary"
+    $mf.Package.Applications.Application.VisualElements.DisplayName = "Arara Canary"
     Write-Host "identity : Jadyx.Canary (installs next to Jadyx)"
 }
 if ($Version -or $Canary) {

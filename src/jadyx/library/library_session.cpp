@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: Copyright 2026 Jadyx Project
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "jadyx/library/library_session.h"
+#include "jadyx/library/ps2_local_files.h"
 
 #include <memory>
 
@@ -57,6 +58,14 @@ LibrarySession::LibrarySession(void* window_abi, unsigned swap_width, unsigned s
     network_portal.SetLogDirectory(Common::FS::GetEdenPath(Common::FS::EdenPath::LogDir));
     network_portal.SetLibrary(portal_library.View());
     network_portal.SetAmiibo(AmiiboForPortal());
+#ifdef ARARA_ACHIEVEMENTS_ENABLED
+    try {
+        achievement_runtime=&AchievementView::GetRuntime();
+        achievement_portal=std::make_unique<AchievementView::ProfilePortal>(achievement_runtime->store);
+        AchievementView::ApplyProfile(profile_navigation,AchievementView::ReadProfile(*achievement_runtime));
+        network_portal.SetProfiles(achievement_portal->View());
+    }catch(...){achievement_portal.reset();achievement_runtime=nullptr;}
+#endif
     network_portal.SetNextendo({.sign_in_url = [] { return Network::Nextendo::SignInUrl(); },
                                 .finish = [](const std::string& pasted) {
                                     return Network::Nextendo::CompleteSignIn(pasted);
@@ -107,8 +116,11 @@ std::optional<std::string> LibrarySession::Run() {
     while (true) {
         window.Dispatcher().ProcessEvents(CoreProcessEventsOption::ProcessAllIfPresent);
         const auto now = std::chrono::steady_clock::now();
-        network_portal.SetUploadsAvailable(!configuration.busy && !picker && !validation.valid() &&
+        network_portal.SetUploadsAvailable(!configuration.busy && !global_ps2_card_task.valid() && !ps2_storage_task.valid() && !picker && !validation.valid() &&
             !game_options.open && !content_session && !settings && !system_page.open &&
+#ifdef ARARA_ACHIEVEMENTS_ENABLED
+            !AchievementTransferBusy() && !ProfileLocalBusy() &&
+#endif
             updater.CurrentPhase() != Updates::Phase::Downloading && updater.CurrentPhase() != Updates::Phase::Verifying &&
             updater.CurrentPhase() != Updates::Phase::Preparing && updater.CurrentPhase() != Updates::Phase::Requested);
         PollNetwork(now);
@@ -117,11 +129,62 @@ std::optional<std::string> LibrarySession::Run() {
         ReadPad(now);
         ReadBattery(now);
         if (window_closed || QuitRequested()) return std::nullopt;
+        if(global_ps2_card_task.valid()){
+            actions=0;pressed_tab.reset();
+            if(global_ps2_card_task.wait_for(std::chrono::milliseconds{0})==std::future_status::ready){
+                bool ok=false;try{ok=global_ps2_card_task.get();}catch(...){}
+                auto& e=configuration.engines;e.card_busy=false;
+                if(global_ps2_save_result){
+                    auto result=std::move(global_ps2_save_result);
+                    const auto tag=I18n::CurrentUiLanguage().tag;
+                    const bool pt=tag.starts_with(L"pt"),es=tag.starts_with(L"es");
+                    if(result->copy_attempt){
+                        if(ok&&result->copied){
+                            const auto it=std::find_if(e.managed_saves.begin(),e.managed_saves.end(),[&](const auto& x){return x.id==e.confirm_save;});
+                            e.row=it==e.managed_saves.end()?0:static_cast<std::size_t>(it-e.managed_saves.begin());
+                            e.pane=EngineSettingsPane::Ps2ManageSaves;e.confirm_save.clear();e.copy_cards.clear();
+                            configuration.notice=pt?L"Save copiado · backup criado":es?L"Partida copiada · copia creada":L"Save copied · backup created";
+                        }else if(result->error=="ps2_save_exists")configuration.notice=pt?L"Este save já existe no destino.":es?L"La partida ya existe en destino.":L"Save already exists on destination.";
+                        else if(result->error=="ps2_card_full")configuration.notice=pt?L"Memory card sem espaço.":es?L"Tarjeta sin espacio.":L"Memory card is full.";
+                        else if(result->error=="ps2_card_changed"){
+                            e.pane=EngineSettingsPane::Ps2ManageCards;e.row=0;e.confirm_save.clear();e.managed_saves.clear();e.card_revision.clear();
+                            configuration.notice=pt?L"O cartão mudou. Abra novamente.":es?L"La tarjeta cambió. Vuelve a abrirla.":L"Card changed. Reopen it.";
+                        }else configuration.notice=Tr(T::SystemSaveFailed);
+                    }else if(ok){
+                        e.managed_saves=std::move(result->saves);e.card_revision=std::move(result->revision);
+                        e.pane=EngineSettingsPane::Ps2ManageSaves;e.row=0;e.confirm_save.clear();
+                        configuration.notice=result->deleted?(pt?L"Save excluído · backup criado":es?L"Partida eliminada · copia creada":L"Save deleted · backup created"):L"";
+                    }else{
+                        e.managed_saves.clear();e.card_revision.clear();e.confirm_save.clear();
+                        e.pane=EngineSettingsPane::Ps2ManageCards;e.row=0;
+                        if(result->deleted)configuration.notice=pt?L"Save excluído. Reabra o cartão.":es?L"Partida eliminada. Abre la tarjeta.":L"Save deleted. Reopen the card.";
+                        else if(result->error=="ps2_card_changed")configuration.notice=pt?L"O cartão mudou. Abra novamente.":es?L"La tarjeta cambió. Vuelve a abrirla.":L"Card changed. Reopen it.";
+                        else configuration.notice=Tr(T::SystemSaveFailed);
+                    }
+                }else{
+                    try{e.card_files=Ps2LocalFiles(false);e.backup_card=0;}catch(...){}
+                    configuration.notice=Tr(ok?T::SettingsSaved:T::SystemSaveFailed);
+                }
+                dirty=true;
+            }
+            // Draw the busy state, but do not dispatch navigation, launch or file operations.
+            if(dirty||canvas->Animating())Draw();
+            else std::this_thread::sleep_for(std::chrono::milliseconds{8});
+            continue;
+        }
         if (app_mode) {
             if (actions & Quit) return std::nullopt;
             actions = 0;
         }
         if (actions && system_page.updated) { system_page.updated = false; dirty = true; }
+#ifdef ARARA_ACHIEVEMENTS_ENABLED
+        if(HandleAchievementTransfer()||HandleProfileNavigation()){
+            if(resize){canvas.reset();canvas=std::make_unique<LibraryCanvas>(core_window,width,height);resize=false;dirty=true;}
+            if(dirty||canvas->Animating())Draw();
+            else std::this_thread::sleep_for(std::chrono::milliseconds{8});
+            continue;
+        }
+#endif
         HandleImportConfirm();
         HandleNetworkScreen();
         if (finish_name_editor) {
@@ -152,6 +215,7 @@ std::optional<std::string> LibrarySession::Run() {
         PollDsu();
         const bool top_level = !settings && !system_page.open && !graphics_page.open && !configuration.files && !configuration.busy &&
                                !picker && !validation.valid() && !game_options.open && !missing_content;
+        if(!HandleHeaderNavigation(now)){
         HandlePressedTab(top_level);
         HandleTabBumpers(top_level);
         if (HandleSystemPage(now)) return launch;
@@ -196,6 +260,7 @@ std::optional<std::string> LibrarySession::Run() {
         if (settings) HandleControllerPanel();
         else HandleNavigation();
         HandlePin(on_game);
+        } else {FinishScan();}
         SaveControllerChoices(now);
         if (actions & Refresh && !loading && !picker && !validation.valid()) StartScan();
         MergeMetadata();

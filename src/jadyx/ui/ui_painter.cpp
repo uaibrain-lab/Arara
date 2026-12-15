@@ -332,6 +332,16 @@ void UiPainter::Icon(UiIcon icon, float x, float y, unsigned color, float size) 
         surface->DrawEllipse(D2D1::Ellipse(D2D1::Point2F(x + cx, y + cy), radius, radius), brush.Get(), 2);
     };
     switch (icon) {
+    case UiIcon::Home:
+        line(3,15,16,4);line(16,4,29,15);
+        line(7,13,7,28);line(7,28,13,28);line(13,28,13,20);
+        line(13,20,19,20);line(19,20,19,28);line(19,28,25,28);line(25,28,25,13);
+        break;
+    case UiIcon::Library:
+        for(float x0:{3.f,18.f})for(float y0:{3.f,18.f})
+            surface->DrawRoundedRectangle(D2D1::RoundedRect(
+                D2D1::RectF(x+x0,y+y0,x+x0+11,y+y0+11),2,2),brush.Get(),2);
+        break;
     case UiIcon::Folder:
     case UiIcon::Remove:
         line(3, 10, 3, 28); line(3, 28, 29, 28); line(29, 28, 29, 10);

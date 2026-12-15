@@ -185,6 +185,36 @@ public:
     }
 };
 
+/// IAsyncContext for account requests that need the online account server. There is none, so the
+/// request has nothing to wait for: it is done at once and succeeded, the same answer a console
+/// gives once its cache is fresh.
+class CompletedAsyncContext final : public IAsyncContext {
+public:
+    explicit CompletedAsyncContext(Core::System& system_) : IAsyncContext{system_} {
+        MarkComplete();
+    }
+
+    // Pulse: always complete; a new one is equivalent.
+    std::string_view PulseKind() const override {
+        return "acc:CompletedAsync";
+    }
+    void PulseCapture(Pulse::HandlerCapture& capture) const override {
+        capture.ExportEvent(0, completion_event);
+    }
+    Kernel::KEvent* PulseEvent(u32 slot) override {
+        return slot == 0 ? completion_event : nullptr;
+    }
+
+protected:
+    bool IsComplete() const override {
+        return true;
+    }
+    void Cancel() override {}
+    Result GetResult() const override {
+        return ResultSuccess;
+    }
+};
+
 class IAdministrator final : public ServiceFramework<IAdministrator> {
 public:
     explicit IAdministrator(Core::System& system_, Common::UUID)
@@ -235,8 +265,8 @@ public:
             {280, nullptr, "ProxyProcedureToAcquireApplicationAuthorizationForNintendoAccount"},
             {290, nullptr, "GetRequestForNintendoAccountUserResourceView"}, // 8.0.0+
             {300, nullptr, "TryRecoverNintendoAccountUserStateAsync"}, // 6.0.0+
-            {400, nullptr, "IsServiceEntryRequirementCacheRefreshRequiredForOnlinePlay"}, // 6.1.0+
-            {401, nullptr, "RefreshServiceEntryRequirementCacheForOnlinePlayAsync"}, // 6.1.0+
+            {400, &IAdministrator::IsServiceEntryRequirementCacheRefreshRequiredForOnlinePlay, "IsServiceEntryRequirementCacheRefreshRequiredForOnlinePlay"}, // 6.1.0+
+            {401, &IAdministrator::RefreshServiceEntryRequirementCacheForOnlinePlayAsync, "RefreshServiceEntryRequirementCacheForOnlinePlayAsync"}, // 6.1.0+
             {900, nullptr, "GetAuthenticationInfoForWin"}, // 9.0.0+
             {901, nullptr, "ImportAsyncForWin"}, // 9.0.0+
             {997, nullptr, "DebugUnlinkNintendoAccountAsync"},
@@ -252,6 +282,23 @@ private:
         IPC::ResponseBuilder rb{ctx, 3};
         rb.Push(ResultSuccess);
         rb.Push(false);
+    }
+
+    // switchbrew: takes 8 bytes (the application id), returns a u8. The cache never goes stale
+    // without an account server, so no refresh is needed.
+    void IsServiceEntryRequirementCacheRefreshRequiredForOnlinePlay(HLERequestContext& ctx) {
+        LOG_DEBUG(Service_ACC, "called");
+        IPC::ResponseBuilder rb{ctx, 3};
+        rb.Push(ResultSuccess);
+        rb.Push<u8>(0);
+    }
+
+    // switchbrew: takes 8 bytes (the application id), returns an IAsyncContext.
+    void RefreshServiceEntryRequirementCacheForOnlinePlayAsync(HLERequestContext& ctx) {
+        LOG_DEBUG(Service_ACC, "called");
+        IPC::ResponseBuilder rb{ctx, 2, 0, 1};
+        rb.Push(ResultSuccess);
+        rb.PushIpcInterface<CompletedAsyncContext>(ctx, system);
     }
 };
 
@@ -434,6 +481,7 @@ protected:
         ProfileBase profile_base{};
         UserData data{};
         if (profile_manager.GetProfileBaseAndData(user_id, profile_base, data)) {
+            if(const auto* local=system.GetProfileManager().GetPresentation(user_id))profile_base.username=local->username;
             ctx.WriteBuffer(data);
             IPC::ResponseBuilder rb{ctx, 16};
             rb.Push(ResultSuccess);
@@ -450,6 +498,7 @@ protected:
         LOG_DEBUG(Service_ACC, "called user_id=0x{}", user_id.RawString());
         ProfileBase profile_base{};
         if (profile_manager.GetProfileBase(user_id, profile_base)) {
+            if(const auto* local=system.GetProfileManager().GetPresentation(user_id))profile_base.username=local->username;
             IPC::ResponseBuilder rb{ctx, 16};
             rb.Push(ResultSuccess);
             rb.PushRaw(profile_base);
@@ -465,6 +514,11 @@ protected:
 
         IPC::ResponseBuilder rb{ctx, 3};
         rb.Push(ResultSuccess);
+        if(const auto* local=system.GetProfileManager().GetPresentation(user_id);local&&!local->jpeg.empty()){
+            ctx.WriteBuffer(local->jpeg);
+            rb.Push(static_cast<u32>(local->jpeg.size()));
+            return;
+        }
 
         const Common::FS::IOFile image(GetImagePath(user_id), Common::FS::FileAccessMode::Read,
                                        Common::FS::FileType::BinaryFile);
@@ -492,6 +546,10 @@ protected:
         LOG_DEBUG(Service_ACC, "called");
         IPC::ResponseBuilder rb{ctx, 3};
         rb.Push(ResultSuccess);
+        if(const auto* local=system.GetProfileManager().GetPresentation(user_id);local&&!local->jpeg.empty()){
+            rb.Push(static_cast<u32>(local->jpeg.size()));
+            return;
+        }
 
         const Common::FS::IOFile image(GetImagePath(user_id), Common::FS::FileAccessMode::Read,
                                        Common::FS::FileType::BinaryFile);
@@ -1058,6 +1116,14 @@ void Module::Interface::GetBaasAccountManagerForApplication(HLERequestContext& c
     rb.PushIpcInterface<IManagerForApplication>(ctx, system, profile_manager);
 }
 
+void Module::Interface::LoadOpenContext(HLERequestContext& ctx) {
+    // Takes the user's Uid and returns the same manager GetBaasAccountManagerForApplication does.
+    LOG_DEBUG(Service_ACC, "called");
+    IPC::ResponseBuilder rb{ctx, 2, 0, 1};
+    rb.Push(ResultSuccess);
+    rb.PushIpcInterface<IManagerForApplication>(ctx, system, profile_manager);
+}
+
 void Module::Interface::IsUserAccountSwitchLocked(HLERequestContext& ctx) {
     LOG_DEBUG(Service_ACC, "called");
     FileSys::NACP nacp;
@@ -1396,6 +1462,10 @@ SessionRequestHandlerPtr Module::Interface::PulseRestore(std::string_view kind,
         in.End();
         return std::make_shared<EnsureTokenIdCacheAsyncInterface>(system);
     }
+    if (kind == "acc:CompletedAsync") {
+        in.End();
+        return std::make_shared<CompletedAsyncContext>(system);
+    }
     return nullptr;
 }
 
@@ -1460,7 +1530,8 @@ public:
             {203, &ACC_SU::DeleteUser, "DeleteUser"},
             {204, &ACC_SU::SetUserPosition, "SetUserPosition"},
             {205, &ACC_SU::GetProfileEditor, "GetProfileEditor"},
-            {206, nullptr, "CompleteUserRegistrationForcibly"},
+            // Forcibly only skips the online-account checks, which do not exist here.
+            {206, &ACC_SU::CompleteUserRegistration, "CompleteUserRegistrationForcibly"},
             {210, nullptr, "CreateFloatingRegistrationRequest"},
             {211, nullptr, "CreateProcedureToRegisterUserWithNintendoAccount"},
             {212, nullptr, "ResumeProcedureToRegisterUserWithNintendoAccount"},
@@ -1518,7 +1589,7 @@ public:
             {110, &ACC_U0::StoreSaveDataThumbnailApplication, "StoreSaveDataThumbnail"},
             {111, &ACC_U0::ClearSaveDataThumbnail, "ClearSaveDataThumbnail"},
             {120, nullptr, "CreateGuestLoginRequest"},
-            {130, nullptr, "LoadOpenContext"}, // 5.0.0+
+            {130, &ACC_U0::LoadOpenContext, "LoadOpenContext"}, // 5.0.0+
             {131, &ACC_U0::ListOpenContextStoredUsers, "ListOpenContextStoredUsers"}, // 6.0.0+
             {140, &ACC_U0::InitializeApplicationInfoRestricted, "InitializeApplicationInfoRestricted"}, // 6.0.0+
             {141, &ACC_U0::ListQualifiedUsers, "ListQualifiedUsers"}, // 6.0.0+

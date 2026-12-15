@@ -2,8 +2,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include <cassert>
 #include <stdexcept>
+#include <initializer_list>
+#include <utility>
+#include <vector>
 #include "jadyx/input/controller_catalog.h"
 #include "jadyx/input/menu_input_capture.h"
+#include "jadyx/input/native_exit_chord.h"
 #include "jadyx/ui/list_navigation.h"
 #include "jadyx/ui/text_entry_input.h"
 
@@ -20,6 +24,38 @@ struct State {
 int main() {
     using namespace Jadyx;
     using namespace std::chrono_literals;
+    // The same state machine is used by the native PS2 and Xbox 360 hosts.
+    NativeExitChord<int> native_exit_latch;
+    using Chord = ExitChordState;
+    auto poll = [&](std::initializer_list<std::pair<int, Chord>> values) {
+        std::vector<int> pads;
+        for (const auto& value : values) pads.push_back(value.first);
+        return native_exit_latch.Poll(pads, [&](int pad) {
+            for (const auto& value : values) if (value.first == pad) return value.second;
+            throw std::logic_error("missing sample");
+        });
+    };
+    assert(!poll({{1, Chord::Pressed}})); // Held when entering the engine.
+    assert(!poll({{1, Chord::Partial}}));
+    assert(!poll({{1, Chord::Pressed}})); // Partial release cannot arm.
+    assert(!poll({{1, Chord::Released}}));
+    assert(!poll({{1, Chord::Partial}}));
+    assert(poll({{1, Chord::Pressed}})); // Same controller, fresh chord.
+    assert(!poll({{1, Chord::Pressed}})); // No duplicate event while held.
+    assert(!poll({{1, Chord::Released}, {2, Chord::Pressed}}));
+    assert(!poll({{2, Chord::Pressed}})); // Controller one disconnected.
+    assert(!poll({{1, Chord::Pressed}, {2, Chord::Released}}));
+    native_exit_latch.Reset(); // Focus loss or failed hardware read.
+    assert(!poll({{2, Chord::Pressed}}));
+    assert(!poll({{2, Chord::Released}}));
+    try {
+        native_exit_latch.Poll(std::vector<int>{2}, [](int) -> Chord { throw std::runtime_error("unplugged"); });
+        assert(false);
+    } catch (const std::runtime_error&) {}
+    assert(!poll({{2, Chord::Pressed}})); // Read failure disarms the old state.
+    assert(!poll({{2, Chord::Released}}));
+    assert(poll({{2, Chord::Pressed}}));
+
     ControllerCatalog<Device> catalog;
     auto now = ControllerCatalog<Device>::Clock::time_point{};
     std::vector<Device> hardware{{L"unsupported", false}, {L"one"}, {L"two"}};

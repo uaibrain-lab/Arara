@@ -13,7 +13,7 @@ namespace Jadyx::PortalWeb {
 // (/logo.png) and nothing external, so icons are inline SVG.
 inline constexpr std::string_view Page=R"HTML(<!doctype html>
 <html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#08090b"><link rel="icon" href="/logo.png"><title>Jadyx Portal</title><style>
+<meta name="theme-color" content="#08090b"><link rel="icon" href="/logo.png"><title>Arara Portal</title><style>
 :root{color-scheme:dark;--canvas:#08090b;--surface:#111315;--row:#16181b;--graphite:#1c1f23;--active:#26282b;--text:#f5f5f7;--muted:#92959a;--hint:#b4b7bb;
  --warn:#f0c27a;--cyan:#2eb5e5;--crimson:#e02b41;--line:rgba(255,255,255,.08);--field:#2a2d31;
  font-family:Inter,"Segoe UI Variable Text","Segoe UI",system-ui,-apple-system,Roboto,sans-serif;font-size:15px;line-height:22px;-webkit-font-smoothing:antialiased}
@@ -53,7 +53,7 @@ body:has(#pair[hidden]) .status-off{display:none}body:has(#pair[hidden]) .status
 #connection{margin-top:16px;font-size:14px;color:var(--hint)}#connection:empty{display:none}
 .app{display:none}body:has(#pair[hidden]) .app{display:block}body:has(#pair[hidden]) .gate{display:none}
 .view{max-width:960px;margin:0 auto}
-.head-row{display:flex;align-items:flex-start;justify-content:space-between;gap:20px;margin-bottom:24px}.head-row .head{margin:0}.head-row button{flex:none}
+.head-row{display:flex;align-items:flex-start;justify-content:space-between;gap:20px;margin-bottom:24px}.head-row .head{margin:0}.head-row button{flex:none}.head-actions{display:flex;flex-wrap:wrap;gap:10px;justify-content:flex-end}.ps2-game-actions{margin:0 0 24px}#ps2-import .drop{padding:24px 16px}#ps2-import #ps2-bios-status,#ps2-import #ps2-cards-status{margin-top:6px}
 .items:empty{display:none}#amiibo-results{margin:16px 0 0}#amiibo-items{margin:0}
 .amiibo-tools{display:flex;gap:10px;margin-bottom:12px}.amiibo-tools button{flex:none;height:48px}
 #amiibo-search{flex:1;min-width:0;height:48px;padding:0 16px;font:inherit;background:var(--canvas);color:var(--text);border:1px solid var(--field);border-radius:12px}#amiibo-search:focus{outline:none;border-color:var(--text)}
@@ -139,7 +139,7 @@ button.link{height:auto;padding:0;border:0;background:none;color:var(--cyan);tex
 #save-help{margin:0 0 20px;padding:14px 16px;border-radius:12px;background:var(--row);border:1px solid var(--line)}#save-help.flash{border-color:var(--cyan)}
 #save-help pre{margin:0 0 10px;font:13px/1.5 ui-monospace,Consolas,monospace;overflow-x:auto;color:var(--text)}#save-help p{font-size:13px;margin-top:6px}
 footer{display:flex;align-items:center;justify-content:center;gap:8px;padding:24px 16px 32px;font-size:13px;color:var(--muted)}footer .ico{width:16px;height:16px}
-body.updating .tabs{visibility:hidden}body.updating #view-content,body.updating #view-amiibo,body.updating #view-system{display:none!important}
+body.updating .tabs{visibility:hidden}body.updating #view-content,body.updating #view-amiibo,body.updating #view-system,body.updating #view-profiles{display:none!important}
 #view-update{display:none;max-width:760px;margin:0 auto}body.updating #view-update{display:block}
 .update-top{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;margin-bottom:32px}.update-top h1{margin-top:8px}.update-top p{margin-top:6px}
 .badge{display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 12px;border-radius:999px;font-size:12px;font-weight:600;white-space:nowrap;
@@ -163,26 +163,39 @@ a.pill#nx-open{color:var(--canvas);background:var(--text);border-color:transpare
 #update-banner{max-width:960px;margin:0 auto 24px}#update-banner .panel-top{align-items:center;margin:0}#update-banner p{margin-top:4px}
 @media(max-width:860px){.bar{grid-template-columns:minmax(0,1fr) auto;padding:12px 16px;row-gap:12px}.tabs{grid-column:1/-1}.tabs button{flex:1}
  .shell{padding:20px 16px 32px}
- #message,#amiibo-note{top:132px}.head-row{flex-direction:column}
+ #message,#amiibo-note{top:132px}.head-row{flex-direction:column}.head-actions{width:100%;justify-content:flex-start}
  .items li:has(.row-actions),.items li:has(.moving){flex-wrap:wrap}.row-actions{width:100%}.row-actions button{flex:1}.moving{width:100%;align-items:stretch}
  .grid{grid-template-columns:repeat(auto-fill,minmax(120px,1fr))}.hero{grid-template-columns:72px minmax(0,1fr)}.hero .art{width:72px}.hero .danger{grid-column:1/-1}
  .card{padding:22px}h1{font-size:28px;line-height:34px}.actions button{flex:1 1 calc(50% - 10px);height:auto;min-height:44px;padding:10px 16px;line-height:1.25}#code{font-size:28px;letter-spacing:.28em;text-indent:.28em}}
 @media(max-width:600px){.update-top{flex-direction:column}.steps li{gap:14px}.steps .actions>*{flex:1 1 100%;justify-content:center}}
 @media(max-width:420px){.brand img{width:36px;height:36px}.word{font-size:16px;letter-spacing:.3em}.caps,.link span{display:none}.link{padding:0 11px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+.ps2-card-manager{margin-top:20px}
+.ps2-card-manager .items{margin:0}
+.ps2-card-manager .items>li{flex-wrap:wrap}
+.ps2-card-manager .ps2-save-detail{flex:1 0 100%;min-width:0;border-top:1px solid var(--line);padding-top:16px;margin-top:2px}
+.ps2-card-manager .ps2-save-detail .items{margin:12px 0 16px}
+.ps2-card-manager .ps2-save-detail .items li{background:var(--surface)}
+.ps2-card-manager .ps2-save-detail .drop{padding:24px 16px}
+.ps2-card-capacity{display:block;width:100%;height:6px;margin:10px 0 16px;border:0;border-radius:999px;overflow:hidden;background:var(--graphite);accent-color:var(--cyan)}
+.ps2-card-capacity::-webkit-progress-bar{background:var(--graphite)}.ps2-card-capacity::-webkit-progress-value{background:var(--cyan);border-radius:999px}.ps2-card-capacity::-moz-progress-bar{background:var(--cyan)}
+.ps2-card-manager .ps2-save-detail .actions{margin-top:12px}
+.ps2-card-manager .ps2-save-detail .actions button{height:44px}
+#ps2-card-note:not(:empty){margin-top:12px;overflow-wrap:anywhere}
+@media(max-width:600px){.ps2-card-manager>.items>li>span{flex-basis:100%}.ps2-card-manager .row-actions{width:100%;flex-wrap:wrap}.ps2-card-manager .row-actions button{flex:1}}
 </style>
-<body><header class="bar"><div class="brand"><img src="/logo.png" alt="Jadyx" width="44" height="44"><span class="word">JADYX</span><span class="caps">Portal</span></div>
-<nav class="tabs" role="tablist"><button id="tab-games" role="tab" aria-selected="true">Games</button><button id="tab-amiibo" role="tab" aria-selected="false" hidden>Amiibo</button><button id="tab-nextendo" role="tab" aria-selected="false" hidden>Nextendo</button><button id="tab-system" role="tab" aria-selected="false">System</button></nav>
+<body><header class="bar"><div class="brand"><img src="/logo.png" alt="Arara" width="44" height="44"><span class="word">ARARA</span><span class="caps">Portal</span></div>
+<nav class="tabs" role="tablist"><button id="tab-games" role="tab" aria-selected="true">Games</button><button id="tab-amiibo" role="tab" aria-selected="false" hidden>Amiibo</button><button id="tab-nextendo" role="tab" aria-selected="false" hidden>Nextendo</button><button id="tab-profiles" role="tab" aria-selected="false" hidden>Profiles</button><button id="tab-system" role="tab" aria-selected="false">System</button></nav>
 <span class="link" role="status"><i></i><span class="status-off" id="status-off">Not connected</span><span class="status-on" id="status-on">Connected</span></span></header>
 <div class="shell"><p id="message" role="alert"></p>
 <main class="gate"><img src="/logo.png" alt="" width="132" height="132"><p class="kicker" id="kicker">Local network portal</p><h1 id="title">Connect to your console</h1>
-<p id="intro">Enter the temporary code shown in Jadyx. Keep the app open in the library.</p>
+<p id="intro">Enter the temporary code shown in Arara. Keep the app open in the library.</p>
 <form id="pair"><label id="label" for="code">Connection code</label>
 <input id="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{4}" maxlength="4" placeholder="0000" required>
 <button id="connect" class="primary">Connect</button><p class="hint" id="code-hint">4 digits · it changes every time you open the portal</p></form>
 <p id="connection" role="status" aria-live="polite"></p></main>
 <div class="app">
-<section class="card" id="view-update" aria-live="polite"><div class="update-top"><div><p class="kicker" id="update-kicker">Jadyx update</p><h1 id="update-title">Update Jadyx</h1>
+<section class="card" id="view-update" aria-live="polite"><div class="update-top"><div><p class="kicker" id="update-kicker">Arara update</p><h1 id="update-title">Update Arara</h1>
 <p id="update-meta"></p></div><span class="badge" id="update-badge" hidden><svg class="ico" viewBox="0 0 24 24"><path d="M12 3 5 6v5c0 4.5 3 8.3 7 10 4-1.7 7-5.5 7-10V6z"/><path d="m9 12 2 2 4-4"/></svg><span id="update-verified">Signature verified</span></span></div>
 <ol class="steps" id="update-steps">
 <li class="done" id="update-step-1"><span class="n">1</span><div><h3 id="update-s1">Connect the browser</h3><p id="update-s1b">Done: this browser is connected to the console.</p></div></li>
@@ -200,23 +213,33 @@ a.pill#nx-open{color:var(--canvas);background:var(--text);border-color:transpare
 <section id="upload" class="card" hidden><button class="back" id="upload-back">← Library</button><div class="head"><h2 id="uploadtitle">Import games</h2><p id="uploadintro">Base games only. Choose where your console keeps them.</p></div>
 <nav class="seg" id="where" role="tablist" hidden><button id="where-internal" role="tab" aria-selected="true">Internal storage</button><button id="where-developer" role="tab" aria-selected="false">Dev storage (D:)</button></nav>
 <label class="drop" id="files-zone"><input id="files" type="file" accept=".nsp,.xci,.nro,.nsz,.xcz,.nca,.chd,.xex,.iso" multiple><svg class="ico" viewBox="0 0 24 24"><path d="M12 15V4m0 0L8 8m4-4 4 4"/><path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg>
-<strong id="fileslabel">Choose NSP, NSZ, XCI, XCZ, NCA, NRO, CHD, XEX or ISO files</strong><span id="files-drop">or drop them here</span><span class="picked" id="files-picked"></span></label>
+<strong id="fileslabel">Choose games</strong><span id="files-drop">or drop them here</span><span class="picked" id="files-picked"></span></label>
+<p id="game-formats" class="keep">Switch: NSP, NSZ, XCI, XCZ, NCA, NRO · PS2: CHD or ISO · Xbox 360: XEX or ISO</p>
 <div class="field" id="iso-platform-field" hidden><label for="iso-platform" id="iso-platform-label">ISO platform</label><select id="iso-platform"><option value="" id="iso-platform-empty">Choose platform</option><option value="ps2">PlayStation 2</option><option value="x360">Xbox 360</option></select></div>
 <div class="field" id="name-field" hidden><label id="namelabel" for="name">Destination name (one file)</label><input id="name" maxlength="100" autocomplete="off"></div>
 <div class="actions"><button id="send" class="primary">Upload / resume</button><button id="pause">Pause</button><button id="rename">Rename pending file</button>
 <button class="danger" id="discard">Discard partial file</button></div>
 <div class="panel" id="upload-panel" hidden><div class="panel-top"><p id="job" role="status" aria-live="polite"></p><span class="pct" id="percent"></span></div>
 <progress id="progress" max="1" value="0"></progress><div class="stats"><p id="confirmed"></p><p id="rate"></p><p id="eta"></p><p id="queue"></p></div></div></section>
-<section class="card" id="ps2-import" hidden><div class="head"><h2 id="ps2-import-title">PlayStation 2</h2><p id="ps2-import-hint">Import your own BIOS or memory card. Existing files are never overwritten.</p></div>
-<div class="field"><label for="ps2-import-kind" id="ps2-kind-label">Type</label><select id="ps2-import-kind"><option value="ps2bios">BIOS</option><option value="ps2card">Memory card</option></select></div>
-<label class="drop"><input id="ps2-import-file" type="file" accept=".bin,.rom"><strong id="ps2-import-pick">Choose file</strong><span class="picked" id="ps2-picked"></span></label><div class="actions"><button class="primary" id="ps2-import-send">Import</button><button id="ps2-import-pause">Pause</button><button class="danger" id="ps2-import-discard">Discard partial</button></div><p id="ps2-import-note" role="status" aria-live="polite"></p><p id="ps2-import-rate"></p><p id="ps2-import-eta"></p></section>
+<section class="card" id="ps2-import" hidden><button class="back" id="ps2-back">← Library</button><div class="head"><h2 id="ps2-import-title">PlayStation 2</h2><p id="ps2-import-hint">Games and system files.</p></div>
+<div class="head-actions ps2-game-actions"><button class="primary" id="ps2-add-games">Add PS2 games</button></div><nav class="seg" role="tablist"><button id="ps2-tab-cards" role="tab" aria-selected="true">Memory cards</button><button id="ps2-tab-system" role="tab" aria-selected="false">System files</button></nav><div id="ps2-import-tools" hidden><div class="field"><label for="ps2-import-kind" id="ps2-kind-label">Type</label><select id="ps2-import-kind"><option value="ps2bios">BIOS</option><option value="ps2card">Memory card</option><option value="ps2hdd">HDD image (.raw)</option><option value="ps2usb">USB image</option></select></div>
+<label class="drop"><input id="ps2-import-file" type="file" accept=".bin,.rom"><strong id="ps2-import-pick">Choose file</strong><span class="picked" id="ps2-picked"></span></label><div class="actions"><button class="primary" id="ps2-import-send">Import</button></div><div class="actions"><button id="ps2-choose-bios">Import BIOS</button><button id="ps2-choose-card">Import memory card</button></div><p id="ps2-bios-status" role="status"></p></div>
+<div id="ps2-card-area"><div class="head-row"><div class="head"><h3 id="ps2-step-one">Memory cards</h3><p id="ps2-cards-status"></p></div><div class="head-actions"><button id="ps2-cards-list">Refresh</button><button id="ps2-import-card-shortcut">Import card</button></div></div><div id="ps2-card-export" class="ps2-card-manager"><p id="ps2-card-note" role="status" aria-live="polite"></p><ul id="ps2-card-items" class="items"></ul></div></div><div id="ps2-operation" class="panel" hidden><p id="ps2-import-note" role="status" aria-live="polite"></p><p id="ps2-import-rate"></p><p id="ps2-import-eta"></p><div class="actions"><button id="ps2-import-pause">Pause</button><button class="danger" id="ps2-import-discard">Discard partial</button></div></div></section>
 <section id="library" class="card" hidden><p id="library-note" role="status" aria-live="polite"></p>
-<div id="library-list"><div class="head-row"><div class="head"><h2 id="library-title">Your library</h2><p id="library-intro">Open a game to manage its updates, DLC and save, or to delete it.</p></div><button class="primary" id="library-add" hidden></button></div>
+<div id="library-list"><div class="head-row"><div class="head"><h2 id="library-title">Your library</h2><p id="library-intro">Open a game to manage its updates, DLC and save, or to delete it.</p></div><div class="head-actions"><button id="library-ps2" hidden>PlayStation 2</button><button class="primary" id="library-add" hidden></button></div></div>
+<details class="panel" id="save-batch"><summary id="save-batch-title"></summary>
+<p id="save-batch-hint"></p><label class="folder"><input id="save-batch-folder" type="file" webkitdirectory multiple><span id="save-batch-pick"></span></label>
+<div id="save-batch-review" hidden><ul class="items" id="save-batch-list"></ul><p id="save-batch-summary"></p>
+<label><input id="save-batch-confirm" type="checkbox"> <span id="save-batch-confirm-label"></span></label>
+<div class="actions"><button class="primary" id="save-batch-send"></button><button id="save-batch-stop" hidden></button></div></div>
+<p id="save-batch-note" role="status" aria-live="polite"></p><progress id="save-batch-progress" max="1" value="0" hidden></progress>
+<p id="save-batch-rate"></p><p id="save-batch-eta"></p></details>
 <div class="grid" id="games"></div><p id="library-empty" hidden>No games yet.</p></div>
 <div id="game" hidden><button class="back" id="game-back">← Library</button>
 <div class="hero"><div class="art" id="game-art"></div><div><h2 id="game-name"></h2><p id="game-meta"></p></div><button class="danger" id="game-remove">Delete game</button></div>
 <p id="game-warning"></p>
-<nav class="seg" role="tablist"><button id="kind-update" role="tab" aria-selected="true">Updates</button><button id="kind-dlc" role="tab" aria-selected="false">DLC</button><button id="kind-save" role="tab" aria-selected="false">Save</button></nav>
+<div id="ps2-game-tools" hidden><div class="actions"><button id="ps2-game-cards" class="primary" type="button">Memory cards</button></div><p id="ps2-game-note"></p></div>
+<div id="switch-game-tools"><nav class="seg" role="tablist"><button id="kind-update" role="tab" aria-selected="true">Updates</button><button id="kind-dlc" role="tab" aria-selected="false">DLC</button><button id="kind-save" role="tab" aria-selected="false">Save</button></nav>
 <ul class="items" id="items"></ul>
 <nav class="seg" id="content-where" role="tablist" hidden><button id="content-where-internal" role="tab" aria-selected="true"><svg class="ico" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M9 9h6v6H9z"/></svg><span id="content-where-internal-label">Internal storage</span></button><button id="content-where-developer" role="tab" aria-selected="false"><svg class="ico" viewBox="0 0 24 24"><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M5 13 7.5 5h9L19 13M7 16.5h.01"/></svg><span id="content-where-developer-label">Dev storage (D:)</span></button></nav>
 <p id="content-where-hint" hidden></p>
@@ -225,12 +248,14 @@ a.pill#nx-open{color:var(--canvas);background:var(--text);border-color:transpare
 <div id="save-pane" hidden><p id="save-intro"></p><div class="actions"><button id="save-download" class="primary">Download save</button></div>
 <label class="drop"><input id="save-file" type="file" accept=".zip,.7z,.rar"><svg class="ico" viewBox="0 0 24 24"><path d="M12 15V4m0 0L8 8m4-4 4 4"/><path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg>
 <strong id="save-pick">Choose the save (.zip, .7z or .rar)</strong><span id="save-drop">or drop it here</span><span class="picked" id="save-picked"></span></label>
+<label class="folder"><input id="save-folder" type="file" webkitdirectory multiple><svg class="ico" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg><span id="save-folder-label"></span></label>
+<div id="save-folder-preview" role="status" aria-live="polite" hidden><p id="save-folder-summary"></p><label><input id="save-folder-confirm" type="checkbox"> <span id="save-folder-confirm-label"></span></label></div>
 <p id="save-warning"></p><div id="save-error" role="alert" hidden><span id="save-error-text"></span> <button class="link" id="save-error-help" type="button"></button></div>
 <div class="actions"><button id="save-send" class="primary">Load save</button><button id="save-help-toggle" type="button"></button></div>
 <div id="save-help" hidden><pre id="save-tree"></pre><p id="save-pc"></p><p id="save-rules"></p></div></div>
 <div class="actions"><button id="content-send" class="primary">Upload and install</button><button id="content-pause">Pause</button><button class="danger" id="content-discard">Discard partial file</button></div>
 <div class="panel" id="content-panel" hidden><div class="panel-top"><p id="content-job" role="status" aria-live="polite"></p><span class="pct" id="content-percent"></span></div>
-<progress id="content-progress" max="1" value="0"></progress><div class="stats"><p id="content-rate"></p><p id="content-eta"></p></div></div></div></section>
+<progress id="content-progress" max="1" value="0"></progress><div class="stats"><p id="content-rate"></p><p id="content-eta"></p></div></div></div></div></section>
 <div class="store"><svg class="ico" viewBox="0 0 24 24"><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M5 13 7.5 5h9L19 13M7 16.5h.01"/></svg><span id="space"></span></div></div>
 <div class="view" id="view-amiibo" hidden><nav class="seg" role="tablist"><button id="amiibo-tab-list" role="tab" aria-selected="true"></button><button id="amiibo-tab-add" role="tab" aria-selected="false"></button><button id="amiibo-tab-key" role="tab" aria-selected="false"></button></nav>
 <section id="amiibo" class="card"><p id="amiibo-note" role="status" aria-live="polite"></p>
@@ -254,6 +279,21 @@ a.pill#nx-open{color:var(--canvas);background:var(--text);border-color:transpare
 <div class="field"><label id="nx-label" for="nx-url"></label><input id="nx-url" maxlength="2048" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" inputmode="url" placeholder="http://127.0.0.1/callback?code=…"></div>
 <div class="actions"><button class="primary" id="nx-send"></button></div></div></li>
 </ol><p id="nx-note" role="status" aria-live="polite"></p></section></div>
+<div class="view" id="view-profiles" hidden><section class="card"><h1 id="profile-title">Profiles</h1><p id="profile-intro"></p>
+<article class="sub" id="profile-avatar-pane" hidden>
+<h2 id="avatar-title">Profile photo</h2><p id="avatar-intro"></p>
+<div style="display:flex;gap:24px;flex-wrap:wrap;align-items:center">
+<canvas id="avatar-preview" width="256" height="256" style="width:160px;height:160px;border-radius:50%;background:#25282c;max-width:100%"></canvas>
+<div style="flex:1;min-width:180px"><label class="drop"><input type="file" id="avatar-file" accept="image/jpeg,image/png,image/webp"><strong id="avatar-pick">Choose photo</strong></label>
+<label for="avatar-zoom" id="avatar-zoom-label">Zoom</label><input id="avatar-zoom" type="range" min="1" max="3" step="0.05" value="1" style="width:100%">
+<label for="avatar-x" id="avatar-x-label">Horizontal</label><input id="avatar-x" type="range" min="0" max="100" value="50" style="width:100%">
+<label for="avatar-y" id="avatar-y-label">Vertical</label><input id="avatar-y" type="range" min="0" max="100" value="50" style="width:100%"></div></div>
+<div class="actions"><button class="primary" id="avatar-send" disabled>Send photo</button><button id="avatar-cancel" disabled>Cancel</button></div>
+<p id="avatar-note" role="status" aria-live="polite"></p></article>
+<div class="actions"><button class="primary" id="profile-export">Export active profile</button></div>
+<label class="drop"><input type="file" accept=".araraprofile" id="profile-file"><strong id="profile-pick">Choose profile backup</strong></label>
+<div class="actions"><button class="primary" id="profile-import">Send backup</button><button id="profile-cancel">Cancel</button></div>
+<progress id="profile-progress" max="1" value="0"></progress><p id="profile-note" role="status" aria-live="polite"></p></section></div>
 <div class="view" id="view-system" hidden><nav class="seg" role="tablist"><button id="cat-keys" role="tab" aria-selected="true">Keys</button><button id="cat-firmware" role="tab" aria-selected="false">Firmware</button><button id="cat-logs" role="tab" aria-selected="false" hidden>Logs</button></nav>
 <section id="system-upload" class="card" hidden><div class="head"><h2 id="system-title">Keys and firmware</h2><p id="system-intro">Everything is checked before installing. Your current files stay until you confirm.</p></div>
 <article class="sub" id="keys-pane"><h3 id="keys-title">Import keys</h3><p id="keys-help">ZIP or prod.keys / title.keys.</p>
@@ -282,39 +322,39 @@ a.pill#nx-open{color:var(--canvas);background:var(--text);border-color:transpare
 'use strict';
 const $=id=>document.getElementById(id),lang=navigator.language.toLowerCase(),es=lang.startsWith('es'),pt=lang.startsWith('pt');
 const words=pt?{
- title:'Conecte-se ao seu console',intro:'Digite o código temporário que o Jadyx mostra. Mantenha o app aberto na biblioteca.',label:'Código de conexão',connect:'Conectar',
+ title:'Conecte-se ao seu console',intro:'Digite o código temporário que o Arara mostra. Mantenha o app aberto na biblioteca.',label:'Código de conexão',connect:'Conectar',
  uploadtitle:'Importar jogos',uploadintro:'Somente jogos base. Escolha onde o console os guarda.','where-internal':'Armazenamento interno','where-developer':'Armazenamento dev (D:)',fileslabel:'Selecionar arquivos NSP, NSZ, XCI, XCZ, NCA, NRO, CHD, XEX ou ISO',
  namelabel:'Nome de destino (um único arquivo)',send:'Enviar / retomar',rename:'Renomear arquivo pendente',pause:'Pausar',discard:'Apagar arquivo parcial',
  kicker:'Portal da rede local','status-off':'Desconectado','status-on':'Conectado','code-hint':'4 dígitos · muda cada vez que você abre o portal','files-drop':'ou arraste-os para cá',files:'arquivos',
- privacy:'Rede local · Conexão HTTP sem criptografia.',ok:'Conexão estabelecida.',bad:'Código incorreto ou expirado. Gere outro no Jadyx.',
- lost:'A conexão foi encerrada. Conecte-se de novo pelo Jadyx; o progresso confirmado é mantido.',free:'Espaço livre',confirmed:'Confirmado',
+ privacy:'Rede local · Conexão HTTP sem criptografia.',ok:'Conexão estabelecida.',bad:'Código incorreto ou expirado. Gere outro no Arara.',
+ lost:'A conexão foi encerrada. Conecte-se de novo pelo Arara; o progresso confirmado é mantido.',free:'Espaço livre',confirmed:'Confirmado',
  speed:'Velocidade',eta:'Tempo restante',queue:'Na fila',choose:'Selecione um ou mais arquivos NSP, NSZ, XCI, XCZ, NCA, NRO, CHD, XEX ou ISO.',same:'Há outro arquivo pendente. Selecione o mesmo arquivo para retomá-lo ou apague a transferência parcial.',
  receiving:'Recebendo',paused:'Pausado. Selecione o mesmo arquivo para continuar.',ready:'Aguardando validação',validating:'Validando arquivo',publishing:'Adicionando à biblioteca',complete:'Instalado na biblioteca',
- busy:'Aguarde o fim da operação no Jadyx.',exists:'Esse nome já existe. Altere o nome de destino e tente de novo.',space:'Não há espaço suficiente.',
+ busy:'Aguarde o fim da operação no Arara.',exists:'Esse nome já existe. Altere o nome de destino e tente de novo.',space:'Não há espaço suficiente.',
  file:'Nome ou arquivo inválido. Selecione um NSP, NSZ, XCI, XCZ, NCA, NRO, CHD, XEX ou ISO.',base:'Somente jogos base são aceitos; não atualizações, DLC nem pacotes mistos.',
  nsp:'A estrutura do arquivo é inválida.',solid:'NSZ/XCZ com compressão sólida não é compatível. Use um com compressão em blocos.',incomplete:'O arquivo está incompleto.',keys:'Não foi possível ler os metadados. Verifique as chaves do seu console e o arquivo.',
  disk:'Não foi possível gravar ou publicar o arquivo.',interrupted:'Transferência interrompida. Você pode retomar a partir do progresso confirmado.',
  partial:'Há uma transferência pendente. Retome ou apague.',recovery:'Não foi possível recuperar o arquivo parcial. Apague-o antes de iniciar outro.',unavailable:'A importação não está disponível no momento.',destination:'O armazenamento dev (D:) não está disponível. Escolha o armazenamento interno.',
  attempts:'Tentativas demais. Aguarde um minuto.',version:'Versão de transferência incompatível. Recarregue a página.',idle:'Pronto para importar.'
 }:es?{
- title:'Conecta con tu consola',intro:'Introduce el código temporal que muestra Jadyx. Mantén la app abierta en la biblioteca.',label:'Código de conexión',connect:'Conectar',
+ title:'Conecta con tu consola',intro:'Introduce el código temporal que muestra Arara. Mantén la app abierta en la biblioteca.',label:'Código de conexión',connect:'Conectar',
  uploadtitle:'Importar juegos',uploadintro:'Solo juegos base. Elige dónde los guarda la consola.','where-internal':'Almacenamiento interno','where-developer':'Almacenamiento dev (D:)',fileslabel:'Seleccionar archivos NSP, NSZ, XCI, XCZ, NCA, NRO, CHD, XEX o ISO',
  namelabel:'Nombre de destino (un solo archivo)',send:'Subir / reanudar',rename:'Renombrar archivo pendiente',pause:'Pausar',discard:'Eliminar archivo parcial',
  kicker:'Portal de red local','status-off':'Sin conectar','status-on':'Conectado','code-hint':'4 dígitos · cambia cada vez que abres el portal','files-drop':'o arrástralos aquí',files:'archivos',
- privacy:'Red local · Conexión HTTP sin cifrado.',ok:'Conexión establecida.',bad:'Código incorrecto o caducado. Genera otro en Jadyx.',
- lost:'La conexión se ha cerrado. Vuelve a conectarte desde Jadyx; el progreso confirmado se conserva.',free:'Espacio libre',confirmed:'Confirmado',
+ privacy:'Red local · Conexión HTTP sin cifrado.',ok:'Conexión establecida.',bad:'Código incorrecto o caducado. Genera otro en Arara.',
+ lost:'La conexión se ha cerrado. Vuelve a conectarte desde Arara; el progreso confirmado se conserva.',free:'Espacio libre',confirmed:'Confirmado',
  speed:'Velocidad',eta:'Tiempo restante',queue:'En cola',choose:'Selecciona uno o varios archivos NSP, NSZ, XCI, XCZ, NCA, NRO, CHD, XEX o ISO.',same:'Hay un archivo pendiente distinto. Selecciona el mismo archivo para reanudarlo o elimina la transferencia parcial.',
  receiving:'Recibiendo',paused:'En pausa. Selecciona el mismo archivo para continuar.',ready:'Esperando a validar',validating:'Validando archivo',publishing:'Añadiendo a la biblioteca',complete:'Instalado en la biblioteca',
- busy:'Espera a que termine la operación en Jadyx.',exists:'Ese nombre ya existe. Cambia el nombre de destino y vuelve a intentarlo.',space:'No hay espacio suficiente.',
+ busy:'Espera a que termine la operación en Arara.',exists:'Ese nombre ya existe. Cambia el nombre de destino y vuelve a intentarlo.',space:'No hay espacio suficiente.',
  file:'Nombre o archivo no válido. Selecciona un NSP, NSZ, XCI, XCZ, NCA, NRO, CHD, XEX o ISO.',base:'Solo se admiten juegos base; no actualizaciones, DLC ni paquetes mezclados.',
  nsp:'La estructura del archivo no es válida.',solid:'Los NSZ/XCZ con compresión sólida no son compatibles. Usa uno comprimido por bloques.',incomplete:'El archivo está incompleto.',keys:'No se pueden leer sus metadatos. Revisa las claves de tu consola y el archivo.',
  disk:'No se pudo escribir o publicar el archivo.',interrupted:'Transferencia interrumpida. Puedes reanudar desde el progreso confirmado.',
  partial:'Hay una transferencia pendiente. Reanúdala o elimínala.',recovery:'No se pudo recuperar el parcial. Elimínalo antes de iniciar otro.',unavailable:'La importación no está disponible en este momento.',destination:'El almacenamiento dev (D:) no está disponible. Elige el almacenamiento interno.',
  attempts:'Demasiados intentos. Espera un minuto.',version:'Versión de transferencia incompatible. Recarga la página.',idle:'Listo para importar.'
-}:{ok:'Connected.',bad:'Incorrect or expired code. Generate another in Jadyx.',lost:'Connection closed. Reconnect in Jadyx; confirmed progress is retained.',
+}:{ok:'Connected.',bad:'Incorrect or expired code. Generate another in Arara.',lost:'Connection closed. Reconnect in Arara; confirmed progress is retained.',
  free:'Free space','where-internal':'Internal storage','where-developer':'Dev storage (D:)',confirmed:'Confirmed',speed:'Speed',eta:'Time left',queue:'Queued',choose:'Choose one or more NSP, NSZ, XCI, XCZ, NCA, NRO, CHD, XEX or ISO files.',files:'files',
  same:'A different file is pending. Select the same file to resume, or discard the partial upload.',receiving:'Receiving',paused:'Paused. Select the same file to continue.',
- ready:'Waiting for validation',validating:'Validating file',publishing:'Adding to library',complete:'Installed in your library',busy:'Wait for the operation in Jadyx to finish.',
+ ready:'Waiting for validation',validating:'Validating file',publishing:'Adding to library',complete:'Installed in your library',busy:'Wait for the operation in Arara to finish.',
  exists:'This destination already exists. Change its name and try again.',space:'Not enough free space.',file:'Invalid filename or file. Choose an NSP, NSZ, XCI, XCZ, NCA, NRO, CHD, XEX or ISO file.',
  base:'Base games only; updates, DLC and mixed packages are not supported.',nsp:'Invalid file structure.',solid:'Solid-compressed NSZ/XCZ is not supported. Use a block-compressed one.',incomplete:'The file is incomplete.',
  keys:'Cannot read its metadata. Check your console keys and the file.',disk:'Could not write or publish this file.',
@@ -327,13 +367,14 @@ const labels=pt?{'tab-games':'Jogos','tab-system':'Sistema','cat-keys':'Chaves'}
 :es?{'tab-games':'Juegos','tab-system':'Sistema','cat-keys':'Claves'}:{};
 const nav=pt?{add:'Adicionar jogos',uploading:'Envio em andamento'}:es?{add:'Añadir juegos',uploading:'Subida en curso'}:{add:'Add games',uploading:'Upload in progress'};
 for(const [id,text]of Object.entries(labels))$(id).textContent=text;
-if(es||pt)document.title='Portal Jadyx';
+if(es||pt)document.title='Portal Arara';
 // The header's tabs, one view each; one is shown.
-const tabs=[['tab-games','view-content'],['tab-amiibo','view-amiibo'],['tab-nextendo','view-nextendo'],['tab-system','view-system']];
+const tabs=[['tab-games','view-content'],['tab-amiibo','view-amiibo'],['tab-nextendo','view-nextendo'],['tab-system','view-system'],['tab-profiles','view-profiles']];
 function choose(group,chosen){for(const [button,view]of group){$(button).ariaSelected=String(button===chosen);$(view).hidden=button!==chosen;}}
 for(const [button]of tabs)$(button).addEventListener('click',()=>{
  const again=$(button).ariaSelected==='true';choose(tabs,button);$('message').textContent='';
  if(button==='tab-amiibo')loadAmiibo();
+ if(button==='tab-profiles')refreshProfiles();
  // A finished sign-in's answer stays until the player moves on.
  if(button!=='tab-nextendo'&&nxDone){nxDone=false;renderNextendo();}
  // Games pressed again, from a game or from importing, is the way back to the library.
@@ -364,11 +405,127 @@ async function api(path,options={}){
  if(!response.ok){let error='interrupted';try{error=(await response.json()).error||error;}catch{}throw Error(error);}
  return response;
 }
+const profileWords=pt?{title:'Perfis',intro:'Exporte conquistas, imagens e histórico. Saves e Pulse são separados.',download:'Exportar perfil ativo',pick:'Selecionar backup',send:'Enviar backup',cancel:'Cancelar',review:'Confirme a restauração no console.',complete:'Perfil restaurado.',failed:'Backup recusado. Confira o arquivo.',receiving:'Enviando…',applying:'Restaurando…',idle:'',choose:'Selecione um backup de até 64 MiB.'}:
+es?{title:'Perfiles',intro:'Exporta logros, imágenes e historial. Las partidas y Pulse son independientes.',download:'Exportar perfil activo',pick:'Seleccionar copia',send:'Enviar copia',cancel:'Cancelar',review:'Confirma la restauración en la consola.',complete:'Perfil restaurado.',failed:'Copia rechazada. Comprueba el archivo.',receiving:'Enviando…',applying:'Restaurando…',idle:'',choose:'Selecciona una copia de hasta 64 MiB.'}:
+{title:'Profiles',intro:'Export achievements, images and history. Saves and Pulse are separate.',download:'Export active profile',pick:'Choose backup',send:'Send backup',cancel:'Cancel',review:'Confirm the restore on your console.',complete:'Profile restored.',failed:'Backup refused. Check the file.',receiving:'Sending…',applying:'Restoring…',idle:'',choose:'Choose a backup up to 64 MiB.'};
+for(const [id,key] of [['tab-profiles','title'],['profile-title','title'],['profile-intro','intro'],['profile-export','download'],['profile-pick','pick'],['profile-import','send'],['profile-cancel','cancel']])$(id).textContent=profileWords[key];
+const avatarWords=pt?{title:'Foto de perfil',intro:'Escolha e ajuste a foto. Confirme no Arara para aplicar ao perfil ativo.',pick:'Escolher foto',zoom:'Zoom',x:'Horizontal',y:'Vertical',send:'Enviar foto',cancel:'Cancelar',review:'Confirme a foto no console.',complete:'Foto atualizada.',failed:'Não foi possível enviar a foto.',invalid:'Escolha JPG, PNG ou WebP de até 10 MB.'}:es?{title:'Foto de perfil',intro:'Ajusta la foto y confirma en Arara para aplicarla al perfil activo.',pick:'Elegir foto',zoom:'Zoom',x:'Horizontal',y:'Vertical',send:'Enviar foto',cancel:'Cancelar',review:'Confirma la foto en la consola.',complete:'Foto actualizada.',failed:'No se pudo enviar la foto.',invalid:'Elige JPG, PNG o WebP de hasta 10 MB.'}:{title:'Profile photo',intro:'Choose and crop a photo. Confirm on Arara to apply to the active profile.',pick:'Choose photo',zoom:'Zoom',x:'Horizontal',y:'Vertical',send:'Send photo',cancel:'Cancel',review:'Confirm the photo on your console.',complete:'Photo updated.',failed:'Could not send photo.',invalid:'Choose a JPG, PNG or WebP up to 10 MB.'};
+for(const [id,key] of [['avatar-title','title'],['avatar-intro','intro'],['avatar-pick','pick'],['avatar-zoom-label','zoom'],['avatar-x-label','x'],['avatar-y-label','y'],['avatar-send','send'],['avatar-cancel','cancel']])$(id).textContent=avatarWords[key];
+let avatarBitmap=null,avatarBusy=false,avatarPhase='idle',avatarGeneration=0;
+function drawAvatar(){
+ const ctx=$('avatar-preview').getContext('2d',{willReadFrequently:true});
+ ctx.fillStyle='#25282c';ctx.fillRect(0,0,256,256);
+ if(!avatarBitmap)return;
+ const z=Number($('avatar-zoom').value),side=Math.min(avatarBitmap.width,avatarBitmap.height)/z;
+ const x=(avatarBitmap.width-side)*Number($('avatar-x').value)/100;
+ const y=(avatarBitmap.height-side)*Number($('avatar-y').value)/100;
+ ctx.drawImage(avatarBitmap,x,y,side,side,0,0,256,256);
+}
+function renderAvatar(){
+ $('profile-avatar-pane').hidden=!state.profile_avatar||!session;
+ $('avatar-send').disabled=avatarBusy||!avatarBitmap||avatarPhase==='review';
+ $('avatar-cancel').disabled=avatarBusy||avatarPhase!=='review';
+}
+$('avatar-file').addEventListener('change',async()=>{
+ const gen=++avatarGeneration;const file=$('avatar-file').files[0];
+ if(avatarBitmap){avatarBitmap.close();avatarBitmap=null;}drawAvatar();renderAvatar();
+ if(!file)return;
+ if(file.size>10*1048576||!['image/jpeg','image/png','image/webp'].includes(file.type)){$('avatar-note').textContent=avatarWords.invalid;return;}
+ try{
+  const image=await createImageBitmap(file,{imageOrientation:'from-image'});
+  if(gen!==avatarGeneration){image.close();return;}
+  if(!image.width||!image.height||image.width*image.height>40000000){image.close();throw Error('dimensions');}
+  avatarBitmap=image;$('avatar-zoom').value=1;$('avatar-x').value=50;$('avatar-y').value=50;
+  $('avatar-note').textContent='';drawAvatar();
+ }catch{if(gen===avatarGeneration)$('avatar-note').textContent=avatarWords.invalid;}
+ renderAvatar();
+});
+for(const id of ['avatar-zoom','avatar-x','avatar-y'])$(id).addEventListener('input',drawAvatar);
+$('avatar-send').addEventListener('click',async()=>{
+ if(avatarBusy||!avatarBitmap||avatarPhase==='review')return;
+ avatarBusy=true;renderAvatar();
+ try{
+  drawAvatar();const data=$('avatar-preview').getContext('2d').getImageData(0,0,256,256).data;
+  await api('/api/v1/profiles/avatar',{method:'POST',headers:{'Content-Type':'application/octet-stream'},body:data});
+  avatarPhase='review';$('avatar-note').textContent=avatarWords.review;
+ }catch{$('avatar-note').textContent=avatarWords.failed;}
+ finally{avatarBusy=false;renderAvatar();}
+});
+$('avatar-cancel').addEventListener('click',async()=>{
+ if(avatarBusy)return;avatarBusy=true;renderAvatar();
+ try{await api('/api/v1/profiles/avatar',{method:'DELETE'});avatarPhase='idle';$('avatar-note').textContent='';}
+ catch{$('avatar-note').textContent=avatarWords.failed;}
+ finally{avatarBusy=false;renderAvatar();}
+});
+async function refreshAvatar(){
+ if(!session||!state.profile_avatar||avatarBusy)return;
+ try{
+  const next=(await(await api('/api/v1/profiles/avatar')).json()).phase;
+  if(next!==avatarPhase){avatarPhase=next;$('avatar-note').textContent=avatarWords[next]||'';}
+  renderAvatar();
+ }catch{}
+}
+let profileBusy=false,profileState={};
+function renderProfiles(){
+ $('tab-profiles').hidden=!session||!state.profiles;
+ if($('tab-profiles').hidden&&!$('view-profiles').hidden)choose(tabs,'tab-games');
+ const pending=['receiving','review','applying'].includes(profileState.phase);
+ $('profile-import').disabled=profileBusy||pending;
+ $('profile-export').disabled=profileBusy||pending;
+ $('profile-cancel').disabled=profileBusy||!['receiving','review','failed'].includes(profileState.phase);
+ $('profile-progress').value=profileState.total?Math.min(1,profileState.received/profileState.total):0;
+ $('profile-note').textContent=profileWords[profileState.phase]||'';
+ renderAvatar();
+}
+async function refreshProfiles(){
+ if(!session||!state.profiles)return;
+ try{profileState=await(await api('/api/v1/profiles/status')).json();renderProfiles();await refreshAvatar();}catch{}
+}
+$('profile-export').addEventListener('click',async()=>{
+ if(profileBusy)return;profileBusy=true;renderProfiles();
+ try{
+  const blob=await(await api('/api/v1/profiles/export')).blob();
+  const url=URL.createObjectURL(blob),link=document.createElement('a');
+  link.href=url;link.download='arara-profile.araraprofile';document.body.append(link);link.click();link.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),60000);
+ }catch{ $('message').textContent=profileWords.failed; }
+ finally{profileBusy=false;renderProfiles();}
+});
+$('profile-import').addEventListener('click',async()=>{
+ if(profileBusy)return;const file=$('profile-file').files[0];
+ if(!file||!file.size||file.size>64*1048576){$('message').textContent=profileWords.choose;return;}
+ profileBusy=true;renderProfiles();
+ try{
+  await api('/api/v1/profiles/import',{method:'POST',headers:{'Upload-Length':String(file.size)}});
+  for(let offset=0;offset<file.size;){
+   const part=file.slice(offset,Math.min(file.size,offset+262144));
+   await api('/api/v1/profiles/import',{method:'PATCH',headers:{'Upload-Offset':String(offset),'Content-Type':'application/octet-stream'},body:part});
+   offset+=part.size;profileState={phase:'receiving',received:offset,total:file.size};renderProfiles();
+  }
+ }catch{ $('message').textContent=profileWords.failed; }
+ finally{profileBusy=false;await refreshProfiles();renderProfiles();}
+});
+$('profile-cancel').addEventListener('click',async()=>{
+ if(profileBusy)return;
+ try{await api('/api/v1/profiles/import',{method:'DELETE'});}catch{ $('message').textContent=profileWords.failed; }
+ await refreshProfiles();
+});
 function render(){
- const ps2Transfer=state.content||{}, ps2Own=ps2Transfer.tag=== "ps2bios" || ps2Transfer.tag=== "ps2card";
- $('ps2-import').hidden=!session || !state.uploads;
+ renderProfiles();if(!$('view-profiles').hidden&&!profileBusy)refreshProfiles();
+ const ps2=state.ps2_setup||{};
+ $('ps2-bios-status').textContent=ps2.known?(pt?'BIOS: ':es?'BIOS: ':'BIOS: ')+ps2.bios:'';
+ $('ps2-cards-status').textContent=ps2.known?(pt?'Memory cards: ':es?'Tarjetas de memoria: ':'Memory cards: ')+ps2.cards:'';
+ $('ps2-cards-list').disabled=!state.ps2_card_export||!!state.ps2_card_export_busy||running||contentRunning||systemRunning||!!state.system?.busy||!!state.transfer?.busy;
+ $('ps2-choose-bios').disabled=$('ps2-choose-card').disabled=running||contentRunning||systemRunning||!state.content?.available;
+ const ps2Transfer=state.content||{}, ps2Own=["ps2bios","ps2card","ps2hdd","ps2usb"].includes(ps2Transfer.tag)||ps2Transfer.tag?.startsWith('ps2edit:');
+ const ps2Available=!!session&&!!state.uploads&&!!state.ps2_card_export;
+ $('library-ps2').hidden=!ps2Available;
+ if(pane==='ps2'&&!ps2Available)pane=state.library?'library':'games';
+ $('ps2-import').hidden=!ps2Available||pane!=='ps2';
  $('ps2-import-send').disabled=running||contentRunning||systemRunning||state.system?.busy||state.transfer?.busy||!ps2Transfer.available||(ps2Transfer.id&&ps2Transfer.phase!=='complete'&&ps2Transfer.tag!==$('ps2-import-kind').value);
  $('ps2-import-pause').disabled=$('ps2-import-discard').disabled=!ps2Own||ps2Transfer.phase==='complete';
+ $('ps2-operation').hidden=!(ps2Own&&ps2Transfer.id&&ps2Transfer.phase!=='complete')&&!$('ps2-import-note').textContent;
+ $('ps2-import-pause').hidden=$('ps2-import-discard').hidden=!ps2Own||ps2Transfer.phase==='complete';
  if(session&&!state.library&&pane==='library')pane='games';
  if(session&&!state.system_supported)systemPane='logs';
  renderLogs();
@@ -394,6 +551,8 @@ function render(){
  $('rename').disabled=running||systemRunning||state.system?.busy||!s.id||s.phase==='complete'||s.phase==='validating'||s.phase==='publishing';
  $('name-field').hidden=!pending&&$('files').files.length!==1;
  $('pause').hidden=$('discard').hidden=$('rename').hidden=!pending;$('upload-panel').hidden=!pending&&!running;
+ $('ps2-add-games').disabled=running||contentRunning||systemRunning||!!state.system?.busy||!!state.ps2_card_export_busy||(pending&&!isPs2GameName(s.name||''));
+ $('library-ps2').disabled=running||contentRunning||systemRunning||!!state.system?.busy;
  $('upload-back').hidden=!state.library;$('library-add').hidden=!state.uploads;
  $('library-add').textContent=pending?nav.uploading+' · '+percent(s.received||0,s.length):nav.add;
  if(s.error)$('message').textContent=words[s.error]||words.interrupted;
@@ -403,7 +562,7 @@ function render(){
  renderNextendo();
 }
 // This page's version, filled in by the console when it serves it. A tab left open across a
-// Jadyx update keeps running the old page; the console names the page it serves now in the
+// Arara update keeps running the old page; the console names the page it serves now in the
 // status, and the old one hands its session to a reload so nobody types the code again.
 const pageVersion='@@PAGE_VERSION@@';
 let reloading=false;
@@ -421,9 +580,15 @@ async function connected(token){
  await refresh();if(reloading)return;clearInterval(timer);let polling=false;
  openLinked();
  // An upload left unfinished is what the player came back for.
- if(state.uploads&&state.transfer?.id&&state.transfer.phase!=='complete'){pane='games';render();}
+ if(state.uploads&&state.transfer?.id&&state.transfer.phase!=='complete'){
+  setGameImportMode(isPs2GameName(state.transfer.name||''));$('name').value=state.transfer.name||'';pane='games';render();
+ }else if(state.uploads&&state.ps2_card_export&&state.content?.id&&state.content.phase!=='complete'&&state.content.tag?.startsWith('ps2edit:')){
+  pane='ps2';render();void showPs2Section('cards');
+ }else if(state.uploads&&state.ps2_card_export&&state.content?.id&&state.content.phase!=='complete'&&Object.hasOwn(ps2Accept,state.content.tag)){
+  $('ps2-import-kind').value=state.content.tag;$('ps2-import-file').accept=ps2Accept[state.content.tag];pane='ps2';render();void showPs2Section('system');
+ }
  timer=setInterval(async()=>{if(polling)return;polling=true;try{await refresh();failures=0;$('connection').textContent=words.ok;}catch(error){
- // After the package went to Device Portal, the console going away is the install closing Jadyx.
+ // After the package went to Device Portal, the console going away is the install closing Arara.
  if(updateStarted&&(error.message==='lost'||++failures>=3)){clearInterval(timer);session='';updateGone=true;renderUpdate();}
  else if(error.message==='lost'){clearInterval(timer);stopped=true;if(currentXHR)currentXHR.abort();session='';$('pair').hidden=false;$('upload').hidden=true;$('connection').textContent=words.lost;}
  else $('connection').textContent=words.interrupted;
@@ -529,15 +694,42 @@ const isoUnassigned=name=>/\.iso$/i.test(name)&&!/\.(ps2|x360)\.iso$/i.test(name
 const isoField=$('iso-platform-field'),isoPlatform=$('iso-platform');
 $('iso-platform-label').textContent=pt?'Plataforma da ISO':es?'Plataforma de la ISO':'ISO platform';
 $('iso-platform-empty').textContent=pt?'Selecione a plataforma':es?'Selecciona la plataforma':'Choose platform';
+const isPs2GameName=name=>/(?:\.chd|\.ps2\.iso)$/i.test(name);
+let ps2GameMode=false;
+const allGameTypes='.nsp,.xci,.nro,.nsz,.xcz,.nca,.chd,.xex,.iso';
+const allFormats=pt?'Switch: NSP, NSZ, XCI, XCZ, NCA, NRO · PS2: CHD ou ISO · Xbox 360: XEX ou ISO':es?'Switch: NSP, NSZ, XCI, XCZ, NCA, NRO · PS2: CHD o ISO · Xbox 360: XEX o ISO':'Switch: NSP, NSZ, XCI, XCZ, NCA, NRO · PS2: CHD or ISO · Xbox 360: XEX or ISO';
+function setGameImportMode(ps2){
+ ps2GameMode=ps2;
+ $('files').accept=ps2?'.chd,.iso':allGameTypes;
+ $('uploadtitle').textContent=ps2?(pt?'Importar jogos de PS2':es?'Importar juegos de PS2':'Import PS2 games'):words.uploadtitle||'Import games';
+ $('fileslabel').textContent=ps2?(pt?'Selecionar jogos CHD ou ISO':es?'Seleccionar juegos CHD o ISO':'Choose CHD or ISO games'):(pt?'Selecionar jogos':es?'Seleccionar juegos':'Choose games');
+ $('game-formats').textContent=ps2?'PlayStation 2 · CHD / ISO':allFormats;
+ isoPlatform.value=ps2?'ps2':'';isoField.hidden=true;
+}
+function pendingGamePlatform(){const s=state.transfer||{};return s.id&&s.phase!=='complete'?(s.name||'').match(/\.(ps2|x360)\.iso$/i)?.[1].toLowerCase()||'':'';}
+setGameImportMode(false);
 function isoDestination(name,platform){
  if(!isoUnassigned(name))return name;
  if(!['ps2','x360'].includes(platform))throw Error('iso_platform');
  return name.replace(/\.iso$/i,'.'+platform+'.iso');
 }
+function gameDestination(original,name,platform,ps2Only=false){
+ if(ps2Only&&(!/\.(chd|iso)$/i.test(original)||/\.x360\.iso$/i.test(original)))throw Error('ps2_game_format');
+ if(!/\.iso$/i.test(original)){
+  if(ps2Only&&!/\.chd$/i.test(name))throw Error('ps2_game_format');
+  return name;
+ }
+ if(!/\.iso$/i.test(name))throw Error('iso_platform');
+ const source=original.match(/\.(ps2|x360)\.iso$/i)?.[1].toLowerCase();
+ const dest=name.match(/\.(ps2|x360)\.iso$/i)?.[1].toLowerCase();
+ const chosen=ps2Only?'ps2':source||platform||dest;
+ if((source&&source!==chosen)||(dest&&dest!==chosen))throw Error('iso_platform');
+ return isoDestination(name,chosen);
+}
 $('files').addEventListener('change',()=>{
  const files=Array.from($('files').files);
  if(files.length)$('name').value=files[0].name;
- isoPlatform.value='';isoField.hidden=!files.some(file=>isoUnassigned(file.name));
+ isoPlatform.value=ps2GameMode?'ps2':pendingGamePlatform();isoField.hidden=ps2GameMode||!files.some(file=>isoUnassigned(file.name));
  picked('files-picked','files');render();
 });
 // The file inputs cover their drop zones, so a drop lands on the input itself; this only lights the zone.
@@ -549,12 +741,14 @@ $('send').addEventListener('click',async()=>{
  if(running||systemRunning||state.system?.busy)return;const files=Array.from($('files').files);if(!files.length){$('message').textContent=words.choose;return;}
  running=true;stopped=false;rates=[];$('message').textContent='';render();
  try{
- const platform=isoPlatform.value;
- const names=files.map(file=>isoDestination(files.length===1?$('name').value:file.name,platform));
+ const platform=ps2GameMode?'ps2':isoPlatform.value;
+ const names=files.map(file=>gameDestination(file.name,files.length===1?$('name').value:file.name,platform,ps2GameMode));
+ const pending=pendingGamePlatform();
+ if(pending&&names.length&&!names[0].toLowerCase().endsWith('.'+pending+'.iso'))throw Error('iso_platform');
  for(let i=0;i<files.length;i++){if(stopped)break;$('queue').textContent=words.queue+': '+(files.length-i-1);await sendFile(files[i],names[i]);}
- if(!stopped){$('files').value='';$('name').value='';isoPlatform.value='';isoField.hidden=true;$('message').textContent=words.complete;}
+ if(!stopped){$('files').value='';$('name').value='';isoPlatform.value=ps2GameMode?'ps2':'';isoField.hidden=true;$('message').textContent=words.complete;}
  }
- catch(error){$('message').textContent=error.message==='iso_platform'?(pt?'Escolha a plataforma das ISOs sem identificação. Envie plataformas diferentes em grupos separados.':es?'Elige la plataforma de las ISO sin identificar. Envía plataformas distintas por separado.':'Choose the platform for unlabeled ISOs. Upload different platforms in separate groups.'):reason(error);}finally{running=false;currentXHR=null;for(const id of ['rate','eta','queue'])$(id).textContent='';try{await refresh();}catch{}render();}
+ catch(error){$('message').textContent=error.message==='ps2_game_format'?(pt?'Selecione jogos PS2 em CHD ou ISO.':es?'Selecciona juegos PS2 en CHD o ISO.':'Choose PS2 CHD or ISO games.'):error.message==='iso_platform'?(pt?'Escolha a plataforma das ISOs sem identificação. Envie plataformas diferentes em grupos separados.':es?'Elige la plataforma de las ISO sin identificar. Envía plataformas distintas por separado.':'Choose the platform for unlabeled ISOs. Upload different platforms in separate groups.'):reason(error);}finally{running=false;currentXHR=null;for(const id of ['rate','eta','queue'])$(id).textContent='';try{await refresh();}catch{}render();}
 });
 async function control(action,target=gameTarget){
  stopped=true;if(currentXHR)currentXHR.abort();$('message').textContent='';
@@ -564,7 +758,7 @@ async function control(action,target=gameTarget){
  await refresh();}catch(error){$('message').textContent=reason(error);}
 }
 $('pause').addEventListener('click',()=>control('pause'));$('discard').addEventListener('click',()=>control('discard'));
-$('rename').addEventListener('click',async()=>{try{await api('/api/v1/uploads/'+state.transfer.id+'/rename',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:$('name').value})});$('message').textContent='';await refresh();}catch(error){$('message').textContent=reason(error);}});
+$('rename').addEventListener('click',async()=>{try{await api('/api/v1/uploads/'+state.transfer.id+'/rename',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:gameDestination(state.transfer.name,$('name').value,pendingGamePlatform(),false)})});$('message').textContent='';await refresh();}catch(error){$('message').textContent=error.message==='iso_platform'?(pt?'Mantenha a plataforma e a extensão da ISO.':es?'Conserva la plataforma y la extensión de la ISO.':'Keep the ISO platform and extension.'):reason(error);}});
 
 // Library: the console's games, each opening into its updates and DLC. An upload is installed
 // in internal storage by the console's content import; a deletion runs there too, after the
@@ -574,7 +768,7 @@ const libraryWords=pt?{
  update:'Atualizações',dlc:'DLC',none_update:'Nenhuma atualização instalada.',none_dlc:'Nenhum DLC instalado.',pick_update:'Selecionar NSP, NSZ, XCI ou XCZ de atualização',pick_dlc:'Selecionar NSP, NSZ, XCI ou XCZ de DLC',
  send:'Enviar e instalar',remove_game:'Apagar jogo',remove:'Apagar',confirm:'Clique de novo para confirmar',external_item:'Pasta externa',
  warning:'Apagar o jogo remove também seus saves, atualizações e DLC deste console. Mods e cheats são mantidos. Não pode ser desfeito.',
- external:'Este jogo está em uma pasta externa; o Jadyx não apaga arquivos de lá.',removing:'Apagando…',removed_game:'Jogo apagado.',removed:'Conteúdo apagado.',
+ external:'Este jogo está em uma pasta externa; o Arara não apaga arquivos de lá.',removing:'Apagando…',removed_game:'Jogo apagado.',removed:'Conteúdo apagado.',
  ready:'Aguardando instalação',validating:'Instalando',complete:'Instalado',idle:'Escolha arquivos para instalar.',failed:'Não foi possível concluir a operação.',
  game:'O jogo não está mais na biblioteca ou não pôde ser apagado.',content:'Não foi possível apagar esse conteúdo.',saves:'O jogo foi apagado, mas alguns saves não puderam ser removidos.',
  wrong_game:'Esse pacote pertence a outro jogo.',kind:'O pacote não é do tipo escolhido (atualização ou DLC).',conflict:'Já existe uma versão conflitante desse conteúdo.',
@@ -582,7 +776,7 @@ const libraryWords=pt?{
  loc_internal:'Interno',loc_developer:'Dev (D:)',to_developer:'Mover para D:',to_internal:'Mover para interno',
  move_dev_title:'Copia para o armazenamento dev (D:) e libera espaço interno. Ele é apagado se você mudar seu tamanho.',move_internal_title:'Copia de volta para o armazenamento interno do app.',
  moving:'Movendo…',moving_to_developer:'Movendo para D:',moving_to_internal:'Movendo para interno',moved_developer:'Movido para o armazenamento dev (D:).',moved_internal:'Movido para o armazenamento interno.',
- unlink:'Remover da lista',unlink_title:'Tira da lista do Jadyx. O arquivo da pasta externa não é apagado.',unlinked:'Removido da lista; o arquivo continua na pasta externa.',
+ unlink:'Remover da lista',unlink_title:'Tira da lista do Arara. O arquivo da pasta externa não é apagado.',unlinked:'Removido da lista; o arquivo continua na pasta externa.',
  no_room:'não cabe',no_room_title:'Faltam {need} livres no destino.',
  copy_internal:'Copiar para interno',copy_developer:'Copiar para D:',copy_internal_title:'Faz uma cópia no armazenamento interno do app. O arquivo da pasta externa não é tocado.',copy_dev_title:'Faz uma cópia no armazenamento dev (D:). O arquivo da pasta externa não é tocado. Ela é apagada se você mudar o tamanho do armazenamento.',
  copying_to_internal:'Copiando para interno',copying_to_developer:'Copiando para D:',copied_internal:'Copiado para o armazenamento interno.',copied_developer:'Copiado para o armazenamento dev (D:).',
@@ -595,7 +789,7 @@ const libraryWords=pt?{
  update:'Actualizaciones',dlc:'DLC',none_update:'No hay actualizaciones instaladas.',none_dlc:'No hay DLC instalados.',pick_update:'Seleccionar NSP, NSZ, XCI o XCZ de actualización',pick_dlc:'Seleccionar NSP, NSZ, XCI o XCZ de DLC',
  send:'Subir e instalar',remove_game:'Eliminar juego',remove:'Eliminar',confirm:'Pulsa otra vez para confirmar',external_item:'Carpeta externa',
  warning:'Eliminar el juego borra también sus partidas, actualizaciones y DLC de esta consola. Los mods y trucos se conservan. No se puede deshacer.',
- external:'Este juego está en una carpeta externa; Jadyx no borra archivos de ahí.',removing:'Eliminando…',removed_game:'Juego eliminado.',removed:'Contenido eliminado.',
+ external:'Este juego está en una carpeta externa; Arara no borra archivos de ahí.',removing:'Eliminando…',removed_game:'Juego eliminado.',removed:'Contenido eliminado.',
  ready:'Esperando a instalar',validating:'Instalando',complete:'Instalado',idle:'Selecciona archivos para instalar.',failed:'No se pudo completar la operación.',
  game:'El juego ya no está en la biblioteca o no se pudo eliminar.',content:'No se pudo eliminar ese contenido.',saves:'El juego se eliminó, pero algunas partidas no se pudieron borrar.',
  wrong_game:'Ese paquete es de otro juego.',kind:'El paquete no es del tipo elegido (actualización o DLC).',conflict:'Ya hay una versión de ese contenido que choca con esta.',
@@ -603,7 +797,7 @@ const libraryWords=pt?{
  loc_internal:'Interno',loc_developer:'Dev (D:)',to_developer:'Mover a D:',to_internal:'Mover a interno',
  move_dev_title:'Lo copia al almacenamiento dev (D:) y libera espacio interno. Se borra si cambias su tamaño.',move_internal_title:'Lo copia de vuelta al almacenamiento interno de la app.',
  moving:'Moviendo…',moving_to_developer:'Moviendo a D:',moving_to_internal:'Moviendo a interno',moved_developer:'Movido al almacenamiento dev (D:).',moved_internal:'Movido al almacenamiento interno.',
- unlink:'Quitar',unlink_title:'Lo quita de la lista de Jadyx. El archivo de la carpeta externa no se borra.',unlinked:'Quitado de la lista; el archivo sigue en la carpeta externa.',
+ unlink:'Quitar',unlink_title:'Lo quita de la lista de Arara. El archivo de la carpeta externa no se borra.',unlinked:'Quitado de la lista; el archivo sigue en la carpeta externa.',
  no_room:'no cabe',no_room_title:'Faltan {need} libres en el destino.',
  copy_internal:'Copiar a interno',copy_developer:'Copiar a D:',copy_internal_title:'Hace una copia en el almacenamiento interno de la app. El archivo de la carpeta externa no se toca.',copy_dev_title:'Hace una copia en el almacenamiento dev (D:). El archivo de la carpeta externa no se toca. Se borra si cambias el tamaño de ese almacenamiento.',
  copying_to_internal:'Copiando a interno',copying_to_developer:'Copiando a D:',copied_internal:'Copiado al almacenamiento interno.',copied_developer:'Copiado al almacenamiento dev (D:).',
@@ -616,7 +810,7 @@ const libraryWords=pt?{
  update:'Updates',dlc:'DLC',none_update:'No updates installed.',none_dlc:'No DLC installed.',pick_update:'Choose update NSP, NSZ, XCI or XCZ files',pick_dlc:'Choose DLC NSP, NSZ, XCI or XCZ files',
  send:'Upload and install',remove_game:'Delete game',remove:'Delete',confirm:'Click again to confirm',external_item:'External folder',
  warning:'Deleting the game also deletes its saves, updates and DLC from this console. Mods and cheats are kept. This cannot be undone.',
- external:'This game is in an external folder; Jadyx does not delete files there.',removing:'Deleting…',removed_game:'Game deleted.',removed:'Content deleted.',
+ external:'This game is in an external folder; Arara does not delete files there.',removing:'Deleting…',removed_game:'Game deleted.',removed:'Content deleted.',
  ready:'Waiting to install',validating:'Installing',complete:'Installed',idle:'Choose files to install.',failed:'The operation could not be completed.',
  game:'The game is no longer in the library or could not be deleted.',content:'That content could not be deleted.',saves:'The game was deleted, but some saves could not be removed.',
  wrong_game:'That package belongs to another game.',kind:'The package is not the chosen kind (update or DLC).',conflict:'A conflicting version of this content is already installed.',
@@ -624,7 +818,7 @@ const libraryWords=pt?{
  loc_internal:'Internal',loc_developer:'Dev (D:)',to_developer:'Move to D:',to_internal:'Move to internal',
  move_dev_title:'Copies it to Dev storage (D:) and frees internal space. That storage is erased if you change its size.',move_internal_title:'Copies it back to the app\'s internal storage.',
  moving:'Moving…',moving_to_developer:'Moving to D:',moving_to_internal:'Moving to internal',moved_developer:'Moved to Dev storage (D:).',moved_internal:'Moved to internal storage.',
- unlink:'Remove from list',unlink_title:'Removes it from the Jadyx list. The file in the external folder is not deleted.',unlinked:'Removed from the list; the file stays in the external folder.',
+ unlink:'Remove from list',unlink_title:'Removes it from the Arara list. The file in the external folder is not deleted.',unlinked:'Removed from the list; the file stays in the external folder.',
  no_room:'does not fit',no_room_title:'{need} more free space is needed there.',
  copy_internal:'Copy to internal',copy_developer:'Copy to D:',copy_internal_title:'Makes a copy in the app\'s internal storage. The file in the external folder is not touched.',copy_dev_title:'Makes a copy in Dev storage (D:). The file in the external folder is not touched. It is erased if you change that storage\'s size.',
  copying_to_internal:'Copying to internal',copying_to_developer:'Copying to D:',copied_internal:'Copied to internal storage.',copied_developer:'Copied to Dev storage (D:).',
@@ -655,7 +849,7 @@ const saveWords=pt?{
  wrong_game:'Este save é de outro jogo. Encontrado: {detail}. Esperado: a pasta {game}/ ou os arquivos direto.',
  save_folder:'O save está dentro da pasta «{detail}» e não dá para saber se ela faz parte dele. Comprima o que há dentro, sem a pasta. Se a pasta for mesmo do jogo, jogue até salvar uma vez e carregue de novo.',
  save_unknown:'A pasta «{detail}» não tem nada em comum com o save deste jogo. Pode estar danificada ou ser de outro jogo, por isso não foi carregada. Abra-a e confira.',
- space:'Não há espaço livre suficiente no console.',profile:'Não há um usuário no Jadyx. Abra um jogo uma vez e tente de novo.',
+ space:'Não há espaço livre suficiente no console.',profile:'Não há um usuário no Arara. Abra um jogo uma vez e tente de novo.',
  disk:'Não foi possível guardar o save; o anterior foi mantido.',export_disk:'Não foi possível ler o save no console.',
  no_save:'Este jogo ainda não tem save neste console.',failed:'Não foi possível carregar o save; o anterior foi mantido.'
 }:es?{
@@ -674,7 +868,7 @@ const saveWords=pt?{
  wrong_game:'Esta partida es de otro juego. Encontrado: {detail}. Se esperaba la carpeta {game}/ o los archivos directamente.',
  save_folder:'La partida está dentro de la carpeta «{detail}» y no se puede saber si es parte de ella. Comprime lo que hay dentro, sin la carpeta. Si la carpeta sí es del juego, juega hasta guardar una vez y vuelve a cargarla.',
  save_unknown:'La carpeta «{detail}» no tiene nada en común con la partida de este juego. Puede estar dañada o ser de otro juego, así que no se cargó. Ábrela y revísala.',
- space:'No hay espacio libre suficiente en la consola.',profile:'No hay un usuario en Jadyx. Abre un juego una vez y vuelve a intentarlo.',
+ space:'No hay espacio libre suficiente en la consola.',profile:'No hay un usuario en Arara. Abre un juego una vez y vuelve a intentarlo.',
  disk:'No se pudo guardar la partida; la anterior se conserva.',export_disk:'No se pudo leer la partida en la consola.',
  no_save:'Este juego todavía no tiene partida en esta consola.',failed:'No se pudo cargar la partida; la anterior se conserva.'
 }:{
@@ -693,10 +887,102 @@ const saveWords=pt?{
  wrong_game:'This save belongs to another game. Found: {detail}. Expected: the {game}/ folder or the files directly.',
  save_folder:'The save is inside the folder «{detail}», and there is no way to tell whether it is part of the save. Compress what is inside, without the folder. If the folder really belongs to the game, play until it saves once and load it again.',
  save_unknown:'The folder «{detail}» has nothing in common with this game\'s save. It may be damaged or from another game, so it was not loaded. Open it and check.',
- space:'There is not enough free space on the console.',profile:'There is no user in Jadyx. Open a game once and try again.',
+ space:'There is not enough free space on the console.',profile:'There is no user in Arara. Open a game once and try again.',
  disk:'The save could not be written; the previous one was kept.',export_disk:'The save could not be read on the console.',
  no_save:'This game has no save on this console yet.',failed:'The save could not be loaded; the previous one was kept.'};
 // The errors the guide answers: what the archive holds, not how it travelled.
+const saveFolderWords=pt?{pick:'Importar pasta de backup',review:'Importar para este jogo e manter uma cópia do save atual',multiple:'Há mais de um save deste jogo no backup. Selecione a pasta de apenas um perfil.',missing:'Não encontrei o jogo nesta pasta. Selecione a pasta identificada pelo ID do jogo.',files:'arquivos',ready:'Pasta encontrada',confirm:'Confirme a importação da pasta.',unsafe:'A pasta contém nomes ou caminhos inválidos.'}:es?{pick:'Importar carpeta de copia',review:'Importar a este juego y conservar una copia de la partida actual',multiple:'Hay varias partidas de este juego. Selecciona la carpeta de un solo perfil.',missing:'No se encontró este juego. Selecciona la carpeta con su ID.',files:'archivos',ready:'Carpeta encontrada',confirm:'Confirma la importación.',unsafe:'La carpeta contiene rutas o nombres no válidos.'}:{pick:'Import backup folder',review:'Import into this game and keep a copy of its current save',multiple:'Multiple saves for this game were found. Choose a single profile folder.',missing:'This game was not found. Choose the folder named with its game ID.',files:'files',ready:'Folder found',confirm:'Confirm the folder import.',unsafe:'The folder contains invalid paths or names.'};
+$('save-folder-label').textContent=saveFolderWords.pick;
+$('save-folder-confirm-label').textContent=saveFolderWords.review;
+saveWords.folder_device=pt?'Este save pertence ao dispositivo, não a um jogador. Selecione o backup do perfil antigo.':es?'Esta partida pertenece al dispositivo, no a un jugador. Selecciona la copia del perfil anterior.':'This is a device save, not a player save. Choose the old profile backup.';
+Object.assign(saveWords,{folder_multiple:saveFolderWords.multiple,folder_missing:saveFolderWords.missing,folder_confirm:saveFolderWords.confirm,folder_unsafe:saveFolderWords.unsafe});
+let saveFolderPlan=null;
+function resetSaveFolder(){
+ $('save-folder').value='';$('save-folder-confirm').checked=false;$('save-folder-preview').hidden=true;
+ $('save-folder-summary').textContent='';saveFolderPlan=null;
+}
+// A backup can contain several games and profiles. Only one matching title root
+// is accepted; never merge profiles or guess which copy should win.
+function planSaveFolder(files,id){
+ const title=id.toUpperCase(), groups=new Map();
+ if(!/^[0-9A-F]{16}$/.test(title))throw Error('folder_missing');
+ for(const file of files){
+  const path=file.webkitRelativePath||'',parts=path.split('/');
+  if(parts.length<2||parts.some(p=>!p||p==='.'||p==='..'||Array.from(p).some(c=>c.charCodeAt(0)<32||c.charCodeAt(0)===92||c===':')))throw Error('folder_unsafe');
+  const i=parts.findIndex((p,j)=>j<parts.length-1&&p.toUpperCase()===title);
+  if(i<0)continue;
+  const root=parts.slice(0,i+1).join('/');
+  if(!groups.has(root))groups.set(root,[]);
+  groups.get(root).push({file,path:parts.slice(i+1).join('/')});
+ }
+ if(groups.size>1)throw Error('folder_multiple');
+ if(!groups.size)throw Error('folder_missing');
+ const [root,entries]=groups.entries().next().value;
+ // New account/device layout has an explicit 0 wrapper; legacy saves do not.
+ const ancestors=root.split('/').slice(0,-1).map(p=>p.toLowerCase());
+ // This endpoint restores account saves only. Explicitly identified device saves
+ // must not be copied into the active account's directory.
+ if(ancestors.includes('device')||ancestors.includes('00000000000000000000000000000000'))throw Error('folder_device');
+ const modern=ancestors.includes('account');
+ const seen=new Set();let total=0;
+ for(const e of entries){
+  if(modern){if(!e.path.startsWith('0/'))throw Error('folder_unsafe');e.path=e.path.slice(2);}
+  const key=e.path.toLowerCase();
+  if(!key||seen.has(key))throw Error('folder_unsafe');
+  seen.add(key);total+=e.file.size;
+ }
+ if(entries.length>8192||total>1073741824)throw Error('save_limit');
+ return {root,entries,total,title};
+}
+// Plan a whole backup without merging profiles. A device save or an ambiguous
+// game stays excluded; no choice made by the browser can override server validation.
+function planSaveBatch(files,games){
+ const titles=new Set(),byTitle=new Map(),results=[];
+ for(const g of games){if(g.platform==="ps2")continue;const id=String(g.id).toUpperCase();if(/^[0-9A-F]{16}$/.test(id))titles.add(id);}
+ for(const file of files){
+  const parts=(file.webkitRelativePath||'').split('/');
+  const id=parts.slice(0,-1).map(p=>p.toUpperCase()).find(p=>titles.has(p));
+  if(!id)continue;
+  if(!byTitle.has(id))byTitle.set(id,[]);
+  byTitle.get(id).push(file);
+ }
+ for(const g of games){
+  const id=String(g.id).toUpperCase(),group=byTitle.get(id);
+  if(!group||results.some(row=>row.id===id))continue;
+  try{results.push({id,name:g.name,plan:planSaveFolder(group,id),error:''});}
+  catch(error){results.push({id,name:g.name,plan:null,error:error.message});}
+ }
+ return results;
+}
+// Standard stored ZIP. CRC is calculated in bounded chunks; original File blobs
+// are used as ZIP parts, so the whole backup is not read into an ArrayBuffer.
+async function packSaveFolder(plan){
+ const table=new Uint32Array(256);
+ for(let i=0;i<256;i++){let c=i;for(let j=0;j<8;j++)c=(c>>>1)^((c&1)?0xedb88320:0);table[i]=c>>>0;}
+ const local=[],central=[];let offset=0,centralSize=0;
+ for(const e of plan.entries){
+  const name=new TextEncoder().encode(plan.title+'/'+e.path);
+  if(name.length>65535)throw Error('folder_unsafe');
+  let crc=0xffffffff;
+  for(let pos=0;pos<e.file.size;pos+=1048576){
+   const bytes=new Uint8Array(await e.file.slice(pos,pos+1048576).arrayBuffer());
+   for(const b of bytes)crc=(crc>>>8)^table[(crc^b)&255];
+  }
+  crc=(crc^0xffffffff)>>>0;
+  const h=new Uint8Array(30+name.length),v=new DataView(h.buffer);
+  v.setUint32(0,0x04034b50,true);v.setUint16(4,20,true);v.setUint16(6,0x800,true);
+  v.setUint16(12,33,true);v.setUint32(14,crc,true);v.setUint32(18,e.file.size,true);v.setUint32(22,e.file.size,true);v.setUint16(26,name.length,true);h.set(name,30);
+  const d=new Uint8Array(46+name.length),w=new DataView(d.buffer);
+  w.setUint32(0,0x02014b50,true);w.setUint16(4,20,true);w.setUint16(6,20,true);w.setUint16(8,0x800,true);
+  w.setUint16(14,33,true);w.setUint32(16,crc,true);w.setUint32(20,e.file.size,true);w.setUint32(24,e.file.size,true);w.setUint16(28,name.length,true);w.setUint32(42,offset,true);d.set(name,46);
+  local.push(h,e.file);central.push(d);offset+=h.length+e.file.size;centralSize+=d.length;
+  if(offset+centralSize+22>1073741824)throw Error('save_limit');
+ }
+ const end=new Uint8Array(22),v=new DataView(end.buffer);
+ v.setUint32(0,0x06054b50,true);v.setUint16(8,plan.entries.length,true);v.setUint16(10,plan.entries.length,true);
+ v.setUint32(12,centralSize,true);v.setUint32(16,offset,true);
+ return new File([...local,...central,end],plan.title+'-save.zip',{type:'application/zip',lastModified:0});
+}
 const saveStructural=['empty','not_save','wrong_game','archive_unsafe','bad_name','not_archive','save_file','save_folder','save_unknown'];
 for(const [id,key]of [['kind-save','tab'],['save-intro','intro'],['save-download','download'],['save-pick','pick'],['save-drop','drop'],['save-send','send'],
  ['save-warning','warning'],['save-help-toggle','help'],['save-error-help','help'],['save-pc','pc'],['save-rules','rules']])$(id).textContent=saveWords[key];
@@ -761,20 +1047,20 @@ function renderGames(){
  $('games').replaceChildren(...shown.map(game=>{
   const tile=node('button','tile'),art=node('div','art');tile.type='button';showCover(art,game.id);
   tile.append(art,node('b','',game.name),node('small','',[game.developer,game.version].filter(Boolean).join(' · ')));
-  tile.addEventListener('click',()=>openGame(game.id,true));return tile;
+  tile.addEventListener('click',()=>{if(!batchRunning)openGame(game.id,true);});return tile;
  }));
  $('library-empty').hidden=shown.length>0;
 }
 async function loadContents(){
- const id=gameId;if(!id)return;
+ const id=gameId;if(!id||games.find(g=>g.id===id)?.platform==="ps2")return;
  try{const data=await(await api('/api/v1/library/'+id+'/content')).json();if(id===gameId){contents=data.contents;renderItems();}}
  catch(error){$('message').textContent=libraryReason(error);}
 }
 function openGame(id,fresh){
  const game=games.find(g=>g.id===id);
  if(!game||gone.has(id)){gameId='';render();return;}
- if(fresh){gameId=id;contents=null;armed='';chooseKind('update');$('library-note').textContent='';$('content-files').value='';$('content-picked').textContent='';
-  $('save-file').value='';$('save-picked').textContent='';clearSaveError();showSaveHelp(false);}
+ if(fresh){gameId=id;contents=null;armed='';if(game.platform!=='ps2')chooseKind('update');$('library-note').textContent='';$('content-files').value='';$('content-picked').textContent='';
+  $('save-file').value='';$('save-picked').textContent='';resetSaveFolder();clearSaveError();showSaveHelp(false);}
  $('game-name').textContent=game.name;$('game-meta').textContent=[game.developer,game.version].filter(Boolean).join(' · ');
  showCover($('game-art'),id);loadContents();render();
 }
@@ -873,6 +1159,78 @@ function renderMove(){
  const label=$('move-label');label.textContent=libraryWords[(label.dataset.verb||'moving_to_')+r.destination]+(install.total?' · '+percent(install.done||0,install.total):'');
 }
 let lastBusy=false,lastMove='',lastRoom='';
+const batchWords=pt?{title:'Recuperar saves',hint:'Selecione a pasta do backup e escolha quais jogos recuperar.',pick:'Selecionar pasta de backup',confirm:'Restaurar os jogos escolhidos e preservar uma cópia dos saves atuais.',send:'Restaurar selecionados',stop:'Parar após este jogo',none:'Nenhum save compatível com os jogos da biblioteca foi encontrado.',ready:'Pronto',done:'Restaurado',working:'Restaurando',skipped:'Não importado',complete:'Recuperação concluída.',stopped:'Recuperação interrompida. Os jogos já restaurados foram mantidos.',pending:'Conclua ou descarte a transferência pendente antes de iniciar.',selected:'selecionados',failed:'A recuperação parou. Os jogos anteriores foram mantidos.'}:es?{title:'Recuperar partidas',hint:'Selecciona la carpeta de copia y elige los juegos.',pick:'Seleccionar carpeta de copia',confirm:'Restaurar los juegos elegidos y conservar las partidas actuales.',send:'Restaurar seleccionados',stop:'Parar después de este juego',none:'No se encontraron partidas compatibles.',ready:'Listo',done:'Restaurado',working:'Restaurando',skipped:'No importado',complete:'Recuperación completada.',stopped:'Recuperación interrumpida. Se conservan los juegos restaurados.',pending:'Finaliza o descarta la transferencia pendiente.',selected:'seleccionados',failed:'La recuperación se detuvo. Se conservan los juegos anteriores.'}:{title:'Recover saves',hint:'Choose a backup folder and select the games to restore.',pick:'Choose backup folder',confirm:'Restore selected games and keep a copy of current saves.',send:'Restore selected',stop:'Stop after this game',none:'No compatible saves for library games were found.',ready:'Ready',done:'Restored',working:'Restoring',skipped:'Not imported',complete:'Recovery completed.',stopped:'Recovery stopped. Previously restored games were kept.',pending:'Finish or discard the pending transfer first.',selected:'selected',failed:'Recovery stopped. Previously restored games were kept.'};
+let batchRows=[],batchRunning=false,batchStop=false;
+for(const [id,key] of [['title','title'],['hint','hint'],['pick','pick'],['confirm-label','confirm'],['send','send'],['stop','stop']])$('save-batch-'+id).textContent=batchWords[key];
+function batchPending(){
+ const c=state.content||{};return !!c.id&&c.phase!=='complete';
+}
+function renderSaveBatch(){
+ const count=batchRows.filter(r=>r.checked&&r.plan&&!r.done).length;
+ $('save-batch-folder').disabled=batchRunning||libraryBusy();
+ $('save-batch-confirm').disabled=batchRunning;
+ $('save-batch-send').disabled=batchRunning||libraryBusy()||batchPending()||!state.content?.available||!count||!$('save-batch-confirm').checked;
+ $('save-batch-stop').hidden=!batchRunning;$('save-batch-stop').disabled=batchStop;
+ $('save-batch-review').hidden=!batchRows.length;
+ $('save-batch-summary').textContent=count+' '+batchWords.selected;
+}
+function drawSaveBatchRows(){
+ $('save-batch-list').replaceChildren(...batchRows.map(row=>{
+  const label=node('label','item'),input=node('input');input.type='checkbox';input.checked=!!row.checked;
+  input.disabled=batchRunning||!row.plan||!!row.done;
+  input.addEventListener('change',()=>{row.checked=input.checked;$('save-batch-confirm').checked=false;renderSaveBatch();});
+  const status=row.done?batchWords.done:row.working?batchWords.working:row.error?(saveWords[row.error]||batchWords.skipped):batchWords.ready;
+  const info=node('span','');info.append(node('b','',row.name||row.id),node('small','',status+(row.plan?' · '+row.plan.entries.length+' '+saveFolderWords.files:'')));
+  label.append(input,info);return label;
+ }));
+ renderSaveBatch();
+}
+$('save-batch-folder').addEventListener('change',()=>{
+ if(batchRunning||libraryBusy())return;
+ $('save-batch-confirm').checked=false;$('save-batch-progress').hidden=true;
+ $('save-batch-rate').textContent=$('save-batch-eta').textContent='';
+ batchRows=planSaveBatch(Array.from($('save-batch-folder').files),games.filter(g=>!gone.has(g.id))).map(row=>({...row,checked:!!row.plan}));
+ $('save-batch-note').textContent=batchRows.length?'':batchWords.none;drawSaveBatchRows();
+});
+$('save-batch-confirm').addEventListener('change',renderSaveBatch);
+$('save-batch-stop').addEventListener('click',()=>{batchStop=true;renderSaveBatch();});
+$('save-batch-send').addEventListener('click',async()=>{
+ if(batchRunning||libraryBusy()||!$('save-batch-confirm').checked)return;
+ if(batchPending()){$('save-batch-note').textContent=batchWords.pending;return;}
+ const chosen=batchRows.filter(r=>r.plan&&r.checked&&!r.done);
+ if(!chosen.length||!state.content?.available)return;
+ batchRunning=contentRunning=true;batchStop=stopped=false;rates=[];let completed=0;
+ $('save-batch-progress').hidden=false;$('save-batch-progress').value=0;drawSaveBatchRows();render();
+ try{
+  for(const row of chosen){
+   if(batchStop)break;
+   row.working=true;$('save-batch-note').textContent=batchWords.working+': '+row.name;drawSaveBatchRows();
+   const target={key:'content',base:'/api/v1/content/uploads',tag:'save:'+row.id,metadata:{kind:'save',application:row.id},rate:'save-batch-rate',eta:'save-batch-eta'};
+   let attempted=false;
+   try{
+    const file=await packSaveFolder(row.plan),problem=await checkSave(file);
+    if(problem)throw Error(problem);
+    rates=[];attempted=true;await sendFile(file,file.name,target);
+    row.done=true;row.checked=false;row.error='';completed++;
+    $('save-batch-progress').value=completed/chosen.length;
+   }catch(error){
+    row.error=String(error.message||error).split(':')[0];
+    // Drop only this game's refused upload, not a resumable network interruption
+    // or any unrelated job. The server keeps the previous installed save.
+    const job=state.content||{};
+    if(attempted&&job.id&&job.error&&job.phase==='paused'&&job.tag===target.tag) {
+     try{await api(target.base+'/'+job.id,{method:'DELETE'});await refresh();}catch{}
+    }
+    throw error;
+   }finally{row.working=false;drawSaveBatchRows();}
+  }
+  $('save-batch-note').textContent=batchStop?batchWords.stopped:batchWords.complete;
+ }catch(error){$('save-batch-note').textContent=batchWords.failed+' '+(saveWords[String(error.message||error).split(':')[0]]||libraryReason(error));}
+ finally{
+  batchRunning=contentRunning=false;currentXHR=null;$('save-batch-confirm').checked=false;
+  try{await refresh();}catch{}drawSaveBatchRows();render();
+ }
+});
 function renderLibrary(){
  const on=!!session&&!!state.library;
  $('library').hidden=!on||pane!=='library';if($('library').hidden)return;
@@ -880,7 +1238,17 @@ function renderLibrary(){
  $('library-list').hidden=!!game;$('game').hidden=!game;
  const r=state.removal||{};
  if(r.phase==='pending'||r.phase==='running')$('library-note').textContent=r.destination?libraryWords.moving:libraryWords.removing;
+ renderSaveBatch();
  if(!game)return;
+ const ps2=game.platform==='ps2';
+ $('switch-game-tools').hidden=ps2;$('ps2-game-tools').hidden=!ps2;$('game-warning').hidden=ps2;
+ if(ps2){
+  $('game-remove').hidden=true;
+  $('ps2-game-cards').disabled=!state.ps2_card_export||libraryBusy();
+  $('ps2-game-cards').textContent=pt?'Gerenciar memory cards':es?'Gestionar tarjetas de memoria':'Manage memory cards';
+  $('ps2-game-note').textContent=pt?'Os saves deste jogo ficam nos memory cards do PS2.':es?'Las partidas están en las tarjetas de memoria de PS2.':'Saves are stored on PS2 memory cards.';
+  return;
+ }
  const busy=libraryBusy(),content=state.content||{},s=content.phase==='complete'&&!contentRunning?{}:content;
  const install=state.install||{},installing=s.phase==='validating';
  const moveKey=(r.phase==='pending'||r.phase==='running')&&r.destination?r.content:'';
@@ -902,7 +1270,7 @@ function renderLibrary(){
  const active=s.id&&!['complete','validating','publishing'].includes(s.phase);
  $('content-files').disabled=contentRunning;
  $('content-send').disabled=busy||s.available===false||['ready','validating','publishing'].includes(s.phase);
- $('save-send').disabled=$('content-send').disabled;$('save-file').disabled=contentRunning;$('save-download').disabled=saveDownloading;
+ $('save-send').disabled=$('content-send').disabled;$('save-file').disabled=contentRunning;$('save-folder').disabled=contentRunning;$('save-folder-confirm').disabled=contentRunning;$('save-download').disabled=saveDownloading||contentRunning;
  $('content-pause').disabled=!active||systemRunning;$('content-discard').disabled=!active||systemRunning;
  $('content-job').textContent=(s.name?s.name+'\n':'')+(installing&&install.total?libraryWords.validating+' · '+install.done+' / '+install.total+' MiB':
   libraryWords[s.phase]||words[s.phase]||libraryWords.idle);
@@ -932,8 +1300,18 @@ function followLibrary(){
  if(phase!==lastContent){lastContent=phase;if(s.phase==='complete'&&s.tag===kind+':'+gameId)loadContents();}
  if(pane==='library'&&Date.now()-libraryAt>10000)loadLibrary();
 }
-function choosePane(next){pane=next;$('message').textContent='';if(next==='library')loadLibrary();render();}
-$('library-add').addEventListener('click',()=>choosePane('games'));$('upload-back').addEventListener('click',()=>choosePane('library'));
+function choosePane(next){pane=next;$('message').textContent='';if(next==='library')loadLibrary();render();if(next==='ps2')void showPs2Section('cards');}
+$('library-add').addEventListener('click',()=>{if(!running)setGameImportMode(false);choosePane('games');});
+ $('upload-back').addEventListener('click',()=>choosePane(ps2GameMode&&state.ps2_card_export?'ps2':'library'));
+ $('library-ps2').addEventListener('click',()=>{if(!state.ps2_card_export||running||contentRunning||systemRunning||state.system?.busy)return;choosePane('ps2');});
+ $('ps2-back').textContent=libraryWords.back;
+ $('ps2-back').addEventListener('click',()=>choosePane(state.library?'library':'games'));
+$('ps2-add-games').textContent=pt?'Adicionar jogos de PS2':es?'Añadir juegos de PS2':'Add PS2 games';
+$('ps2-add-games').addEventListener('click',()=>{
+ const s=state.transfer||{};
+ if(!state.ps2_card_export||running||contentRunning||systemRunning||state.system?.busy||state.ps2_card_export_busy||(s.id&&s.phase!=='complete'&&!isPs2GameName(s.name||'')))return;
+ setGameImportMode(true);$('files').value='';$('name').value='';picked('files-picked','files');choosePane('games');$('files').click();
+});
 // Amiibo: small files, one request each, so one bad file never stops the others. The key can be
 // sent or removed from here, never read back.
 const amiiboWords=pt?{
@@ -1121,11 +1499,22 @@ $('nx-send').addEventListener('click',async()=>{
  nxSending=false;renderNextendo();
 });
 $('game-back').addEventListener('click',()=>{gameId='';armed='';render();});
+$('ps2-game-cards').addEventListener('click',()=>{
+ if(!state.ps2_card_export||libraryBusy()||games.find(g=>g.id===gameId)?.platform!=='ps2')return;
+ gameId='';armed='';choosePane('ps2');
+});
 $('kind-update').addEventListener('click',()=>chooseKind('update'));$('kind-dlc').addEventListener('click',()=>chooseKind('dlc'));
 $('kind-save').addEventListener('click',()=>chooseKind('save'));
 $('save-help-toggle').addEventListener('click',()=>showSaveHelp($('save-help').hidden,false));
 $('save-error-help').addEventListener('click',()=>showSaveHelp(true,true));
-$('save-file').addEventListener('change',()=>{picked('save-picked','save-file');clearSaveError();});
+$('save-file').addEventListener('change',()=>{resetSaveFolder();picked('save-picked','save-file');clearSaveError();});
+$('save-folder').addEventListener('change',()=>{
+ saveFolderPlan=null;$('save-folder-confirm').checked=false;$('save-folder-preview').hidden=true;clearSaveError();
+ $('save-file').value='';$('save-picked').textContent='';
+ const files=Array.from($('save-folder').files);if(!files.length)return;
+ try{saveFolderPlan=planSaveFolder(files,gameId);$('save-folder-summary').textContent=saveFolderWords.ready+': '+saveFolderPlan.root+' · '+saveFolderPlan.entries.length+' '+saveFolderWords.files+' · '+(saveFolderPlan.total/1048576).toFixed(1)+' MiB';$('save-folder-preview').hidden=false;}
+ catch(error){saveError(error);}
+});
 // Fetched with the session header, then handed to the browser as a file.
 $('save-download').addEventListener('click',async()=>{
  if(!gameId||saveDownloading)return;const id=gameId;
@@ -1137,16 +1526,20 @@ $('save-download').addEventListener('click',async()=>{
  }catch(error){saveError(error,true);}finally{saveDownloading=false;render();}
 });
 $('save-send').addEventListener('click',async()=>{
- if(libraryBusy()||!gameId)return;const file=$('save-file').files[0];clearSaveError();$('library-note').textContent='';$('message').textContent='';
- if(!file){saveError(Error('choose'));return;}
- const problem=await checkSave(file);if(problem){saveError(Error(problem));return;}
- contentRunning=true;stopped=false;rates=[];const target=contentTarget();render();
- try{await sendFile(file,file.name,target);$('library-note').textContent=saveWords.loaded;$('save-file').value='';$('save-picked').textContent='';}
+ if(libraryBusy()||!gameId)return;let file=$('save-file').files[0];const plan=saveFolderPlan;clearSaveError();$('library-note').textContent='';$('message').textContent='';
+ if(!file&&!plan){saveError(Error('choose'));return;}
+ if(plan&&(plan.title!==gameId.toUpperCase()||!$('save-folder-confirm').checked)){saveError(Error('folder_confirm'));return;}
+ contentRunning=true;stopped=false;rates=[];const target=contentTarget();let attempted=false;render();
+ try{
+  if(plan)file=await packSaveFolder(plan);
+  const problem=await checkSave(file);if(problem)throw Error(problem);
+  attempted=true;await sendFile(file,file.name,target);$('library-note').textContent=saveWords.loaded;$('save-file').value='';$('save-picked').textContent='';resetSaveFolder();
+ }
  catch(error){
   saveError(error);
   // A save the console refused is not resumed: it is dropped so the next file can go.
   const s=state.content||{};
-  if(s.id&&s.error&&s.phase==='paused'&&s.tag===target.tag)try{await api(target.base+'/'+s.id,{method:'DELETE'});}catch{}
+  if(attempted&&s.id&&s.error&&s.phase==='paused'&&s.tag===target.tag)try{await api(target.base+'/'+s.id,{method:'DELETE'});}catch{}
  }finally{contentRunning=false;currentXHR=null;try{await refresh();}catch{}render();}
 });
 $('game-remove').addEventListener('click',()=>remove(gameId,'game'));
@@ -1159,24 +1552,942 @@ $('content-send').addEventListener('click',async()=>{
  catch(error){$('message').textContent=libraryReason(error);}finally{contentRunning=false;currentXHR=null;try{await refresh();}catch{}render();}
 });
 $('content-pause').addEventListener('click',()=>control('pause',contentTarget()));$('content-discard').addEventListener('click',()=>control('discard',contentTarget()));
-const ps2Target=()=>({key:'content',base:'/api/v1/content/uploads',tag:$('ps2-import-kind').value,metadata:{kind:$('ps2-import-kind').value},rate:'ps2-import-rate',eta:'ps2-import-eta'});
-$('ps2-import-hint').textContent=pt?'Importe sua própria BIOS ou memory card. Arquivos existentes nunca são sobrescritos.':$('ps2-import-hint').textContent;
-$('ps2-kind-label').textContent=pt?'Tipo':'Type';
-$('ps2-import-pick').textContent=pt?'Selecionar arquivo':'Choose file';
-$('ps2-import-send').textContent=pt?'Importar':'Import';
-$('ps2-import-pause').textContent=pt?'Pausar':'Pause';
-$('ps2-import-discard').textContent=pt?'Descartar parcial':'Discard partial';
-$('ps2-import-kind').addEventListener('change',()=>{$('ps2-import-file').accept=$('ps2-import-kind').value==='ps2bios'?'.bin,.rom':'.ps2';$('ps2-import-file').value='';$('ps2-picked').textContent='';render();});
+const ps2Target=(kind=$('ps2-import-kind').value)=>({key:'content',base:'/api/v1/content/uploads',tag:kind,metadata:{kind},rate:'ps2-import-rate',eta:'ps2-import-eta'});
+$('ps2-import-hint').textContent=pt?'Jogos e arquivos do sistema.':es?'Juegos y archivos del sistema.':'Games and system files.';
+$('ps2-kind-label').textContent=pt?'Arquivo do sistema':es?'Archivo del sistema':'System file';
+$('ps2-import-pick').textContent=pt?'Selecionar arquivo':es?'Seleccionar archivo':'Choose file';
+$('ps2-import-send').textContent=pt||es?'Importar':'Import';
+$('ps2-import-pause').textContent=pt||es?'Pausar':'Pause';
+$('ps2-import-discard').textContent=pt||es?'Descartar parcial':'Discard partial';
+// PS2 on-card filesystem and EMS/PSU layout based on Ross Ridge's public-domain mymc:
+// https://github.com/ps2dev/mymc (ps2mc.py, ps2mc_dir.py, ps2mc_ecc.py, ps2save.py).
+// Deliberately runs in the paired browser; no Python, native executable or external service.
+// Format only an entirely erased PS2 image. Geometry follows mymc's formatter.
+// Shared save parser for both image-backed and directory-backed cards.
+function ps2ParseSaveEntries(input){
+ const fail=code=>{throw Error(code);},view=b=>new DataView(b.buffer,b.byteOffset,b.byteLength);
+ const u16=(b,o)=>view(b).getUint16(o,true),u32=(b,o)=>view(b).getUint32(o,true),put16=(b,o,v)=>view(b).setUint16(o,v,true),put32=(b,o,v)=>view(b).setUint32(o,v,true);
+ const name=e=>{const n=e.subarray(64,96),z=n.indexOf(0);return String.fromCharCode(...(z<0?n:n.subarray(0,z)));};
+ const safe=n=>n.length>0&&n.length<=32&&n!=='.'&&n!=='..'&&!/[\x00-\x1f\x7f/\\]/.test(n);
+ const dir=e=>(u16(e,0)&0x8030)===0x8020,file=e=>(u16(e,0)&0x8030)===0x8010,ceil=(n,d)=>Math.ceil(n/d);
+ const setName=(e,n)=>{e.fill(0,64,512);for(let i=0;i<n.length;i++)e[64+i]=n.charCodeAt(i);};
+ function parsePsu(input){
+  const p=new Uint8Array(input);
+  if(p.length<1536||p.length>72*1024*1024)fail('ps2_save_format');
+  const d=p.slice(0,512),dot=p.subarray(512,1024),dotdot=p.subarray(1024,1536),count=u32(d,4);
+  if(!dir(d)||!safe(name(d))||!dir(dot)||name(dot)!=='.'||!dir(dotdot)||name(dotdot)!=='..'||count<3||count>4096)fail('ps2_save_format');
+  let at=1536;const files=[],names=new Set();
+  for(let i=2;i<count;i++){
+   if(at+512>p.length)fail('ps2_save_format');
+   const e=p.slice(at,at+512),n=name(e),len=u32(e,4);at+=512;
+   if(!file(e)||!safe(n)||names.has(n)||len>p.length-at||ceil(len,1024)*1024>p.length-at)fail('ps2_save_format');
+   names.add(n);files.push({e,data:p.subarray(at,at+len)});at+=ceil(len,1024)*1024;
+  }
+  if(at!==p.length)fail('ps2_save_format');return {d,files};
+ }
+ function parseSps(input){
+  const p=new Uint8Array(input);let at=17;
+  if(p.length<17||p.length>72*1024*1024||String.fromCharCode(...p.subarray(0,17))!=='\x0d\0\0\0SharkPortSave')fail('ps2_save_format');
+  const take=n=>{if(!Number.isSafeInteger(n)||n<0||n>p.length-at)fail('ps2_save_format');const b=p.subarray(at,at+n);at+=n;return b;};
+  const word=()=>u32(take(4),0);
+  word(); // SharkPort save type.
+  for(let i=0;i<3;i++){const len=word();if(len>65536)fail('ps2_save_format');take(len);}
+  word(); // Stored length varies between SharkPort/X-Port revisions; bound every read independently.
+  function readEntry(){
+   const h=take(98),hlen=u16(h,0);if(hlen<98||hlen>4096)fail('ps2_save_format');take(hlen-98);
+   const nbytes=h.subarray(2,66),zero=nbytes.indexOf(0),n=String.fromCharCode(...(zero<0?nbytes:nbytes.subarray(0,zero)));
+   if(!safe(n))fail('ps2_save_format');
+   const mode=(u16(h,78)>>8)|((u16(h,78)&255)<<8),e=new Uint8Array(512);
+   put16(e,0,mode);put32(e,4,u32(h,66));e.set(h.subarray(82,90),8);e.set(h.subarray(90,98),24);setName(e,n);
+   return e;
+  }
+  const d=readEntry(),count=u32(d,4);if(!dir(d)||count<3||count>4096)fail('ps2_save_format');
+  const files=[],names=new Set();
+  for(let i=2;i<count;i++){
+   const e=readEntry(),n=name(e);if(!file(e)||names.has(n))fail('ps2_save_format');
+   names.add(n);files.push({e,data:take(u32(e,4))});
+  }
+  // mymc ignores the trailing 4-byte SharkPort checksum; do not claim verification.
+  if(p.length-at!==4)fail('ps2_save_format');take(4);
+  return {d,files};
+ }
+ const data=new Uint8Array(input);
+ return data.length>=17&&String.fromCharCode(...data.subarray(0,17))==='\x0d\0\0\0SharkPortSave'?parseSps(data):parsePsu(data);
+}
+
+function ps2PrepareBlankCard(input){
+ const original=new Uint8Array(input);
+ const choices=[8192,16384,32768,65536];
+ let clusters=choices.find(n=>original.length===n*1024||original.length===n*1056);
+ if(!clusters||!original.every(n=>n===255))return original;
+ const stride=original.length===clusters*1056?528:512;
+ const bytes=new Uint8Array(original.length),view=b=>new DataView(b.buffer,b.byteOffset,b.byteLength);
+ const u16=(b,o,n)=>view(b).setUint16(o,n,true),u32=(b,o,n)=>view(b).setUint32(o,n,true);
+ const fatCount=Math.ceil((clusters-10)/256),ifcCount=Math.ceil(fatCount/256),offset=8+ifcCount+fatCount;
+ const good1=clusters/8-1,good2=good1-1,usable=good2*8-offset;
+ const parity=new Uint8Array(256),column=new Uint8Array(256),masks=[85,51,15,0,170,204,240];
+ for(let i=1;i<256;i++)parity[i]=parity[i>>1]^(i&1);
+ for(let i=0;i<256;i++)for(let j=0;j<7;j++)column[i]|=parity[i&masks[j]]<<j;
+ function pageWrite(index,page){
+  const at=index*stride;bytes.set(page,at);
+  if(stride===528)for(let k=0;k<4;k++){
+   let c=119,l=127,r=127;
+   for(let i=0;i<128;i++){const n=page[k*128+i];c^=column[n];if(parity[n]){l^=~i;r^=i;}}
+   bytes.set([c,l&127,r],at+512+k*3);
+  }
+ }
+ function clusterWrite(index,b){pageWrite(index*2,b.subarray(0,512));pageWrite(index*2+1,b.subarray(512));}
+ if(stride===528){
+  const spare=new Uint8Array(16);for(let i=0;i<4;i++)spare.set([119,127,127],i*3);
+  for(let p=0;p<clusters*2;p++)bytes.set(spare,p*stride+512);
+ }
+ const sb=new Uint8Array(1024);
+ sb.set(Array.from('Sony PS2 Memory Card Format ',c=>c.charCodeAt(0)));sb.set(Array.from('1.2.0.0',c=>c.charCodeAt(0)),28);
+ u16(sb,40,512);u16(sb,42,2);u16(sb,44,16);u16(sb,46,0xff00);u32(sb,48,clusters);u32(sb,52,offset);u32(sb,56,usable);
+ u32(sb,60,0);u32(sb,64,good1);u32(sb,68,good2);
+ for(let i=0;i<ifcCount;i++)u32(sb,80+4*i,8+i);
+ for(let i=0;i<32;i++)u32(sb,208+4*i,0xffffffff);
+ sb[336]=2;sb[337]=0x2b;clusterWrite(0,sb);
+ for(let i=0;i<ifcCount;i++){
+  const b=new Uint8Array(1024);b.fill(255);
+  for(let j=0;j<256&&i*256+j<fatCount;j++)u32(b,j*4,8+ifcCount+i*256+j);
+  clusterWrite(8+i,b);
+ }
+ for(let i=0;i<fatCount;i++){
+  const b=new Uint8Array(1024);
+  for(let j=0;j<256;j++){const n=i*256+j;u32(b,j*4,n===0||n>=usable?0xffffffff:0x7fffffff);}
+  clusterWrite(8+ifcCount+i,b);
+ }
+ const root=new Uint8Array(1024),date=[0,0,0,0,1,1,0xd0,7];
+ u16(root,0,0x8427);u32(root,4,2);root.set(date,8);root.set(date,24);root[64]=46;
+ u16(root,512,0xa426);root.set(date,520);root.set(date,536);root.set([46,46],576);
+ clusterWrite(offset,root);
+ return bytes;
+}
+function ps2CardEditor(input) {
+ const fail=code=>{throw Error(code);};
+ const bytes=ps2PrepareBlankCard(input).slice(), view=b=>new DataView(b.buffer,b.byteOffset,b.byteLength);
+ const u16=(b,o)=>view(b).getUint16(o,true),u32=(b,o)=>view(b).getUint32(o,true);
+ const put16=(b,o,v)=>view(b).setUint16(o,v,true),put32=(b,o,v)=>view(b).setUint32(o,v,true);
+ const end=0xffffffff,free=0x7fffffff,used=0x80000000;
+ const name=e=>{const n=e.subarray(64,96),z=n.indexOf(0);return String.fromCharCode(...(z<0?n:n.subarray(0,z)));};
+ const safe=n=>n.length>0&&n.length<=32&&n!=='.'&&n!=='..'&&!/[\x00-\x1f\x7f/\\]/.test(n);
+ const dir=e=>(u16(e,0)&0x8030)===0x8020, file=e=>(u16(e,0)&0x8030)===0x8010;
+ const exists=e=>!!(u16(e,0)&0x8000),ceil=(n,d)=>Math.ceil(n/d);
+ const setName=(e,n)=>{e.fill(0,64,512);for(let i=0;i<n.length;i++)e[64+i]=n.charCodeAt(i);};
+ if(bytes.length<8388608||String.fromCharCode(...bytes.subarray(0,28))!=='Sony PS2 Memory Card Format ')fail('ps2_card_format');
+ const clusters=u32(bytes,48),offset=u32(bytes,52),limit=u32(bytes,56),root=u32(bytes,60);
+ const erase=u16(bytes,44),good=Math.min(u32(bytes,64),u32(bytes,68)),usable=Math.min(limit,good*erase/2-offset);
+ const stride=bytes.length===clusters*1056?528:bytes.length===clusters*1024?512:0;
+ if(!stride||![8192,16384,32768,65536].includes(clusters)||u16(bytes,40)!==512||u16(bytes,42)!==2||
+    !erase||erase%2||offset<2||!Number.isInteger(usable)||usable<1||limit>clusters-offset||root!==0)fail('ps2_card_format');
+ for(let i=0;i<32;i++)if(u32(bytes,208+4*i)!==end)fail('ps2_card_badblocks');
+ const parity=new Uint8Array(256),columns=new Uint8Array(256),masks=[0x55,0x33,0x0f,0,0xaa,0xcc,0xf0];
+ for(let i=1;i<256;i++)parity[i]=parity[i>>1]^(i&1);
+ for(let i=0;i<256;i++)for(let j=0;j<7;j++)columns[i]|=parity[i&masks[j]]<<j;
+ function ecc(page,chunk){
+  let c=0x77,l=0x7f,r=0x7f;
+  for(let i=0;i<128;i++){const n=page[chunk*128+i];c^=columns[n];if(parity[n]){l^=~i;r^=i;}}
+  return [c,l&0x7f,r];
+ }
+ function readCluster(n){
+  if(!Number.isInteger(n)||n<0||n>=clusters)fail('ps2_card_fat');
+  const out=new Uint8Array(1024);
+  for(let p=0;p<2;p++){
+   const at=(n*2+p)*stride,page=bytes.subarray(at,at+512);
+   if(stride===528)for(let k=0;k<4;k++){const v=ecc(page,k);for(let j=0;j<3;j++)if(v[j]!==bytes[at+512+k*3+j])fail('ps2_card_ecc');}
+   out.set(page,p*512);
+  }
+  return out;
+ }
+ function writeCluster(n,data){
+  if(n<0||n>=clusters||data.length!==1024)fail('ps2_card_fat');
+  for(let p=0;p<2;p++){
+   const at=(n*2+p)*stride,page=data.subarray(p*512,p*512+512);bytes.set(page,at);
+   if(stride===528){for(let k=0;k<4;k++)bytes.set(ecc(page,k),at+512+k*3);bytes.fill(0,at+524,at+528);}
+  }
+ }
+ const fat=[],fatPhysical=[],indirect=new Map(),metadata=new Set([0]);
+ for(let i=0;i<ceil(usable,256);i++){
+  const index=Math.floor(i/256);
+  if(!indirect.has(index)){
+   const p=u32(bytes,80+index*4);if(!p||p>=offset||metadata.has(p))fail('ps2_card_fat');
+   metadata.add(p);indirect.set(index,readCluster(p));
+  }
+  const p=u32(indirect.get(index),(i%256)*4);if(!p||p>=offset||metadata.has(p))fail('ps2_card_fat');
+  metadata.add(p);fatPhysical.push(p);fat.push(readCluster(p));
+ }
+ const dirty=new Set();
+ function get(n){if(n<0||n>=usable)fail('ps2_card_fat');return u32(fat[n>>8],(n&255)*4);}
+ function set(n,value){if(n<0||n>=usable)fail('ps2_card_fat');put32(fat[n>>8],(n&255)*4,value);dirty.add(n>>8);}
+ function chain(start,count){
+  if(!Number.isSafeInteger(count)||count<0||count>usable)fail('ps2_card_fat');
+  if(!count){if(start!==end)fail('ps2_card_fat');return [];}
+  const list=[],seen=new Set();let n=start;
+  for(let i=0;i<count;i++){
+   if(n>=usable||seen.has(n))fail('ps2_card_fat');seen.add(n);list.push(n);
+   const next=get(n);if(i===count-1){if(next!==end)fail('ps2_card_fat');}
+   else {if(next===end||!(next&used))fail('ps2_card_fat');n=next&free;}
+  }
+  return list;
+ }
+ function readData(list,length){
+  const out=new Uint8Array(length);
+  for(let i=0;i<list.length;i++)out.set(readCluster(offset+list[i]).subarray(0,Math.min(1024,length-i*1024)),i*1024);
+  return out;
+ }
+ const entry=(data,i)=>data.subarray(i*512,(i+1)*512);
+ const rootFirst=readCluster(offset);let rootCount=u32(rootFirst,4);
+ if(rootCount<2||rootCount>4096)fail('ps2_card_fat');
+ let rootChain=chain(0,ceil(rootCount,2)),rootData=readData(rootChain,rootCount*512);
+ const owners=new Set();
+ function claim(list){for(const n of list){if(owners.has(n))fail('ps2_card_fat');owners.add(n);}}
+ function inspectDirectory(data,count,first,depth){
+  if(depth>16||count<2||count>4096||!dir(entry(data,0))||name(entry(data,0))!=='.'||!dir(entry(data,1))||name(entry(data,1))!=='..')fail('ps2_card_fat');
+  const names=new Set();
+  for(let i=2;i<count;i++){
+   const e=entry(data,i);if(!exists(e))continue;
+   const n=name(e);if(!safe(n)||names.has(n))fail('ps2_card_fat');names.add(n);
+   const len=u32(e,4),start=u32(e,16);
+   if(dir(e)){
+    if(len<2||len>4096)fail('ps2_card_fat');
+    const list=chain(start,ceil(len,2));claim(list);inspectDirectory(readData(list,len*512),len,start,depth+1);
+   }else if(file(e)){const list=chain(start,ceil(len,1024));claim(list);}
+   else fail('ps2_card_fat');
+  }
+ }
+ claim(rootChain);inspectDirectory(rootData,rootCount,0,0);
+ function allocate(n){
+  const list=[];for(let i=1;i<usable&&list.length<n;i++)if(get(i)===free&&!owners.has(i))list.push(i);
+  if(list.length!==n)fail('ps2_card_full');
+  for(let i=0;i<list.length;i++){set(list[i],i+1<list.length?(list[i+1]|used)>>>0:end);owners.add(list[i]);}
+  return list;
+ }
+ function writeData(list,data){
+  for(let i=0;i<list.length;i++){const b=new Uint8Array(1024);b.set(data.subarray(i*1024,(i+1)*1024));writeCluster(offset+list[i],b);}
+ }
+ function dotEntry(base,n,cluster,index,count){
+  const e=base.slice();put16(e,0,n==='.'?0x8427:0xa426);put32(e,4,count);put32(e,16,cluster);put32(e,20,index);setName(e,n);return e;
+ }
+ function list(){
+  const result=[];for(let i=2;i<rootData.length/512;i++){const e=entry(rootData,i);if(dir(e))result.push(name(e));}return result;
+ }
+ function space(){
+  let available=0;for(let i=1;i<usable;i++)if(get(i)===free&&!owners.has(i))available++;
+  return {free:available*1024,total:usable*1024};
+ }
+ function details(){
+  const records=[];
+  for(let i=2;i<rootCount;i++){
+   const d=entry(rootData,i);if(!dir(d))continue;
+   const id=name(d),count=u32(d,4),data=readData(chain(u32(d,16),ceil(count,2)),count*512);
+   let title='',size=ceil(count,2)*1024,files=0;
+   for(let j=2;j<count;j++){
+    const e=entry(data,j);if(!exists(e))continue;
+    if(!file(e))continue;
+    const len=u32(e,4);size+=ceil(len,1024)*1024;files++;
+    if(name(e).toLowerCase()!=='icon.sys'||len<260||len>4096)continue;
+    const icon=readData(chain(u32(e,16),ceil(len,1024)),len);
+    if(String.fromCharCode(...icon.subarray(0,4))!=='PS2D')continue;
+    // icon.sys: 192-byte header, 68-byte Shift-JIS title.
+    const raw=icon.subarray(192,260),zero=raw.indexOf(0),line=raw.subarray(0,zero<0?raw.length:zero);
+    try{title=new TextDecoder('shift_jis',{fatal:true}).decode(line).replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g,' ').replace(/\s+/g,' ').trim();}
+    catch{title='';}
+   }
+   const date=d.subarray(24,32),year=u16(date,6),month=date[5],day=date[4];
+   let modified='';
+   if(year>=1999&&year<=2100&&month>=1&&month<=12&&day>=1&&day<=31&&date[1]<60&&date[2]<60&&date[3]<24){
+    const dt=new Date(Date.UTC(year,month-1,day,date[3],date[2],date[1]));
+    if(dt.getUTCMonth()===month-1&&dt.getUTCDate()===day)modified=dt.toISOString().slice(0,10);
+   }
+   records.push({id,title:title||id,bytes:size,files,modified});
+  }
+  return records.sort((a,b)=>a.title.localeCompare(b.title)||a.id.localeCompare(b.id));
+ }
+ function exportPsu(n){
+  let d;for(let i=2;i<rootData.length/512;i++){const e=entry(rootData,i);if(dir(e)&&name(e)===n)d=e.slice();}
+  if(!d)fail('ps2_save_format');
+  const count=u32(d,4),data=readData(chain(u32(d,16),ceil(count,2)),count*512),parts=[d,dotEntry(d,'.',0,0,0),dotEntry(d,'..',0,0,0)];
+  let total=1536,files=0;
+  for(let i=2;i<count;i++){
+   const e=entry(data,i);if(!exists(e))continue;
+   if(!file(e))fail('ps2_save_format');
+   const len=u32(e,4),padded=ceil(len,1024)*1024,b=new Uint8Array(padded);
+   b.set(readData(chain(u32(e,16),ceil(len,1024)),len));parts.push(e,b);total+=512+padded;files++;
+  }
+  if(!files||total>72*1024*1024)fail('ps2_save_format');
+  put32(d,4,files+2);const result=new Uint8Array(total);let at=0;for(const p of parts){result.set(p,at);at+=p.length;}return result;
+ }
+ function importPsu(input){
+  const {d,files}=ps2ParseSaveEntries(input);
+  return importTree({e:d,children:files});
+ }
+ function importTree(tree){
+  const d=tree.e.slice(),n=name(d);
+  function measure(node,depth){
+   if(depth>10||!safe(name(node.e)))fail('ps2_save_format');
+   if(file(node.e)&&node.data instanceof Uint8Array)return ceil(node.data.length,1024);
+   if(!dir(node.e)||!Array.isArray(node.children)||node.children.length>4094)fail('ps2_save_format');
+   const names=new Set();let needed=ceil(node.children.length+2,2);
+   for(const child of node.children){const key=name(child.e).toLowerCase();if(names.has(key))fail('ps2_save_format');names.add(key);needed+=measure(child,depth+1);}
+   return needed;
+  }
+  const treeClusters=measure(tree,0);
+  let slot=-1;
+  for(let i=2;i<rootCount;i++){
+   const e=entry(rootData,i);
+   if(exists(e)&&name(e).toLowerCase()===n.toLowerCase())fail('ps2_save_exists');
+   if(!exists(e)&&slot===-1)slot=i;
+  }
+  const newCount=slot<0?rootCount+1:rootCount;
+  if(newCount>4096)fail('ps2_card_full');if(slot<0)slot=rootCount;
+  // Preflight all allocations before changing the copy.
+  const needed=ceil(newCount,2)-rootChain.length+treeClusters;
+  let available=0;for(let i=1;i<usable;i++)if(get(i)===free&&!owners.has(i))available++;
+  if(needed>available)fail('ps2_card_full');
+  if(ceil(newCount,2)>rootChain.length){const extra=allocate(1);set(rootChain[rootChain.length-1],(extra[0]|used)>>>0);rootChain=rootChain.concat(extra);}
+  function store(node,parent,position,parentParent,parentPosition){
+   const e=node.e.slice();
+   if(file(e)){
+    const list=allocate(ceil(node.data.length,1024));
+    put32(e,4,node.data.length);put32(e,16,list.length?list[0]:end);put32(e,20,0);writeData(list,node.data);return e;
+   }
+   const count=node.children.length+2,list=allocate(ceil(count,2)),directory=new Uint8Array(count*512);
+   put32(e,4,count);put32(e,16,list[0]);put32(e,20,0);
+   directory.set(dotEntry(e,'.',parent,position,0),0);
+   directory.set(dotEntry(e,'..',parentParent,parentPosition,0),512);
+   for(let i=0;i<node.children.length;i++)directory.set(store(node.children[i],list[0],i+2,parent,position),(i+2)*512);
+   writeData(list,directory);return e;
+  }
+  d.set(store(tree,0,slot,0,0));
+  const updated=new Uint8Array(newCount*512);updated.set(rootData);updated.set(d,slot*512);put32(updated,4,newCount);writeData(rootChain,updated);
+  for(const i of dirty)writeCluster(fatPhysical[i],fat[i]);
+  rootData=updated;rootCount=newCount;
+  // Return a snapshot, never the caller's input. Reopen before publication.
+  return {bytes:bytes.slice(),name:n};
+ }
+ function exportSave(n){
+  const rootEntry=Array.from({length:rootCount-2},(_,i)=>entry(rootData,i+2)).find(e=>dir(e)&&name(e)===n);
+  if(!rootEntry)fail('ps2_save_format');
+  const count=u32(rootEntry,4),data=readData(chain(u32(rootEntry,16),ceil(count,2)),count*512);
+  let nested=false;for(let i=2;i<count;i++)if(dir(entry(data,i)))nested=true;
+  if(!nested)return {bytes:exportPsu(n),extension:'.psu'};
+  const entries=new Map(),decoder=new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}),encoder=new TextEncoder();
+  function hostName(e){
+   const bytes=e.subarray(64,96),z=bytes.indexOf(0);
+   if(z<=0)fail('ps2_filename_encoding');
+   const raw=bytes.subarray(0,z);let value;
+   try{value=decoder.decode(raw);}catch{fail('ps2_filename_encoding');}
+   const check=encoder.encode(value);
+   if(check.length!==raw.length||check.some((x,i)=>x!==raw[i])||value==='.'||value==='..'||/[\x00-\x1f\x7f\/\\:%|?"<>*]/.test(value)||/[. ]$/.test(value)||/^_pcsx2_/i.test(value)||/^(CON|PRN|AUX|NUL|COM[0-9]|LPT[0-9])(?:\.|$)/i.test(value)||/\.part$/i.test(value))fail('ps2_filename_encoding');
+   return value;
+  }
+  function add(path,data,directory=false){
+   if(entries.size>=4096||path.length>512||path.split('/').length>12)fail('ps2_card_full');
+   const key=path.replace(/\/$/,'').toLowerCase();
+   if([...entries.keys()].some(p=>p.replace(/\/$/,'').toLowerCase()===key))fail('ps2_save_format');
+   entries.set(path,{data,directory});
+  }
+  function copyTree(d,path,depth){
+   if(depth>10)fail('ps2_save_format');
+   add(path+'/',new Uint8Array(0),true);
+   add(path+'/_pcsx2_meta_directory',d.slice());
+   const count=u32(d,4),data=readData(chain(u32(d,16),ceil(count,2)),count*512);
+   for(let i=2;i<count;i++){
+    const e=entry(data,i);if(!exists(e))continue;
+    const child=hostName(e);
+    if(dir(e))copyTree(e,path+'/'+child,depth+1);
+    else if(file(e)){const len=u32(e,4);add(path+'/'+child,readData(chain(u32(e,16),ceil(len,1024)),len));add(path+'/_pcsx2_meta/'+child,e.slice());}
+    else fail('ps2_save_format');
+   }
+  }
+  // Use a standard folder superblock of the source card's capacity.
+  const marker=ps2PrepareBlankCard(new Uint8Array(clusters*1024).fill(255)).slice(0,8192);
+  add('_pcsx2_superblock',marker);copyTree(rootEntry,hostName(rootEntry),0);
+  return {bytes:ps2BuildStoredZip(entries),extension:'.ps2.zip'};
+ }
+ function deleteSave(n){
+  let selected;
+  for(let i=2;i<rootCount;i++){const e=entry(rootData,i);if(dir(e)&&name(e)===n)selected=e;}
+  if(!selected)fail('ps2_save_format');
+  // Inspect all allocated chains first. The constructor has already checked
+  // ownership across every root; no mutation happens until this walk succeeds.
+  const released=new Set();
+  function collect(e,depth){
+   if(depth>16)fail('ps2_card_fat');
+   const len=u32(e,4),isDir=dir(e);
+   if(!isDir&&!file(e))fail('ps2_card_fat');
+   const nodes=chain(u32(e,16),ceil(len,isDir?2:1024));
+   for(const k of nodes){if(!owners.has(k)||released.has(k)||rootChain.includes(k))fail('ps2_card_fat');released.add(k);}
+   if(isDir){
+    const data=readData(nodes,len*512);
+    for(let i=2;i<len;i++){const child=entry(data,i);if(exists(child))collect(child,depth+1);}
+   }
+  }
+  collect(selected,0);
+  // Keep the root directory's length and allocation stable; its vacant
+  // entry is reused by importTree. Free only clusters belonging to this save.
+  put16(selected,0,u16(selected,0)&0x7fff);
+  for(const k of released){set(k,free);owners.delete(k);}
+  writeData(rootChain,rootData);
+  for(const i of dirty)writeCluster(fatPhysical[i],fat[i]);
+  return {bytes:bytes.slice(),name:n};
+ }
+ return {list,details,space,exportPsu,exportSave,importPsu,importTree,deleteSave};
+}
+// Save codecs based on mymc (Ross Ridge) and Haruhiko Okumura's LZARI.
+// All decoded sizes are bounded by the maximum supported PS2 card.
+function ps2SaveCrc32(bytes,zeroStart=-1,zeroEnd=-1){
+ let crc=0xffffffff;
+ for(let i=0;i<bytes.length;i++){
+  crc^=i>=zeroStart&&i<zeroEnd?0:bytes[i];
+  for(let bit=0;bit<8;bit++)crc=(crc>>>1)^((crc&1)?0xedb88320:0);
+ }
+ return (crc^0xffffffff)>>>0;
+}
+function ps2LzariDecode(src,length){
+ const bad=()=>{throw Error('ps2_save_format');};
+ if(!Number.isSafeInteger(length)||length<=0||length>72*1024*1024||!src.length)bad();
+ const N=314,Q1=32768,Q2=65536,Q3=98304,Q4=131072;
+ const freq=new Uint32Array(N+1),cum=new Uint32Array(N+1),symbols=new Uint16Array(N+1);
+ for(let i=1;i<=N;i++){freq[i]=1;symbols[i]=i-1;}
+ for(let i=N;i>0;i--)cum[i-1]=cum[i]+freq[i];
+ const positions=new Uint32Array(4097);
+ for(let i=4096;i>0;i--)positions[i-1]=positions[i]+Math.floor(10000/(200+i));
+ let bit=0,low=0,high=Q4,code=0;
+ const next=()=>{if(bit>=src.length*8+32)bad();const n=bit<src.length*8?(src[bit>>3]>>(7-(bit&7)))&1:0;bit++;return n;};
+ for(let i=0;i<17;i++)code=code*2+next();
+ function decode(table){
+  const range=high-low,total=table[0];
+  if(range<=0||code<low||code>=high||!total)bad();
+  const scaled=Math.floor(((code-low+1)*total-1)/range);
+  let lo=1,hi=table.length-1;
+  while(lo<hi){const mid=(lo+hi)>>1;if(table[mid]<=scaled)hi=mid;else lo=mid+1;}
+  const symbol=lo;
+  high=low+Math.floor(table[symbol-1]*range/total);
+  low+=Math.floor(table[symbol]*range/total);
+  for(;;){
+   if(high<=Q2){}
+   else if(low>=Q2){low-=Q2;high-=Q2;code-=Q2;}
+   else if(low>=Q1&&high<=Q3){low-=Q1;high-=Q1;code-=Q1;}
+   else break;
+   low*=2;high*=2;code=code*2+next();
+  }
+  return symbol;
+ }
+ function update(s){
+  if(cum[0]>=Q1-1){cum[N]=0;for(let i=N;i>0;i--){freq[i]=(freq[i]+1)>>1;cum[i-1]=cum[i]+freq[i];}}
+  let n=s;while(n>1&&freq[n-1]===freq[s])n--;
+  if(n!==s){const tmp=symbols[n];symbols[n]=symbols[s];symbols[s]=tmp;}
+  freq[n]++;for(let i=0;i<n;i++)cum[i]++;
+ }
+ const out=new Uint8Array(length),history=new Uint8Array(4096);
+ let h=4036,at=0;history.fill(32,0,h);
+ const emit=n=>{out[at++]=n;history[h]=n;h=(h+1)&4095;};
+ while(at<length){
+  const s=decode(cum),ch=symbols[s];update(s);
+  if(ch<256)emit(ch);
+  else{const pos=decode(positions)-1,len=ch-256+3,base=(h-pos-1)&4095;if(len>length-at)bad();for(let i=0;i<len;i++)emit(history[(base+i)&4095]);}
+ }
+ return out;
+}
+function ps2MaxToPsuParts(input){
+ const p=new Uint8Array(input),v=new DataView(p.buffer,p.byteOffset,p.byteLength),bad=()=>{throw Error('ps2_save_format');};
+ if(p.length<93||String.fromCharCode(...p.subarray(0,12))!=='Ps2PowerSave')bad();
+ const crc=v.getUint32(12,true),clen=v.getUint32(80,true),count=v.getUint32(84,true),length=v.getUint32(88,true);
+ if(!count||count>4094||!length||length>72*1024*1024||(clen!==length&&clen!==p.length-92+4))bad();
+ // A zero checksum is tolerated for old saves that did not supply one.
+ if(crc!==0&&ps2SaveCrc32(p,12,16)!==crc)bad();
+ const unpacked=ps2LzariDecode(p.subarray(92),length),files=[];let at=0;
+ const name=b=>{const i=b.indexOf(0);return b.subarray(0,i<0?b.length:i);};
+ for(let i=0;i<count;i++){
+  if(at+36>length)bad();
+  const n=new DataView(unpacked.buffer).getUint32(at,true),filename=name(unpacked.subarray(at+4,at+36));at+=36;
+  if(n>length-at)bad();files.push({name:filename,mode:0x8417,data:unpacked.subarray(at,at+n)});
+  at=Math.ceil((at+n+8)/16)*16-8;if(at>length)bad();
+ }
+ if(at!==length)bad();
+ return {name:name(p.subarray(16,48)),mode:0x8427,files};
+}
+async function ps2CbsToPsuParts(input){
+ const p=new Uint8Array(input),v=new DataView(p.buffer,p.byteOffset,p.byteLength),bad=()=>{throw Error('ps2_save_format');};
+ if(p.length<125||String.fromCharCode(...p.subarray(0,4))!=='CFU\0')bad();
+ const header=v.getUint32(8,true),length=v.getUint32(12,true),clen=v.getUint32(16,true);
+ if(header<124||header>=p.length||header>65536||!length||length>72*1024*1024||
+    (clen!==p.length&&clen!==p.length-header))bad();
+ if(typeof DecompressionStream!=='function')throw Error('ps2_browser_codec');
+ const state=new Uint8Array([95,31,133,111,49,170,59,24,33,185,206,28,7,76,156,180,129,184,239,152,89,174,249,38,227,128,163,41,45,115,81,98,124,100,70,244,52,26,246,225,186,58,13,130,121,10,92,22,113,73,142,172,140,159,53,25,69,148,63,86,12,145,0,11,215,176,221,57,102,161,118,82,19,87,243,187,78,229,220,240,101,132,178,214,223,21,60,99,29,137,20,189,210,54,254,177,202,139,164,198,158,103,71,55,66,109,106,3,146,112,5,125,150,47,64,144,196,241,62,61,1,247,104,30,195,252,114,181,84,207,231,65,228,77,131,85,18,34,9,120,250,222,167,6,8,35,191,15,204,193,151,97,197,74,230,160,17,194,234,116,2,135,213,209,157,183,126,56,96,83,149,141,37,119,16,94,155,127,216,110,218,162,46,32,79,205,143,203,190,90,224,237,44,154,212,226,175,208,169,232,173,122,188,168,242,238,235,245,166,153,40,36,108,43,117,93,248,211,134,23,251,192,123,179,88,219,199,75,255,4,80,233,136,105,201,42,171,253,91,27,138,217,236,39,68,14,51,200,107,147,50,72,182,48,67,165]),encrypted=p.slice(header);let j=0;
+ for(let k=0;k<encrypted.length;k++){
+  const i=(k+1)&255;j=(j+state[i])&255;const t=state[i];state[i]=state[j];state[j]=t;
+  encrypted[k]^=state[(state[i]+state[j])&255];
+ }
+ // Never let malformed deflate allocate an unbounded output.
+ const body=new Uint8Array(length);let written=0;
+ const reader=new Blob([encrypted]).stream().pipeThrough(new DecompressionStream('deflate')).getReader();
+ try{
+  for(;;){const {value,done}=await reader.read();if(done)break;if(value.length>length-written){await reader.cancel();bad();}body.set(value,written);written+=value.length;}
+ }catch(e){try{await reader.cancel();}catch{}bad();}finally{reader.releaseLock();}
+ if(written!==length)bad();
+ const files=[],name=b=>{const i=b.indexOf(0);return b.subarray(0,i<0?b.length:i);};
+ for(let at=0;at<length;){
+  if(length-at<64||files.length>=4094)bad();
+  const h=body.subarray(at,at+64),hv=new DataView(h.buffer,h.byteOffset,h.byteLength),size=hv.getUint32(16,true);
+  at+=64;if(size>length-at)bad();
+  files.push({name:name(h.subarray(32,64)),mode:hv.getUint16(20,true),created:h.slice(0,8),modified:h.slice(8,16),data:body.subarray(at,at+size)});at+=size;
+ }
+ const mode=v.getUint32(76,true);
+ return {name:name(p.subarray(20,52)),mode:(mode&0x8030)===0x8020?mode:0x8427,created:p.slice(52,60),modified:p.slice(60,68),files};
+}
+function ps2PartsToPsu(parts){
+ const bad=()=>{throw Error('ps2_save_format');},names=new Set();
+ const valid=n=>n.length>0&&n.length<=32&&!Array.from(n).some(c=>c<32||c===127||c===47||c===92)&&![ '.', '..' ].includes(String.fromCharCode(...n));
+ if(!valid(parts.name)||!parts.files.length||parts.files.length>4094)bad();
+ let length=1536;
+ for(const f of parts.files){
+  const n=String.fromCharCode(...f.name);
+  if(!valid(f.name)||names.has(n)||(f.mode&0x8030)!==0x8010)bad();names.add(n);
+  length+=512+Math.ceil(f.data.length/1024)*1024;if(length>72*1024*1024)bad();
+ }
+ const b=new Uint8Array(length),v=new DataView(b.buffer);
+ // MAX has no timestamps; use a stable valid date so retries produce identical cards.
+ const fallback=new Uint8Array([0,0,0,0,1,1,0xd0,0x07]);
+ function entry(at,name,mode,count,created,modified,original){
+  if(original)b.set(original.subarray(0,512),at);
+  v.setUint16(at,mode,true);v.setUint32(at+4,count,true);
+  v.setUint32(at+16,0,true);v.setUint32(at+20,0,true);b.fill(0,at+64,at+96);
+  b.set(created||fallback,at+8);b.set(modified||fallback,at+24);b.set(name,at+64);
+ }
+ entry(0,parts.name,parts.mode,parts.files.length+2,parts.created,parts.modified,parts.entry);
+ entry(512,[46],0x8427,0);entry(1024,[46,46],0x8427,0);
+ let at=1536;for(const f of parts.files){entry(at,f.name,f.mode,f.data.length,f.created,f.modified,f.entry);at+=512;b.set(f.data,at);at+=Math.ceil(f.data.length/1024)*1024;}
+ return b;
+}
+async function ps2NormalizeSave(input){
+ const p=new Uint8Array(input),magic=String.fromCharCode(...p.subarray(0,12));
+ if(p.length>72*1024*1024)throw Error('ps2_save_format');
+ if(magic==='Ps2PowerSave')return ps2PartsToPsu(ps2MaxToPsuParts(p));
+ if(magic.startsWith('CFU\0'))return ps2PartsToPsu(await ps2CbsToPsuParts(p));
+ return p;
+}
+
+// The caller owns an isolated editor. No card is uploaded unless every selected save succeeds.
+// Folder backups produced by the portal are uncompressed, UTF-8 ZIP32.
+// Parse the central directory and local headers, preserving every source entry.
+function ps2BuildStoredZip(entries){
+ const limit=70*1024*1024,encoder=new TextEncoder();
+ if(!entries.size||entries.size>4096)throw Error('ps2_card_full');
+  let length=22,centralSize=0;
+  const all=[...entries].map(([name,item])=>({name:encoder.encode(name),...item}));let content=0;
+  for(const item of all){content+=item.data.length;length+=30+item.name.length+item.data.length;centralSize+=46+item.name.length;}
+  if(content>limit||length+centralSize>72*1024*1024)throw Error('ps2_card_full');
+  const zip=new Uint8Array(length+centralSize),dv=new DataView(zip.buffer),p16=(p,n)=>dv.setUint16(p,n,true),p32=(p,n)=>dv.setUint32(p,n,true);
+  let off=0,dirAt=length-22;
+  for(const item of all){
+   const crc=ps2SaveCrc32(item.data),n=item.name.length,s=item.data.length;
+   p32(off,0x04034b50);p16(off+4,20);p16(off+6,0x800);p16(off+12,0x2821);p32(off+14,crc);p32(off+18,s);p32(off+22,s);p16(off+26,n);zip.set(item.name,off+30);zip.set(item.data,off+30+n);
+   p32(dirAt,0x02014b50);p16(dirAt+4,20);p16(dirAt+6,20);p16(dirAt+8,0x800);p16(dirAt+14,0x2821);p32(dirAt+16,crc);p32(dirAt+20,s);p32(dirAt+24,s);p16(dirAt+28,n);p32(dirAt+38,item.directory?16:0);p32(dirAt+42,off);zip.set(item.name,dirAt+46);
+   off+=30+n+s;dirAt+=46+n;
+  }
+  p32(dirAt,0x06054b50);p16(dirAt+8,all.length);p16(dirAt+10,all.length);p32(dirAt+12,centralSize);p32(dirAt+16,off);
+  return zip;
+ }
+
+function ps2FolderEditor(input){
+ const bad=()=>{throw Error('ps2_save_format');},bytes=new Uint8Array(input),v=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
+ const u16=(o)=>v.getUint16(o,true),u32=(o)=>v.getUint32(o,true);
+ const limit=70*1024*1024,entries=new Map(),folded=new Set();
+ const decoder=new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}),encoder=new TextEncoder();
+ const pathSafe=n=>n.length<=512&&!n.startsWith('/')&&!n.includes('\\')&&n.replace(/\/$/,'').split('/').every(p=>p&&p!=='.'&&p!=='..'&&p.length<=200&&!/[\x00-\x1f\x7f:<>\"|?*]/.test(p)&&!/[. ]$/.test(p)&&!/^(CON|PRN|AUX|NUL|COM[0-9]|LPT[0-9])(?:\.|$)/i.test(p));
+ const rawName=e=>{const a=e.subarray(64,96),z=a.indexOf(0);return a.slice(0,z<0?a.length:z);};
+ const mode=e=>new DataView(e.buffer,e.byteOffset,e.byteLength).getUint16(0,true);
+ function add(path,data,directory=false){
+  const key=path.replace(/\/$/,'').toLowerCase();
+  if(!pathSafe(path)||folded.has(key)||entries.size>=4096)bad();
+  folded.add(key);entries.set(path,{data,directory});
+ }
+ if(bytes.length<22||bytes.length>72*1024*1024)bad();
+ const eocd=bytes.length-22;
+ if(u32(eocd)!==0x06054b50||u16(eocd+4)||u16(eocd+6)||u16(eocd+20)||u16(eocd+8)!==u16(eocd+10))bad();
+ const count=u16(eocd+10),central=u32(eocd+16);if(!count||count>4096||central+u32(eocd+12)!==eocd)bad();
+ let at=central,total=0;
+ for(let i=0;i<count;i++){
+  if(at+46>eocd||u32(at)!==0x02014b50||u16(at+8)!==0x800||u16(at+10)||u16(at+34))bad();
+  const crc=u32(at+16),size=u32(at+24),nl=u16(at+28),extra=u16(at+30),comment=u16(at+32),offset=u32(at+42);
+  if(size!==u32(at+20)||at+46+nl+extra+comment>eocd||offset+30>central||u32(offset)!==0x04034b50||u16(offset+6)!==0x800||u16(offset+8)||u32(offset+14)!==crc||u32(offset+18)!==size||u32(offset+22)!==size||u16(offset+26)!==nl)bad();
+  const name=decoder.decode(bytes.subarray(at+46,at+46+nl)),local=decoder.decode(bytes.subarray(offset+30,offset+30+nl));
+  const dataAt=offset+30+nl+u16(offset+28),directory=name.endsWith('/');
+  if(name!==local||dataAt+size>central||(directory&&size)||size>limit-total)bad();
+  const data=bytes.slice(dataAt,dataAt+size);if(ps2SaveCrc32(data)!==crc)bad();
+  add(name,data,directory);total+=size;at+=46+nl+extra+comment;
+ }
+ if(at!==eocd||!entries.has('_pcsx2_superblock'))bad();
+ const marker=entries.get('_pcsx2_superblock').data;
+ if(marker.length!==0&&(marker.length!==8192||String.fromCharCode(...marker.subarray(0,28))!=='Sony PS2 Memory Card Format '))bad();
+ // Refuse file/directory aliases even when the ZIP omitted explicit parent entries.
+ for(const path of entries.keys()){const parts=path.replace(/\/$/,'').split('/');for(let i=1;i<parts.length;i++){const parent=parts.slice(0,i).join('/');if(entries.has(parent)||folded.has(parent.toLowerCase())&&!entries.has(parent+'/'))bad();}}
+ const reserved=n=>n.toLowerCase().startsWith('_pcsx2_');
+ const roots=()=>[...new Set([...entries.keys()].filter(p=>p.includes('/')).map(p=>p.split('/')[0]).filter(n=>!reserved(n)))].sort();
+ // PCSX2 uses UTF-8 host paths. Keep the original byte sequence in the
+ // native metadata, and never pretend Shift-JIS filename bytes are UTF-8.
+ const validHostName=n=>pathSafe(n)&&!reserved(n)&&!n.includes('/')&&!n.includes('%')&&!n.toLowerCase().endsWith('.part');
+ const toBytes=n=>{const b=encoder.encode(n);if(!b.length||b.length>31||!validHostName(n))bad();return b;};
+ const fromBytes=b=>{let n;try{n=decoder.decode(b);}catch{throw Error('ps2_filename_encoding');}
+  const roundtrip=toBytes(n);if(roundtrip.length!==b.length||roundtrip.some((x,i)=>x!==b[i]))throw Error('ps2_filename_encoding');return n;};
+ function meta(path,n,directory){
+  const raw=entries.get(path)?.data;
+  if(raw&&raw.length>=96){const e=new Uint8Array(512);e.set(raw.subarray(0,512));if((mode(e)&0x8030)!==(directory?0x8020:0x8010))bad();return e;}
+  const e=new Uint8Array(512),dv=new DataView(e.buffer);dv.setUint16(0,directory?0x8427:0x8497,true);e.set(toBytes(n),64);
+  const date=[0,0,0,0,1,1,0xd0,7];e.set(date,8);e.set(date,24);return e;
+ }
+ function parts(n){
+  if(!roots().includes(n))bad();
+  const d=meta(n+'/_pcsx2_meta_directory',n,true),files=[];
+  for(const [path,item] of entries){
+   if(!path.startsWith(n+'/')||item.directory)continue;
+   const relative=path.slice(n.length+1);
+   if(reserved(relative.split('/')[0]))continue;
+   if(relative.includes('/'))bad(); // PSU cannot represent nested subdirectories.
+   const e=meta(n+'/_pcsx2_meta/'+relative,relative,false);
+   files.push({name:rawName(e),mode:mode(e),created:e.slice(8,16),modified:e.slice(24,32),entry:e,data:item.data});
+  }
+  return {name:rawName(d),mode:mode(d),created:d.slice(8,16),modified:d.slice(24,32),entry:d,files};
+ }
+ function details(){
+  return roots().map(id=>{
+   let title=id,size=0,files=0;
+   for(const [path,item] of entries){
+    if(!path.startsWith(id+'/')||item.directory||path.slice(id.length+1).split('/').some(reserved))continue;
+    size+=item.data.length;files++;
+    if(path.toLowerCase()===(id+'/icon.sys').toLowerCase()&&item.data.length>=260&&String.fromCharCode(...item.data.subarray(0,4))==='PS2D'){
+     const raw=item.data.subarray(192,260),z=raw.indexOf(0);
+     try{title=new TextDecoder('shift_jis',{fatal:true}).decode(raw.subarray(0,z<0?raw.length:z)).replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g,' ').trim()||id;}catch{}
+    }
+   }
+   return {id,title,bytes:size,files,modified:''};
+  }).sort((a,b)=>a.title.localeCompare(b.title)||a.id.localeCompare(b.id));
+ }
+ function readTree(id){
+  if(!roots().includes(id))bad();
+  function walk(path,depth){
+   if(depth>10)bad();
+   const e=meta(path+'/_pcsx2_meta_directory',path.split('/').pop(),true),children=[],names=new Set();
+   for(const key of entries.keys()){
+    if(!key.startsWith(path+'/'))continue;
+    const relative=key.slice(path.length+1);if(!relative)continue;
+    const name=relative.split('/')[0];if(reserved(name))continue;names.add(name);
+   }
+   for(const name of names){
+    const child=path+'/'+name,item=entries.get(child);
+    if(item&&!item.directory){
+     const e=meta(path+'/_pcsx2_meta/'+name,name,false);
+     if(fromBytes(rawName(e))!==name)bad();
+     children.push({e,data:item.data.slice()});
+    }else children.push(walk(child,depth+1));
+   }
+   if(fromBytes(rawName(e))!==path.split('/').pop())bad();
+   return {e,children};
+  }
+  return walk(id,0);
+ }
+ function importTree(tree){
+  const id=fromBytes(rawName(tree.e));
+  if([...entries.keys()].some(p=>p.split('/')[0].toLowerCase()===id.toLowerCase()))throw Error('ps2_save_exists');
+  const planned=new Map(),names=new Set();
+  function plan(path,data,directory=false){
+   const key=path.replace(/\/$/,'').toLowerCase();
+   if(!pathSafe(path)||folded.has(key)||names.has(key))bad();
+   names.add(key);planned.set(path,{data:data.slice(),directory});
+  }
+  function walk(node,path,depth){
+   if(depth>10)bad();
+   if((mode(node.e)&0x8030)===0x8020&&Array.isArray(node.children)){
+    plan(path+'/',new Uint8Array(0),true);plan(path+'/_pcsx2_meta_directory',node.e);
+    for(const child of node.children)walk(child,path+'/'+fromBytes(rawName(child.e)),depth+1);
+   }else if((mode(node.e)&0x8030)===0x8010&&node.data instanceof Uint8Array){
+    const split=path.lastIndexOf('/');if(split<0)bad();
+    plan(path,node.data);plan(path.slice(0,split)+'/_pcsx2_meta/'+path.slice(split+1),node.e);
+   }else bad();
+  }
+  walk(tree,id,0);
+  if(entries.size+planned.size>4096||[...entries.values(),...planned.values()].reduce((sum,e)=>sum+e.data.length,0)+8192>limit)throw Error('ps2_card_full');
+  if(!entries.get('_pcsx2_superblock').data.length){const blank=ps2PrepareBlankCard(new Uint8Array(8192*1024).fill(255));entries.get('_pcsx2_superblock').data=blank.slice(0,8192);}
+  for(const [path,item] of planned)add(path,item.data,item.directory);
+  return {bytes:snapshot(),name:id};
+ }
+ function snapshot(){return ps2BuildStoredZip(entries);}
+ function importPsu(input){
+  const {d,files}=ps2ParseSaveEntries(input),n=fromBytes(rawName(d));
+  if([...entries.keys()].some(p=>p.replace(/\/$/,'').split('/')[0].toLowerCase()===n.toLowerCase()))throw Error('ps2_save_exists');
+  const names=new Set(),planned=[[n+'/_pcsx2_meta_directory',d]];
+  for(const f of files){
+   const name=fromBytes(rawName(f.e));
+   if(names.has(name.toLowerCase()))bad();names.add(name.toLowerCase());
+   planned.push([n+'/'+name,f.data],[n+'/_pcsx2_meta/'+name,f.e]);
+  }
+  // Reject path and size problems before mutating the isolated editor.
+  if(entries.size+planned.length>4096)throw Error('ps2_card_full');
+  if([...entries.values()].reduce((sum,e)=>sum+e.data.length,0)+planned.reduce((sum,e)=>sum+e[1].length,0)+8192>limit)throw Error('ps2_card_full');
+  // Newly created folder cards need a formatted superblock before the engine indexes files.
+  if(!entries.get('_pcsx2_superblock').data.length){const blank=ps2PrepareBlankCard(new Uint8Array(8192*1024).fill(255));entries.get('_pcsx2_superblock').data=blank.slice(0,8192);}
+  for(const [path,data] of planned)add(path,data.slice());
+  return {bytes:snapshot(),name:n};
+ }
+ function exportSave(n){
+  if(!roots().includes(n))bad();
+  const nested=[...entries.keys()].some(path=>path.startsWith(n+'/')&&!reserved(path.slice(n.length+1).split('/')[0])&&path.slice(n.length+1).replace(/\/$/,'').includes('/'))||
+   [...entries].some(([path,item])=>item.directory&&path.startsWith(n+'/')&&path!==n+'/'&&!reserved(path.slice(n.length+1).split('/')[0]));
+  if(!nested)return {bytes:ps2PartsToPsu(parts(n)),extension:'.psu'};
+  // A single-save folder-card backup keeps nested directories and native metadata.
+  const chosen=new Map([['_pcsx2_superblock',entries.get('_pcsx2_superblock')]]);
+  for(const [path,item] of entries)if(path.startsWith(n+'/'))chosen.set(path,item);
+  return {bytes:ps2BuildStoredZip(chosen),extension:'.ps2.zip'};
+ }
+ function deleteSave(n){
+  if(!roots().includes(n))bad();
+  // Match an exact root (not a prefix of another save) and include native
+  // metadata for its descendants. The superblock and other roots stay intact.
+  for(const path of [...entries.keys()])if(path.startsWith(n+'/')){
+   entries.delete(path);folded.delete(path.replace(/\/$/,'').toLowerCase());
+  }
+  return {bytes:snapshot(),name:n};
+ }
+ return {list:roots,details,space:()=>null,exportPsu:n=>ps2PartsToPsu(parts(n)),exportSave,importPsu,importTree,readTree,deleteSave};
+}
+
+async function ps2ImportBatch(editor,files,onProgress=()=>{},folder=false){
+ if(!files.length||files.length>16||files.some(f=>!Number.isSafeInteger(f.size)||f.size<=0)||files.reduce((n,f)=>n+f.size,0)>72*1024*1024)throw Error('ps2_save_format');
+ const names=[];let result;
+ for(let i=0;i<files.length;i++){
+  onProgress(i,files.length);
+  const input=new Uint8Array(await files[i].arrayBuffer());
+  if(input.length!==files[i].size)throw Error('ps2_save_format');
+  if(input.length>=4&&input[0]===80&&input[1]===75&&input[2]===3&&input[3]===4){
+   const source=ps2FolderEditor(input),ids=source.list();
+   if(!ids.length||names.length+ids.length>16)throw Error('ps2_save_format');
+   for(const id of ids){result=editor.importTree(source.readTree(id));names.push(result.name);}
+  }else{result=editor.importPsu(await ps2NormalizeSave(input));names.push(result.name);}
+ }
+ const reopened=folder?ps2FolderEditor(result.bytes):ps2CardEditor(result.bytes);
+ for(const name of names){
+  if(!reopened.list().includes(name))throw Error('ps2_card_fat');
+  reopened.exportSave(name);
+ }
+ return {bytes:result.bytes,names};
+}
+function ps2DeleteOne(editor,name,folder=false){
+ const before=editor.list().slice().sort();
+ if(!before.includes(name))throw Error('ps2_save_format');
+ const result=editor.deleteSave(name),reopened=folder?ps2FolderEditor(result.bytes):ps2CardEditor(result.bytes);
+ const expected=before.filter(n=>n!==name),actual=reopened.list().slice().sort();
+ if(expected.length!==actual.length||expected.some((n,i)=>n!==actual[i]))throw Error('ps2_card_fat');
+ return result;
+}
+let ps2ExportBusy=false;
+const ps2EditError=error=>{
+ const labels={
+  ps2_card_format:pt?'Formato de cartão PS2 incompatível ou inválido.':es?'Tarjeta sin formato o incompatible.':'Unsupported PS2 card or invalid filesystem.',
+  ps2_card_badblocks:pt?'Cartão com blocos defeituosos; edição recusada.':es?'Tarjeta con bloques dañados.':'Card has bad blocks; editing refused.',
+  ps2_card_fat:pt?'Estrutura do cartão inválida.':es?'Estructura de tarjeta inválida.':'Invalid card filesystem.',
+  ps2_card_ecc:pt?'Erro de integridade ECC no cartão.':es?'Error de integridad ECC.':'Card ECC integrity error.',
+  ps2_card_changed:pt?'O cartão mudou. Feche e abra novamente a lista de saves.':es?'La tarjeta cambió. Vuelve a abrir la lista de partidas.':'The card changed. Reopen the save list.',
+  ps2_save_format:pt?'Save inválido ou incompatível.':es?'Partida PSU inválida o incompatible.':'Invalid or unsupported save.',
+  ps2_save_exists:pt?'Esse save já existe no cartão; nada foi substituído.':es?'La partida ya existe; no se ha reemplazado.':'Save already exists; nothing was replaced.',
+  ps2_browser_codec:pt?'Atualize o navegador para importar saves CodeBreaker.':es?'Actualiza el navegador para importar CodeBreaker.':'Update your browser to import CodeBreaker saves.',
+  ps2_filename_encoding:pt?'Nome de arquivo incompatível com cartão em pasta. Importe em um cartão convencional.':es?'Nombre incompatible con tarjeta en carpeta. Usa una tarjeta en archivo.':'Filename incompatible with folder cards. Use a file-based card.',
+  ps2_card_full:pt?'Espaço insuficiente no cartão.':es?'Espacio insuficiente.':'Not enough card space.'
+ };return labels[error.message]||libraryReason(error);
+};
+async function ps2ReadCard(card){
+ const response=await api('/api/v1/ps2/cards/file?name='+encodeURIComponent(card.name));
+ const data=await response.arrayBuffer();
+ if(card.folder){if(data.byteLength>72*1024*1024)throw Error('disk');const editor=ps2FolderEditor(data);editor.revision=sha256(new Uint8Array(data));return editor;}
+ if(data.byteLength!==card.bytes)throw Error('disk');
+ const editor=ps2CardEditor(data);editor.revision=sha256(new Uint8Array(data));return editor;
+}
+function ps2EditTarget(card,revision){
+ if(!card.name||!/^[0-9a-f]{64}$/.test(revision))throw Error('ps2_card_changed');
+ return {filename:card.name+(card.folder?'.zip':''),target:{key:'content',base:'/api/v1/content/uploads',tag:'ps2edit:'+revision,metadata:{kind:'ps2edit',application:revision,destination:'internal'},rate:'ps2-import-rate',eta:'ps2-import-eta'}};
+}
+function ps2SaveDownload(data,filename){
+ const url=URL.createObjectURL(new Blob([data],{type:'application/octet-stream'})),link=document.createElement('a');
+ link.href=url;link.download=filename;document.body.appendChild(link);link.click();link.remove();
+ setTimeout(()=>URL.revokeObjectURL(url),60000);
+}
+async function loadPs2Cards(){
+ if(ps2ExportBusy||contentRunning||running||systemRunning)return;
+ const panel=$('ps2-card-export'),list=$('ps2-card-items'),note=$('ps2-card-note');
+ panel.hidden=false;list.replaceChildren();note.textContent='';
+ try{
+  const data=await(await api('/api/v1/ps2/cards')).json();
+  if(!data.cards.length){note.textContent=pt?'Nenhum memory card disponível.':es?'No hay tarjetas disponibles.':'No memory cards available.';return;}
+  for(const card of data.cards){
+   const item=document.createElement('li'),label=document.createElement('span'),button=document.createElement('button');
+   const title=document.createElement('b'),meta=document.createElement('small'),actions=document.createElement('div');
+   title.textContent=card.name;meta.textContent=card.folder?(pt?'Cartão em pasta':es?'Tarjeta en carpeta':'Folder card'):size(card.bytes);label.append(title,meta);
+   actions.className='row-actions';
+   button.textContent=card.folder?(pt?'Exportar ZIP':es?'Exportar ZIP':'Export ZIP'):(pt?'Exportar cartão':es?'Exportar tarjeta':'Export card');
+   button.addEventListener('click',async()=>{
+    if(ps2ExportBusy)return;
+    ps2ExportBusy=true;button.disabled=true;note.textContent='';
+    try{
+     const response=await api('/api/v1/ps2/cards/file?name='+encodeURIComponent(card.name));
+     const blob=await response.blob();
+     if(card.folder?(!blob.size||blob.size>72*1024*1024||!blob.type.includes('zip')):blob.size!==card.bytes)throw Error('disk');
+     const url=URL.createObjectURL(blob),link=document.createElement('a');
+     link.href=url;link.download=card.folder?card.name+'.zip':card.name;document.body.appendChild(link);link.click();link.remove();
+     setTimeout(()=>URL.revokeObjectURL(url),60000);
+     note.textContent=pt?'Memory card exportado.':es?'Tarjeta exportada.':'Memory card exported.';
+    }catch(error){note.textContent=libraryReason(error);}
+    finally{ps2ExportBusy=false;button.disabled=false;}
+   });
+   const manage=document.createElement('button'),panel=document.createElement('div');
+   manage.textContent=pt?'Gerenciar saves':es?'Gestionar partidas':'Manage saves';manage.setAttribute('aria-expanded','false');panel.className='ps2-save-detail';panel.hidden=true;
+   manage.addEventListener('click',async()=>{
+    if(ps2ExportBusy||contentRunning)return;
+    if(!panel.hidden){panel.hidden=true;manage.setAttribute('aria-expanded','false');return;}
+    // Keep only one expanded card, just like the rest of the portal's detail views.
+    for(const detail of list.querySelectorAll('.ps2-save-detail'))detail.hidden=true;
+    for(const control of list.querySelectorAll('[aria-expanded]'))control.setAttribute('aria-expanded','false');
+    ps2ExportBusy=true;manage.disabled=true;note.textContent='';
+    try{
+     const editor=await ps2ReadCard(card);panel.replaceChildren();panel.hidden=false;manage.setAttribute('aria-expanded','true');
+     const records=editor.details(),heading=document.createElement('h3'),saves=document.createElement('ul'),capacity=document.createElement('p'),meter=document.createElement('progress');
+     heading.textContent=pt?'Saves ('+records.length+')':es?'Partidas ('+records.length+')':'Saves ('+records.length+')';
+     const space=editor.space();panel.append(heading);
+     if(space){capacity.textContent=size(space.free)+(pt?' livres de ':es?' libres de ':' free of ')+size(space.total);meter.max=space.total;meter.value=space.total-space.free;meter.setAttribute('aria-label',capacity.textContent);meter.className='ps2-card-capacity';panel.append(capacity,meter);}
+     saves.className='items';panel.append(saves);
+     if(!records.length){const empty=document.createElement('li');empty.className='empty';empty.textContent=pt?'Nenhum save.':es?'Sin partidas.':'No saves.';saves.append(empty);}
+     let armedDelete=null;
+     const deleteButtons=new Map();
+     const deleteLabel=pt?'Excluir':es?'Eliminar':'Delete';
+     const resetDelete=()=>{armedDelete=null;for(const b of deleteButtons.values())b.textContent=deleteLabel;};
+     for(const record of records){
+      const name=record.id,row=document.createElement('li'),title=document.createElement('span'),exportSave=document.createElement('button');
+      const saveName=document.createElement('b'),saveMeta=document.createElement('small');
+      saveName.textContent=record.title;saveMeta.textContent=[record.title===name?'':name,size(record.bytes),record.modified?new Intl.DateTimeFormat(pt?'pt-BR':es?'es':'en',{timeZone:'UTC',dateStyle:'medium'}).format(new Date(record.modified+'T00:00:00Z')):''].filter(Boolean).join(' · ');title.append(saveName,saveMeta);exportSave.textContent=pt?'Exportar':es?'Exportar':'Export';
+      exportSave.addEventListener('click',async()=>{
+       if(ps2ExportBusy||contentRunning)return;
+       ps2ExportBusy=true;exportSave.disabled=true;
+       try{const current=await ps2ReadCard(card),result=current.exportSave(name);ps2SaveDownload(result.bytes,name.replace(/[^a-zA-Z0-9._-]/g,'_')+result.extension);}
+       catch(error){note.textContent=ps2EditError(error);}
+       finally{ps2ExportBusy=false;exportSave.disabled=false;}
+      });
+      const remove=document.createElement('button'),cancel=document.createElement('button'),saveActions=document.createElement('div');
+      saveActions.className='row-actions';remove.className='danger';remove.textContent=deleteLabel;
+      cancel.textContent=pt?'Cancelar':es?'Cancelar':'Cancel';cancel.hidden=true;deleteButtons.set(name,remove);
+      cancel.addEventListener('click',()=>{resetDelete();cancel.hidden=true;note.textContent='';});
+      remove.addEventListener('click',async()=>{
+       if(ps2ExportBusy||running||contentRunning||systemRunning||state.system?.busy||state.transfer?.busy)return;
+       if(armedDelete!==name){
+        resetDelete();for(const c of saves.querySelectorAll('.ps2-delete-cancel'))c.hidden=true;
+        armedDelete=name;remove.textContent=pt?'Confirmar exclusão':es?'Confirmar eliminación':'Confirm deletion';
+        cancel.hidden=false;note.textContent=(pt?'Excluir deste cartão: ':es?'Eliminar de esta tarjeta: ':'Delete from this card: ')+record.title+(pt?'. Um backup será criado automaticamente.':es?'. Se creará una copia de seguridad.':'. A backup will be created automatically.');return;
+       }
+       resetDelete();cancel.hidden=true;const pending=state.content||{};
+       if(pending.id&&pending.phase!=='complete'&&!pending.tag?.startsWith('ps2edit:')){note.textContent=libraryReason(Error('busy'));return;}
+       ps2ExportBusy=true;contentRunning=true;stopped=false;rates=[];remove.disabled=true;render();
+       try{
+        const raw=card.folder?new TextEncoder().encode(name):Uint8Array.from(name,c=>c.charCodeAt(0));
+        const hex=Array.from(raw,c=>c.toString(16).padStart(2,'0')).join('');
+        const result=await(await api('/api/v1/ps2/cards/delete-save?name='+encodeURIComponent(card.name)+'&save='+hex+'&revision='+editor.revision,{method:'POST'})).json();
+        panel.hidden=true;manage.setAttribute('aria-expanded','false');
+        note.textContent=(pt?'Save excluído. Backup: ':es?'Partida eliminada. Copia: ':'Save deleted. Backup: ')+result.backup;
+       }catch(error){note.textContent=ps2EditError(error);}
+       finally{ps2ExportBusy=false;contentRunning=false;currentXHR=null;remove.disabled=false;try{await refresh();}catch{}render();}
+      });
+      cancel.className='ps2-delete-cancel';saveActions.append(exportSave,remove,cancel);row.append(title,saveActions);saves.append(row);
+     }
+     const input=document.createElement('input'),add=document.createElement('button'),hint=document.createElement('p'),drop=document.createElement('label'),pick=document.createElement('strong'),formats=document.createElement('span'),pickedName=document.createElement('span'),buttons=document.createElement('div');
+     input.type='file';input.multiple=true;input.accept='.psu,.sps,.xps,.max,.cbs,.zip';add.textContent=pt?'Importar saves':es?'Importar partidas':'Import saves';add.className='primary';add.disabled=true;
+     drop.className='drop';pick.textContent=pt?'Selecionar saves':es?'Seleccionar partidas':'Choose saves';formats.textContent='PSU, MAX, CBS, SPS, XPS';pickedName.className='picked';buttons.className='actions';
+     input.addEventListener('change',()=>{const selected=Array.from(input.files);pickedName.textContent=selected.length===1?selected[0].name:selected.length?selected.length+(pt?' arquivos selecionados':es?' archivos seleccionados':' files selected'):'';add.disabled=!selected.length;});
+     drop.append(input,pick,formats,pickedName);buttons.append(add);
+     hint.textContent=(pt?'Destino: ':es?'Destino: ':'Destination: ')+card.name+(pt?' · Backup automático antes de atualizar.':es?' · Copia automática antes de actualizar.':' · Automatic backup before updating.');
+     add.addEventListener('click',async()=>{
+      const selected=Array.from(input.files),pending=state.content||{};
+      if(!selected.length||ps2ExportBusy||running||contentRunning||systemRunning||state.system?.busy||state.transfer?.busy)return;
+      if(pending.id&&pending.phase!=='complete'&&!pending.tag?.startsWith('ps2edit:')){note.textContent=libraryReason(Error('busy'));return;}
+      if(selected.length>16||selected.reduce((n,f)=>n+f.size,0)>72*1024*1024){note.textContent=pt?'Selecione até 16 saves, com no máximo 72 MiB no total.':es?'Selecciona hasta 16 partidas, con un máximo de 72 MiB en total.':'Select up to 16 saves, no more than 72 MiB in total.';return;}
+      ps2ExportBusy=true;contentRunning=true;stopped=false;rates=[];add.disabled=true;note.textContent='';render();
+      try{
+       const current=await ps2ReadCard(card);
+       const result=await ps2ImportBatch(current,selected,(index,total)=>{
+        if(stopped)throw Error('paused');
+        note.textContent=(pt?'Preparando saves':es?'Preparando partidas':'Preparing saves')+' '+(index+1)+'/'+total;
+       },card.folder);
+       const {filename,target}=ps2EditTarget(card,current.revision);
+       if(pending.id&&pending.phase!=='complete'&&(pending.name!==filename||pending.tag!==target.tag))throw Error('busy');
+       const output=new File([result.bytes],filename,{lastModified:0,type:'application/octet-stream'});
+       note.textContent=pt?'Atualizando cartão…':es?'Actualizando tarjeta…':'Updating card…';
+       await sendFile(output,filename,target);
+       if(!stopped){
+        const updated=await ps2ReadCard(card);
+        if(result.names.some(name=>!updated.list().includes(name)))throw Error('ps2_card_fat');
+        panel.hidden=true;manage.setAttribute('aria-expanded','false');
+        note.textContent=(pt?'Saves adicionados a ':es?'Partidas añadidas a ':'Saves added to ')+card.name;
+        input.value='';pickedName.textContent='';
+       }
+      }catch(error){note.textContent=ps2EditError(error);}
+      finally{ps2ExportBusy=false;contentRunning=false;currentXHR=null;add.disabled=!input.files.length;try{await refresh();}catch{}render();}
+     });
+     panel.append(drop,buttons,hint);
+    }catch(error){panel.hidden=true;manage.setAttribute('aria-expanded','false');note.textContent=ps2EditError(error);}
+    finally{ps2ExportBusy=false;manage.disabled=false;}
+   });
+   const deleteCard=document.createElement('button'),cancelCard=document.createElement('button');
+   deleteCard.className='danger';deleteCard.textContent=pt?'Excluir cartão':es?'Eliminar tarjeta':'Delete card';
+   cancelCard.textContent=pt?'Cancelar':es?'Cancelar':'Cancel';cancelCard.hidden=true;let deletionRevision='';
+   cancelCard.addEventListener('click',()=>{deletionRevision='';cancelCard.hidden=true;deleteCard.textContent=pt?'Excluir cartão':es?'Eliminar tarjeta':'Delete card';note.textContent='';});
+   deleteCard.addEventListener('click',async()=>{
+    if(ps2ExportBusy||libraryBusy())return;
+    ps2ExportBusy=true;deleteCard.disabled=true;
+    try{
+     if(!deletionRevision){
+      const response=await api('/api/v1/ps2/cards/file?name='+encodeURIComponent(card.name));const bytes=new Uint8Array(await response.arrayBuffer());
+      if(!bytes.length||bytes.length>72*1024*1024||(!card.folder&&bytes.length!==card.bytes))throw Error('disk');
+      deletionRevision=sha256(bytes);deleteCard.textContent=pt?'Confirmar exclusão':es?'Confirmar eliminación':'Confirm deletion';cancelCard.hidden=false;
+      note.textContent=(pt?'Excluir o cartão inteiro e todos os saves: ':es?'Eliminar toda la tarjeta y sus partidas: ':'Delete the entire card and all saves: ')+card.name+(pt?'. Backup automático; ajuste os perfis que usam este cartão.':es?'. Copia automática; ajusta los perfiles que lo usan.':'. Automatic backup; adjust profiles using this card.');return;
+     }
+     await api('/api/v1/ps2/cards/delete-card?name='+encodeURIComponent(card.name)+'&revision='+deletionRevision,{method:'POST'});
+     item.remove();note.textContent=pt?'Cartão removido da lista. Backup preservado.':es?'Tarjeta eliminada de la lista. Copia conservada.':'Card removed from list. Backup retained.';
+    }catch(error){deletionRevision='';cancelCard.hidden=true;deleteCard.textContent=pt?'Excluir cartão':es?'Eliminar tarjeta':'Delete card';note.textContent=ps2EditError(error);}
+    finally{ps2ExportBusy=false;deleteCard.disabled=false;try{await refresh();}catch{}render();}
+   });
+   if(card.folder||card.bytes!==131072)actions.append(manage,button);else actions.append(button);actions.append(deleteCard,cancelCard);item.append(label,actions,panel);list.append(item);
+  }
+ }catch(error){note.textContent=libraryReason(error);}
+}
+async function showPs2Section(section){
+ const cards=section==='cards';$('ps2-card-area').hidden=!cards;$('ps2-import-tools').hidden=cards;
+ $('ps2-tab-cards').ariaSelected=String(cards);$('ps2-tab-system').ariaSelected=String(!cards);
+ if(cards)await loadPs2Cards();
+}
+$('ps2-tab-cards').addEventListener('click',()=>showPs2Section('cards'));
+$('ps2-tab-system').addEventListener('click',()=>showPs2Section('system'));
+$('ps2-cards-list').addEventListener('click',loadPs2Cards);
+$('ps2-import-card-shortcut').addEventListener('click',()=>{void showPs2Section('system');$('ps2-import-kind').value='ps2card';$('ps2-import-kind').dispatchEvent(new Event('change'));$('ps2-import-file').click();});
+$('ps2-tab-cards').textContent='Memory cards';$('ps2-tab-system').textContent=pt?'Arquivos do sistema':es?'Archivos del sistema':'System files';
+$('ps2-step-one').textContent='Memory cards';
+$('ps2-import-card-shortcut').textContent=pt?'Importar cartão':es?'Importar tarjeta':'Import card';
+$('ps2-choose-bios').textContent=pt?'Importar BIOS':es?'Importar BIOS':'Import BIOS';
+$('ps2-choose-card').textContent=pt?'Importar memory card':es?'Importar tarjeta':'Import memory card';
+$('ps2-cards-list').textContent=pt?'Atualizar':es?'Actualizar':'Refresh';
+for(const [id,kind] of [['ps2-choose-bios','ps2bios'],['ps2-choose-card','ps2card']])$(id).addEventListener('click',()=>{
+ const select=$('ps2-import-kind');select.value=kind;
+ select.dispatchEvent(new Event('change'));$('ps2-import-file').click();
+});
+const ps2Accept={ps2bios:'.bin,.rom',ps2card:'.ps2,.mcr,.mcd,.mc2,.bin,.zip',ps2hdd:'.raw',ps2usb:'.raw,.img,.bin'};
+$('ps2-import-kind').addEventListener('change',()=>{$('ps2-import-file').accept=ps2Accept[$('ps2-import-kind').value]||'';$('ps2-import-file').value='';$('ps2-picked').textContent='';render();});
 $('ps2-import-file').addEventListener('change',()=>picked('ps2-picked','ps2-import-file'));
 $('ps2-import-send').addEventListener('click',async()=>{
  const s=state.content||{},target=ps2Target(),file=$('ps2-import-file').files[0];
  if(!file||running||contentRunning||systemRunning||state.system?.busy||state.transfer?.busy||(s.id&&s.phase!=='complete'&&s.tag!==target.tag))return;
  contentRunning=true;stopped=false;rates=[];$('ps2-import-note').textContent='';render();
- try{await sendFile(file,file.name,target);$('ps2-import-note').textContent=pt?'Importado. Selecione no Jadyx.':'Imported. Select it in Jadyx.';}
+ try{const name=target.tag==='ps2card'?file.name.replace(/\.(mcd|mc2|mcr|bin)$/i,'.ps2'):file.name;await sendFile(file,name,target);$('ps2-import-note').textContent=pt?'Importado. Selecione no Arara.':'Imported. Select it in Arara.';}
  catch(error){$('ps2-import-note').textContent=libraryReason(error);}
  finally{contentRunning=false;currentXHR=null;try{await refresh();}catch{}render();}
 });
-for(const action of ['pause','discard'])$('ps2-import-'+action).addEventListener('click',()=>{const s=state.content||{};if(s.tag==='ps2bios'||s.tag==='ps2card')control(action,ps2Target());});
+for(const action of ['pause','discard'])$('ps2-import-'+action).addEventListener('click',()=>{const s=state.content||{};if(Object.hasOwn(ps2Accept,s.tag)||s.tag?.startsWith('ps2edit:'))control(action,ps2Target(s.tag));});
 const systemWords=pt?{
  keysTitle:'Importar chaves',firmware:'Importar firmware',keysHelp:'ZIP ou prod.keys / title.keys. Máximo de 4 MiB por arquivo de chaves.',
  firmwareHelp:'ZIP ou arquivos NCA extraídos. A versão será verificada antes de instalar.',folder:'Ou escolha uma pasta extraída',send:'Enviar e revisar',confirm:'Confirmar instalação',cancel:'Cancelar e apagar importação',accept:'Entendo e aceito os avisos.',
@@ -1288,11 +2599,11 @@ $('system-cancel').addEventListener('click',async()=>{
 // Export logs to a file download; never fetch multi-GiB archives into a browser Blob. The
 // download starts with the export and follows it while it compresses; the link stays for a retry.
 let logsWaiting=false,logsRequesting=false;
-const logWords=pt?{title:'Logs e capturas',help:'Baixe toda a pasta de logs, incluindo as capturas gráficas, em um arquivo comprimido .tar.zst. Mantenha o Jadyx na biblioteca.',
+const logWords=pt?{title:'Logs e capturas',help:'Baixe toda a pasta de logs, incluindo as capturas gráficas, em um arquivo comprimido .tar.zst. Mantenha o Arara na biblioteca.',
  download:'Comprimir e baixar logs',cancel:'Cancelar',save:'Salvar arquivo',scanning:'Preparando arquivos…',compressing:'Comprimindo e enviando',ready:'Arquivo pronto. Se o download não começar, clique em Salvar arquivo.',cancelled:'Compressão cancelada.',failed:'Não foi possível preparar os logs. Os originais foram preservados.',space:'Não há espaço livre suficiente para preparar o arquivo.',read:'Um arquivo de log mudou ou não pôde ser lido. Tente novamente.',saving:'Iniciando download…'}:es?{
- title:'Logs y capturas',help:'Descarga toda la carpeta de logs, incluidas las capturas gráficas, en un archivo comprimido .tar.zst. Mantén Jadyx en la biblioteca.',
+ title:'Logs y capturas',help:'Descarga toda la carpeta de logs, incluidas las capturas gráficas, en un archivo comprimido .tar.zst. Mantén Arara en la biblioteca.',
  download:'Comprimir y descargar logs',cancel:'Cancelar',save:'Guardar archivo',scanning:'Preparando archivos…',compressing:'Comprimiendo y enviando',ready:'Archivo listo. Si no empieza la descarga, pulsa Guardar archivo.',cancelled:'Compresión cancelada.',failed:'No se pudieron preparar los logs. Los originales se conservan.',space:'No hay espacio libre suficiente para preparar el archivo.',read:'Un archivo de log cambió o no se pudo leer. Vuelve a intentarlo.',saving:'Iniciando descarga…'}:{
- title:'Logs and captures',help:'Download the entire log folder, including graphics captures, as a compressed .tar.zst file. Keep Jadyx in the library.',
+ title:'Logs and captures',help:'Download the entire log folder, including graphics captures, as a compressed .tar.zst file. Keep Arara in the library.',
  download:'Compress and download logs',cancel:'Cancel',save:'Save file',scanning:'Preparing files…',compressing:'Compressing and sending',ready:'Archive ready. If downloading does not start, click Save file.',cancelled:'Compression cancelled.',failed:'Could not prepare logs. Original files were preserved.',space:'Not enough free space to prepare the archive.',read:'A log file changed or could not be read. Try again.',saving:'Starting download…'};
 $('logs-title').textContent=logWords.title;$('logs-help').textContent=logWords.help;
 $('logs-download').textContent=logWords.download;$('logs-cancel').textContent=logWords.cancel;
@@ -1331,32 +2642,32 @@ $('logs-cancel').addEventListener('click',async()=>{
  catch{$('logs-status').textContent=logWords.failed;}
 });
 
-// Guided app update: while Jadyx offers one, the page opens on its steps. The ticket is fetched
+// Guided app update: while Arara offers one, the page opens on its steps. The ticket is fetched
 // ahead of the click (it lives two minutes and serves once) so the download and the Device Portal
 // tab both start inside the click, where browsers still allow opening a tab.
-const uw=pt?{kicker:'Atualização do Jadyx',title:'Atualizar Jadyx',preparing:'Preparando o pacote verificado…',verified:'Assinatura verificada',
+const uw=pt?{kicker:'Atualização do Arara',title:'Atualizar Arara',preparing:'Preparando o pacote verificado…',verified:'Assinatura verificada',
  s1:'Conecte o navegador',s1b:'Feito: este navegador está conectado ao console.',s2:'Baixe e instale',s2b:'O pacote é baixado e o Xbox Device Portal se abre em outra aba.',
  go:'Baixar e instalar',again:'Baixar de novo',s3:'Conclua no Device Portal',
  s3b:'Se aparecer um aviso de certificado, escolha Avançado → Continuar. Depois Add → escolha o arquivo baixado → Next → Install.',portal:'Abrir Device Portal',
- keep:'Não desinstale o Jadyx: isso apaga seus saves e configurações. Instale por cima.',skip:'Ir para o conteúdo',
- installing:'Instalando a atualização',installingb:'O Jadyx fechou para ser instalado. Quando o Device Portal terminar, abra-o no console: ele confirmará a nova versão.',
- reconnect:'Conectar de novo',banner:'Atualização do Jadyx pronta',bannerb:'Instale-a por cima pelo Xbox Device Portal.',open:'Ver passos',
+ keep:'Não desinstale o Arara: isso apaga seus saves e configurações. Instale por cima.',skip:'Ir para o conteúdo',
+ installing:'Instalando a atualização',installingb:'O Arara fechou para ser instalado. Quando o Device Portal terminar, abra-o no console: ele confirmará a nova versão.',
+ reconnect:'Conectar de novo',banner:'Atualização do Arara pronta',bannerb:'Instale-a por cima pelo Xbox Device Portal.',open:'Ver passos',
  busy:'Aguarde o fim das transferências ativas.',verify_in_app:'Abra Atualizações no console e verifique o pacote de novo.',failed:'Não foi possível preparar o pacote. Tente de novo.'}
-:es?{kicker:'Actualización de Jadyx',title:'Actualizar Jadyx',preparing:'Preparando el paquete verificado…',verified:'Firma verificada',
+:es?{kicker:'Actualización de Arara',title:'Actualizar Arara',preparing:'Preparando el paquete verificado…',verified:'Firma verificada',
  s1:'Conecta el navegador',s1b:'Hecho: este navegador está conectado a la consola.',s2:'Descarga e instala',s2b:'Se descarga el paquete y se abre Xbox Device Portal en otra pestaña.',
  go:'Descargar e instalar',again:'Descargar de nuevo',s3:'Termina en Device Portal',
  s3b:'Si avisa del certificado, elige Avanzado → Continuar. Luego Add → elige el archivo descargado → Next → Install.',portal:'Abrir Device Portal',
- keep:'No desinstales Jadyx: borraría tus partidas y ajustes. Instala encima.',skip:'Ir al contenido',
- installing:'Instalando la actualización',installingb:'Jadyx se cerró para instalarse. Cuando Device Portal termine, ábrelo en la consola: confirmará la versión nueva.',
- reconnect:'Conectar de nuevo',banner:'Actualización de Jadyx lista',bannerb:'Instálala encima desde Xbox Device Portal.',open:'Ver pasos',
+ keep:'No desinstales Arara: borraría tus partidas y ajustes. Instala encima.',skip:'Ir al contenido',
+ installing:'Instalando la actualización',installingb:'Arara se cerró para instalarse. Cuando Device Portal termine, ábrelo en la consola: confirmará la versión nueva.',
+ reconnect:'Conectar de nuevo',banner:'Actualización de Arara lista',bannerb:'Instálala encima desde Xbox Device Portal.',open:'Ver pasos',
  busy:'Espera a que terminen las transferencias activas.',verify_in_app:'Abre Actualizaciones en la consola y vuelve a verificar el paquete.',failed:'No se pudo preparar el paquete. Inténtalo de nuevo.'}
-:{kicker:'Jadyx update',title:'Update Jadyx',preparing:'Preparing the verified package…',verified:'Signature verified',
+:{kicker:'Arara update',title:'Update Arara',preparing:'Preparing the verified package…',verified:'Signature verified',
  s1:'Connect the browser',s1b:'Done: this browser is connected to the console.',s2:'Download and install',s2b:'The package downloads and Xbox Device Portal opens in another tab.',
  go:'Download and install',again:'Download again',s3:'Finish in Device Portal',
  s3b:'If it warns about the certificate, choose Advanced → Continue. Then Add → choose the downloaded file → Next → Install.',portal:'Open Device Portal',
- keep:'Do not uninstall Jadyx: that deletes your saves and settings. Install over it.',skip:'Go to content',
- installing:'Installing the update',installingb:'Jadyx closed to be installed. When Device Portal finishes, open it on the console: it confirms the new version.',
- reconnect:'Connect again',banner:'Jadyx update ready',bannerb:'Install it over Jadyx from Xbox Device Portal.',open:'View steps',
+ keep:'Do not uninstall Arara: that deletes your saves and settings. Install over it.',skip:'Go to content',
+ installing:'Installing the update',installingb:'Arara closed to be installed. When Device Portal finishes, open it on the console: it confirms the new version.',
+ reconnect:'Connect again',banner:'Arara update ready',bannerb:'Install it over Arara from Xbox Device Portal.',open:'View steps',
  busy:'Wait for active transfers to finish.',verify_in_app:'Open Updates on the console and verify the package again.',failed:'Could not prepare the package. Try again.'};
 for(const [id,key]of [['update-kicker','kicker'],['update-title','title'],['update-verified','verified'],['update-s1','s1'],['update-s1b','s1b'],['update-s2','s2'],
  ['update-s2b','s2b'],['update-s3','s3'],['update-s3b','s3b'],['update-portal-label','portal'],['update-keep','keep'],['update-skip','skip'],
@@ -1383,7 +2694,7 @@ function renderUpdate(){
  if(!offered)return;
  const age=Date.now()-ticketAt;
  if(session&&!updateGone&&!updateDismissed&&!ticketing&&(ticket?age>90000:age>(ticketError?5000:0)))fetchTicket();
- $('update-title').textContent=release?'Jadyx '+release.version:uw.title;
+ $('update-title').textContent=release?'Arara '+release.version:uw.title;
  $('update-meta').textContent=ticketError&&!ticket?ticketError:release?release.filename+' · '+size(release.size):uw.preparing;
  $('update-badge').hidden=!release;
  $('update-go').disabled=!ticket;$('update-go').textContent=updateStarted?uw.again:uw.go;
