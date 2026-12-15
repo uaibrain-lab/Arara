@@ -6,6 +6,7 @@
 #include <string>
 #include <vector>
 #include "core/file_sys/vfs/vfs.h"
+#include "core/file_sys/arara_save_mount_epochs.h"
 
 namespace FileSys::AraraSaveObserver {
 // Host verifies exact application build and save schema before binding.
@@ -14,7 +15,8 @@ namespace FileSys::AraraSaveObserver {
 using Sink = void (*)(void*, uint64_t, uint32_t, const uint32_t*, uint32_t);
 struct Field { uint32_t offset,width; };
 inline std::mutex mutex;
-inline uint64_t generation=0,program=0,user0=0,user1=0;
+inline MountEpochs mount_epochs;
+inline uint64_t program=0,user0=0,user1=0;
 inline uint32_t file_size=0;
 inline std::string leaf;
 inline std::vector<Field> fields;
@@ -34,34 +36,42 @@ inline bool Bind(uint64_t title,uint64_t uid0,uint64_t uid1,
     std::lock_guard guard(mutex);
     if(sink)return false;
     leaf=std::move(name);fields=reads;program=title;user0=uid0;user1=uid1;file_size=size;
-    context=ctx;sink=cb;++generation;return true;
+    context=ctx;sink=cb;mount_epochs.Reset();return true;
 }
 inline uint64_t Match(uint64_t title,uint64_t uid0,uint64_t uid1){
     std::lock_guard guard(mutex);
-    return sink&&title==program&&uid0==user0&&uid1==user1?generation:0;
+    return sink&&title==program&&uid0==user0&&uid1==user1?mount_epochs.Issue():0;
 }
 inline void Observe(uint64_t ticket,const VirtualDir& dir,uint32_t kind) noexcept{
     try{
         std::lock_guard guard(mutex);
-        if(!sink||!ticket||ticket!=generation||!dir)return;
+        if(!sink||!mount_epochs.Valid(ticket))return;
+        // The adapter resets baseline on a different mount epoch. A failed
+        // read must also invalidate baseline, even when the VFS throws.
+        try {
+        if(!dir){sink(context,ticket,0,nullptr,0);return;}
         auto file=dir->GetFile(leaf);
         if(!file||file->GetSize()!=file_size){
-            sink(context,generation,0,nullptr,0);return;
+            sink(context,ticket,0,nullptr,0);return;
         }
         std::array<uint32_t,128> values{};
         for(std::size_t i=0;i<fields.size();++i){
             std::array<uint8_t,4> bytes{};
             auto f=fields[i];
             if(file->Read(bytes.data(),f.width,f.offset)!=f.width){
-                sink(context,generation,0,nullptr,0);return;
+                sink(context,ticket,0,nullptr,0);return;
             }
             for(uint32_t j=0;j<f.width;++j)values[i]|=uint32_t(bytes[j])<<(8*j);
         }
-        if(file->GetSize()!=file_size){sink(context,generation,0,nullptr,0);return;}
-        sink(context,generation,kind,values.data(),static_cast<uint32_t>(fields.size()));
+        if(file->GetSize()!=file_size){sink(context,ticket,0,nullptr,0);return;}
+        sink(context,ticket,kind,values.data(),static_cast<uint32_t>(fields.size()));
+        }catch(...){
+            // Keep the lock: do not send invalidation to a newer lease.
+            try{sink(context,ticket,0,nullptr,0);}catch(...){}
+        }
     }catch(...){/* optional feature never fails guest filesystem */}
 }
 inline void Clear(){
-    std::lock_guard guard(mutex);sink=nullptr;context=nullptr;fields.clear();leaf.clear();++generation;
+    std::lock_guard guard(mutex);sink=nullptr;context=nullptr;fields.clear();leaf.clear();mount_epochs.Reset();
 }
 }
