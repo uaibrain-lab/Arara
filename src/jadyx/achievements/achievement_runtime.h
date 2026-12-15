@@ -5,6 +5,7 @@
 #include "arara/achievements/ps2_worker.hpp"
 #include "arara/achievements/xenia.hpp"
 #include "jadyx/app/xenia_achievement_runtime.h"
+#include "jadyx/achievements/xenia_identity_review.h"
 #include "jadyx/app/ps2_achievement_runtime.h"
 #include <chrono>
 #include <map>
@@ -40,6 +41,8 @@ struct Runtime {
     // Shared Store and SessionService remain the sole universal owners.
     std::mutex xenia_mutex;
     std::shared_ptr<Jadyx::XeniaAchievementWorker> xenia_worker;
+    std::mutex xenia_offer_mutex;
+    XeniaIdentityOffers xenia_offers;
     std::mutex ps2_mutex;
     std::map<std::string,TrustedPs2Rules,std::less<>> ps2_rules;
     std::shared_ptr<arara::achievements::Ps2SessionWorker> ps2_worker;
@@ -79,22 +82,45 @@ struct Runtime {
         ps2_worker=std::move(worker);
         return lease;
     }
+    std::optional<XeniaIdentityReview> ReviewXeniaIdentity(const std::string& profile,std::int64_t revision){
+        std::lock_guard lock(xenia_offer_mutex);
+        return xenia_offers.Review(profile,revision);
+    }
+    void ApplyXeniaIdentity(const XeniaIdentityReview& review){
+        // Serialize against new engine leases. Store rechecks idle state,
+        // identity revision and permanent account ownership transactionally.
+        std::lock_guard lock(xenia_mutex);
+        if(xenia_worker&&!xenia_worker->Finished())
+            throw std::logic_error("Xenia session not released");
+        std::lock_guard offer_lock(xenia_offer_mutex);
+        if(review.detach){
+            if(!store.unbind_native_identity(review.profile,{"xbox360",review.account},review.revision))
+                throw std::logic_error("Xenia binding changed");
+        }else{
+            if(!xenia_offers.Matches(review))throw std::logic_error("Xenia review expired");
+            store.bind_native_identity(review.profile,{"xbox360",review.account},review.revision);
+        }
+        xenia_offers.Reset();
+    }
     std::shared_ptr<Jadyx::XeniaAchievementWorker> PrepareXenia(){
         using namespace arara::achievements;
         std::lock_guard lock(xenia_mutex);
         if(xenia_worker&&!xenia_worker->Finished())return {};
         if(xenia_worker)xenia_worker->Join();
+        std::uint64_t generation;
+        {std::lock_guard offer_lock(xenia_offer_mutex);generation=xenia_offers.Reset();}
         struct State {
             std::unique_ptr<XeniaAdapter> adapter;
             SessionToken time_token=0;
             std::string profile,game,label;
+            std::optional<XeniaIdentityReview> offer;
             std::int64_t revision=0;
             bool allow_time=false;
         };
         auto state=std::make_shared<State>();
         Jadyx::XeniaAchievementWorker::Operations ops;
         ops.context=state;
-        ops.begin=[this,state](std::uint64_t xuid,std::uint32_t title){
+        ops.begin=[this,state,generation](std::uint64_t xuid,std::uint32_t title){
             const auto identity=store.active_identity();
             if(!identity)return false;
             // Reject unknown accounts before any catalogue writes. The core
@@ -118,6 +144,7 @@ struct Runtime {
                 state->game=game;
                 state->label=label;
                 state->allow_time=true;
+                if(xuid)state->offer=XeniaIdentityReview{state->profile,account,state->revision,generation,false};
                 return false;
             }
             auto adapter=std::make_unique<XeniaAdapter>(store,sessions,identity->profile.id,title,xuid);
@@ -162,6 +189,8 @@ struct Runtime {
                 if(!sessions.finish(state->time_token))
                     throw std::runtime_error("Xenia time-only finish rejected");
                 state->time_token=0;
+                // Finish runs only after a running guest and proven release.
+                if(state->offer){std::lock_guard lock(xenia_offer_mutex);xenia_offers.Publish(*state->offer);}
             }
         };
         xenia_worker=std::make_shared<Jadyx::XeniaAchievementWorker>(std::move(ops));

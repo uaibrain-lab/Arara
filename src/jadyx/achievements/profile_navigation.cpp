@@ -134,9 +134,24 @@ bool LibrarySession::HandleProfileNavigation(){
             OpenProfileRoute(routes[n.menu_focus]);
         }
     }else if(n.route==ProfileRoute::edit){
+        if(n.xenia_review_open){
+            if(keys&Quit){n.xenia_review_open=false;n.xenia_review.reset();}
+            else if(keys&Left)n.xenia_confirm=false;
+            else if((keys&Right)&&n.xenia_review)n.xenia_confirm=true;
+            else if(keys&Play){
+                auto review=std::move(n.xenia_review);n.xenia_review.reset();n.xenia_review_open=false;
+                if(n.xenia_confirm&&review&&!network_portal.Status().running){
+                    auto* runtime=achievement_runtime;n.loading=true;
+                    try{profile_edit_work=std::async(std::launch::async,[runtime,review=*review]{
+                        runtime->ApplyXeniaIdentity(review);return ReadProfile(*runtime,review.profile);
+                    });}catch(...){n.loading=false;n.failed=true;}
+                }
+            }
+            dirty|=keys!=0;return true;
+        }
         if(keys&Quit)n.route=ProfileRoute::menu;
-        else if(keys&Up)n.edit_focus=(n.edit_focus+3)%4;
-        else if(keys&Down)n.edit_focus=(n.edit_focus+1)%4;
+        else if(keys&Up)n.edit_focus=(n.edit_focus+4)%5;
+        else if(keys&Down)n.edit_focus=(n.edit_focus+1)%5;
         else if(keys&Play&&!n.active.id.empty()){
             if(n.edit_focus==0){
                 n.editor_profile=n.active.id;n.editor_revision=n.identity_revision;
@@ -148,6 +163,13 @@ bool LibrarySession::HandleProfileNavigation(){
                 // selection left over from the switch-profile page.
                 n.profiles=ProfilePage{};n.profiles.Replace({n.active},n.active.id);
                 if(n.profiles.OpenAvatar()){n.avatar_revision=n.identity_revision;n.route=ProfileRoute::avatar;}
+            }else if(n.edit_focus==4){
+                if(network_portal.Status().running){n.failed=true;dirty=true;return true;}
+                n.xenia_review.reset();n.xenia_confirm=false;n.xenia_review_open=true;
+                for(const auto& identity:n.native_identities)if(identity.platform=="xbox360"){
+                    n.xenia_review=XeniaIdentityReview{n.active.id,identity.account,n.identity_revision,0,true};break;
+                }
+                if(!n.xenia_review)n.xenia_review=achievement_runtime->ReviewXeniaIdentity(n.active.id,n.identity_revision);
             }else{
                 if(network_portal.Status().running||StartPortal()){
                     profile_portal_return=true;n.route=ProfileRoute::closed;n.header_focus=false;

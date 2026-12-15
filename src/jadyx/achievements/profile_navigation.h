@@ -24,6 +24,8 @@ struct ProfileNavigation {
     std::string editor_profile;
     std::int64_t editor_revision{},avatar_revision{};
     std::wstring notice;
+    bool xenia_review_open=false,xenia_confirm=false;
+    std::optional<XeniaIdentityReview> xenia_review;
 };
 struct NavigationData {
     ProfileRoute route=ProfileRoute::closed;
@@ -89,11 +91,43 @@ inline void DrawProfileRoute(UiPainter& p,const ProfileNavigation& n,std::wstrin
             p.Type(name.empty()?L"?":name.substr(0,1),TypeRole::Hero,143,225,192,Palette::Text,1,TextAlign::Center);
         }
         p.Type(Utf8ToUtf16(n.active.name),TypeRole::HeadlineMedium,84,386,310,Palette::Text,1,TextAlign::Center);
-        const std::wstring_view entries[]{pl.rename,pl.avatar,pl.backup,pl.restore};
-        for(unsigned i=0;i<4;++i){
-            const float y=122+i*102.f;
-            p.SelectionCard(448,y,768,88,n.edit_focus==i,14);
-            p.Type(entries[i],TypeRole::HeadlineSmall,472,y+28,700,Palette::Text);
+        const bool pt=lang.starts_with(L"pt"),es=lang.starts_with(L"es");
+        const std::wstring_view entries[]{pl.rename,pl.avatar,pl.backup,pl.restore,
+            pt?L"Conta Xbox 360":es?L"Cuenta Xbox 360":L"Xbox 360 account"};
+        for(unsigned i=0;i<5;++i){
+            const float y=122+i*90.f;
+            p.SelectionCard(448,y,768,78,n.edit_focus==i,14);
+            p.Type(entries[i],TypeRole::HeadlineSmall,472,y+22,700,Palette::Text);
+        }
+        if(n.xenia_review_open){
+            p.Round(0,0,1280,720,0,Palette::Canvas,.88f);
+            p.Card(208,126,864,454,20);
+            const bool detach=n.xenia_review&&n.xenia_review->detach;
+            p.Type(detach?(pt?L"Desvincular conta":es?L"Desvincular cuenta":L"Detach account"):
+                (pt?L"Vincular conta Xbox 360":es?L"Vincular cuenta Xbox 360":L"Link Xbox 360 account"),
+                TypeRole::HeadlineMedium,244,162,792,Palette::Text);
+            if(n.xenia_review){
+                p.Type(Utf8ToUtf16(n.active.name)+L"  ·  XUID "+Utf8ToUtf16(n.xenia_review->account),
+                    TypeRole::BodyLarge,244,236,792,Palette::Text);
+                p.Type(detach?(pt?L"Seus saves e troféus permanecem. A conta continua reservada a este perfil.":
+                    es?L"Tus partidas y trofeos se conservan. La cuenta sigue reservada a este perfil.":
+                    L"Saves and trophies remain. The account stays reserved to this profile."):
+                    (pt?L"Confirme somente se esta conta é sua. Nenhum save será movido.":
+                     es?L"Confirma solo si esta cuenta es tuya. No se moverán partidas.":
+                     L"Confirm only if this account is yours. No saves will be moved."),
+                    TypeRole::BodyLarge,244,294,792,Palette::TextHint,3);
+            }else{
+                p.Type(pt?L"Abra e encerre um jogo do Xbox 360 com uma única conta ativa para identificar seu XUID.":
+                    es?L"Abre y cierra un juego de Xbox 360 con una sola cuenta activa para identificar su XUID.":
+                    L"Open and exit an Xbox 360 game with one signed-in account to identify its XUID.",
+                    TypeRole::BodyLarge,244,236,792,Palette::TextHint,4);
+            }
+            p.SelectionCard(244,462,376,72,!n.xenia_confirm,12);
+            p.Type(pt?L"Cancelar":es?L"Cancelar":L"Cancel",TypeRole::HeadlineSmall,268,482,328,Palette::Text);
+            if(n.xenia_review){
+                p.SelectionCard(644,462,392,72,n.xenia_confirm,12);
+                p.Type(pt?L"Confirmar":es?L"Confirmar":L"Confirm",TypeRole::HeadlineSmall,668,482,344,Palette::Text);
+            }
         }
         p.Prompt(L"A",ButtonColor::A,pl.choose,64,674);p.Prompt(L"B",ButtonColor::B,pl.back,1040,674);
         return;
