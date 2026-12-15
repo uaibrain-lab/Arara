@@ -269,3 +269,7 @@ Motor 4c0da88d668e69c9b6027a01d3ab68a64ef9634d fixes the duplicate local status 
 ### Semaphore lifecycle negative regression (EXIT-001 / STOP-001 / BOOT2-001)
 
 Motor bcc74e84eaba91c575c2f9cad5df54c35a0593dc extends the actual embedded semaphore fixture: flag-only cancellation must not authorize release/reset, creation is rejected during terminal stop, reset cannot skip release, and a fresh session rejects stale IDs while accepting a new semaphore. Windows execution remains pending; no build or console evidence. Native pause and NX default unchanged.
+
+### Semaphore release gate and terminal-signal race — 2026-12-15 (STOP-001 / EXIT-001 / BOOT2-001)
+
+Motor 96daaa0e986602c326491131eeffdba8f8aafdf5 requires successful module release before rearm, including empty sessions. Prior portable fixture evidence: fails on parent, passes on candidate; not rerun in this round. Motor f99f3059c5eb94d52819f23993006953475b6da3 cancels pending semaphore waits when sem_signal observes terminal stop before the coordinator seals the registry; cleanup signals remain accepted without granting tokens to those waiters. The Windows fixture models delayed observation of the terminal flag in the waiter. Source and descendant diff verified; Windows execution NOT RUN (local environment cannot resolve github.com and has no Windows runner). CloseHandle event-failure injection remains pending; do not infer host ownership validation or second boot from these changes. G0 remains open; native pause unchanged, NX OFF by default.
