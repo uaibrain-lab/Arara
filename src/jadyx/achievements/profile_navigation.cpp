@@ -20,13 +20,15 @@ void LibrarySession::OpenProfileRoute(ProfileRoute route,std::string game){
         profile_work=std::async(std::launch::async,[runtime,route,game=std::move(game)]{
             NavigationData result;
             auto& store=runtime->store;
-            auto active=store.active_profile();if(active)result.profile=*active;
+            result.route=route;
+            auto active=store.active_identity();
+            if(active){result.profile=std::move(active->profile.id);result.revision=active->revision;}
             if(route==ProfileRoute::profiles){result.profiles=store.profiles();return result;}
             if(!active)throw std::runtime_error("no active profile");
             if(route==ProfileRoute::achievements){
-                if(game.empty())result.hub=store.hub(*active);
-                else{result.game=game;result.rows=store.achievement_rows(*active,game);}
-            }else result.recap=store.recap(*active);
+                if(game.empty())result.hub=store.hub(result.profile);
+                else{result.game=game;result.rows=store.achievement_rows(result.profile,game);}
+            }else result.recap=store.recap(result.profile);
             return result;
         });
     }catch(...){profile_navigation.loading=false;profile_navigation.failed=true;}
@@ -83,7 +85,16 @@ bool LibrarySession::HandleProfileNavigation(){
     if(profile_work.valid()&&profile_work.wait_for(std::chrono::seconds{0})==std::future_status::ready){
         try{
             auto result=profile_work.get();
-            if(!result.profile.empty()&&!n.active.id.empty()&&result.profile!=n.active.id)throw std::runtime_error("stale profile");
+            const auto current=achievement_runtime->store.active_identity();
+            const std::string_view current_id=current?std::string_view(current->profile.id):std::string_view{};
+            const auto current_revision=current?current->revision:0;
+            if(!CanApplyProfileRoute(result.route,n.route,result.profile,result.revision,
+                                     current_id,current_revision,n.active.id,n.identity_revision)){
+                if(n.route==result.route)n.route=ProfileRoute::menu;
+                n.hub={};n.recap={};n.refresh_identity=true;
+                n.loading=false;dirty=true;
+                actions=0;pressed_tab.reset();return true;
+            }
             if(n.route==ProfileRoute::achievements){
                 if(result.game.empty())n.hub.replace(std::move(result.hub));
                 else n.hub.show_game(std::move(result.game),std::move(result.rows));

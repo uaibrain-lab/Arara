@@ -3,10 +3,10 @@
 #include "jadyx/achievements/achievement_runtime.h"
 #include "jadyx/achievements/recap_view.h"
 #include "jadyx/achievements/profile_view.h"
+#include "jadyx/achievements/profile_route_request.h"
 #include <future>
 #include "jadyx/ui/text_entry_panel.h"
 namespace Jadyx::AchievementView {
-enum class ProfileRoute { closed,menu,edit,avatar,achievements,statistics,recap,profiles };
 struct ProfileNavigation {
     ProfileRoute route=ProfileRoute::closed;
     Ach::ProfileInfo active;
@@ -26,7 +26,9 @@ struct ProfileNavigation {
     std::wstring notice;
 };
 struct NavigationData {
+    ProfileRoute route=ProfileRoute::closed;
     std::string profile;
+    std::int64_t revision{};
     Ach::HubSnapshot hub;
     Ach::Recap recap;
     std::vector<Ach::AchievementRow> rows;
