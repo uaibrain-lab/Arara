@@ -84,7 +84,13 @@ struct Runtime {
         std::lock_guard lock(xenia_mutex);
         if(xenia_worker&&!xenia_worker->Finished())return {};
         if(xenia_worker)xenia_worker->Join();
-        struct State {std::unique_ptr<XeniaAdapter> adapter;};
+        struct State {
+            std::unique_ptr<XeniaAdapter> adapter;
+            SessionToken time_token=0;
+            std::string profile,game,label;
+            std::int64_t revision=0;
+            bool allow_time=false;
+        };
         auto state=std::make_shared<State>();
         Jadyx::XeniaAchievementWorker::Operations ops;
         ops.context=state;
@@ -100,11 +106,20 @@ struct Runtime {
             bool bound=false;
             for(const auto& n:identity->native)
                 if(n.platform=="xbox360"&&n.account==account){bound=true;break;}
-            if(!bound)return false;
             const auto game=XeniaAdapter::game_id(title);
             auto label=game;
             for(const auto& known:store.games(identity->profile.id))
                 if(known.game_id==game){label=known.title;break;}
+            if(!xuid||!bound){
+                // This records the selected LOCAL user's launcher activity,
+                // never foreign native awards, native saves or account history.
+                state->profile=identity->profile.id;
+                state->revision=identity->revision;
+                state->game=game;
+                state->label=label;
+                state->allow_time=true;
+                return false;
+            }
             auto adapter=std::make_unique<XeniaAdapter>(store,sessions,identity->profile.id,title,xuid);
             const auto now=std::chrono::duration_cast<std::chrono::seconds>(
                 std::chrono::system_clock::now().time_since_epoch()).count();
@@ -120,8 +135,30 @@ struct Runtime {
             return XeniaAdapter::receive(s.adapter.get(),kind,xuid,title,id,points,secret,
                                          game,label,description,icon,size);
         };
-        ops.checkpoint=[state]{state->adapter->checkpoint();};
-        ops.finish=[state]{state->adapter->finish();};
+        ops.begin_time=[this,state]{
+            if(!state->allow_time)return false;
+            const auto identity=store.active_identity();
+            if(!identity||identity->profile.id!=state->profile||
+               identity->revision!=state->revision)return false;
+            store.upsert_game({state->game,"xbox360",state->label,""});
+            const auto now=std::chrono::duration_cast<std::chrono::seconds>(
+                std::chrono::system_clock::now().time_since_epoch()).count();
+            state->time_token=sessions.start(NewProfileId(),state->profile,state->game,"",now);
+            return true;
+        };
+        ops.checkpoint=[this,state]{
+            if(state->adapter)state->adapter->checkpoint();
+            else if(state->time_token&&!sessions.checkpoint(state->time_token))
+                throw std::runtime_error("Xenia time-only checkpoint rejected");
+        };
+        ops.finish=[this,state]{
+            if(state->adapter)state->adapter->finish();
+            else if(state->time_token){
+                if(!sessions.finish(state->time_token))
+                    throw std::runtime_error("Xenia time-only finish rejected");
+                state->time_token=0;
+            }
+        };
         xenia_worker=std::make_shared<Jadyx::XeniaAchievementWorker>(std::move(ops));
         return xenia_worker;
     }

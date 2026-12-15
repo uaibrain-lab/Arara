@@ -20,6 +20,7 @@ public:
         const char*,const std::uint8_t*,std::uint32_t);
     struct Operations {
         std::function<bool(std::uint64_t,std::uint32_t)> begin;
+        std::function<bool()> begin_time;
         std::function<void()> checkpoint,finish;
         Sink sink=nullptr;
         std::shared_ptr<void> context;
@@ -28,7 +29,7 @@ public:
     ~XeniaAchievementWorker(){Fault();Join();}
     XeniaAchievementWorker(const XeniaAchievementWorker&)=delete;
     static int Admit(void* ctx,std::uint64_t xuid,std::uint32_t title) noexcept {
-        if(!ctx||!xuid||!title)return 0;
+        if(!ctx||!title)return 0;
         try{return static_cast<XeniaAchievementWorker*>(ctx)->Start(xuid,title)?1:0;}
         catch(...){return 0;}
     }
@@ -58,11 +59,22 @@ private:
             started_=true;
             try{thread_=std::thread([this,xuid,title,result=std::move(result)]() mutable {
                 bool accepted=false;
-                try{accepted=ops_.begin&&ops_.begin(xuid,title);}catch(...){}
+                try{accepted=ops_.begin&&ops_.begin(xuid,title)&&xuid!=0;}catch(...){}
                 admitted_.store(accepted);
                 result.set_value(accepted);
-                if(!accepted){finished_.store(true);return;}
                 std::unique_lock lock(mutex_);
+                if(!accepted){
+                    // Time-only fallback is separate from trophy admission and
+                    // starts only after the host observes a running guest.
+                    if(!ops_.begin_time){finished_.store(true);return;}
+                    cv_.wait(lock,[&]{return stopping_||running_;});
+                    if(stopping_){finished_.store(true);return;}
+                    lock.unlock();
+                    bool tracking=false;
+                    try{tracking=ops_.begin_time();}catch(...){}
+                    lock.lock();
+                    if(!tracking){finished_.store(true);return;}
+                }
                 for(;;){
                     cv_.wait(lock,[&]{return stopping_||running_;});
                     if(stopping_)break;
