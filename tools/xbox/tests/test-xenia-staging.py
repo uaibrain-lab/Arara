@@ -1,13 +1,19 @@
 #!/usr/bin/env python3
 """Regression fixture for the production Xenia PE export validator."""
+import json
 import runpy
+import shutil
+import subprocess
 import struct
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
-verify = runpy.run_path(str(Path(__file__).resolve().parents[1] /
-                            'stage-embedded-xenia.py'))['verify_core_exports']
+module = runpy.run_path(str(Path(__file__).resolve().parents[1] /
+                            'stage-embedded-xenia.py'))
+verify = module['verify_core_exports']
+stage = module['stage']
 NAMES = ('abi', 'create', 'boot', 'tick', 'release', 'set_frame_limit',
          'set_paused', 'set_menu_image', 'capture_menu_backdrop', 'set_controls',
          'set_display', 'set_boot_graphics')
@@ -80,6 +86,83 @@ class XeniaExportTests(unittest.TestCase):
         data = make_pe()
         struct.pack_into('<I', data, 0x98 + 240 + 36, 0x40000020)
         self.check(data, 'not executable')
+
+class XeniaPublicationTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        root = Path(self.temp.name)
+        self.source, self.engine, self.layout = (root / name for name in ('source', 'engine', 'layout'))
+        for directory in (self.source, self.engine, self.layout):
+            directory.mkdir()
+        (self.source / 'LICENSE').write_text('fixture license', encoding='utf-8')
+        subprocess.run(['git', 'init', '-q', str(self.source)], check=True)
+        subprocess.run(['git', '-C', str(self.source), 'add', 'LICENSE'], check=True)
+        subprocess.run(['git', '-C', str(self.source), '-c', 'user.name=Fixture',
+                        '-c', 'user.email=fixture@example.invalid', 'commit', '-qm', 'fixture'], check=True)
+        revision = subprocess.check_output(['git', '-C', str(self.source), 'rev-parse', 'HEAD'], text=True)
+        (self.engine / 'source-revision.txt').write_text(revision, encoding='utf-8')
+        shutil.copyfile(self.source / 'LICENSE', self.engine / 'LICENSE')
+        self.core = 'uaibrain_xenia_embedded.dll'
+        (self.engine / self.core).write_bytes(make_pe())
+        (self.engine / 'shared.dll').write_bytes(make_pe())
+        (self.layout / 'shared.dll').write_bytes(make_pe())
+        (self.layout / 'other-engine.dll').write_bytes(b'unrelated')
+        self.marker = self.layout / 'Xenia-Native-Dependencies.json'
+        self.license = self.layout / 'Licenses' / 'Xenia-BSD.txt'
+        self.lock = self.layout / '.xenia-staging.lock'
+
+    def run_stage(self, reuse=False):
+        return stage(self.engine, self.layout, self.source, reuse)
+
+    def assert_rolled_back(self):
+        self.assertFalse(self.marker.exists())
+        self.assertFalse(self.license.exists())
+        self.assertFalse((self.layout / self.core).exists())
+        self.assertFalse(self.lock.exists())
+        self.assertEqual((self.layout / 'shared.dll').read_bytes(), make_pe())
+        self.assertEqual((self.layout / 'other-engine.dll').read_bytes(), b'unrelated')
+
+    def test_partial_license_write_rolls_back_and_retry_succeeds(self):
+        copy = shutil.copyfileobj
+        def fail_license(reader, writer, *args, **kwargs):
+            if Path(writer.name) == self.license:
+                writer.write(b'partial')
+                raise OSError('simulated disk full')
+            return copy(reader, writer, *args, **kwargs)
+        with mock.patch.object(shutil, 'copyfileobj', side_effect=fail_license):
+            with self.assertRaisesRegex(OSError, 'simulated disk full'):
+                self.run_stage()
+        self.assert_rolled_back()
+        self.assertEqual(self.run_stage(), self.run_stage(reuse=True))
+        self.assertTrue(self.marker.is_file())
+        self.assertFalse(self.lock.exists())
+
+    def test_copied_hash_mismatch_rolls_back(self):
+        copy = shutil.copyfileobj
+        def corrupt(reader, writer, *args, **kwargs):
+            if Path(writer.name) == self.layout / self.core:
+                writer.write(b'corrupt')
+                return
+            return copy(reader, writer, *args, **kwargs)
+        with mock.patch.object(shutil, 'copyfileobj', side_effect=corrupt):
+            with self.assertRaisesRegex(ValueError, 'hash mismatch'):
+                self.run_stage()
+        self.assert_rolled_back()
+
+    def test_marker_failure_rolls_back(self):
+        with mock.patch.object(json, 'dumps', side_effect=OSError('marker failure')):
+            with self.assertRaisesRegex(OSError, 'marker failure'):
+                self.run_stage()
+        self.assert_rolled_back()
+
+    def test_concurrent_publisher_lock_is_not_removed(self):
+        self.lock.write_bytes(b'other publisher')
+        with self.assertRaises(FileExistsError):
+            self.run_stage()
+        self.assertEqual(self.lock.read_bytes(), b'other publisher')
+        self.assertFalse(self.marker.exists())
+        self.assertFalse((self.layout / self.core).exists())
 
 
 if __name__ == '__main__':

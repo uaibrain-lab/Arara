@@ -81,6 +81,46 @@ def verify_core_exports(path):
         raise ValueError("Missing Xenia ABI exports: " + ", ".join(sorted(required - found)))
 
 
+def publish_payload(layout, payload, marker, expected):
+    """Copy a verified payload without replacing existing files; roll back on error."""
+    lock = layout / ".xenia-staging.lock"
+    created = []
+    # Serialize publishers so a rollback never removes another staging operation's files.
+    with lock.open("xb"):
+        pass
+    try:
+        if marker.exists() or marker.is_symlink():
+            raise ValueError("Xenia marker appeared during staging")
+        for src, dest, digest in payload:
+            if dest.is_symlink():
+                raise ValueError("Unsafe Xenia destination: " + dest.name)
+            if dest.exists():
+                if not dest.is_file() or sha(dest) != digest:
+                    raise ValueError("Conflicting Xenia destination: " + dest.name)
+                continue
+            with src.open("rb") as reader, dest.open("xb") as writer:
+                created.append(dest)
+                shutil.copyfileobj(reader, writer)
+            if sha(dest) != digest:
+                raise ValueError("Xenia staged file hash mismatch: " + dest.name)
+        # The presence of this marker is the host's readiness gate. Publish last.
+        with marker.open("x", encoding="utf-8") as stream:
+            created.append(marker)
+            stream.write(json.dumps(expected, indent=2) + "\n")
+    except BaseException as error:
+        failed = []
+        for dest in reversed(created):
+            try:
+                dest.unlink(missing_ok=True)
+            except OSError:
+                failed.append(str(dest))
+        if failed:
+            raise RuntimeError("Xenia staging rollback failed: " + ", ".join(failed)) from error
+        raise
+    finally:
+        lock.unlink()
+
+
 def stage(engine, layout, source, reuse_identical=False):
     if not engine.is_dir() or engine.is_symlink():
         raise ValueError("Invalid Xenia build directory")
@@ -137,11 +177,9 @@ def stage(engine, layout, source, reuse_identical=False):
         raise ValueError("Xenia license already present")
     layout.mkdir(parents=True, exist_ok=True)
     notices.mkdir(exist_ok=True)
-    for p in files:
-        if not (layout / p.name).exists():
-            shutil.copy2(p, layout / p.name)
-    shutil.copy2(license_file, license_dest)
-    marker.write_text(json.dumps(expected, indent=2) + "\n", encoding="utf-8")
+    payload = [(p, layout / p.name, checksums[p.name]) for p in files]
+    payload.append((license_file, license_dest, sha(artifact_license)))
+    publish_payload(layout, payload, marker, expected)
     return checksums
 
 if __name__ == "__main__":
