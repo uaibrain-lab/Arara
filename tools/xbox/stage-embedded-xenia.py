@@ -19,7 +19,7 @@ def sha(path):
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 def verify_core_exports(path):
-    """Validate the real PE export names before allowing the host to load it."""
+    """Validate the real PE export names and executable targets before loading."""
     required = {f"uaibrain_xenia_core_{name}_v1"
                 for name in ("abi", "create", "boot", "tick", "release",
                              "set_frame_limit", "set_paused", "set_menu_image",
@@ -40,12 +40,16 @@ def verify_core_exports(path):
         raise ValueError("Invalid Xenia export directory")
     sections = []
     for i in range(count):
-        virtual_size, address, raw_size, raw = read("<IIII", optional + optional_size + i * 40 + 8)
-        sections.append((address, raw_size, raw))
-    def locate(rva, size):
-        for address, raw_size, raw in sections:
+        section = optional + optional_size + i * 40
+        virtual_size, address, raw_size, raw = read("<IIII", section + 8)
+        characteristics, = read("<I", section + 36)
+        sections.append((address, raw_size, raw, characteristics))
+    def locate(rva, size, executable=False):
+        for address, raw_size, raw, characteristics in sections:
             delta = rva - address
             if 0 <= delta and delta + size <= raw_size and raw + delta + size <= len(data):
+                if executable and not characteristics & 0x20000000:
+                    raise ValueError("Xenia ABI export target is not executable")
                 return raw + delta, min(raw + raw_size, len(data))
         raise ValueError("Unmapped Xenia PE export RVA")
     directory, _ = locate(export_rva, 40)
@@ -71,7 +75,7 @@ def verify_core_exports(path):
         target, = read("<I", func_table + ordinal * 4)
         if not target or export_rva <= target < export_rva + export_size:
             raise ValueError("Missing or forwarded Xenia export: " + name)
-        locate(target, 1)
+        locate(target, 1, executable=True)
         found.add(name)
     if found != required:
         raise ValueError("Missing Xenia ABI exports: " + ", ".join(sorted(required - found)))
