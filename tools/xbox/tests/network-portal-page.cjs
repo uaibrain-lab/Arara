@@ -51,6 +51,7 @@ for(const size of [0,3,55,56,63,64,65,128,131072]){
  console.log('PASS: browser amiibo: separate list, add and key panes, search and sort, per-file results, explicit replace, two-press deletion, key upload and removal (mock HTTP)');
  const verifiedDeleteApi=vm.runInNewContext(script.slice(script.indexOf('function ps2ParseSaveEntries('),script.indexOf('let ps2ExportBusy=false;'))+'\n({ps2CardEditor,ps2DeleteVerified})',{TextEncoder,TextDecoder});
  assert.equal(await testVerifiedDelete(verifiedDeleteApi),5);
+ assert.equal(await testLibraryRefresh(script),4);
  for(const language of ['es','en','pt-BR'])await navigationScenario(language);
  console.log('PASS: browser navigation: library first, import from it, upload controls only with an upload, unfinished upload reopened, system panes, logs without system imports (mock HTTP)');
 })().catch(error=>{console.error(error);process.exitCode=1;});
@@ -603,6 +604,38 @@ async function testVerifiedDelete(api){
   check(cards.size===2&&cards.get(catalog[0].name).every((v,i)=>v===initial[i]),'other card changed or new card created');
  }
  return 5;
+}
+
+async function testLibraryRefresh(script){
+ const source=script.slice(script.indexOf('let games=[],revision='),script.indexOf('function renderGames(){'));
+ const follow=script.slice(script.indexOf('function followLibrary(){'),script.indexOf('function choosePane('));
+ const factory=new Function('api','URL','$',source+follow+
+ "\nlet session='paired',state={library:true},pane='games';let renders=0;function renderGames(){renders++;}function openGame(){}function libraryReason(e){return e.message;}return {loadLibrary,showCover,followLibrary,setState:s=>state=s,get:()=>({games,revision,renders,covers}),setSession:s=>session=s};");
+ const pending=[],elements={games:{children:[]},message:{textContent:''}};
+ const api=path=>new Promise((resolve,reject)=>pending.push({path,resolve,reject}));
+ const client=factory(api,{createObjectURL:b=>b,revokeObjectURL(){}},id=>elements[id]);
+ const check=(ok,msg)=>{if(!ok)throw Error(msg);};
+ const flush=async()=>{for(let i=0;i<12;i++)await Promise.resolve();};
+ const data=(revision,games)=>({json:async()=>({revision,games})});
+ const ps2={id:'ff00000000000001',name:'PS2 CHD',platform:'ps2'},sw={id:'0100000000000000',name:'Switch',platform:'switch'};
+ const first=client.loadLibrary(),second=client.loadLibrary();
+ pending[1].resolve(data(2,[sw,ps2]));await second;
+ pending[0].resolve(data(1,[sw]));await first;
+ check(client.get().revision===2&&client.get().games.length===2,'late response erased PS2');
+ const art={dataset:{},style:{},textContent:''};elements.games.children=[{children:[art]}];
+ client.showCover(art,ps2.id);pending[2].reject(Error('cover'));await flush();
+ check(!client.get().covers.has(ps2.id),'failed cover permanently cached');
+ const same=client.loadLibrary();pending[3].resolve(data(2,[sw,ps2]));await same;
+ check(pending[4].path.endsWith('/'+ps2.id+'/cover'),'missing cover not retried');
+ pending[4].resolve({blob:async()=>'blob:retry'});await flush();
+ check(art.style.backgroundImage==='url("blob:retry")','retried cover not visible');
+ check(client.get().renders===1,'same revision replaced tiles');
+ const before=pending.length;client.setState({library:true,transfer:{id:'upload',phase:'complete'}});client.followLibrary();client.followLibrary();
+ check(pending.length===before+1&&pending[before].path==='/api/v1/library','completion did not refresh exactly once');
+ pending[before].resolve(data(3,[sw,ps2]));await flush();
+ const disconnected=client.loadLibrary();client.setSession('');pending[pending.length-1].resolve(data(4,[]));await disconnected;
+ check(client.get().revision===3,'old session overwrote catalog');
+ return 4;
 }
 
 function testPs2CardEditor(editor){

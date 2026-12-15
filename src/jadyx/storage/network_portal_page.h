@@ -933,28 +933,41 @@ async function checkSave(file){
 }
 let games=[],revision=-1,libraryAt=0,gameId='',kind='update',contents=null,armed='',armedTimer=0,removalSerial=0,lastContent='',contentWhere='internal';
 const covers=new Map(),gone=new Set();
+let libraryRequest=0,libraryApplied=0,lastTransfer='';
 const contentTarget=()=>({key:'content',base:'/api/v1/content/uploads',tag:kind+':'+gameId,metadata:kind==='save'?{kind,application:gameId}:{kind,application:gameId,destination:contentWhere},rate:'content-rate',eta:'content-eta'});
 function node(tag,className,text){const n=document.createElement(tag);if(className)n.className=className;if(text)n.textContent=text;return n;}
 // Covers come with the session header, so they are fetched once into blob URLs.
 async function cover(id,art){
  art.textContent=(games.find(g=>g.id===id)?.name||'?').slice(0,1);art.style.backgroundImage='';
  if(!covers.has(id))covers.set(id,api('/api/v1/library/'+id+'/cover').then(r=>r.blob()).then(b=>URL.createObjectURL(b)).catch(()=>''));
- const url=await covers.get(id);
+ const request=covers.get(id),url=await request;
+ if(covers.get(id)!==request)return;
+ if(!url){covers.delete(id);return;}
  if(url&&art.dataset.id===id){art.style.backgroundImage='url("'+url+'")';art.textContent='';}
 }
 function showCover(art,id){art.dataset.id=id;cover(id,art);}
 async function loadLibrary(){
  if(!session||!state.library)return;libraryAt=Date.now();
+ const request=++libraryRequest,token=session;
  try{
   const data=await(await api('/api/v1/library')).json();
+  if(session!==token||request<libraryApplied)return;
+  libraryApplied=request;
   if(data.revision!==revision){
    revision=data.revision;
    for(const url of covers.values())url.then(u=>u&&URL.revokeObjectURL(u));covers.clear();
    for(const id of gone)if(!data.games.some(g=>g.id===id))gone.delete(id);
    games=data.games;renderGames();
    if(gameId)openGame(gameId,false);
+  }else{
+   // Retry missing covers without recreating tiles or moving keyboard focus.
+   for(const tile of Array.from($('games').children||[])){
+    const art=tile.children?.[0],id=art?.dataset?.id;
+    if(id&&!covers.has(id))cover(id,art);
+   }
+   if(gameId&&!covers.has(gameId))showCover($('game-art'),gameId);
   }
- }catch(error){$('message').textContent=libraryReason(error);}
+ }catch(error){if(session===token&&request>=libraryApplied)$('message').textContent=libraryReason(error);}
 }
 function renderGames(){
  const shown=games.filter(g=>!gone.has(g.id));
@@ -1139,7 +1152,10 @@ function followLibrary(){
  }
  const phase=s.id+':'+s.phase;
  if(phase!==lastContent){lastContent=phase;if(s.phase==='complete'&&s.tag===kind+':'+gameId)loadContents();}
- if(pane==='library'&&Date.now()-libraryAt>10000)loadLibrary();
+ const transfer=state.transfer||{},transferPhase=transfer.id+':'+transfer.phase;
+ const justCompleted=transferPhase!==lastTransfer&&transfer.phase==='complete';
+ lastTransfer=transferPhase;
+ if(justCompleted||(pane==='library'&&Date.now()-libraryAt>10000))loadLibrary();
 }
 function choosePane(next){pane=next;$('message').textContent='';if(next==='library')loadLibrary();render();}
 $('library-add').addEventListener('click',()=>{if(!running)setGameImportMode(false);choosePane('games');});
