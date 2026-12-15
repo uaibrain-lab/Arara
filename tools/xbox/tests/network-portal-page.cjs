@@ -49,6 +49,8 @@ for(const size of [0,3,55,56,63,64,65,128,131072]){
  console.log('PASS: browser save tab: structure guide, file checks before upload, console refusals shown with their detail and discarded, save metadata, zip download (mock HTTP)');
  for(const language of ['es','en','pt-BR']){await amiiboScenario(language);await amiiboScenario(language,true);}
  console.log('PASS: browser amiibo: separate list, add and key panes, search and sort, per-file results, explicit replace, two-press deletion, key upload and removal (mock HTTP)');
+ const verifiedDeleteApi=vm.runInNewContext(script.slice(script.indexOf('function ps2ParseSaveEntries('),script.indexOf('let ps2ExportBusy=false;'))+'\n({ps2CardEditor,ps2DeleteVerified})',{TextEncoder,TextDecoder});
+ assert.equal(await testVerifiedDelete(verifiedDeleteApi),5);
  for(const language of ['es','en','pt-BR'])await navigationScenario(language);
  console.log('PASS: browser navigation: library first, import from it, upload controls only with an upload, unfinished upload reopened, system panes, logs without system imports (mock HTTP)');
 })().catch(error=>{console.error(error);process.exitCode=1;});
@@ -555,6 +557,54 @@ assert.ok(header.includes("link.download=card.folder?card.name+'.zip':card.name"
 assert.ok(header.includes("ps2card:'.ps2,.mcr,.mcd,.mc2,.bin,.zip'"));
 
 // Synthetic card filesystem regression: no real save data or native build required.
+async function testVerifiedDelete(api){
+ const {ps2CardEditor,ps2DeleteVerified}=api;
+ const check=(v,msg)=>{if(!v)throw Error(msg);};
+ const save=(name,value)=>{
+  const b=new Uint8Array(3072),v=new DataView(b.buffer);
+  for(const [i,n,mode,len] of [[0,name,0x8427,3],[1,'.',0x8427,0],[2,'..',0x8427,0],[3,'DATA',0x8497,1]]){
+   v.setUint16(i*512,mode,true);v.setUint32(i*512+4,len,true);b.set(Array.from(n,c=>c.charCodeAt(0)),i*512+64);
+  }
+  b[2048]=value;return b;
+ };
+ const id='BASLUS-12345',other='BASLUS-12346';
+ const blank=new Uint8Array(8192*1024).fill(255);
+ const initial=ps2CardEditor(blank).importPsu(save(other,42)).bytes;
+ const imported=ps2CardEditor(initial).importPsu(save(id,7)).bytes;
+ const catalog=[{name:'Mcd001.ps2',folder:false},{name:'Mcd002.ps2',folder:false}];
+ const preserved=ps2CardEditor(imported).exportSave(other).bytes;
+ const expectError=async(fn,code)=>{let actual;try{await fn();}catch(e){actual=e.message;}check(actual===code,'expected '+code+', got '+actual);};
+ for(const scenario of ['success','unchanged','lost-other','stale','read-failed']){
+  const cards=new Map([[catalog[0].name,initial.slice()],[catalog[1].name,imported.slice()]]);
+  let calls=0,reads=0;
+  const read=async card=>{
+   check(card===catalog[1],'wrong card selected');reads++;
+   if(scenario==='read-failed'&&reads===2)throw Error('disk');
+   const e=ps2CardEditor(cards.get(card.name));e.revision=scenario==='stale'?'new':'old';return e;
+  };
+  const remove=async()=>{
+   calls++;
+   if(scenario!=='unchanged'){
+    let e=ps2CardEditor(cards.get(catalog[1].name)),out=e.deleteSave(id).bytes;
+    if(scenario==='lost-other')out=ps2CardEditor(out).deleteSave(other).bytes;
+    cards.set(catalog[1].name,out);
+   }
+   return {backup:'backup'};
+  };
+  const run=()=>ps2DeleteVerified(catalog[1],id,'old',read,remove);
+  if(scenario==='success'){
+   check((await run()).backup==='backup','backup missing');
+   const final=ps2CardEditor(cards.get(catalog[1].name));
+   check(final.list().join()===other,'wrong save deleted');
+   check(final.exportSave(other).bytes.every((v,i)=>v===preserved[i]),'other save changed');
+  }else await expectError(run,scenario==='stale'?'ps2_card_changed':'ps2_delete_verify_failed');
+  check(calls===(scenario==='stale'?0:1),'unexpected deletion count');
+  check(reads===(scenario==='stale'?1:2),'unexpected read count');
+  check(cards.size===2&&cards.get(catalog[0].name).every((v,i)=>v===initial[i]),'other card changed or new card created');
+ }
+ return 5;
+}
+
 function testPs2CardEditor(editor){
  let count=0;const ok=(v,msg)=>{if(!v)throw Error(msg);count++;};const reject=(fn,code)=>{let error;try{fn();}catch(e){error=e.message;}ok(error===code,'expected '+code+', got '+error);};
  function card(stride=512,full=false){

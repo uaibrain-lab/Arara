@@ -2241,6 +2241,19 @@ function ps2DeleteOne(editor,name,folder=false){
  if(expected.length!==actual.length||expected.some((n,i)=>n!==actual[i]))throw Error('ps2_card_fat');
  return result;
 }
+// Verify the actual selected card after the server commits a deletion.
+async function ps2DeleteVerified(card,name,revision,readCard,requestDelete){
+ const current=await readCard(card);
+ if(current.revision!==revision)throw Error('ps2_card_changed');
+ const removed=ps2DeleteOne(current,name,card.folder);
+ const expected=card.folder?ps2FolderEditor(removed.bytes):ps2CardEditor(removed.bytes);
+ const result=await requestDelete();
+ try{
+  const actual=await readCard(card);
+  if(!ps2VerifyPublishedCard(expected,actual,card.folder))throw Error('ps2_card_fat');
+ }catch(error){throw Error('ps2_delete_verify_failed');}
+ return result;
+}
 let ps2ExportBusy=false;
 const ps2EditError=error=>{
  const labels={
@@ -2249,6 +2262,7 @@ const ps2EditError=error=>{
   ps2_card_fat:pt?'Estrutura do cartão inválida.':es?'Estructura de tarjeta inválida.':'Invalid card filesystem.',
   ps2_card_ecc:pt?'Erro de integridade ECC no cartão.':es?'Error de integridad ECC.':'Card ECC integrity error.',
   ps2_card_journal:pt?'O cartão precisa de recuperação. A importação foi bloqueada para preservar os dados.':es?'La tarjeta necesita recuperación. Se bloqueó la importación para proteger los datos.':'The card needs recovery. Import was blocked to protect your data.',
+  ps2_delete_verify_failed:pt?'A exclusão foi enviada, mas a conferência do cartão falhou. Verifique o backup antes de usar o cartão.':es?'Se envió la eliminación, pero falló la verificación de la tarjeta. Comprueba la copia antes de usarla.':'Deletion was sent but card verification failed. Check the backup before using the card.',
   ps2_verify_failed:pt?'O cartão foi enviado, mas a conferência final falhou. Não use o cartão até verificar o backup.':es?'Se envió la tarjeta, pero falló la verificación final. No la uses hasta comprobar la copia.':'The card was sent but final verification failed. Check the backup before using the card.',
   ps2_save_preservation:pt?'A importação alteraria saves existentes. Nada foi substituído.':es?'La importación alteraría partidas existentes. No se reemplazó nada.':'The import would change existing saves. Nothing was replaced.',
   ps2_card_in_use:pt?'Cartão reservado, associado a um perfil ou com sessões PS2 salvas. A remoção foi bloqueada.':es?'Tarjeta reservada, vinculada a un perfil o con sesiones PS2 guardadas.':'Reserved card, profile association, or saved PS2 sessions. Removal blocked.',
@@ -2385,7 +2399,8 @@ async function openPs2Cards(mode,toggle=false){
        try{
         const raw=card.folder?new TextEncoder().encode(name):Uint8Array.from(name,c=>c.charCodeAt(0));
         const hex=Array.from(raw,c=>c.toString(16).padStart(2,'0')).join('');
-        const result=await(await api('/api/v1/ps2/cards/delete-save?name='+encodeURIComponent(card.name)+'&save='+hex+'&revision='+editor.revision,{method:'POST'})).json();
+        const result=await ps2DeleteVerified(card,name,editor.revision,ps2ReadCard,
+         async()=>await(await api('/api/v1/ps2/cards/delete-save?name='+encodeURIComponent(card.name)+'&save='+hex+'&revision='+editor.revision,{method:'POST'})).json());
         panel.hidden=true;manage.setAttribute('aria-expanded','false');
         note.textContent=(pt?'Save excluído. Backup: ':es?'Partida eliminada. Copia: ':'Save deleted. Backup: ')+result.backup;
        }catch(error){note.textContent=ps2EditError(error);}
