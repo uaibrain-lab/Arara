@@ -25,6 +25,7 @@
 #include "dynarmic/interface/code_memory.h"
 #include "jadyx/app/boot_crash.h"
 #include "jadyx/app/boot_diag.h"
+#include "jadyx/app/engine_recovery.h"
 
 extern "C" IMAGE_DOS_HEADER __ImageBase;
 
@@ -40,6 +41,8 @@ void ReportStackOverflow(const CONTEXT& fault);
 // Reports the faulting address as an RVA into jadyx.exe so it can be resolved with the build's PDB.
 LONG WINAPI OnUnhandledException(EXCEPTION_POINTERS* info) {
     const EXCEPTION_RECORD* rec = info->ExceptionRecord;
+    // Signaled before the report: while a native engine runs, the app starts again (engine_recovery.h).
+    const bool restarting = EngineRecovery::Fail(rec->ExceptionCode);
     const auto base = reinterpret_cast<uintptr_t>(&__ImageBase);
     const auto* nt = reinterpret_cast<const IMAGE_NT_HEADERS*>(base + __ImageBase.e_lfanew);
     const auto addr = reinterpret_cast<uintptr_t>(rec->ExceptionAddress);
@@ -86,6 +89,7 @@ LONG WINAPI OnUnhandledException(EXCEPTION_POINTERS* info) {
     if (rec->ExceptionCode == EXCEPTION_STACK_OVERFLOW) {
         // No stack left here for the walk and the flushes below: the reporter thread does them.
         ReportStackOverflow(*info->ContextRecord);
+        if (restarting) EngineRecovery::Hold();
         return EXCEPTION_CONTINUE_SEARCH;
     }
     // Before the stack: out of commit, the unwind can overflow the stack and lose both.
@@ -102,6 +106,7 @@ LONG WINAPI OnUnhandledException(EXCEPTION_POINTERS* info) {
     WriteDiagRaw(FormatFaultStack(*info->ContextRecord, "[jadyx] crash stack:").c_str());
     Common::BugTracker::DrainForCrash(); // first occurrences still queued for jadyx_graphics_bugs.log
     Common::Log::Stop(); // flush jadyx_log.txt
+    if (restarting) EngineRecovery::Hold();
     return EXCEPTION_CONTINUE_SEARCH; // let the OS finish the crash (and WER take its dump)
 }
 
@@ -114,6 +119,7 @@ std::string FormatStack(const char* prefix);
 // Eden's fatal ASSERT/UNREACHABLE and the default std::terminate both end in abort(). SIGABRT is
 // process-wide in the UCRT, so this sees it from any thread.
 void OnAbort(int) {
+    const bool restarting = EngineRecovery::Fail(SIGABRT);
     char line[200];
     std::snprintf(line, sizeof(line),
                   "[jadyx] [+%llums] CRASH: abort() on thread %lu - fatal ASSERT/UNREACHABLE "
@@ -133,6 +139,7 @@ void OnAbort(int) {
     // std::terminate on a worker thread, which never passes through AssertFatalImpl).
     Common::BugTracker::DrainForCrash();
     Common::Log::Stop();
+    if (restarting) EngineRecovery::Hold();
 }
 
 // The calling thread's stack, as RVAs into jadyx.exe (resolve them with the build's PDB) or

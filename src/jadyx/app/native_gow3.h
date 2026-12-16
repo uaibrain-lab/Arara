@@ -20,6 +20,7 @@
 #include <winrt/Windows.Gaming.Input.h>
 #include "jadyx/app/boot_diag.h"
 #include "jadyx/app/boot_session.h"
+#include "jadyx/app/engine_recovery.h"
 #include "jadyx/library/game_library.h"
 #include "jadyx/library/gow3_graphics_settings.h"
 #include "jadyx/library/play_history.h"
@@ -65,6 +66,8 @@ struct Gow3HostApi {
     using TrophySink = int (*)(void*, std::int32_t, std::int32_t);
     int (*bind_trophies)(const std::uint32_t*, const std::uint32_t*, const std::uint32_t*, std::int32_t,
                          TrophySink, void*); // optional ABI v1 extension
+    using TerminalSink = void (*)(void*, int);
+    int (*bind_terminal)(TerminalSink, void*); // optional ABI v1 extension
     explicit operator bool() const {
         return version && prepare && destroy && bind && run && stop && release &&
                rearm && toggle_exit_menu && exit_menu_state && version() == 1;
@@ -85,7 +88,8 @@ struct Gow3HostApi {
             reinterpret_cast<decltype(toggle_exit_menu)>(GetProcAddress(dll, "gow3_uwp_toggle_host_exit_menu")),
             reinterpret_cast<decltype(exit_menu_state)>(GetProcAddress(dll, "gow3_uwp_host_exit_menu_state")),
             reinterpret_cast<decltype(set_hud_defaults)>(GetProcAddress(dll, "gow3_uwp_boot_plan_set_hud_defaults")),
-            reinterpret_cast<decltype(bind_trophies)>(GetProcAddress(dll, "gow3_uwp_bind_trophies_v1"))
+            reinterpret_cast<decltype(bind_trophies)>(GetProcAddress(dll, "gow3_uwp_bind_trophies_v1")),
+            reinterpret_cast<decltype(bind_terminal)>(GetProcAddress(dll, "gow3_uwp_bind_terminal_v1"))
         };
     }
 };
@@ -184,6 +188,11 @@ inline int RunNativeGow3(const winrt::Windows::UI::Core::CoreWindow& window,
         WriteDiag("GoW3: host window binding failed");
         return 2;
     }
+    // What the engine cannot play on from restarts the app (engine_recovery.h) instead of ending it.
+    if (!api.bind_terminal || api.bind_terminal([](void*, int status) {
+            (void)EngineRecovery::Fail(static_cast<unsigned>(status));
+        }, nullptr) != 1)
+        WriteDiag("GoW3: the engine cannot report a fatal failure");
     std::optional<PlaySession> play;
     struct ForgetPlay { ~ForgetPlay() { Gow3PlaySlot::Get().Set(nullptr); } } forget_play; // Before `play` ends.
     try {
@@ -269,6 +278,10 @@ inline int RunNativeGow3(const winrt::Windows::UI::Core::CoreWindow& window,
         auto next_stop_attempt = Clock::now();
         auto stop_since = Clock::time_point{};
         auto next_stop_report = Clock::time_point{};
+        // An exit the player confirmed and that no unfinished save holds back.
+        constexpr auto stuck_limit = 45s;
+        auto stuck_since = Clock::time_point{};
+        bool stuck_reported = false;
         while (WaitForSingleObject(native, 0) != WAIT_OBJECT_0) {
             pump();
             if (closed) stop_requested = true;
@@ -322,6 +335,14 @@ inline int RunNativeGow3(const winrt::Windows::UI::Core::CoreWindow& window,
                 }
             } else {
                 stop_since = {};
+            }
+            if (!stop_requested || closed || exit_state == 3) stuck_since = {};
+            else if (stuck_since == Clock::time_point{}) stuck_since = now;
+            else if (!stuck_reported && now - stuck_since > stuck_limit) {
+                // Its threads are still running: only a new process is the library's again.
+                stuck_reported = true;
+                WriteDiag("GoW3: the exit did not finish; restarting the app");
+                (void)EngineRecovery::Fail(static_cast<unsigned>(NativeGow3ReleaseFailed));
             }
             // Each call moves the threads it finds inside the game out of it and
             // returns 1 once none is left, so it is repeated until then. It may

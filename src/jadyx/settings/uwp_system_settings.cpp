@@ -312,7 +312,7 @@ ResolvedSystem ApplySystemSettings() {
     Settings::values.language_index = resolved.game_language;
     Settings::values.region_index = resolved.region;
     // The console's nickname, which some games show; Eden's default is its own name.
-    Settings::values.device_name.SetValue("Jadyx");
+    Settings::values.device_name.SetValue("Arara");
     Settings::values.airplane_mode.SetValue(settings.offline_mode);
     clock_24h_now.store(settings.clock_24h, std::memory_order_relaxed);
     // Surround lets the audio sink offer 5.1 when the Xbox outputs it (audio_core surround_layout.h).

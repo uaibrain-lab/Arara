@@ -41,6 +41,9 @@ void SavePrewarmStep(u64 program_id, std::int32_t step);
 u64 TrimFreeGuestMemory(Core::System& system, u64 budget);
 void ApplyProcessMemoryLimit(u32 limit_mib);
 [[noreturn]] void RestartApp();
+/// Asks the system to start the app again, from a thread that may be the last one working: first on
+/// the window's thread, where the system expects it, then here. Returns only if it did not happen.
+void RequestRestart();
 bool QueryAppMemory(u64& used, u64& limit);
 Common::MemoryCeilings QueryMemoryCeilings();
 

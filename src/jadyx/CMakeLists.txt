@@ -10,6 +10,8 @@ add_executable(jadyx WIN32
     app/boot_config.h
     app/boot_crash.cpp
     app/boot_crash.h
+    app/engine_recovery.cpp
+    app/engine_recovery.h
     app/boot_diag.cpp
     app/boot_diag.h
     app/boot_renderer_decls.h

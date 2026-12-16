@@ -2,12 +2,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include <algorithm>
+#include <atomic>
 #include <array>
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <mutex>
+#include <memory>
 #include <optional>
 #include <share.h>
 #include <string>
@@ -19,6 +21,7 @@
 
 #include <winrt/Windows.ApplicationModel.Core.h>
 #include <winrt/Windows.Foundation.h>
+#include <winrt/Windows.UI.Core.h>
 #include <winrt/Windows.Foundation.Collections.h>
 #include <winrt/Windows.Storage.h>
 #include <winrt/Windows.System.h>
@@ -408,6 +411,49 @@ void ApplyProcessMemoryLimit(u32 limit_mib) {
     }
     applied_mib = limit_mib;
     WriteDiag("memory limit: process commit capped at " + std::to_string(limit_mib) + " MiB");
+}
+
+void RequestRestart() {
+    struct Answer {
+        HANDLE ready = CreateEventExW(nullptr, nullptr, CREATE_EVENT_MANUAL_RESET, EVENT_ALL_ACCESS);
+        std::atomic<int> reason{-1};
+        ~Answer() { CloseHandle(ready); }
+    };
+    const auto ask = [](std::shared_ptr<Answer> answer) {
+        CoreApplication::RequestRestartAsync(L"").Completed([answer](const auto& operation, auto status) {
+            if (status == winrt::Windows::Foundation::AsyncStatus::Completed)
+                answer->reason = static_cast<int>(operation.GetResults());
+            SetEvent(answer->ready);
+        });
+    };
+    const auto wait = [](const Answer& answer, DWORD limit, const char* where) {
+        const bool answered = WaitForSingleObject(answer.ready, limit) == WAIT_OBJECT_0;
+        WriteDiag(std::string{"engine recovery: restart asked on "} + where + ", " +
+                  (answered ? "answer " + std::to_string(answer.reason.load()) : std::string{"no answer"}));
+        // Pending: the system is ending this process now.
+        if (answer.reason.load() == static_cast<int>(AppRestartFailureReason::RestartPending)) Sleep(5000);
+    };
+    try {
+        winrt::init_apartment(winrt::apartment_type::multi_threaded);
+    } catch (...) {
+    }
+    try {
+        const auto answer = std::make_shared<Answer>();
+        CoreApplication::MainView().CoreWindow().Dispatcher().RunAsync(
+            winrt::Windows::UI::Core::CoreDispatcherPriority::High, [answer, ask] {
+                try { ask(answer); } catch (...) { SetEvent(answer->ready); }
+            });
+        wait(*answer, 4000, "the window's thread");
+    } catch (...) {
+        WriteDiag("engine recovery: the window's thread cannot be reached");
+    }
+    try {
+        const auto answer = std::make_shared<Answer>();
+        ask(answer);
+        wait(*answer, 3000, "this thread");
+    } catch (...) {
+        WriteDiag("engine recovery: restart unavailable; the next opening says why");
+    }
 }
 
 // Pulse store gate: ends this process where it stands, as a crash or a power loss would (no

@@ -6,7 +6,7 @@ param(
     [Parameter(Mandatory)][string]$DozenDll,
     [Parameter(Mandatory)][string]$MesaLicense,
     [Parameter(Mandatory)][string]$DxcRoot,
-    [string]$ExpectedRevision = 'ca2d1e194d60c743df74f0d501e2f8c809ab8871',
+    [string]$ExpectedRevision = 'dcb47765f8b34aade0c4b4db2d58ec72c63c4724',
     [string]$Python = 'python',
     [ValidateRange(1,64)][int]$Jobs = 4
 )

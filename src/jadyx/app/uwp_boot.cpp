@@ -550,6 +550,13 @@ struct BootView : implements<BootView, IFrameworkViewSource, IFrameworkView> {
         WriteDiag(MemoryReport());
         WriteDiag(StorageReport());
         InstallCrashHandlers();
+        try {
+            Jadyx::EngineRecovery::Install(
+                std::filesystem::path{Windows::Storage::ApplicationData::Current().LocalFolder().Path().c_str()} / L"jadyx",
+                Jadyx::RequestRestart);
+        } catch (...) {
+            WriteDiag("engine recovery: not installed");
+        }
 
         // A UWP app MUST activate its CoreWindow and pump the dispatcher, or the OS terminates it a
         // couple seconds after launch (no crash, no dump - exactly the "flashes then closes" symptom).
@@ -625,6 +632,12 @@ struct BootView : implements<BootView, IFrameworkViewSource, IFrameworkView> {
         // comes back here: restarting the app is slow and awkward on the console.
         std::string library_error;
         std::string focus_path;
+        if (auto game = Jadyx::EngineRecovery::TakeStopped()) {
+            WriteDiag("engine recovery: the previous process was stopped by the engine of " + *game);
+            Jadyx::ApplySystemSettings(); // The player's language, before anything else read it.
+            library_error = Jadyx::I18n::ToUtf8(Jadyx::I18n::Tr(Jadyx::I18n::Text::GameStoppedRestarted));
+            focus_path = std::move(*game);
+        }
         for (u32 session = 1; !host_closed; ++session) {
             LaunchChoice choice;
             if (!ChooseLaunch(surface, session, library_error, library_active, choice, focus_path)) return;
@@ -661,7 +674,19 @@ struct BootView : implements<BootView, IFrameworkViewSource, IFrameworkView> {
                 Jadyx::ReleaseLaunchSplash();
                 window.Dispatcher().ProcessEvents(CoreProcessEventsOption::ProcessAllIfPresent);
                 if (host_closed) return;
+                // Only when there is a library to come back to: a direct boot would loop.
+                std::optional<Jadyx::EngineRecovery::Session> recovery;
+                if (choice.show_library) recovery.emplace(*native_game);
                 const int status = RunNativeGow3(window, choice.game_surface, *native_game);
+                if (status == NativeGow3ReleaseFailed && !host_closed && recovery &&
+                    Jadyx::EngineRecovery::Fail(static_cast<unsigned>(status))) {
+                    // The recovery ends this process; until then the window answers the system.
+                    for (int wait = 0; wait < 2000 && !host_closed; ++wait) {
+                        window.Dispatcher().ProcessEvents(CoreProcessEventsOption::ProcessAllIfPresent);
+                        ::Sleep(10);
+                    }
+                }
+                recovery.reset();
                 library_active = false;
                 WriteDiag("GoW3: session returned " + std::to_string(status));
                 if (host_closed || status == NativeGow3ReleaseFailed || !choice.show_library) return;
