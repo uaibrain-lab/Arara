@@ -14,6 +14,7 @@
 #include <cstdint>
 #include <functional>
 #include <map>
+#include <memory>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -198,13 +199,36 @@ bool SavePlayHistory(const PlayHistory& history);
 std::int64_t LocalUtcOffset();
 std::int64_t UnixNow();
 
+/// What a play session tells the profile's history (achievements/play_recorder.h), when the build
+/// has one. `title` and `serial` may be empty; `awards` names the engine whose own trophies this
+/// session may earn, and is empty for a session that only counts time.
+struct PlayLaunch {
+    std::string launch_path;
+    std::uint64_t program_id{};
+    std::string title, serial, awards;
+    PlayRecord before{}; ///< The game's record before this launch.
+};
+class PlayListener {
+public:
+    virtual ~PlayListener() = default;
+    /// Seconds played since this session started. Must not block.
+    virtual void Played(std::uint64_t seconds) = 0;
+    /// From an engine thread: a trophy and the platinum that came with it (-1 for none). Only a
+    /// true answer may be reported to the game as earned.
+    virtual bool Earned(std::int32_t id, std::int32_t platinum) = 0;
+};
+using PlayListenerFactory = std::function<std::unique_ptr<PlayListener>(PlayLaunch)>;
+void SetPlayListenerFactory(PlayListenerFactory factory);
+
 /// One play of a game, driven by the boot loop. Records the launch at once (the order needs it
 /// even with play time off), then counts play time while the game runs, saving it every minute
 /// and at the end. Play time also reaches Eden's playtime.bin, which the pdm:qry service reports
 /// to games.
 class PlaySession {
 public:
-    PlaySession(std::string launch_path, std::uint64_t program_id);
+    PlaySession(std::string launch_path, std::uint64_t program_id)
+        : PlaySession(PlayLaunch{std::move(launch_path), program_id}) {}
+    explicit PlaySession(PlayLaunch launch);
     ~PlaySession(); ///< Saves what is left.
     PlaySession(const PlaySession&) = delete;
     PlaySession& operator=(const PlaySession&) = delete;
@@ -212,6 +236,10 @@ public:
     /// Once per loop iteration; `running` is false while the game is paused (menu open).
     void Tick(bool running);
     void Finish();
+    /// Safe from any thread until Finish; see PlayListener::Earned.
+    bool Earned(std::int32_t id, std::int32_t platinum) {
+        return listener && listener->Earned(id, platinum);
+    }
 
 private:
     void Flush();
@@ -220,9 +248,10 @@ private:
     std::uint64_t program_id;
     bool tracking;
     PlayClock clock;
-    std::uint64_t unsaved{};
+    std::uint64_t unsaved{}, played{};
     PlayClock::Clock::time_point last_save;
     bool finished{};
+    std::unique_ptr<PlayListener> listener;
 };
 
 } // namespace Jadyx

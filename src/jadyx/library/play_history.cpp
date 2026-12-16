@@ -17,7 +17,17 @@ constexpr auto SaveEvery = std::chrono::seconds{60};
 std::filesystem::path HistoryPath() {
     return Common::FS::GetEdenPath(Common::FS::EdenPath::EdenDir) / "play_history.txt";
 }
+
+PlayListenerFactory& ListenerFactory() {
+    static PlayListenerFactory factory;
+    return factory;
+}
 } // namespace
+
+// Set once by the library before any game can start.
+void SetPlayListenerFactory(PlayListenerFactory factory) {
+    ListenerFactory() = std::move(factory);
+}
 
 PlayHistory LoadPlayHistory() {
     const auto text = ReadWholeFile(HistoryPath());
@@ -44,18 +54,24 @@ std::int64_t LocalUtcOffset() {
     return static_cast<std::int64_t>(std::difftime(std::mktime(&local), std::mktime(&utc)));
 }
 
-PlaySession::PlaySession(std::string launch_path_, std::uint64_t program_id_)
-    : launch_path{std::move(launch_path_)}, program_id{program_id_},
+PlaySession::PlaySession(PlayLaunch launch)
+    : launch_path{launch.launch_path}, program_id{launch.program_id},
       tracking{LoadSystemSettings().track_play_time}, clock{PlayClock::Clock::now()},
       last_save{PlayClock::Clock::now()} {
     auto history = LoadPlayHistory();
     auto& record = history[launch_path];
+    launch.before = record;
     record.last_played = UnixNow();
     ++record.sessions;
     if (program_id != 0) record.program_id = program_id;
     SavePlayHistory(history);
     LOG_INFO(Frontend, "Play history: launch {} of {:016X}, {} s played so far{}", record.sessions,
              program_id, record.seconds, tracking ? "" : " (play time off)");
+    try {
+        if (ListenerFactory()) listener = ListenerFactory()(std::move(launch));
+    } catch (const std::exception& e) {
+        LOG_ERROR(Frontend, "Play history: profile session unavailable: {}", e.what());
+    }
 }
 
 PlaySession::~PlaySession() {
@@ -65,7 +81,11 @@ PlaySession::~PlaySession() {
 void PlaySession::Tick(bool running) {
     if (finished) return;
     const auto now = PlayClock::Clock::now();
-    unsaved += clock.Step(now, tracking && running);
+    if (const auto seconds = clock.Step(now, tracking && running)) {
+        unsaved += seconds;
+        played += seconds;
+        if (listener) listener->Played(played);
+    }
     if (unsaved > 0 && now - last_save >= SaveEvery) Flush();
 }
 
@@ -73,6 +93,7 @@ void PlaySession::Finish() {
     if (finished) return;
     Flush();
     finished = true;
+    listener.reset(); // Closes the profile's session.
 }
 
 void PlaySession::Flush() {

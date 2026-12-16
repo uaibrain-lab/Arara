@@ -55,6 +55,15 @@ std::uint64_t ContentStamp(const Content::Catalog& catalog, std::uint64_t progra
 }
 } // namespace
 
+std::string ReadPs2DiscSerial(const std::filesystem::path& disc) {
+    if (disc.empty()) return {};
+    auto serial = ReadNativePs2Serial(disc);
+    if (serial.empty() && disc.extension() == L".iso") serial = Ps2Cover::IsoSerial(disc);
+    if (!serial.empty()) return serial;
+    const auto name = disc.filename().u8string();
+    return Ps2Cover::SerialFromText({reinterpret_cast<const char*>(name.data()), name.size()});
+}
+
 void ReadLibraryMetadata(const std::filesystem::path& root, std::vector<LibraryEntry>& entries,
                          const LibraryCache& cache, MetadataOptions options, std::stop_token stop) {
     Content::Catalog catalog; Content::DefaultStore().Load(catalog);

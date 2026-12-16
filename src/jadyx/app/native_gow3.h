@@ -8,6 +8,8 @@
 #include <iterator>
 #include <memory>
 #include <string>
+#include <mutex>
+#include <optional>
 #include <vector>
 #include <algorithm>
 #include <windows.h>
@@ -20,6 +22,10 @@
 #include "jadyx/app/boot_session.h"
 #include "jadyx/library/game_library.h"
 #include "jadyx/library/gow3_graphics_settings.h"
+#include "jadyx/library/play_history.h"
+#ifdef ARARA_ACHIEVEMENTS_ENABLED
+#include "jadyx/achievements/gow3_trophies.h"
+#endif
 #include "jadyx/storage/uwp_rom_storage.h"
 #include "jadyx/settings/uwp_system_settings.h"
 #include "jadyx/settings/gow3_hud_preferences.h"
@@ -56,6 +62,9 @@ struct Gow3HostApi {
     int (*toggle_exit_menu)();
     int (*exit_menu_state)();
     int (*set_hud_defaults)(Plan*, int, unsigned); // optional ABI v1 extension
+    using TrophySink = int (*)(void*, std::int32_t, std::int32_t);
+    int (*bind_trophies)(const std::uint32_t*, const std::uint32_t*, const std::uint32_t*, std::int32_t,
+                         TrophySink, void*); // optional ABI v1 extension
     explicit operator bool() const {
         return version && prepare && destroy && bind && run && stop && release &&
                rearm && toggle_exit_menu && exit_menu_state && version() == 1;
@@ -75,8 +84,25 @@ struct Gow3HostApi {
             reinterpret_cast<decltype(rearm)>(GetProcAddress(dll, "gow3_uwp_rearm_session_quiescent")),
             reinterpret_cast<decltype(toggle_exit_menu)>(GetProcAddress(dll, "gow3_uwp_toggle_host_exit_menu")),
             reinterpret_cast<decltype(exit_menu_state)>(GetProcAddress(dll, "gow3_uwp_host_exit_menu_state")),
-            reinterpret_cast<decltype(set_hud_defaults)>(GetProcAddress(dll, "gow3_uwp_boot_plan_set_hud_defaults"))
+            reinterpret_cast<decltype(set_hud_defaults)>(GetProcAddress(dll, "gow3_uwp_boot_plan_set_hud_defaults")),
+            reinterpret_cast<decltype(bind_trophies)>(GetProcAddress(dll, "gow3_uwp_bind_trophies_v1"))
         };
+    }
+};
+
+// The session a trophy belongs to. The engine keeps the sink until its release, which can outlast
+// the session object when a teardown fails, so it goes through this process-wide slot.
+struct Gow3PlaySlot {
+    std::mutex mutex;
+    PlaySession* play = nullptr;
+    static Gow3PlaySlot& Get() { static Gow3PlaySlot slot; return slot; }
+    void Set(PlaySession* value) { std::lock_guard lock{mutex}; play = value; }
+    static int Sink(void*, std::int32_t id, std::int32_t platinum) noexcept {
+        auto& slot = Get();
+        try {
+            std::lock_guard lock{slot.mutex};
+            return slot.play && slot.play->Earned(id, platinum) ? 1 : 0;
+        } catch (...) { return 0; }
     }
 };
 
@@ -109,6 +135,9 @@ inline int RunNativeGow3(const winrt::Windows::UI::Core::CoreWindow& window,
     using Plan = Gow3HostApi::Plan;
     using PlanOwner = std::unique_ptr<Plan, decltype(api.destroy)>;
     PlanOwner plan{nullptr, api.destroy};
+#ifdef ARARA_ACHIEVEMENTS_ENABLED
+    AchievementView::Gow3TrophySet trophies; // Written by the preparation worker, read after it.
+#endif
     try {
         auto prepare = std::async(std::launch::async, [&] {
             winrt::init_apartment(winrt::apartment_type::multi_threaded);
@@ -129,6 +158,9 @@ inline int RunNativeGow3(const winrt::Windows::UI::Core::CoreWindow& window,
                 WriteDiag("GoW3: preparation rejected " + std::to_string(status));
                 result.reset();
             }
+#ifdef ARARA_ACHIEVEMENTS_ENABLED
+            if (result && api.bind_trophies) trophies = AchievementView::PrepareGow3Trophies(dump);
+#endif
             return result;
         });
         while (prepare.wait_for(0ms) != std::future_status::ready) pump();
@@ -152,6 +184,22 @@ inline int RunNativeGow3(const winrt::Windows::UI::Core::CoreWindow& window,
         WriteDiag("GoW3: host window binding failed");
         return 2;
     }
+    std::optional<PlaySession> play;
+    struct ForgetPlay { ~ForgetPlay() { Gow3PlaySlot::Get().Set(nullptr); } } forget_play; // Before `play` ends.
+    try {
+        PlayLaunch launch{path};
+        launch.title = "God of War III Remastered";
+#ifdef ARARA_ACHIEVEMENTS_ENABLED
+        if (trophies.ready) {
+            if (api.bind_trophies(trophies.valid.data(), trophies.earned.data(), trophies.required.data(),
+                                  trophies.platinum, &Gow3PlaySlot::Sink, nullptr) == 1)
+                launch.awards = "ps4-native";
+            else WriteDiag("GoW3: the engine did not take the trophy set");
+        }
+#endif
+        play.emplace(std::move(launch));
+        Gow3PlaySlot::Get().Set(&*play);
+    } catch (...) { WriteDiag("GoW3: play history unavailable"); }
     // After successful binding, unexpected failures are terminal for this
     // host session; do not restore the library's GPU ownership speculatively.
     try {
@@ -251,6 +299,7 @@ inline int RunNativeGow3(const winrt::Windows::UI::Core::CoreWindow& window,
                 } catch (...) { pads.clear(); }
             }
             const int exit_state=api.exit_menu_state();
+            if (play) play->Tick(focused && !stop_requested && exit_state == 0);
             if (exit_state==2 || exit_state==3) stop_requested=true;
             else if (!closed && !stop_accepted && !stop_attempt.valid())
                 stop_requested=false; // cancellation before terminal publication only

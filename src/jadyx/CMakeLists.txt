@@ -324,6 +324,7 @@ if (ARARA_ACHIEVEMENTS_SOURCE_DIR)
     target_link_libraries(jadyx PRIVATE arara_achievements)
     target_compile_definitions(jadyx PRIVATE ARARA_ACHIEVEMENTS_ENABLED=1)
     target_sources(jadyx PRIVATE achievements/achievement_runtime.h achievements/profile_portal.h
+        achievements/play_recorder.h achievements/trophy_package.h achievements/gow3_trophies.h
         achievements/achievement_portal_review.cpp achievements/profile_navigation.cpp achievements/profile_navigation.h)
 endif()
 

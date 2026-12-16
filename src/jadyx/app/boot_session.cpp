@@ -295,7 +295,16 @@ std::optional<int> GameSession::PrepareContent() {
         use_legacy=false;
         pulse_profile_verified=false;
         try{
-            const auto identity=AchievementView::GetRuntime().store.active_identity();
+            auto& store=AchievementView::GetRuntime().store;
+            auto identity=store.active_identity();
+            // The console had one player before it had profiles: that player's account, with its
+            // saves and Pulse sessions, is the only profile's. With more profiles it is a choice.
+            if(identity&&native_player.IsValid()&&store.profiles().size()==1&&
+               std::none_of(identity->native.begin(),identity->native.end(),[](const auto& b){return b.platform=="switch";})){
+                store.bind_native_identity(identity->profile.id,{"switch",native_player.RawString()},identity->revision);
+                identity=store.active_identity();
+                WriteDiag("Arara: existing Switch account adopted by the only profile");
+            }
             if(identity&&native_player.IsValid()){
                 const auto account=native_player.RawString();
                 const bool matches=std::any_of(identity->native.begin(),identity->native.end(),
@@ -742,7 +751,11 @@ int GameSession::PlayLoop() {
     // Play history (play_history.h): the launch is recorded now, play time while the guest runs
     // (never with the menu open), saved each minute since the dashboard can end the process.
     std::optional<PlaySession> play_session;
-    if (!mii_editor) play_session.emplace(nro_path, program_id);
+    if (!mii_editor) {
+        PlayLaunch launch{nro_path, program_id};
+        void(system.GetAppLoader().ReadTitle(launch.title));
+        play_session.emplace(std::move(launch));
+    }
     SessionMenu menu{{system, input, emu_window, config, surface, pulse_screen, launch_screen,
                       pulse_identity, keyboard_applet, program_id, mii_editor}};
     // Nextendo: presence says what is played, and the catalog's word on this game (a version it

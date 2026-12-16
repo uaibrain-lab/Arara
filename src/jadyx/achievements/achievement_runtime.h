@@ -1,7 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 #include "jadyx/achievements/profile_portal.h"
-#include "arara/achievements/session.hpp"
+#include "jadyx/achievements/play_recorder.h"
+#include "jadyx/app/boot_diag.h"
+#include "jadyx/library/game_library.h"
+#include "jadyx/library/play_history.h"
+#include "jadyx/library/ps2_cover_lookup.h"
 #include "arara/achievements/ps2_worker.hpp"
 #include "jadyx/app/ps2_achievement_runtime.h"
 #include <chrono>
@@ -92,13 +96,49 @@ struct Runtime {
         store.create_and_select_profile(id,Utf16ToUtf8(settings.user_name.empty()?std::wstring(DefaultUserName):settings.user_name));
     }
 };
+// The identity of a library entry; `serial` is what the disc says, when somebody read it.
+inline arara::achievements::Game PlayedGameFor(std::string_view launch_path,std::uint64_t program_id,
+    std::string_view title,std::string serial={}){
+    const auto media=ClassifyMediaPath(launch_path);
+    auto name=launch_path.substr(launch_path.find_last_of("/\\")+1);
+    if(media==MediaKind::NativePortExecutable)
+        return PlayedGame(PlayPlatform::Gow3,0,{},name,title.empty()?std::string_view{"God of War III Remastered"}:title);
+    const auto platform=media==MediaKind::PS2Disc?PlayPlatform::Ps2:
+        media==MediaKind::Xbox360Disc||media==MediaKind::Xbox360Executable?PlayPlatform::Xbox360:PlayPlatform::Switch;
+    if(platform==PlayPlatform::Ps2&&serial.empty())serial=Ps2Cover::SerialFromText(name);
+    LibraryEntry entry;
+    entry.platform=PlatformForMedia(media);
+    entry.name=Utf8ToUtf16(name.substr(0,name.find_last_of('.')));
+    const auto shown=Utf16ToUtf8(LibraryDisplayTitle(entry));
+    return PlayedGame(platform,program_id,serial,shown,title);
+}
+class RecordedPlay final : public PlayListener {
+public:
+    RecordedPlay(Runtime& runtime,PlayLaunch launch)
+        :recorder_(runtime.store,runtime.sessions,[launch=std::move(launch)]{
+            PlayRecorder::Launch out;
+            out.game=PlayedGameFor(launch.launch_path,launch.program_id,launch.title,launch.serial);
+            out.earlier={static_cast<std::int64_t>(launch.before.seconds),launch.before.sessions,launch.before.last_played};
+            out.session_id=NewProfileId();out.started_at=UnixNow();out.source=launch.awards;
+            return out;
+        },[](std::string text){WriteDiag("Profile: "+text);}){}
+    void Played(std::uint64_t seconds)override{recorder_.Played(seconds);}
+    bool Earned(std::int32_t id,std::int32_t platinum)override{return recorder_.Earned(id,platinum,UnixNow());}
+private:
+    PlayRecorder recorder_;
+};
 // Sole process-wide service: repeated library construction does not recover
 // a live guest session or duplicate a profile. The shared host must reuse it.
 inline Runtime& GetRuntime(){
     static Runtime runtime;
     static std::once_flag register_ps2;
     std::call_once(register_ps2,[]{Jadyx::RegisterPs2AchievementProvider(
-        [](std::string_view logical_path){return runtime.PreparePs2(logical_path);});});
+        [](std::string_view logical_path){return runtime.PreparePs2(logical_path);});
+        SetPlayListenerFactory([](PlayLaunch launch)->std::unique_ptr<PlayListener>{
+            // With its own rules a PS2 game already has a session that counts its time.
+            {std::lock_guard lock(runtime.ps2_mutex);if(runtime.ps2_worker&&!runtime.ps2_worker->finished())return {};}
+            return std::make_unique<RecordedPlay>(runtime,std::move(launch));
+        });});
     return runtime;
 }
 }

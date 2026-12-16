@@ -28,6 +28,7 @@
 #include "jadyx/library/ps2_profile_storage.h"
 #include "jadyx/library/ps2_live_graphics.h"
 #include "jadyx/library/play_history.h"
+#include "jadyx/library/uwp_library_metadata.h"
 #include "jadyx/storage/storage_path.h"
 #include "jadyx/storage/uwp_rom_storage.h"
 
@@ -146,6 +147,16 @@ inline int RunNativePs2(const winrt::Windows::UI::Core::CoreWindow& window,
         ~SessionSettingsCleanup() { if (!file.empty()) { std::error_code ignored; std::filesystem::remove(file, ignored); } }
     } session_settings;
     bool resume = false;
+    // The disc's serial names the game in the profile's history. Read before the core starts.
+    std::string serial;
+    try {
+        auto task = std::async(std::launch::async, [&] { return ReadPs2DiscSerial(native_game); });
+        while (task.wait_for(std::chrono::milliseconds(0)) != std::future_status::ready) {
+            window.Dispatcher().ProcessEvents(CoreProcessEventsOption::ProcessAllIfPresent);
+            ::Sleep(4);
+        }
+        serial = task.get();
+    } catch (...) { WriteDiag("PS2: disc serial unavailable"); }
     try {
         session_settings.file = Ps2SessionSettingsPath();
         if (!PreparePs2SessionSettings(path, resume)) { WriteDiag("PS2: failed to publish session settings"); return 2; }
@@ -219,6 +230,7 @@ inline int RunNativePs2(const winrt::Windows::UI::Core::CoreWindow& window,
             const auto startup_deadline = Clock::now() + startup_limit;
             auto shutdown_deadline = Clock::time_point::max();
             bool saw_active = false;
+            std::optional<PlaySession> play;
             bool exit_requested = false;
             bool user_exit_requested = false;
             int last_state = -1;
@@ -299,8 +311,9 @@ inline int RunNativePs2(const winrt::Windows::UI::Core::CoreWindow& window,
                               std::to_string(current));
                     last_state = current;
                 }
+                const bool playing = current == 2 && !exit_requested && menu_paused() != 1;
                 if(current==2 && !exit_requested)
-                    post_achievement(menu_paused()==1?Ps2AchievementPhase::paused:Ps2AchievementPhase::running);
+                    post_achievement(playing?Ps2AchievementPhase::running:Ps2AchievementPhase::paused);
                 else if(current==0||current==3||current==4)
                     post_achievement(Ps2AchievementPhase::stopping);
                 if (current == 3) {
@@ -321,10 +334,14 @@ inline int RunNativePs2(const winrt::Windows::UI::Core::CoreWindow& window,
                 if (current == 2 && !saw_active) {
                     saw_active = true;
                     WriteDiag("PS2: VM initialized (not a first-frame claim)");
-                    // Only record the launch; the v2 API cannot distinguish paused
-                    // time yet. Never add a foreign title to Eden's playtime.bin.
-                    try { PlaySession history{path, 0}; } catch (...) {}
+                    // No program id: a foreign title never enters Eden's playtime.bin.
+                    try {
+                        PlayLaunch launch{path};
+                        launch.serial = serial;
+                        play.emplace(std::move(launch));
+                    } catch (...) { WriteDiag("PS2: play history unavailable"); }
                 }
+                if (play) play->Tick(playing);
                 bool exit_chord = false;
                 if (disc_picker && disc_picker.Status() != winrt::Windows::Foundation::AsyncStatus::Started) {
                     try {
