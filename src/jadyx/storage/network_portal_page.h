@@ -303,7 +303,7 @@ a.pill#nx-open{color:var(--canvas);background:var(--text);border-color:transpare
 <label for="avatar-y" id="avatar-y-label">Vertical</label><input id="avatar-y" type="range" min="0" max="100" value="50" style="width:100%"></div></div>
 <div class="actions"><button class="primary" id="avatar-send" disabled>Send photo</button><button id="avatar-cancel" disabled>Cancel</button></div>
 <p id="avatar-note" role="status" aria-live="polite"></p></article>
-<div class="actions"><button class="primary" id="profile-export">Export active profile</button></div>
+<div class="actions"><button class="primary" id="profile-export">Export active profile</button><button id="profile-recap" hidden>Download recap (image)</button></div>
 <label class="drop"><input type="file" accept=".araraprofile" id="profile-file"><strong id="profile-pick">Choose profile backup</strong></label>
 <div class="actions"><button class="primary" id="profile-import">Send backup</button><button id="profile-cancel">Cancel</button></div>
 <progress id="profile-progress" max="1" value="0"></progress><p id="profile-note" role="status" aria-live="polite"></p></section></div>
@@ -425,10 +425,10 @@ async function api(path,options={}){
  if(!response.ok){let error='interrupted';try{error=(await response.json()).error||error;}catch{}throw Error(error);}
  return response;
 }
-const profileWords=pt?{title:'Perfis',intro:'Exporte conquistas, imagens e histórico. Saves e Pulse são separados.',download:'Exportar perfil ativo',pick:'Selecionar backup',send:'Enviar backup',cancel:'Cancelar',review:'Confirme a restauração no console.',complete:'Perfil restaurado.',failed:'Backup recusado. Confira o arquivo.',receiving:'Enviando…',applying:'Restaurando…',idle:'',choose:'Selecione um backup de até 64 MiB.'}:
-es?{title:'Perfiles',intro:'Exporta logros, imágenes e historial. Las partidas y Pulse son independientes.',download:'Exportar perfil activo',pick:'Seleccionar copia',send:'Enviar copia',cancel:'Cancelar',review:'Confirma la restauración en la consola.',complete:'Perfil restaurado.',failed:'Copia rechazada. Comprueba el archivo.',receiving:'Enviando…',applying:'Restaurando…',idle:'',choose:'Selecciona una copia de hasta 64 MiB.'}:
-{title:'Profiles',intro:'Export achievements, images and history. Saves and Pulse are separate.',download:'Export active profile',pick:'Choose backup',send:'Send backup',cancel:'Cancel',review:'Confirm the restore on your console.',complete:'Profile restored.',failed:'Backup refused. Check the file.',receiving:'Sending…',applying:'Restoring…',idle:'',choose:'Choose a backup up to 64 MiB.'};
-for(const [id,key] of [['tab-profiles','title'],['profile-title','title'],['profile-intro','intro'],['profile-export','download'],['profile-pick','pick'],['profile-import','send'],['profile-cancel','cancel']])$(id).textContent=profileWords[key];
+const profileWords=pt?{title:'Perfis',intro:'Exporte conquistas, imagens e histórico. Saves e Pulse são separados.',download:'Exportar perfil ativo',pick:'Selecionar backup',send:'Enviar backup',cancel:'Cancelar',review:'Confirme a restauração no console.',complete:'Perfil restaurado.',failed:'Backup recusado. Confira o arquivo.',receiving:'Enviando…',applying:'Restaurando…',idle:'',choose:'Selecione um backup de até 64 MiB.',recap:'Baixar retrospectiva (imagem)',recap_none:'A retrospectiva ainda está vazia. Jogue um pouco e tente de novo.'}:
+es?{title:'Perfiles',intro:'Exporta logros, imágenes e historial. Las partidas y Pulse son independientes.',download:'Exportar perfil activo',pick:'Seleccionar copia',send:'Enviar copia',cancel:'Cancelar',review:'Confirma la restauración en la consola.',complete:'Perfil restaurado.',failed:'Copia rechazada. Comprueba el archivo.',receiving:'Enviando…',applying:'Restaurando…',idle:'',choose:'Selecciona una copia de hasta 64 MiB.',recap:'Descargar retrospectiva (imagen)',recap_none:'La retrospectiva aún está vacía. Juega un poco y vuelve a intentarlo.'}:
+{title:'Profiles',intro:'Export achievements, images and history. Saves and Pulse are separate.',download:'Export active profile',pick:'Choose backup',send:'Send backup',cancel:'Cancel',review:'Confirm the restore on your console.',complete:'Profile restored.',failed:'Backup refused. Check the file.',receiving:'Sending…',applying:'Restoring…',idle:'',choose:'Choose a backup up to 64 MiB.',recap:'Download recap (image)',recap_none:'The recap is still empty. Play a little and try again.'};
+for(const [id,key] of [['tab-profiles','title'],['profile-title','title'],['profile-intro','intro'],['profile-export','download'],['profile-recap','recap'],['profile-pick','pick'],['profile-import','send'],['profile-cancel','cancel']])$(id).textContent=profileWords[key];
 const avatarWords=pt?{title:'Foto de perfil',intro:'Escolha e ajuste a foto. Confirme no Arara para aplicar ao perfil ativo.',pick:'Escolher foto',zoom:'Zoom',x:'Horizontal',y:'Vertical',send:'Enviar foto',cancel:'Cancelar',review:'Confirme a foto no console.',complete:'Foto atualizada.',failed:'Não foi possível enviar a foto.',invalid:'Escolha JPG, PNG ou WebP de até 10 MB.'}:es?{title:'Foto de perfil',intro:'Ajusta la foto y confirma en Arara para aplicarla al perfil activo.',pick:'Elegir foto',zoom:'Zoom',x:'Horizontal',y:'Vertical',send:'Enviar foto',cancel:'Cancelar',review:'Confirma la foto en la consola.',complete:'Foto actualizada.',failed:'No se pudo enviar la foto.',invalid:'Elige JPG, PNG o WebP de hasta 10 MB.'}:{title:'Profile photo',intro:'Choose and crop a photo. Confirm on Arara to apply to the active profile.',pick:'Choose photo',zoom:'Zoom',x:'Horizontal',y:'Vertical',send:'Send photo',cancel:'Cancel',review:'Confirm the photo on your console.',complete:'Photo updated.',failed:'Could not send photo.',invalid:'Choose a JPG, PNG or WebP up to 10 MB.'};
 for(const [id,key] of [['avatar-title','title'],['avatar-intro','intro'],['avatar-pick','pick'],['avatar-zoom-label','zoom'],['avatar-x-label','x'],['avatar-y-label','y'],['avatar-send','send'],['avatar-cancel','cancel']])$(id).textContent=avatarWords[key];
 let avatarBitmap=null,avatarBusy=false,avatarPhase='idle',avatarGeneration=0;
@@ -492,6 +492,7 @@ function renderProfiles(){
  const pending=['receiving','review','applying'].includes(profileState.phase);
  $('profile-import').disabled=profileBusy||pending;
  $('profile-export').disabled=profileBusy||pending;
+ $('profile-recap').hidden=!state.profile_recap;$('profile-recap').disabled=profileBusy||pending;
  $('profile-cancel').disabled=profileBusy||!['receiving','review','failed'].includes(profileState.phase);
  $('profile-progress').value=profileState.total?Math.min(1,profileState.received/profileState.total):0;
  $('profile-note').textContent=profileWords[profileState.phase]||'';
@@ -509,6 +510,16 @@ $('profile-export').addEventListener('click',async()=>{
   link.href=url;link.download='arara-profile.araraprofile';document.body.append(link);link.click();link.remove();
   setTimeout(()=>URL.revokeObjectURL(url),60000);
  }catch{ $('message').textContent=profileWords.failed; }
+ finally{profileBusy=false;renderProfiles();}
+});
+$('profile-recap').addEventListener('click',async()=>{
+ if(profileBusy)return;profileBusy=true;renderProfiles();$('message').textContent='';
+ try{
+  const blob=await(await api('/api/v1/profiles/recap.png')).blob();
+  const url=URL.createObjectURL(blob),link=document.createElement('a');
+  link.href=url;link.download='arara-retrospectiva.png';document.body.append(link);link.click();link.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),60000);
+ }catch{ $('message').textContent=profileWords.recap_none; }
  finally{profileBusy=false;renderProfiles();}
 });
 $('profile-import').addEventListener('click',async()=>{
@@ -932,7 +943,7 @@ const libraryWords=pt?{
  title:'Sua biblioteca',intro:'Abra um jogo para gerenciar suas atualizações, DLC e save, ou para apagá-lo.',empty:'Ainda não há jogos.',back:'← Biblioteca',
  update:'Atualizações',dlc:'DLC',none_update:'Nenhuma atualização instalada.',none_dlc:'Nenhum DLC instalado.',pick_update:'Selecionar NSP, NSZ, XCI ou XCZ de atualização',pick_dlc:'Selecionar NSP, NSZ, XCI ou XCZ de DLC',
  send:'Enviar e instalar',remove_game:'Apagar jogo',remove:'Apagar',confirm:'Clique de novo para confirmar',external_item:'Pasta externa',
- warning:'Apagar o jogo remove também seus saves, atualizações e DLC deste console. Mods e cheats são mantidos. Não pode ser desfeito.',
+ warning:'O jogo, suas atualizações e DLC saem deste console. Saves, sessões Pulse, conquistas, mods e cheats ficam guardados.',
  external:'Este jogo está em uma pasta externa; o Arara não apaga arquivos de lá.',removing:'Apagando…',removed_game:'Jogo apagado.',removed:'Conteúdo apagado.',
  ready:'Aguardando instalação',validating:'Instalando',complete:'Instalado',idle:'Escolha arquivos para instalar.',failed:'Não foi possível concluir a operação.',
  game:'O jogo não está mais na biblioteca ou não pôde ser apagado.',content:'Não foi possível apagar esse conteúdo.',saves:'O jogo foi apagado, mas alguns saves não puderam ser removidos.',
@@ -953,7 +964,7 @@ const libraryWords=pt?{
  title:'Tu biblioteca',intro:'Abre un juego para gestionar sus actualizaciones, DLC y partida, o para eliminarlo.',empty:'Todavía no hay juegos.',back:'← Biblioteca',
  update:'Actualizaciones',dlc:'DLC',none_update:'No hay actualizaciones instaladas.',none_dlc:'No hay DLC instalados.',pick_update:'Seleccionar NSP, NSZ, XCI o XCZ de actualización',pick_dlc:'Seleccionar NSP, NSZ, XCI o XCZ de DLC',
  send:'Subir e instalar',remove_game:'Eliminar juego',remove:'Eliminar',confirm:'Pulsa otra vez para confirmar',external_item:'Carpeta externa',
- warning:'Eliminar el juego borra también sus partidas, actualizaciones y DLC de esta consola. Los mods y trucos se conservan. No se puede deshacer.',
+ warning:'El juego, sus actualizaciones y DLC se quitan de esta consola. Las partidas, sesiones Pulse, logros, mods y trucos se conservan.',
  external:'Este juego está en una carpeta externa; Arara no borra archivos de ahí.',removing:'Eliminando…',removed_game:'Juego eliminado.',removed:'Contenido eliminado.',
  ready:'Esperando a instalar',validating:'Instalando',complete:'Instalado',idle:'Selecciona archivos para instalar.',failed:'No se pudo completar la operación.',
  game:'El juego ya no está en la biblioteca o no se pudo eliminar.',content:'No se pudo eliminar ese contenido.',saves:'El juego se eliminó, pero algunas partidas no se pudieron borrar.',
@@ -974,7 +985,7 @@ const libraryWords=pt?{
  title:'Your library',intro:'Open a game to manage its updates, DLC and save, or to delete it.',empty:'No games yet.',back:'← Library',
  update:'Updates',dlc:'DLC',none_update:'No updates installed.',none_dlc:'No DLC installed.',pick_update:'Choose update NSP, NSZ, XCI or XCZ files',pick_dlc:'Choose DLC NSP, NSZ, XCI or XCZ files',
  send:'Upload and install',remove_game:'Delete game',remove:'Delete',confirm:'Click again to confirm',external_item:'External folder',
- warning:'Deleting the game also deletes its saves, updates and DLC from this console. Mods and cheats are kept. This cannot be undone.',
+ warning:'The game, its updates and DLC are removed from this console. Saves, Pulse sessions, achievements, mods and cheats are kept.',
  external:'This game is in an external folder; Arara does not delete files there.',removing:'Deleting…',removed_game:'Game deleted.',removed:'Content deleted.',
  ready:'Waiting to install',validating:'Installing',complete:'Installed',idle:'Choose files to install.',failed:'The operation could not be completed.',
  game:'The game is no longer in the library or could not be deleted.',content:'That content could not be deleted.',saves:'The game was deleted, but some saves could not be removed.',

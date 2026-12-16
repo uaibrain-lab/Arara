@@ -32,6 +32,13 @@ jobs:
       - run: g++ -std=c++20 -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all -Isrc tools/xbox/tests/foreign-games.cpp src/jadyx/storage/dump_upload.cpp -lcrypto -o /tmp/foreign-games && /tmp/foreign-games
       - run: g++ -std=c++20 -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all -Isrc tools/xbox/tests/trophy-package.cpp -o /tmp/trophy-package && /tmp/trophy-package
       - run: g++ -std=c++20 -Isrc -fsyntax-only tools/xbox/tests/profile-route-request.cpp
+      - name: Play history against the pinned achievement core
+        run: |
+          sudo apt-get install -yq libsqlite3-dev
+          core=$RUNNER_TEMP/core; git init -q $core
+          git -C $core fetch -q --depth 1 https://github.com/uaibrain-lab/achievementstest $(cat tools/xbox/achievements-source-revision.txt)
+          git -C $core checkout -q FETCH_HEAD
+          g++ -std=c++20 -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all -Isrc -I$core/include tools/xbox/tests/play-recorder.cpp $core/src/{store,catalog,profile,session}.cpp -lsqlite3 -lpthread -o /tmp/play-recorder && /tmp/play-recorder
   host:
     uses: ./.github/workflows/build.yml
     with:

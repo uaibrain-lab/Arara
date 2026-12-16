@@ -214,7 +214,7 @@ public:
                             return false;
                         }
                         const auto found=n.pictures.find(key);
-                        return found!=n.pictures.end()&&DrawProfilePicture(found->second,x,y,w,h);
+                        return found!=n.pictures.end()&&DrawProfilePicture(found->second,x,y,w,h,n.route==AchievementView::ProfileRoute::profiles);
                     });
                 DrawAchievementToast(n);
                 if(n.route==AchievementView::ProfileRoute::edit&&!n.loading&&!n.failed){
@@ -3960,6 +3960,7 @@ private:
                 about += part;
             };
             add(game.display_version);
+            if (game.play_seconds > 0) add(FormatPlayTime(game.play_seconds));
             Type(about, TypeRole::Label, title_left, top + 28, title_width, Palette::TextHint);
             target->PopAxisAlignedClip();
         }
@@ -4478,7 +4479,7 @@ private:
     }
     // Covers and trophies of the open profile page, uploaded once each.
     std::map<std::shared_ptr<const arara::achievements::Image>,ComPtr<ID2D1Bitmap1>> profile_pictures;
-    bool DrawProfilePicture(const std::shared_ptr<const arara::achievements::Image>& image,float x,float y,float w,float h){
+    bool DrawProfilePicture(const std::shared_ptr<const arara::achievements::Image>& image,float x,float y,float w,float h,bool circle=false){
         if(!image||w<=0||h<=0)return false;
         auto found=profile_pictures.find(image);
         if(found==profile_pictures.end()){
@@ -4496,8 +4497,8 @@ private:
         picture->SetInterpolationMode(D2D1_BITMAP_INTERPOLATION_MODE_LINEAR);
         picture->SetTransform(D2D1::Matrix3x2F::Scale(scale,scale)*D2D1::Matrix3x2F::Translation(
             x+(w-image->width*scale)/2,y+(h-image->height*scale)/2));
-        const float radius=std::min(16.f,std::min(w,h)*.16f);
-        target->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(x,y,x+w,y+h),radius,radius),picture.Get());
+        const float corner=circle?std::min(w,h)/2:std::min(16.f,std::min(w,h)*.16f);
+        target->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(x,y,x+w,y+h),corner,corner),picture.Get());
         return true;
     }
     void DrawAchievementToast(const AchievementView::ProfileNavigation& n){

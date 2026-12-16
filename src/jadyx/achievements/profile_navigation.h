@@ -45,6 +45,8 @@ struct NavigationData {
     std::string game;
 };
 Pictures ReadPagePictures(const Ach::Store& store,const NavigationData& page);
+/// The active profile's recap as a PNG to share; empty when nothing was played yet.
+std::string RenderRecapImage(Runtime& runtime);
 inline const ToastLabels& NavToastLabels(std::wstring_view lang){return lang.starts_with(L"pt")?ToastPt:lang.starts_with(L"es")?ToastEs:ToastEn;}
 inline const Labels& NavLabels(std::wstring_view lang){return lang.starts_with(L"pt")?Portuguese:lang.starts_with(L"es")?Spanish:English;}
 inline const RecapLabels& NavRecapLabels(std::wstring_view lang){return lang.starts_with(L"pt")?RecapPt:lang.starts_with(L"es")?RecapEs:RecapEn;}
@@ -82,9 +84,9 @@ inline void DrawProfileRoute(UiPainter& p,const ProfileNavigation& n,std::wstrin
     const auto& r=NavRecapLabels(lang);
     if(n.loading||n.failed){
         p.Round(0,0,1280,720,0,Palette::Canvas);
-        p.Type(n.failed?(lang.starts_with(L"pt")?L"Não foi possível carregar":lang.starts_with(L"es")?L"No se pudo cargar":L"Unable to load"):
+        p.Type(n.failed&&!n.notice.empty()?std::wstring_view{n.notice}:n.failed?(lang.starts_with(L"pt")?L"Não foi possível carregar":lang.starts_with(L"es")?L"No se pudo cargar":L"Unable to load"):
             (lang.starts_with(L"pt")?L"Carregando…":lang.starts_with(L"es")?L"Cargando…":L"Loading…"),
-            TypeRole::HeadlineMedium,64,320,1152,Palette::Text,1,TextAlign::Center);
+            TypeRole::HeadlineMedium,64,320,1152,Palette::Text,1,TextAlign::Center,2);
         p.Prompt(L"B",ButtonColor::B,labels.back,64,674);return;
     }
     if(n.route==ProfileRoute::achievements){Draw(p,n.hub,labels,asset);return;}
@@ -102,10 +104,17 @@ inline void DrawProfileRoute(UiPainter& p,const ProfileNavigation& n,std::wstrin
         }
         p.Type(Utf8ToUtf16(n.active.name),TypeRole::HeadlineMedium,84,386,310,Palette::Text,1,TextAlign::Center);
         const std::wstring_view entries[]{pl.rename,pl.avatar,pl.backup,pl.restore};
+        const bool pt=lang.starts_with(L"pt"),es=lang.starts_with(L"es");
+        const std::wstring_view hints[]{
+            pt?L"O nome que aparece no Arara e nos jogos de Switch":es?L"El nombre que aparece en Arara y en los juegos de Switch":L"The name shown in Arara and in Switch games",
+            pt?L"Escolha um desenho ou envie uma foto":es?L"Elige un dibujo o envía una foto":L"Pick a drawing or send a photo",
+            pt?L"Conquistas, imagens e histórico em um arquivo, pelo portal":es?L"Logros, imágenes e historial en un archivo, desde el portal":L"Achievements, images and history in one file, through the portal",
+            pt?L"Recupera um arquivo exportado, sem apagar o que já existe":es?L"Recupera un archivo exportado sin borrar lo que ya existe":L"Restores an exported file and keeps what is already here"};
         for(unsigned i=0;i<4;++i){
             const float y=122+i*102.f;
             p.SelectionCard(448,y,768,88,n.edit_focus==i,14);
-            p.Type(entries[i],TypeRole::HeadlineSmall,472,y+28,700,Palette::Text);
+            p.Type(entries[i],TypeRole::HeadlineSmall,472,y+16,700,Palette::Text);
+            p.Type(hints[i],TypeRole::Body,472,y+48,720,Palette::TextHint);
         }
         p.Prompt(L"A",ButtonColor::A,pl.choose,64,674);p.Prompt(L"B",ButtonColor::B,pl.back,1040,674);
         return;
@@ -117,10 +126,19 @@ inline void DrawProfileRoute(UiPainter& p,const ProfileNavigation& n,std::wstrin
         for(auto i=n.profiles.First();i<std::min(rows.size(),n.profiles.First()+ProfilePage::Visible);++i){
             const float y=116+88.f*float(i-n.profiles.First());
             p.SelectionCard(64,y,1152,78,!n.create_focus&&i==n.profiles.Focus(),12);
-            p.Type(Utf8ToUtf16(rows[i].name),TypeRole::HeadlineSmall,84,y+24,850,Palette::Text);
+            const auto name=Utf8ToUtf16(rows[i].name);
+            if(!asset||rows[i].avatar.empty()||!asset(rows[i].avatar,82,y+13,52,52)){
+                p.Round(82,y+13,52,52,26,Palette::Graphite);
+                p.Type(name.empty()?L"?":name.substr(0,1),TypeRole::HeadlineSmall,82,y+25,52,Palette::Text,1,TextAlign::Center);
+            }
+            p.Type(name,TypeRole::HeadlineSmall,154,y+25,780,Palette::Text);
             if(rows[i].id==n.active.id)p.Type(NavProfileLabels(lang).active,TypeRole::LabelLarge,940,y+27,250,Palette::TextHint,1,TextAlign::Trailing);
         }
         p.ScrollIndicator(1226,116,430,n.profiles.First(),ProfilePage::Visible,rows.size());
+        // Said where the choice is made: another profile is another history, not another set of saves.
+        if(rows.size()<ProfilePage::Visible)p.Type(lang.starts_with(L"pt")?L"Cada perfil tem seu histórico e suas conquistas. Os saves dos jogos são os mesmos para todos.":
+            lang.starts_with(L"es")?L"Cada perfil tiene su historial y sus logros. Las partidas de los juegos son las mismas para todos.":
+            L"Each profile has its own history and achievements. Game saves are the same for all of them.",TypeRole::BodyLarge,64,536,1152,Palette::TextHint);
         p.SelectionCard(64,574,1152,64,n.create_focus,12);
         p.Type(L"+",TypeRole::HeadlineMedium,84,588,42,Palette::Text);
         p.Type(NavProfileLabels(lang).create,TypeRole::HeadlineSmall,136,592,1050,Palette::Text);
@@ -137,6 +155,13 @@ inline void DrawProfileRoute(UiPainter& p,const ProfileNavigation& n,std::wstrin
             const float x=64+(i%3)*390.f,y=126+(i/3)*190.f;
             p.Card(x,y,372,172,18);p.Type(names[i],TypeRole::BodyLarge,x+24,y+24,324,Palette::TextHint);
             p.Type(values[i],TypeRole::HeadlineLarge,x+24,y+76,324,Palette::Text);
+        }
+        for(std::size_t i=0;i<data.platforms.size()&&i<3;++i){
+            const auto& row=data.platforms[i];const float x=64+float(i)*390.f;
+            p.Type(Platform(row.platform),TypeRole::BodyLarge,x,526,200,Palette::Text);
+            p.Type(Time(row.seconds),TypeRole::BodyLarge,x+172,526,200,Palette::TextHint,1,TextAlign::Trailing);
+            p.Round(x,564,372,10,5,Palette::Track);
+            p.Round(x,564,std::max(10.f,372*Ratio(row.seconds,data.seconds)),10,5,Palette::Accent);
         }
         p.Prompt(L"B",ButtonColor::B,labels.back,1040,674);
     }

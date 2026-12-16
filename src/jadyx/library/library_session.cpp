@@ -63,7 +63,9 @@ LibrarySession::LibrarySession(void* window_abi, unsigned swap_width, unsigned s
         achievement_runtime=&AchievementView::GetRuntime();
         achievement_portal=std::make_unique<AchievementView::ProfilePortal>(achievement_runtime->store);
         AchievementView::ApplyProfile(profile_navigation,AchievementView::ReadProfile(*achievement_runtime));
-        network_portal.SetProfiles(achievement_portal->View());
+        auto profile_view=achievement_portal->View();
+        profile_view.recap_image=[runtime=achievement_runtime]{return AchievementView::RenderRecapImage(*runtime);};
+        network_portal.SetProfiles(std::move(profile_view));
     }catch(...){achievement_portal.reset();achievement_runtime=nullptr;}
 #endif
     network_portal.SetNextendo({.sign_in_url = [] { return Network::Nextendo::SignInUrl(); },

@@ -694,6 +694,7 @@ struct NetworkPortal::Impl {
                 {"uploads", bool(upload)}, {"transfer", upload ? UploadJson(upload->Snapshot()) : Json::object()},
                 {"library", bool(library.games)}, {"amiibo", bool(amiibo.list)},
                 {"profiles",bool(profiles.export_active)&&bool(profiles.status)},
+                {"profile_recap",bool(profiles.recap_image)},
                 {"profile_avatar",bool(profiles.stage_avatar)&&bool(profiles.avatar_phase)},
                 {"ps2_setup",ps2_cards_root.empty()?Json::object():Ps2SetupStatus(ps2_cards_root.parent_path())},
                 {"ps2_card_export",!ps2_cards_root.empty()}, {"ps2_card_export_busy",ps2_export_active.load()},
@@ -1102,6 +1103,22 @@ struct NetworkPortal::Impl {
                 if(bytes.empty()||bytes.size()>64u*1024u*1024u){Reply(res,409,{{"error","profile"}});return;}
                 res.set_header("Content-Disposition","attachment; filename=\"arara-profile.araraprofile\"");
                 res.set_content(std::move(bytes),"application/octet-stream");
+            }catch(...){Reply(res,500,{{"error","profile"}});}
+        });
+        server->Get("/api/v1/profiles/recap.png",[this,auth](const auto& req,auto& res){
+            std::function<std::string()> draw;
+            {
+                std::lock_guard admission_lock{admission};
+                std::lock_guard lock{mutex};if(!auth(req,res))return;
+                draw=profiles.recap_image;
+            }
+            // Drawn outside the locks: transfers and the status page keep answering meanwhile.
+            if(!draw){Reply(res,503,{{"error","unavailable"}});return;}
+            try{
+                auto png=draw();
+                if(png.empty()){Reply(res,409,{{"error","empty"}});return;}
+                res.set_header("Content-Disposition","attachment; filename=\"arara-retrospectiva.png\"");
+                res.set_content(std::move(png),"image/png");
             }catch(...){Reply(res,500,{{"error","profile"}});}
         });
         server->Post("/api/v1/profiles/import",[this,auth](const auto& req,auto& res){

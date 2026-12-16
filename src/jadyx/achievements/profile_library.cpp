@@ -2,6 +2,7 @@
 // What the library and the profile tell each other: the games on the console with their covers,
 // and the achievements earned in the game the player just left.
 #include "jadyx/achievements/picture_decode.h"
+#include "jadyx/achievements/recap_share.h"
 #include "jadyx/library/library_session.h"
 namespace Jadyx {
 using namespace AchievementView;
@@ -27,12 +28,23 @@ Pictures AchievementView::ReadPagePictures(const Ach::Store& store,const Navigat
         if(key.empty()||out.size()>=limit||out.contains(key))return;
         try{if(auto image=ReadPicture(store,key))out.emplace(key,std::move(image));}catch(const std::exception&){}
     };
+    for(const auto& profile:page.profiles)add(profile.avatar);
     for(const auto& game:page.hub.games)add(game.game.artwork);
     for(const auto& row:page.rows)add(row.icon);
     for(const auto& game:page.recap.top_games)add(game.artwork);
     if(page.recap.first_unlock)add(page.recap.first_unlock->icon);
     if(page.recap.last_unlock)add(page.recap.last_unlock->icon);
     return out;
+}
+std::string AchievementView::RenderRecapImage(Runtime& runtime){
+    const auto profile=runtime.store.active_profile();
+    if(!profile)return {};
+    const auto recap=runtime.store.recap(*profile);
+    if(recap.seconds<=0&&recap.earned<=0)return {};
+    // On a portal thread, which has no COM of its own.
+    winrt::init_apartment(winrt::apartment_type::multi_threaded);
+    struct Apartment{~Apartment(){winrt::uninit_apartment();}} apartment;
+    return EncodeRecapPng(recap,NavRecapLabels(I18n::CurrentUiLanguage().tag)).value_or(std::string{});
 }
 // Everything the worker needs is copied: the shelf keeps changing while it runs.
 std::vector<LibraryGame> LibrarySession::GamesForProfile(){

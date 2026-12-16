@@ -149,6 +149,7 @@ struct PortalProfiles {
     std::function<bool(std::string_view,std::string_view)> stage_avatar;
     std::function<bool(std::string_view)> cancel_avatar;
     std::function<std::string()> avatar_phase;
+    std::function<std::string()> recap_image; ///< A PNG without the player's name; "" with nothing to tell.
 };
 struct PortalNextendo {
     std::function<std::string()> sign_in_url;                     ///< "" when no sign-in waits
