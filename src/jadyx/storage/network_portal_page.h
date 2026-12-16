@@ -771,7 +771,7 @@ async function sendFile(file,name,target=gameTarget){
 const x360Words=pt?{
  tab:'Atualizações e DLC',pick:'Selecionar atualização ou DLC',drop:'ou arraste os arquivos para cá; o console confere de qual jogo são',none:'Nenhuma atualização ou DLC instalada.',update:'Atualização',dlc:'DLC',
  intro:'Baixe os saves deste jogo no perfil atual, ou carregue os de outro console.',
- pc:'No Xenia do PC: entre em content, abra a pasta do seu perfil e comprima a pasta do jogo inteira (a que contém 00000001 e Headers).',save_inside:'✔ Ou a pasta do jogo inteira',
+ pc:'No Xenia do PC: entre em content, abra a pasta do seu perfil e comprima a pasta do jogo inteira (a que contém 00000001 e Headers).',save_inside:'✔ A pasta do jogo inteira, ou o que há dentro dela',
  external:'Este jogo está em uma pasta externa ou junto de outros arquivos; o Arara não apaga nada de lá.',
  x360_package:'Esse arquivo não é um pacote de Xbox 360, ou está danificado.',x360_is_game:'Esse pacote é um jogo, não uma atualização ou DLC. Envie em Adicionar jogos.',x360_kind:'Esse pacote não é atualização nem DLC.',x360_other:'Esse pacote é de outro jogo: ',
  x360_incomplete:'O pacote está incompleto. Copie-o de novo.',x360_split:'Esse DLC vem dividido em vários arquivos, e esse formato ainda não é aceito.',x360_title:'Não foi possível identificar o jogo. Se ele está no pendrive, conecte-o ao console.',
@@ -780,7 +780,7 @@ const x360Words=pt?{
 }:es?{
  tab:'Actualizaciones y DLC',pick:'Seleccionar actualización o DLC',drop:'o suelta los archivos aquí; la consola comprueba de qué juego son',none:'No hay actualizaciones ni DLC.',update:'Actualización',dlc:'DLC',
  intro:'Descarga las partidas de este juego en el perfil actual, o carga las de otra consola.',
- pc:'En Xenia para PC: entra en content, abre la carpeta de tu perfil y comprime la carpeta del juego entera (la que contiene 00000001 y Headers).',save_inside:'✔ O la carpeta del juego entera',
+ pc:'En Xenia para PC: entra en content, abre la carpeta de tu perfil y comprime la carpeta del juego entera (la que contiene 00000001 y Headers).',save_inside:'✔ La carpeta del juego entera, o lo que hay dentro',
  external:'Este juego está en una carpeta externa o junto a otros archivos; Arara no borra nada de ahí.',
  x360_package:'Ese archivo no es un paquete de Xbox 360, o está dañado.',x360_is_game:'Ese paquete es un juego, no una actualización ni un DLC. Súbelo en Añadir juegos.',x360_kind:'Ese paquete no es una actualización ni un DLC.',x360_other:'Ese paquete es de otro juego: ',
  x360_incomplete:'El paquete está incompleto. Cópialo de nuevo.',x360_split:'Ese DLC viene dividido en varios archivos, y ese formato aún no se admite.',x360_title:'No se pudo identificar el juego. Si está en una memoria USB, conéctala a la consola.',
@@ -789,7 +789,7 @@ const x360Words=pt?{
 }:{
  tab:'Updates and DLC',pick:'Choose an update or DLC',drop:'or drop the files here; the console checks which game they are for',none:'No updates or DLC installed.',update:'Update',dlc:'DLC',
  intro:'Download this game\'s saves on the current profile, or load the ones from another console.',
- pc:'On Xenia for PC: go to content, open your profile\'s folder and compress the whole game folder (the one with 00000001 and Headers).',save_inside:'✔ Or the whole game folder',
+ pc:'On Xenia for PC: go to content, open your profile\'s folder and compress the whole game folder (the one with 00000001 and Headers).',save_inside:'✔ The whole game folder, or what is inside it',
  external:'This game is in an external folder or next to other files; Arara deletes nothing there.',
  x360_package:'That file is not an Xbox 360 package, or it is damaged.',x360_is_game:'That package is a game, not an update or DLC. Upload it in Add games.',x360_kind:'That package is neither an update nor DLC.',x360_other:'That package is for another game: ',
  x360_incomplete:'The package is incomplete. Copy it again.',x360_split:'That DLC comes split into several files, and that form is not accepted yet.',x360_title:'The game could not be identified. If it is on a USB drive, connect it to the console.',

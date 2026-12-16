@@ -971,12 +971,12 @@ struct GameMenuSurface::Impl : UiPainter {
         }
         if (!drawn) {
             Round(16, 16, 64, 64, 12, Palette::Graphite);
-            Icon(UiIcon::Pin, 32, 32, Palette::Text);
+            Icon(UiIcon::Trophy, 32, 32, Palette::Text);
         }
         auto heading = std::wstring{I18n::Tr(Text::AchievementUnlocked)};
         if (view.points) heading += L"  ·  " + std::to_wstring(view.points) + L"G";
-        Type(heading, TypeRole::LabelLarge, 96, 18, AwardWidth - 112, Palette::TextHint);
-        Type(view.title, TypeRole::BodyLarge, 96, 42, AwardWidth - 112, Palette::Text, 1, TextAlign::Leading, 2);
+        Type(heading, TypeRole::LabelLarge, 96, 12, AwardWidth - 112, Palette::TextHint);
+        Type(view.title, TypeRole::BodyLarge, 96, 34, AwardWidth - 112, Palette::Text, 1, TextAlign::Leading, 2);
     }
 
     void DrawKeyboard(const TextEntryPanelView& view, bool can_cancel) {

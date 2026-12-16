@@ -8,7 +8,7 @@ namespace Jadyx {
 enum class UiIcon {
     Folder, Controller, Key, Firmware, Remove, Settings, User, Language, Region, Cache, Cheats, Game,
     Mods, Archive, Clock, Play, Camera, Display, Exit, Airplane, Dice, Globe, Home, Library,
-    Pin, Sound,
+    Pin, Sound, Trophy,
 };
 
 } // namespace Jadyx

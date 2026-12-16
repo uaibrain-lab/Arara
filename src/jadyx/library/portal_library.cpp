@@ -22,6 +22,8 @@
 #include "jadyx/storage/storage_path.h"
 #include "jadyx/storage/utf8.h"
 
+#include <objbase.h>
+
 namespace Jadyx {
 
 std::filesystem::path GameSavePath(std::uint64_t application) {
@@ -80,6 +82,12 @@ std::optional<std::string> DumpIcon(const std::filesystem::path& eboot) {
 }
 
 } // namespace
+
+/// The portal answers on threads of its own: what asks Windows for a folder there needs this first.
+struct PortalApartment {
+    const HRESULT result = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+    ~PortalApartment() { if (SUCCEEDED(result)) CoUninitialize(); }
+};
 
 std::uint64_t ContentTagApplication(const std::string& tag) {
     const auto colon = tag.find(':');
@@ -172,6 +180,7 @@ PortalLibrary PortalLibrarySource::View() {
             const auto game = Find(application);
             if (!game || game->info.ps2 || game->info.native) return std::vector<PortalContent>{};
             if (game->info.x360) {
+                const PortalApartment apartment;
                 std::vector<PortalContent> list;
                 if (const auto title = Xbox360Title(*game))
                     for (const auto& item : X360::Store().List(title->id, X360::ContentLanguage())) {
@@ -200,6 +209,7 @@ PortalLibrary PortalLibrarySource::View() {
             const auto game = Find(application);
             if (!game || game->info.ps2 || game->info.native) return "game";
             if (game->info.x360) {
+                const PortalApartment apartment;
                 const auto title = Xbox360Title(*game);
                 return title ? ExportSaveFolder(X360::Store().SaveFolder(X360::CurrentPlayer().id, title->id), zip) : "x360_title";
             }
