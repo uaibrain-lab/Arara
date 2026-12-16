@@ -75,3 +75,12 @@ Responsabilidades: Integração central possui cabeçalho, navegação, bibliote
 - [x] Código (falta provar no Xbox): Xbox 360 completo. Atualizações e DLC pelo portal ou pendrive, com conferência do pacote, lista e remoção sem tocar nos saves; jogos em pacote (Arcade e GOD); uma conta por perfil, com saves separados; conquistas e tempo de jogo locais; saves pelo portal e copiados para o pendrive. Build conjunto: run 49881498521.
 - [ ] Xbox 360, em aberto: DLC dividido em vários arquivos, ajustes por jogo, capas de ISO/XEX. Pulse não é possível enquanto o motor recusar save states embutido.
 - [ ] Abrir um pendrive já preparado em outro Xbox: uma autorização da pasta basta para ver jogos e saves.
+- [x] Correções do teste da 0.4.7.0 no Xbox Series S (código e CI; falta confirmar no console). CI: run 49925600532, commit 9163b2d7, motores GoW III f0946ad, PS2 fb23e928, Xenia ad868600.
+  - God of War III: animação de carregamento, preparação opcional dos shaders, capa, log próprio da sessão.
+  - Menu + View por 1 s em todos os motores, explicado antes do primeiro jogo.
+  - PS2: reabrir um jogo fechava o app. O motor abortava na segunda sessão do mesmo processo (camadas de configuração e tratador de falhas de memória instalados duas vezes). Causa lida no código, sem log do console.
+  - PS2: L3 + R3 não abre mais o menu antigo; mudanças no menu de pausa ficam salvas por jogo (menos as velocidades); padrão 1080p, 16:9 com patches widescreen e MTVU ligado.
+  - PS2: save importado com o "." e ".." como o mymc grava; primeiro memory card criado na importação.
+  - Portal: capas de PS2 e God of War III buscadas pelo próprio portal.
+- [ ] God of War III: confirmar sair sem fechar o Arara. Causa não provada; a versão nova espera a janela ficar livre e grava cada etapa em `gow3_engine.txt`.
+- [ ] PS2: confirmar se as travadas somem com o MTVU ligado. Na primeira vez de cada efeito ainda há compilação de shader.
