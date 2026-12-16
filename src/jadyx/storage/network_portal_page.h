@@ -845,7 +845,7 @@ const dumpWords=pt?{
  dump_files:'Essa pasta não é um jogo completo: faltam eboot.bin, sce_sys/param.sfo ou os módulos de sce_module.',dump_multiple:'Há mais de um jogo nessa pasta. Selecione só a do God of War III.',dump_path:'Há um arquivo com nome que o console não aceita.',dump_limit:'A pasta tem arquivos demais.',
  dump_title:'Esse não é o God of War III Remastered (CUSA01623, CUSA01715 ou CUSA01720).',dump_encrypted:'O eboot.bin está criptografado. É preciso um dump descriptografado do seu jogo.',dump_damaged:'Um arquivo chegou incompleto ao disco. Descarte e envie de novo.',dump_other:'Há um envio pendente de outra pasta. Continue com ela ou descarte.',
  exists:'O God of War III já está neste armazenamento. Apague-o da biblioteca antes de enviar de novo.',
- remove_ps2:'Apaga só o arquivo do jogo. Os memory cards e os saves ficam. Não pode ser desfeito.',remove_native:'Apaga só os arquivos do jogo. Seus saves ficam no console. Não pode ser desfeito.',
+ remove_ps2:'Apaga só o arquivo do jogo. Os memory cards e os saves ficam. Não pode ser desfeito.',remove_native:'Apaga só os arquivos do jogo. Seus saves ficam no console. Não pode ser desfeito.',remove_x360:'Apaga só o arquivo do jogo. Não pode ser desfeito.',
  saves:'Saves',none:'Nenhum save gravado ainda.',loading:'Lendo os saves…',failed:'Não foi possível ler os saves.',note:'Só aparecem saves concluídos. Baixe uma cópia em ZIP para guardar.',download:'Baixar',
  dump_root:'O jogo está solto na pasta de jogos; mova-o para uma subpasta para poder apagá-lo.',dump_shared:'Há outros jogos dentro da pasta do God of War III; nada foi apagado.',refused:'O console recusou o envio.'
 }:es?{
@@ -854,7 +854,7 @@ const dumpWords=pt?{
  dump_files:'Esa carpeta no es un juego completo: faltan eboot.bin, sce_sys/param.sfo o los módulos de sce_module.',dump_multiple:'Hay más de un juego en esa carpeta. Selecciona solo la de God of War III.',dump_path:'Hay un archivo con un nombre que la consola no admite.',dump_limit:'La carpeta tiene demasiados archivos.',
  dump_title:'Ese no es God of War III Remastered (CUSA01623, CUSA01715 o CUSA01720).',dump_encrypted:'El eboot.bin está cifrado. Hace falta un volcado descifrado de tu juego.',dump_damaged:'Un archivo llegó incompleto al disco. Descártalo y súbelo de nuevo.',dump_other:'Hay una subida pendiente de otra carpeta. Continúa con ella o descártala.',
  exists:'God of War III ya está en este almacenamiento. Elimínalo de la biblioteca antes de subirlo otra vez.',
- remove_ps2:'Borra solo el archivo del juego. Las tarjetas de memoria y las partidas se conservan. No se puede deshacer.',remove_native:'Borra solo los archivos del juego. Tus partidas se quedan en la consola. No se puede deshacer.',
+ remove_ps2:'Borra solo el archivo del juego. Las tarjetas de memoria y las partidas se conservan. No se puede deshacer.',remove_native:'Borra solo los archivos del juego. Tus partidas se quedan en la consola. No se puede deshacer.',remove_x360:'Borra solo el archivo del juego. No se puede deshacer.',
  saves:'Partidas',none:'Todavía no hay partidas guardadas.',loading:'Leyendo las partidas…',failed:'No se pudieron leer las partidas.',note:'Solo aparecen partidas completas. Descarga una copia en ZIP para guardarla.',download:'Descargar',
  dump_root:'El juego está suelto en la carpeta de juegos; muévelo a una subcarpeta para poder borrarlo.',dump_shared:'Hay otros juegos dentro de la carpeta de God of War III; no se borró nada.',refused:'La consola rechazó el envío.'
 }:{
@@ -863,7 +863,7 @@ const dumpWords=pt?{
  dump_files:'That folder is not a whole game: eboot.bin, sce_sys/param.sfo or the sce_module files are missing.',dump_multiple:'There is more than one game in that folder. Choose only the God of War III one.',dump_path:'A file has a name the console cannot hold.',dump_limit:'The folder has too many files.',
  dump_title:'That is not God of War III Remastered (CUSA01623, CUSA01715 or CUSA01720).',dump_encrypted:'eboot.bin is encrypted. A decrypted dump of your game is needed.',dump_damaged:'A file reached the disk incomplete. Discard it and upload again.',dump_other:'An upload of another folder is pending. Continue with that one or discard it.',
  exists:'God of War III is already in this storage. Delete it from the library before uploading again.',
- remove_ps2:'Deletes only the game file. Memory cards and saves stay. This cannot be undone.',remove_native:'Deletes only the game files. Your saves stay on the console. This cannot be undone.',
+ remove_ps2:'Deletes only the game file. Memory cards and saves stay. This cannot be undone.',remove_native:'Deletes only the game files. Your saves stay on the console. This cannot be undone.',remove_x360:'Deletes only the game file. This cannot be undone.',
  saves:'Saves',none:'No saves yet.',loading:'Reading the saves…',failed:'The saves could not be read.',note:'Only finished saves are listed. Download a ZIP copy to keep.',download:'Download',
  dump_root:'The game sits loose in the games folder; move it into a subfolder to delete it.',dump_shared:'Other games are inside the God of War III folder; nothing was deleted.',refused:'The console refused the upload.'
 };
@@ -1280,14 +1280,14 @@ function renderGames(){
 }
 async function loadContents(){
  const id=gameId;if(!id)return;
- const platform=games.find(g=>g.id===id)?.platform;if(platform==='native')return loadNativeSaves(id);if(platform==="ps2")return;
+ const platform=games.find(g=>g.id===id)?.platform;if(platform==='native')return loadNativeSaves(id);if(platform==="ps2"||platform==='xbox360')return;
  try{const data=await(await api('/api/v1/library/'+id+'/content')).json();if(id===gameId){contents=data.contents;renderItems();}}
  catch(error){$('message').textContent=libraryReason(error);}
 }
 function openGame(id,fresh){
  const game=games.find(g=>g.id===id);
  if(!game||gone.has(id)){gameId='';render();return;}
- if(fresh){gameId=id;contents=null;armed='';if(game.platform!=='ps2'&&game.platform!=='native')chooseKind('update');nativeSaves=null;$('library-note').textContent='';$('content-files').value='';$('content-picked').textContent='';
+ if(fresh){gameId=id;contents=null;armed='';if(game.platform!=='ps2'&&game.platform!=='native'&&game.platform!=='xbox360')chooseKind('update');nativeSaves=null;$('library-note').textContent='';$('content-files').value='';$('content-picked').textContent='';
   $('save-file').value='';$('save-picked').textContent='';resetSaveFolder();clearSaveError();showSaveHelp(false);}
  $('game-name').textContent=game.name;$('game-meta').textContent=[platformName(game),game.developer===platformName(game)?'':game.developer,game.version].filter(Boolean).join(' · ');
  showCover($('game-art'),id);loadContents();render();
@@ -1295,19 +1295,19 @@ function openGame(id,fresh){
 // First steps, the portal's side of the console's assistant: what each platform needs, what is
 // already there and where to send the rest. Nothing is required: each player uses some of it.
 const guideWords=pt?{title:'Primeiros passos',intro:'Você só precisa do que vai jogar. Pule o resto quando quiser.',skip:'Pular por agora',open:'Primeiros passos',done:'Pronto',
- games:['Jogos','Envie jogos de Switch e PS2 ou conecte um pendrive no console: no Arara, abra Configurações › Gerenciador de arquivos › Adicionar uma pasta de jogos. Os jogos rodam direto do pendrive.','Adicionar jogos'],
+ games:['Jogos','Envie jogos de Switch, PS2 e Xbox 360 (ISO ou XEX) ou conecte um pendrive no console: no Arara, abra Configurações › Gerenciador de arquivos › Adicionar uma pasta de jogos. Os jogos rodam direto do pendrive.','Adicionar jogos'],
  keys:['Nintendo Switch','Os jogos de Switch precisam das chaves (prod.keys) do seu próprio console. Envie também o firmware: alguns jogos pedem.','Enviar chaves'],
  firmware:['Nintendo Switch · firmware','As chaves já estão no console. Falta o firmware, que alguns jogos pedem.','Enviar firmware'],
  ps2:['PlayStation 2','Os jogos de PS2 precisam da BIOS do seu próprio PlayStation 2.','Enviar BIOS'],
  gow3:['God of War III Remastered','Não precisa de BIOS nem de chaves. Envie a pasta inteira do seu jogo, a que tem o eboot.bin.','Enviar pasta']}:
 es?{title:'Primeros pasos',intro:'Solo necesitas lo que vas a jugar. Omite el resto cuando quieras.',skip:'Omitir por ahora',open:'Primeros pasos',done:'Listo',
- games:['Juegos','Envía juegos de Switch y PS2 o conecta un USB a la consola: en Arara, abre Ajustes › Gestor de archivos y añade la carpeta. Los juegos funcionan directamente desde el USB.','Añadir juegos'],
+ games:['Juegos','Envía juegos de Switch, PS2 y Xbox 360 (ISO o XEX) o conecta un USB a la consola: en Arara, abre Ajustes › Gestor de archivos y añade la carpeta. Los juegos funcionan directamente desde el USB.','Añadir juegos'],
  keys:['Nintendo Switch','Los juegos de Switch necesitan las claves (prod.keys) de tu propia consola. Envía también el firmware: algunos juegos lo piden.','Enviar claves'],
  firmware:['Nintendo Switch · firmware','Las claves ya están en la consola. Falta el firmware, que algunos juegos piden.','Enviar firmware'],
  ps2:['PlayStation 2','Los juegos de PS2 necesitan la BIOS de tu propia PlayStation 2.','Enviar BIOS'],
  gow3:['God of War III Remastered','No necesita BIOS ni claves. Envía la carpeta entera de tu juego, la que tiene eboot.bin.','Enviar carpeta']}:
 {title:'First steps',intro:'You only need what you are going to play. Skip the rest at any time.',skip:'Skip for now',open:'First steps',done:'Done',
- games:['Games','Send Switch and PS2 games, or plug a USB drive into the console: in Arara, open Settings › File manager and add its folder. Games run straight from the drive.','Add games'],
+ games:['Games','Send Switch, PS2 and Xbox 360 games (ISO or XEX), or plug a USB drive into the console: in Arara, open Settings › File manager and add its folder. Games run straight from the drive.','Add games'],
  keys:['Nintendo Switch','Switch games need the keys (prod.keys) from your own console. Send its firmware too: some games ask for it.','Send keys'],
  firmware:['Nintendo Switch · firmware','The keys are on the console. The firmware is missing, and some games ask for it.','Send firmware'],
  ps2:['PlayStation 2','PS2 games need the BIOS from your own PlayStation 2.','Send BIOS'],
@@ -1514,11 +1514,18 @@ function renderLibrary(){
  if(r.phase==='pending'||r.phase==='running')$('library-note').textContent=r.destination?libraryWords.moving:libraryWords.removing;
  renderSaveBatch();
  if(!game)return;
- const ps2=game.platform==='ps2',native=game.platform==='native';
- $('switch-game-tools').hidden=ps2||native;$('ps2-game-tools').hidden=!ps2;$('native-game-tools').hidden=!native;
+ const ps2=game.platform==='ps2',native=game.platform==='native',x360=game.platform==='xbox360';
+ $('switch-game-tools').hidden=ps2||native||x360;$('ps2-game-tools').hidden=!(ps2||x360);$('native-game-tools').hidden=!native;
  $('game-remove').hidden=!game.removable;$('game-remove').disabled=libraryBusy();
  $('game-remove').textContent=armed==='game'?libraryWords.confirm:libraryWords.remove_game;
- if(ps2||native)$('game-warning').textContent=game.removable?dumpWords[ps2?'remove_ps2':'remove_native']:libraryWords.external;
+ if(ps2||native||x360)$('game-warning').textContent=game.removable?dumpWords[ps2?'remove_ps2':x360?'remove_x360':'remove_native']:libraryWords.external;
+ if(x360){
+  // Switch updates, DLC and saves do not apply: say so instead of offering them.
+  $('ps2-game-cards').hidden=true;
+  $('ps2-game-note').textContent=pt?'Atualizações, DLC e saves do Xbox 360 ainda não são enviados pelo portal. Os saves ficam no console.':es?'Las actualizaciones, el DLC y las partidas de Xbox 360 aún no se envían desde el portal. Las partidas se quedan en la consola.':'Xbox 360 updates, DLC and saves cannot be sent from the portal yet. Saves stay on the console.';
+  return;
+ }
+ $('ps2-game-cards').hidden=false;
  if(native){renderNativeSaves();return;}
  if(ps2){
   $('ps2-game-cards').disabled=$('cat-ps2').hidden||libraryBusy();

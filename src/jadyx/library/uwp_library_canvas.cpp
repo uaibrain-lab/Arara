@@ -1742,12 +1742,23 @@ private:
                     pt?L"Filtro de imagem":es?L"Filtro de imagen":L"Image filter",
                     pt?L"Nitidez":es?L"Nitidez":L"Sharpness",
                     pt?L"Permitir recorte de tela":es?L"Permitir recorte de pantalla":L"Allow screen cropping",
-                    pt?L"Dithering":es?L"Tramado":L"Dithering"};
+                    pt?L"Dithering":es?L"Tramado":L"Dithering",
+                    pt?L"Limite de FPS":es?L"Límite de FPS":L"Frame limit",
+                    L"VSync",
+                    pt?L"Shaders assíncronos":es?L"Shaders asíncronos":L"Async shaders",
+                    pt?L"Filtragem anisotrópica":es?L"Filtrado anisotrópico":L"Anisotropic filtering"};
+                const std::wstring fps=v.fps?std::to_wstring(v.fps):L"Auto";
+                const std::wstring aniso=v.anisotropy<0?std::wstring{L"Auto"}:v.anisotropy==0?
+                    std::wstring{pt?L"Desligada":es?L"Desactivado":L"Off"}:std::to_wstring(1u<<(v.anisotropy-1))+L"x";
                 const std::array<std::wstring,XeniaDisplayRows> values{
                     std::wstring{effect[v.effect]},std::to_wstring(v.sharpness)+L"%",
-                    std::wstring{Tr(v.overscan?T::Yes:T::No)},std::wstring{Tr(v.dither?T::Yes:T::No)}};
+                    std::wstring{Tr(v.overscan?T::Yes:T::No)},std::wstring{Tr(v.dither?T::Yes:T::No)},
+                    fps,std::wstring{Tr(v.vsync?T::Yes:T::No)},std::wstring{Tr(v.async_shaders?T::Yes:T::No)},aniso};
+                const std::wstring next_launch=pt?L"Vale a partir da próxima abertura do jogo":
+                    es?L"Se aplica en el próximo inicio del juego":L"Applies the next time the game starts";
                 for(std::size_t k=0;k<XeniaDisplayRows;++k)
-                    rows.push_back({Kind::Choice,std::wstring{names[k]}, {},e.loaded?values[k]:L"—"});
+                    rows.push_back({Kind::Choice,std::wstring{names[k]},k>=XeniaFirstLaunchRow?next_launch:std::wstring{},
+                        e.loaded?values[k]:L"—"});
             }else if(e.pane==EngineSettingsPane::Gow3){
                 const auto& v=e.gow3.choices;
                 const std::wstring_view names[]{pt?L"Resolução interna":es?L"Resolución interna":L"Internal resolution",

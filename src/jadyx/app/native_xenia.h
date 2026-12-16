@@ -160,15 +160,21 @@ inline int RunNativeXenia(const winrt::Windows::UI::Core::CoreWindow& window,
                 controls.xenia_anisotropy = af;
             }
         }
-        // Global preferences set in Settings > Emulators > Xenia and the global HUD choice
-        // take precedence for the shared fields; per-title boot values (VSync, async shaders,
-        // anisotropy, frame limit) stay in display.txt.
+        // Settings > Emulators > Xenia is the authority once it holds a value; the legacy
+        // display.txt only seeds fields the pane has never stated. Everything here is global to Xenia.
         const auto global_display_path = root / L"arara-display.cfg";
         if (const auto bytes = ReadWholeFile(global_display_path)) {
             const auto global_display = ParseXeniaDisplay(*bytes);
             controls.xenia_effect = global_display.effect;
             controls.xenia_sharpness = global_display.sharpness;
             controls.xenia_display_flags = XeniaDisplayFlags(global_display, false) & 3u;
+            if (global_display.has_launch_fields) {
+                controls.xenia_fps = global_display.fps;
+                controls.xenia_boot_flags = XeniaBootFlags(global_display);
+                controls.xenia_anisotropy = global_display.anisotropy;
+                // The frame limit now lives in the same record: skip the legacy frame_limit.txt file.
+                combined_display_preferences = true;
+            }
         }
         {
             const auto preferences = LoadSystemSettings();
@@ -184,12 +190,16 @@ inline int RunNativeXenia(const winrt::Windows::UI::Core::CoreWindow& window,
                     std::to_string(settings.xenia_anisotropy) + " " + std::to_string(settings.xenia_fps) + "\n";
                 if (!WriteFileAtomically(display_path, data))
                     WriteDiag("Xenia: graphics preferences could not be saved");
-                // Mirror the shared fields so the global Xenia settings pane shows the same values.
+                // Mirror every field so Settings > Emulators > Xenia shows what the in-game menu chose.
                 XeniaDisplaySettings shared;
                 shared.effect = settings.xenia_effect;
                 shared.sharpness = settings.xenia_sharpness;
                 shared.overscan = (settings.xenia_display_flags & 1u) != 0;
                 shared.dither = (settings.xenia_display_flags & 2u) != 0;
+                shared.fps = settings.xenia_fps;
+                shared.vsync = (settings.xenia_boot_flags & 1u) != 0;
+                shared.async_shaders = (settings.xenia_boot_flags & 2u) != 0;
+                shared.anisotropy = settings.xenia_anisotropy;
                 if (!WriteFileAtomically(global_display_path, SerializeXeniaDisplay(shared)))
                     WriteDiag("Xenia: global display preferences could not be saved");
             }

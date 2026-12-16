@@ -499,10 +499,11 @@ public:
 
 private:
     static std::wstring Tr(I18n::Text id) { return std::wstring{I18n::Tr(id)}; }
-    static std::wstring XeniaText(const wchar_t* pt, const wchar_t* en) {
-        return I18n::CurrentUiLanguage().tag.starts_with(L"pt") ? pt : en;
+    static std::wstring XeniaText(const wchar_t* pt, const wchar_t* es, const wchar_t* en) {
+        const auto& tag = I18n::CurrentUiLanguage().tag;
+        return tag.starts_with(L"pt") ? pt : tag.starts_with(L"es") ? es : en;
     }
-    static std::wstring XeniaNextBoot() { return XeniaText(L"Próxima inicialização", L"Next launch"); }
+    static std::wstring XeniaNextBoot() { return XeniaText(L"Próxima inicialização", L"Próximo inicio", L"Next launch"); }
 
     [[nodiscard]] const std::vector<Item>& Items() const {
         switch (page) {
@@ -910,22 +911,22 @@ private:
         case XeniaEffect:
             return {Tr(Text::Upscaling), std::array<std::wstring, 3>{L"Bilinear", L"CAS", L"FSR 1"}[settings.xenia_effect], Choice};
         case XeniaSharpness:
-            return {XeniaText(L"Nitidez", L"Sharpness"), settings.xenia_effect == 0 ? L"—" : std::to_wstring(settings.xenia_sharpness) + L"%", Choice};
+            return {XeniaText(L"Nitidez", L"Nitidez", L"Sharpness"), settings.xenia_effect == 0 ? L"—" : std::to_wstring(settings.xenia_sharpness) + L"%", Choice};
         case XeniaOverscan:
-            return {XeniaText(L"Recorte overscan", L"Overscan crop"), Tr((settings.xenia_display_flags & 1) ? Text::Yes : Text::No), Choice};
+            return {XeniaText(L"Permitir recorte de tela", L"Permitir recorte de pantalla", L"Allow screen cropping"), Tr((settings.xenia_display_flags & 1) ? Text::Yes : Text::No), Choice};
         case XeniaDither:
             return {L"Dithering", Tr((settings.xenia_display_flags & 2) ? Text::Yes : Text::No), Choice};
         case XeniaFrameLimit:
-            return {XeniaText(L"Limite de FPS", L"Frame limit"), settings.xenia_fps ? std::to_wstring(settings.xenia_fps) : L"Auto", Choice, XeniaNextBoot()};
+            return {XeniaText(L"Limite de FPS", L"Límite de FPS", L"Frame limit"), settings.xenia_fps ? std::to_wstring(settings.xenia_fps) : L"Auto", Choice, XeniaNextBoot()};
         case XeniaVsync:
             return {L"VSync", Tr((settings.xenia_boot_flags & 1) ? Text::Yes : Text::No), Choice, XeniaNextBoot()};
         case XeniaAsyncShaders:
-            return {XeniaText(L"Shaders assíncronos", L"Async shaders"), Tr((settings.xenia_boot_flags & 2) ? Text::Yes : Text::No), Choice, XeniaNextBoot()};
+            return {XeniaText(L"Shaders assíncronos", L"Shaders asíncronos", L"Async shaders"), Tr((settings.xenia_boot_flags & 2) ? Text::Yes : Text::No), Choice, XeniaNextBoot()};
         case XeniaAnisotropy:
             return {Tr(Text::AdvancedAnisotropy), settings.xenia_anisotropy < 0 ? L"Auto" :
-                    settings.xenia_anisotropy == 0 ? L"Off" : std::to_wstring(1u << (settings.xenia_anisotropy - 1)) + L"x", Choice, XeniaNextBoot()};
+                    settings.xenia_anisotropy == 0 ? XeniaText(L"Desligada", L"Desactivado", L"Off") : std::to_wstring(1u << (settings.xenia_anisotropy - 1)) + L"x", Choice, XeniaNextBoot()};
         case PerformanceStats:
-            return {std::find(display.begin(), display.end(), XeniaEffect) != display.end() ? XeniaText(L"Exibir FPS", L"Show FPS") : Tr(Text::PerformanceStats), Tr(settings.show_performance_stats ? Text::Yes : Text::No), Choice};
+            return {std::find(display.begin(), display.end(), XeniaEffect) != display.end() ? XeniaText(L"Exibir FPS", L"Mostrar FPS", L"Show FPS") : Tr(Text::PerformanceStats), Tr(settings.show_performance_stats ? Text::Yes : Text::No), Choice};
         case FullScreen:
             return {Tr(Text::MenuFullScreen), Tr(settings.fullscreen ? Text::Yes : Text::No), Choice};
         case OfflineMode: {
