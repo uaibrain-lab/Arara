@@ -7,6 +7,7 @@
 #include <fstream>
 #include <optional>
 #include <string>
+#include <thread>
 #include <vector>
 #include <algorithm>
 #include <windows.h>
@@ -16,6 +17,7 @@
 #include <winrt/Windows.Gaming.Input.h>
 #include <winrt/Windows.Graphics.Display.h>
 #include "jadyx/app/boot_session.h"
+#include "jadyx/app/engine_recovery.h"
 #include "jadyx/app/xenia_pause_policy.h"
 #include "jadyx/app/boot_diag.h"
 #include "jadyx/game/game_menu.h"
@@ -515,8 +517,18 @@ inline int RunNativeXenia(const winrt::Windows::UI::Core::CoreWindow& window,
     // A failed release still owns the CoreWindow. Do not restore Eden.
     if (handle) {
         bool released = false;
+        // It runs on this thread and joins the engine's own: one that never ends would freeze the app.
+        const HANDLE ended = CreateEventExW(nullptr, nullptr, CREATE_EVENT_MANUAL_RESET, EVENT_ALL_ACCESS);
+        std::thread watch([ended] {
+            if (!ended || WaitForSingleObject(ended, 45'000) != WAIT_TIMEOUT) return;
+            WriteDiag("Xenia: the exit did not finish; restarting the app");
+            (void)EngineRecovery::Fail(static_cast<unsigned>(NativeXeniaReleaseFailed));
+        });
         try { released = release(handle) == 1; }
         catch (...) { WriteDiag("Xenia: release raised an exception"); }
+        if (ended) SetEvent(ended);
+        watch.join();
+        if (ended) CloseHandle(ended);
         if (!released) {
             WriteDiag("Xenia: release failed; refusing to restore host presenter");
             return NativeXeniaReleaseFailed;

@@ -34,6 +34,9 @@ jobs:
       - run: g++ -std=c++20 -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all -Isrc tools/xbox/tests/arara-intro.cpp -o /tmp/arara-intro && /tmp/arara-intro dist/uwp/Assets/AraraLockup.svg
       - run: g++ -std=c++20 -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all -Isrc tools/xbox/tests/drive-saves.cpp src/jadyx/storage/drive_saves.cpp src/jadyx/library/save_transfer.cpp src/jadyx/mods/mod_archive.cpp src/jadyx/mods/mod_layout.cpp -larchive -lcrypto -o /tmp/drive-saves && /tmp/drive-saves
       - run: g++ -std=c++20 -Isrc -fsyntax-only tools/xbox/tests/profile-route-request.cpp
+      - run: g++ -std=c++20 -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all -Isrc tests/xenia_pause_policy_test.cpp -o /tmp/xenia-pause && /tmp/xenia-pause
+      - run: g++ -std=c++20 -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all -Isrc tools/xbox/tests/xenia-display-settings.cpp -o /tmp/xenia-display && /tmp/xenia-display
+      - run: python3 tools/xbox/tests/test-xenia-staging.py && python3 tools/xbox/tests/native-pe-exports.py
       - name: Play history against the pinned achievement core
         run: |
           sudo apt-get install -yq libsqlite3-dev
@@ -175,9 +178,116 @@ jobs:
           path: _gow3\xbox\.local\arara-embedded-build\embedded-layout\
           if-no-files-found: error
           retention-days: 7
+  xenia:
+    name: Pinned Xenia
+    runs-on: windows-2025-vs2026
+    timeout-minutes: 90
+    steps:
+      - run: git config --global core.longpaths true
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Read the Xenia pin
+        id: pin
+        shell: pwsh
+        run: |
+          $sha = (Get-Content tools/xbox/xenia-source-revision.txt -Raw).Trim()
+          if ($sha -notmatch '^[0-9a-f]{40}$') { throw 'Xenia pin not found' }
+          "sha=$sha" >> $env:GITHUB_OUTPUT
+      - name: Restore
+        id: cache
+        uses: actions/cache/restore@v6
+        with:
+          path: ${{ runner.temp }}\xenia-runtime
+          key: xenia-embedded-uwp-${{ steps.pin.outputs.sha }}
+      - uses: actions/checkout@v7
+        if: steps.cache.outputs.cache-hit != 'true'
+        with:
+          repository: uaibrain-lab/xenia-canarytest
+          ref: ${{ steps.pin.outputs.sha }}
+          path: _xenia
+          persist-credentials: false
+      - name: Install Vulkan SDK with spirv-tools
+        if: steps.cache.outputs.cache-hit != 'true'
+        working-directory: _xenia
+        run: |-
+          if (Test-Path "C:\VulkanSDK") {
+            echo "Vulkan SDK found in cache."
+          } else {
+            Invoke-WebRequest -Uri "https://sdk.lunarg.com/sdk/download/latest/windows/vulkan-sdk.exe" -OutFile "vulkan-sdk.exe"
+            Start-Process -FilePath "vulkan-sdk.exe" -ArgumentList "--accept-licenses", "--default-answer", "--confirm-command", "install" -NoNewWindow -Wait
+          }
+          $env:VULKAN_SDK = "C:\VulkanSDK\$(Get-ChildItem -Path 'C:\VulkanSDK' -Directory | Select-Object -First 1 -ExpandProperty Name)"
+          $env:PATH += "${env:VULKAN_SDK}\Bin"
+          echo "VULKAN_SDK=$env:VULKAN_SDK" >> $env:GITHUB_ENV
+          echo "${env:VULKAN_SDK}\Bin" >> $env:GITHUB_PATH
+
+          # Verify shader tools are available
+          foreach ($tool in @("glslangValidator", "spirv-opt", "spirv-dis")) {
+            $toolPath = "${env:VULKAN_SDK}\Bin\${tool}.exe"
+            if (Test-Path "$toolPath") {
+              echo "$tool found at: $toolPath"
+              & $toolPath --version 2>$null
+            } else {
+              echo "Warning: ${tool}.exe not found at expected location"
+            }
+          }
+
+          # Verify FXC is available (from Windows SDK)
+          $fxcPaths = Get-ChildItem -Path "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\fxc.exe" -ErrorAction SilentlyContinue | Sort-Object FullName
+          if ($fxcPaths) {
+            $fxcPath = $fxcPaths[-1].FullName
+            echo "FXC found at: $fxcPath"
+          } else {
+            echo "Warning: fxc.exe not found in Windows SDK"
+          }
+
+      - name: Download submodules
+        if: steps.cache.outputs.cache-hit != 'true'
+        working-directory: _xenia
+        run: |- # Exclude unneeded submodules
+          $SUBMODULES=(Select-String -CaseSensitive '(?<=path = )(?!third_party\/xbyak_aarch64).+' .gitmodules).Matches.Value
+          git submodule update --init --depth=1 -j $env:NUMBER_OF_PROCESSORS $SUBMODULES
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Configure WindowsStore x64
+        if: steps.cache.outputs.cache-hit != 'true'
+        working-directory: _xenia
+        run: |
+          cmake -S . -B build-embedded-uwp -G "Visual Studio 18 2026" -A x64 -DCMAKE_SYSTEM_NAME=WindowsStore "-DCMAKE_SYSTEM_VERSION=10.0" -DXENIA_BUILD_LAUNCHER=ON -DXENIA_BUILD_EMBEDDED_UWP=ON
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Build embedded engine
+        if: steps.cache.outputs.cache-hit != 'true'
+        working-directory: _xenia
+        run: |
+          cmake --build build-embedded-uwp --config Release --target uaibrain_xenia_embedded --parallel
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Collect
+        if: steps.cache.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: |
+          $out = New-Item -ItemType Directory -Force "$env:RUNNER_TEMP\xenia-runtime"
+          $bin = '_xenia/build-embedded-uwp/embedded-xenia/Release'
+          Copy-Item "$bin/*.dll", "$bin/uaibrain_xenia_embedded.lib", '_xenia/LICENSE' $out
+          $sha = (git -C _xenia rev-parse HEAD).Trim()
+          if ($sha -ne '${{ steps.pin.outputs.sha }}') { throw 'Unexpected Xenia revision' }
+          $sha | Set-Content -Encoding ascii "$out/source-revision.txt"
+      - name: Save
+        if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: ${{ runner.temp }}\xenia-runtime
+          key: ${{ steps.cache.outputs.cache-primary-key }}
+      - uses: actions/upload-artifact@v7
+        with:
+          name: xenia-runtime
+          path: ${{ runner.temp }}\xenia-runtime\
+          if-no-files-found: error
+          retention-days: 7
   stage:
-    name: Host and engine together
-    needs: [host, engine]
+    name: Host and engines together
+    needs: [host, engine, xenia]
     runs-on: windows-2025
     timeout-minutes: 20
     steps:
@@ -192,6 +302,17 @@ jobs:
         run: |
           if ((Get-Content tools/xbox/build-embedded-gow3.ps1 -Raw) -notmatch "ExpectedRevision = '([0-9a-f]{40})'") { throw 'Engine pin not found' }
           "sha=$($Matches[1])" >> $env:GITHUB_OUTPUT
+          "xenia=$((Get-Content tools/xbox/xenia-source-revision.txt -Raw).Trim())" >> $env:GITHUB_OUTPUT
+      - uses: actions/checkout@v7
+        with:
+          repository: uaibrain-lab/xenia-canarytest
+          ref: ${{ steps.pin.outputs.xenia }}
+          path: _xenia
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: xenia-runtime
+          path: xenia
       - uses: actions/checkout@v7
         with:
           repository: uaibrain-lab/gow3_xboxteste
@@ -212,10 +333,12 @@ jobs:
           $ErrorActionPreference = 'Stop'
           $out = & python tools/xbox/stage-embedded-gow3.py runtime layout _gow3 2>&1 | Out-String
           if ($LASTEXITCODE) { Write-Host "::error title=staging::$($out -replace "`r",'' -replace "`n",'%0A')"; exit 1 }
+          $out = & python tools/xbox/stage-embedded-xenia.py xenia layout _xenia 2>&1 | Out-String
+          if ($LASTEXITCODE) { Write-Host "::error title=xenia staging::$($out -replace "`r",'' -replace "`n",'%0A')"; exit 1 }
           # The guest packs stack addresses in 40 bits; the executable decides.
           $bytes = [IO.File]::ReadAllBytes((Resolve-Path layout/jadyx.exe))
           $pe = [BitConverter]::ToInt32($bytes, 0x3c)
           $flags = [BitConverter]::ToUInt16($bytes, $pe + 24 + 70)
           if ($flags -band 0x20) { Write-Host '::error::jadyx.exe still allows high-entropy addresses'; exit 1 }
           if (!($flags -band 0x1000)) { Write-Host '::error::jadyx.exe is not an AppContainer image'; exit 1 }
-          Write-Host "::notice title=staged::host $((Get-Item layout/jadyx.exe).Length) bytes, engine $((Get-Item layout/uaibrain_gow3_embedded.dll).Length) bytes, DllCharacteristics 0x$($flags.ToString('x'))"
+          Write-Host "::notice title=staged::host $((Get-Item layout/jadyx.exe).Length) bytes, engine $((Get-Item layout/uaibrain_gow3_embedded.dll).Length) bytes, Xenia $((Get-Item layout/uaibrain_xenia_embedded.dll).Length) bytes, DllCharacteristics 0x$($flags.ToString('x'))"

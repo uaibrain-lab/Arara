@@ -57,6 +57,7 @@ static int Child(const std::string& mode, const fs::path& folder) {
     if (mode == "dashboard") TerminateProcess(GetCurrentProcess(), 13);
     if (mode == "fault") std::thread([] { *static_cast<volatile int*>(nullptr) = 1; }).join();
     if (mode == "abort") std::thread([] { std::abort(); }).join();
+    if (mode == "exit") std::thread([] { std::exit(1); }).join(); // Xenia's FatalError.
     if (mode == "ui") *static_cast<volatile int*>(nullptr) = 1; // The window's own thread.
     if (mode == "heap") {
         // The failing thread keeps the heap's lock, so whatever allocates would wait for it forever: what the
@@ -98,7 +99,7 @@ int wmain(int argc, wchar_t** argv) {
     fs::create_directories(folder);
     const struct { const char* mode; DWORD exit, next; } cases[]{
         {"idle", 12, 11},     {"normal", 12, 11}, {"dashboard", 13, 11}, {"fault", 200, 10}, {"abort", 200, 10},
-        {"ui", 200, 10},      {"heap", 200, 10},  {"teardown", 200, 10}, {"refused", 73, 10},
+        {"ui", 200, 10},      {"heap", 200, 10},  {"teardown", 200, 10}, {"refused", 73, 10}, {"exit", 200, 10},
     };
     for (const auto& c : cases) {
         const DWORD exit = Spawn(self, c.mode, folder), next = Spawn(self, "next", folder), after = Spawn(self, "next", folder);

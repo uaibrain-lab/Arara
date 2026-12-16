@@ -638,6 +638,22 @@ struct BootView : implements<BootView, IFrameworkViewSource, IFrameworkView> {
             library_error = Jadyx::I18n::ToUtf8(Jadyx::I18n::Tr(Jadyx::I18n::Text::GameStoppedRestarted));
             focus_path = std::move(*game);
         }
+        // An engine that breaks restarts the app into the library (engine_recovery.h).
+        const auto run_native = [&](auto run, const LaunchChoice& choice, const std::string& game, int release_failed) {
+            // Only when there is a library to come back to: a direct boot would loop.
+            std::optional<Jadyx::EngineRecovery::Session> recovery;
+            if (choice.show_library) recovery.emplace(game);
+            const int status = run(window, choice.game_surface, game);
+            if (status == release_failed && !host_closed && recovery &&
+                Jadyx::EngineRecovery::Fail(static_cast<unsigned>(status))) {
+                // The recovery ends this process; until then the window answers the system.
+                for (int wait = 0; wait < 2000 && !host_closed; ++wait) {
+                    window.Dispatcher().ProcessEvents(CoreProcessEventsOption::ProcessAllIfPresent);
+                    ::Sleep(10);
+                }
+            }
+            return status;
+        };
         for (u32 session = 1; !host_closed; ++session) {
             const Jadyx::BootSurface surface = ReadWindowSurface(m_window);
             LaunchChoice choice;
@@ -655,7 +671,7 @@ struct BootView : implements<BootView, IFrameworkViewSource, IFrameworkView> {
                 Jadyx::ReleaseLaunchSplash();
                 window.Dispatcher().ProcessEvents(CoreProcessEventsOption::ProcessAllIfPresent);
                 if (host_closed) return;
-                const int status = RunNativeXenia(window, choice.game_surface, *native_game);
+                const int status = run_native(RunNativeXenia, choice, *native_game, NativeXeniaReleaseFailed);
                 library_active = false;
                 WriteDiag("Xenia: session returned " + std::to_string(status));
                 if (host_closed || status == NativeXeniaReleaseFailed || !choice.show_library) return;
@@ -675,19 +691,7 @@ struct BootView : implements<BootView, IFrameworkViewSource, IFrameworkView> {
                 Jadyx::ReleaseLaunchSplash();
                 window.Dispatcher().ProcessEvents(CoreProcessEventsOption::ProcessAllIfPresent);
                 if (host_closed) return;
-                // Only when there is a library to come back to: a direct boot would loop.
-                std::optional<Jadyx::EngineRecovery::Session> recovery;
-                if (choice.show_library) recovery.emplace(*native_game);
-                const int status = RunNativeGow3(window, choice.game_surface, *native_game);
-                if (status == NativeGow3ReleaseFailed && !host_closed && recovery &&
-                    Jadyx::EngineRecovery::Fail(static_cast<unsigned>(status))) {
-                    // The recovery ends this process; until then the window answers the system.
-                    for (int wait = 0; wait < 2000 && !host_closed; ++wait) {
-                        window.Dispatcher().ProcessEvents(CoreProcessEventsOption::ProcessAllIfPresent);
-                        ::Sleep(10);
-                    }
-                }
-                recovery.reset();
+                const int status = run_native(RunNativeGow3, choice, *native_game, NativeGow3ReleaseFailed);
                 library_active = false;
                 WriteDiag("GoW3: session returned " + std::to_string(status));
                 if (host_closed || status == NativeGow3ReleaseFailed || !choice.show_library) return;
@@ -709,7 +713,7 @@ struct BootView : implements<BootView, IFrameworkViewSource, IFrameworkView> {
                 Jadyx::ReleaseLaunchSplash();
                 window.Dispatcher().ProcessEvents(CoreProcessEventsOption::ProcessAllIfPresent);
                 if (host_closed) return;
-                const int status = RunNativePs2(window, choice.game_surface, *native_game);
+                const int status = run_native(RunNativePs2, choice, *native_game, NativePs2ReleaseFailed);
                 library_active = false;
                 WriteDiag("PS2: session returned " + std::to_string(status));
                 if (host_closed || status == NativePs2ReleaseFailed || !choice.show_library) return;

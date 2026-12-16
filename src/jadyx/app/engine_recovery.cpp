@@ -3,6 +3,7 @@
 #include "jadyx/app/engine_recovery.h"
 
 #include <atomic>
+#include <cstdlib>
 #include <thread>
 #include <windows.h>
 #include "jadyx/storage/atomic_file.h"
@@ -43,7 +44,10 @@ void Install(const std::filesystem::path& folder, Restart restart) {
     marker = folder / L"engine-session";
     restart_app = restart;
     failed = CreateEventExW(nullptr, nullptr, CREATE_EVENT_MANUAL_RESET, EVENT_ALL_ACCESS);
-    if (failed) std::thread(Recover).detach();
+    if (!failed) return;
+    std::thread(Recover).detach();
+    // An engine that gives up with exit() would take the app along without a word.
+    std::atexit([] { if (Fail(0)) Hold(); });
 }
 
 Session::Session(const std::string& path) {
