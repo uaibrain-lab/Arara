@@ -16,7 +16,7 @@
 using Json = nlohmann::json;
 namespace fs = std::filesystem;
 // Only the PS2 card routes use archives; they are not exercised here.
-namespace Jadyx { std::string ExportSaveFolder(const fs::path&, std::string&, bool) { return "disk"; } }
+namespace Jadyx { std::string ExportSaveFolder(const fs::path&, std::string&, bool, const std::string&) { return "disk"; } }
 namespace Jadyx::Mods {
 bool SafeRelativePath(std::string_view) { return false; }
 std::unique_ptr<ArchiveSource> OpenFileSource(const std::filesystem::path& path) { return {}; }
