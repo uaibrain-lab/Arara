@@ -57,7 +57,7 @@ inline constexpr size_t GeneralFilesNetworkRow = FilesNetwork - 4;
 static_assert(GeneralFilesAction(0)==0 && GeneralFilesAction(1)==FilesNetwork &&
               GeneralFilesAction(2)==FilesNetworkAddress && GeneralFilesAction(3)==FilesNetworkCode &&
               GeneralFilesAction(4)==FilesSources && GeneralFilesAction(5)==FilesSources+1);
-static_assert(EngineSettingsCount(EngineSettingsPane::Switch)==5);
+static_assert(EngineSettingsCount(EngineSettingsPane::Switch)==4);
 inline size_t ConfigurationRowCount(const ConfigurationPanel& panel) {
     return panel.files ? FilesSources - 4 + panel.status.sources.size() : HomeRowCount;
 }
