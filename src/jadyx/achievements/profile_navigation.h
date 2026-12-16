@@ -131,8 +131,8 @@ inline void DrawProfileRoute(UiPainter& p,const ProfileNavigation& n,std::wstrin
         const auto& data=n.recap.data();
         p.Round(0,0,1280,720,0,Palette::Canvas);
         p.Type(menu[2],TypeRole::HeadlineLarge,64,36,1152,Palette::Text);
-        const std::wstring values[]{Time(data.seconds),Number(data.games_played),Number(data.sessions),Number(data.earned),Number(data.gamerscore),Number(data.platinum)};
-        const std::wstring_view names[]{r.total,r.games,r.sessions,r.achievements,labels.gamerscore,r.platinum};
+        const std::wstring values[]{Time(data.seconds),Number(data.games_played),Number(data.sessions),Number(data.earned),data.gamerscore?Number(data.gamerscore):data.longest_session>0?Time(data.longest_session):L"—",Number(data.platinum)};
+        const std::wstring_view names[]{r.total,r.games,r.sessions,r.achievements,data.gamerscore?labels.gamerscore:r.longest,r.platinum};
         for(unsigned i=0;i<6;++i){
             const float x=64+(i%3)*390.f,y=126+(i/3)*190.f;
             p.Card(x,y,372,172,18);p.Type(names[i],TypeRole::BodyLarge,x+24,y+24,324,Palette::TextHint);

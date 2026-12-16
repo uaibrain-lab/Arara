@@ -3,9 +3,11 @@
 // Optional view for the separate arara_achievements core. The launcher owns
 // the active profile, worker, navigation routing and renderer asset cache.
 #include "arara/achievements/hub.hpp"
+#include "jadyx/library/play_history.h"
 #include "jadyx/ui/ui_painter.h"
 #include "jadyx/storage/utf8.h"
 #include <algorithm>
+#include <cwchar>
 #include <functional>
 #include <string>
 #include <string_view>
@@ -45,9 +47,13 @@ inline constexpr Labels Spanish{
 // dereference an asset key as a filesystem path here.
 using PaintAsset=std::function<bool(std::string_view,float,float,float,float)>;
 inline std::wstring Number(std::int64_t n){return std::to_wstring(n);}
-inline std::wstring Time(std::int64_t seconds){
-    seconds=std::max<std::int64_t>(0,seconds);
-    return Number(seconds/3600)+L"h "+Number((seconds/60)%60)+L"m";
+// As the library writes it, so a game shows one figure everywhere.
+inline std::wstring Time(std::int64_t seconds){return FormatPlayTime(static_cast<std::uint64_t>(std::max<std::int64_t>(0,seconds)));}
+inline std::wstring Day(std::int64_t unix_seconds){
+    const auto date=PlayHistoryDetail::CivilFromDays(PlayHistoryDetail::LocalDay(unix_seconds,LocalUtcOffset()));
+    wchar_t text[32];
+    std::swprintf(text,32,L"%02u/%02u/%04lld",date.day,date.month,static_cast<long long>(date.year));
+    return text;
 }
 inline std::wstring Platform(std::string_view id){
     if(id=="xbox360")return L"Xbox 360";
@@ -87,8 +93,10 @@ inline void Draw(UiPainter& p,const Ach::HubPage& page,const Labels& l,
     if(!asset||h.profile.avatar.empty()||!asset(h.profile.avatar,1164,34,52,52))
         Placeholder(p,1164,34,52,Palette::TextHint);
     if(!page.detail()){
-        const std::wstring values[]{Number(h.earned),Number(h.gamerscore),Time(h.played_seconds),Number(h.platinum)};
-        const std::wstring_view names[]{l.trophies,l.gamerscore,l.time,l.platinum};
+        // Gamerscore only means something once an Xbox 360 game has given some.
+        const auto played=std::count_if(h.games.begin(),h.games.end(),[](const auto& g){return g.game.played_seconds>0;});
+        const std::wstring values[]{Number(h.earned),h.gamerscore?Number(h.gamerscore):Number(played),Time(h.played_seconds),Number(h.platinum)};
+        const std::wstring_view names[]{l.trophies,h.gamerscore?l.gamerscore:l.games,l.time,l.platinum};
         for(int i=0;i<4;++i){
             float x=margin+float(i)*292;
             p.Card(x,105,276,85,14);
@@ -120,11 +128,15 @@ inline void Draw(UiPainter& p,const Ach::HubPage& page,const Labels& l,
             auto title=hidden?std::wstring(l.hidden):Utf8ToUtf16(r.title);
             auto color=hidden?Palette::TextHint:TierColor(r.tier);
             if(hidden||!asset||r.icon.empty()||!asset(r.icon,76,y+10,54,54))Placeholder(p,76,y+10,54,color);
-            p.Type(title,TypeRole::BodyLarge,146,y+9,730,Palette::Text);
+            // What is still to earn recedes: its picture dims and its title turns grey.
+            if(!r.earned)p.Round(76,y+10,54,54,9,focus?Palette::RowActive:Palette::Surface,.72f);
             std::wstring desc=hidden?L"":Utf8ToUtf16(r.description);
+            p.Type(title,TypeRole::BodyLarge,146,desc.empty()?y+24:y+9,730,r.earned?Palette::Text:Palette::TextSecondary);
             p.Type(desc,TypeRole::Body,146,y+38,730,Palette::TextHint);
             std::wstring state=r.earned?std::wstring(l.earned):r.enabled?std::wstring(l.locked):std::wstring(l.catalog_only);
-            p.Type(state,TypeRole::LabelLarge,895,y+10,300,r.earned?color:Palette::TextHint,1,TextAlign::Trailing);
+            const bool dated=r.earned&&r.unlocked_at>0&&r.target<=0&&r.source!="xenia";
+            p.Type(state,TypeRole::LabelLarge,895,dated?y+16:r.target>0||r.source=="xenia"?y+10:y+27,300,r.earned?color:Palette::TextSecondary,1,TextAlign::Trailing);
+            if(dated)p.Type(Day(r.unlocked_at),TypeRole::Label,895,y+40,300,Palette::TextHint,1,TextAlign::Trailing);
             if(!hidden&&r.target>0){
                 const double ratio=std::clamp(double(r.current)/double(r.target),0.,1.);
                 p.Round(940,y+50,255,6,3,Palette::Track);
@@ -141,9 +153,13 @@ inline void Draw(UiPainter& p,const Ach::HubPage& page,const Labels& l,
             if(!game.installed)meta+=L"  ·  "+std::wstring(l.uninstalled);
             if(g.metadata_only)meta+=L"  ·  "+Number(g.metadata_only)+L" "+std::wstring(l.catalog_only);
             p.Type(meta,TypeRole::Body,146,y+38,745,Palette::TextHint);
-            auto count=g.eligible?Number(g.eligible_earned)+L"/"+Number(g.eligible):std::wstring(l.no_coverage);
-            p.Type(count,TypeRole::LabelLarge,890,y+13,305,Palette::TextHint,1,TextAlign::Trailing);
-            Progress(p,955,y+46,240,g.eligible_earned,g.eligible);
+            // A game without achievements still has a history: no empty bar in its place.
+            const std::wstring time=game.played_seconds>0?Time(game.played_seconds):std::wstring{};
+            if(g.eligible){
+                p.Type(time,TypeRole::LabelLarge,955,y+15,150,Palette::TextHint);
+                p.Type(Number(g.eligible_earned)+L"/"+Number(g.eligible),TypeRole::LabelLarge,1045,y+15,150,Palette::Text,1,TextAlign::Trailing);
+                Progress(p,955,y+46,240,g.eligible_earned,g.eligible);
+            }else p.Type(time,TypeRole::LabelLarge,890,y+27,305,Palette::TextHint,1,TextAlign::Trailing);
         }
     }
     p.ScrollIndicator(1226,row_top,400,page.first(),Ach::HubPage::visible_rows,visible.size());
