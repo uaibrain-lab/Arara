@@ -4,6 +4,7 @@
 #include "jadyx/app/native_ps2.h"
 #include "jadyx/app/native_xenia.h"
 #include "jadyx/app/native_gow3.h"
+#include "jadyx/app/native_detroit.h"
 
 #include "core/core.h"
 #include "core/hle/service/filesystem/filesystem.h"
@@ -198,6 +199,9 @@ void LibrarySession::StartScan(StorageFolder added) {
             auto developer = ScanGameLibrary(DeveloperGames(), stop);
             if (!developer.error.empty() && !developer.missing_root)
                 LOG_WARNING(Frontend, "Library scan: developer folder: {}", developer.error);
+            std::erase_if(developer.entries, [](const auto& entry) {
+                return entry.platform == GamePlatform::PS4Runtime;
+            });
             for (auto& entry : developer.entries) entry.relative_path = DeveloperGames() / entry.relative_path;
             adopt(developer.entries, std::wstring{Tr(T::SourceDeveloper)});
             result.limited |= developer.limited;
@@ -297,7 +301,8 @@ void LibrarySession::StartValidation(bool on_game) {
         const bool native_ready =
             (NativePs2Candidate(path) && NativePs2Staged()) ||
             (NativeXeniaCandidate(path) && NativeXeniaStaged()) ||
-            (NativeGow3Candidate(path) && NativeGow3Staged());
+            (NativeGow3Candidate(path) && NativeGow3Staged()) ||
+            (NativeDetroitCandidate(path) && NativeDetroitStaged());
         if (IsForeignMedia(media) && !native_ready) {
             notice = Tr(media == MediaKind::AmbiguousDisc ? T::UniversalDiscUnassigned :
                                                            T::UniversalEngineUnavailable);
@@ -336,6 +341,13 @@ void LibrarySession::StartValidation(bool on_game) {
                 const auto file = std::filesystem::path{native};
                 return file.is_absolute() && std::filesystem::is_regular_file(file, ec) && !ec
                     ? std::string{} : I18n::ToUtf8(Tr(T::GameLoadFailed));
+            }
+            if (NativeDetroitCandidate(path)) {
+                #ifdef ARARA_DETROIT_ENABLED
+                if (NativeDetroitPrepared(path) && VerifyDetroitBoot(Detroit::Boot(Detroit::GameRoot(DetroitLocal()))))
+                    return std::string{};
+#endif
+                return I18n::ToUtf8(Tr(T::ContentUnavailable));
             }
             if (NativeGow3Candidate(path)) {
                 // The motor opens the dump folder itself: no Switch keys or content.

@@ -17,6 +17,10 @@ on:
         description: Package version for a release (MAJOR.MINOR.BUILD.REVISION); empty keeps the manifest's
         type: string
         default: ""
+      detroit:
+        description: Compile the isolated Detroit XAML worker (no runtime package)
+        type: boolean
+        default: false
       lto:
         description: Link-time optimize the emulator's libraries (JADYX_HOST_LTO), as releases ship
         type: boolean
@@ -85,6 +89,15 @@ jobs:
       JADYX_VCVARS_VER: "14.51"
     steps:
       - uses: actions/checkout@v7
+
+      - name: Checkout pinned Detroit host
+        if: inputs.detroit
+        uses: actions/checkout@v7
+        with:
+          repository: uaibrain-lab/XStation-UWPtest
+          ref: 15a9b07c0ac02fa0451af4c69fdda216717898d6
+          path: _detroit-source
+          persist-credentials: false
 
       # build-env.bat picks these up from C:\glslang\bin and C:\Program Files\NASM, as on a PC.
       # With jom on the PATH openssl-cmake builds OpenSSL on every core; without it, it falls back
@@ -224,6 +237,7 @@ jobs:
           -DUSE_CCACHE=ON -DCCACHE_BINARY=sccache
           -DCMAKE_POLICY_DEFAULT_CMP0141=NEW -DCMAKE_MSVC_DEBUG_INFORMATION_FORMAT=Embedded
           -DJADYX_HOST_LTO=${{ inputs.lto && 'ON' || 'OFF' }}
+          -DJADYX_DETROIT_SOURCE_DIR=${{ inputs.detroit && '_detroit-source' || '' }}
           ${{ steps.achievements.outputs.options }}
 
       - name: Build

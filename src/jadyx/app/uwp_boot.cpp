@@ -46,6 +46,7 @@
 #include "jadyx/app/native_ps2.h"
 #include "jadyx/app/native_xenia.h"
 #include "jadyx/app/native_gow3.h"
+#include "jadyx/app/native_detroit.h"
 #include "jadyx/app/boot_state.h"
 #include "jadyx/app/user_data_seed.h"
 #include "jadyx/i18n/localization.h"
@@ -637,6 +638,17 @@ struct BootView : implements<BootView, IFrameworkViewSource, IFrameworkView> {
                 focus_path = *choice.library_game;
 
             const auto& native_game = choice.library_game ? choice.library_game : choice.direct_native_game;
+            if (native_game && NativeDetroitCandidate(*native_game)) {
+                library_active = true;
+                Jadyx::ReleaseLaunchSplash();
+                window.Dispatcher().ProcessEvents(CoreProcessEventsOption::ProcessAllIfPresent);
+                if (host_closed) return;
+                if (RequestDetroitRestart(window, *native_game)) return;
+                library_active = false;
+                if (!choice.show_library) return;
+                library_error = *LibraryNotice(EngineUnavailable);
+                continue;
+            }
             if (native_game && NativeXeniaCandidate(*native_game)) {
                 library_active = true;
                 Jadyx::ReleaseLaunchSplash();
@@ -732,7 +744,31 @@ private:
 
 } // namespace Jadyx
 
+#ifdef ARARA_DETROIT_ENABLED
+// Compiled from the pinned XStation standalone host. It owns XAML and guest lifetime.
+int AraraDetroitWorkerMain(const wchar_t* profile);
+#endif
 int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
+#ifdef ARARA_DETROIT_ENABLED
+    // Decide BEFORE constructing a CoreApplication or starting any hub worker.
+    std::optional<std::string> profile;
+    winrt::init_apartment();
+    try {
+        const auto local = Jadyx::DetroitLocal();
+        profile = Jadyx::Detroit::Consume(local);
+        if (profile) {
+            const auto game = Jadyx::Detroit::GameRoot(local);
+            if (!Jadyx::NativeDetroitStaged() || !Jadyx::Detroit::Prepared(game)) {
+                Jadyx::WriteDiag("Detroit: prepared image or stage failed verification");
+                profile.reset();
+            } else {
+                std::filesystem::create_directories(Jadyx::Detroit::SaveRoot(local, *profile));
+            }
+        }
+    } catch (...) { profile.reset(); }
+    winrt::uninit_apartment();
+    if (profile) return AraraDetroitWorkerMain(winrt::to_hstring(*profile).c_str());
+#endif
     winrt::init_apartment();
     CoreApplication::Run(winrt::make<Jadyx::BootView>());
     return 0;

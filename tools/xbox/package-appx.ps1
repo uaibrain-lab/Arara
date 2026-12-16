@@ -40,6 +40,8 @@ param(
     [switch] $BuildXenia,
     [string] $Gow3RuntimeDir,
     [string] $Gow3ForkSourceDir,
+    [string] $DetroitStageDir,
+    [string] $DetroitSourceDir,
     [ValidateSet("Visual Studio 18 2026", "Visual Studio 17 2022")]
     [string] $XeniaGenerator = "Visual Studio 18 2026",
     # Folder library for PC/Series; game files live under the app's LocalState\games.
@@ -105,6 +107,12 @@ if (($BuildPs2 -or $Ps2RuntimeDir) -and ($Release -or $Canary -or !$Library)) {
 }
 if ($Unsigned -and ($Release -or $Canary -or $PfxPath -or !($BuildPs2 -or $Ps2RuntimeDir))) {
     throw '-Unsigned is limited to native PS2 test packages and cannot be combined with -Release, -Canary or -PfxPath'
+}
+if ([bool]$DetroitStageDir -ne [bool]$DetroitSourceDir) {
+    throw 'Specify both DetroitStageDir and DetroitSourceDir'
+}
+if ($DetroitStageDir -and ($Release -or $Canary -or !$Library)) {
+    throw 'Detroit staging is restricted to the experimental local library package'
 }
 if ($BuildXenia -and (!$XeniaForkSourceDir -or $XeniaRuntimeDir)) {
     throw 'BuildXenia requires XeniaForkSourceDir and cannot be combined with XeniaRuntimeDir'
@@ -408,6 +416,20 @@ if ($Ps2RuntimeDir) {
 if ($Gow3RuntimeDir) {
     & python (Join-Path $repo "tools\xbox\stage-embedded-gow3.py") $Gow3RuntimeDir $layout $Gow3ForkSourceDir
     if ($LASTEXITCODE -ne 0) { throw "Native GoW III staging failed ($LASTEXITCODE)" }
+}
+
+if ($DetroitStageDir) {
+    # Host must have been configured with the pinned external worker; do not package stale binaries.
+    $cache = Get-Content -LiteralPath (Join-Path $repo "$BuildDir\CMakeCache.txt") -Raw
+    if ($cache -notmatch '(?m)^JADYX_DETROIT_SOURCE_DIR:PATH=(.+)$') {
+        throw 'Reconfigure the Arara build with JADYX_DETROIT_SOURCE_DIR first'
+    }
+    $configured = (Resolve-Path -LiteralPath $Matches[1].Trim()).Path
+    if ($configured -ne (Resolve-Path -LiteralPath $DetroitSourceDir).Path) {
+        throw 'Detroit staging source must match the worker build source'
+    }
+    & python (Join-Path $repo 'tools\xbox\stage-detroit.py') $DetroitStageDir $layout $DetroitSourceDir
+    if ($LASTEXITCODE -ne 0) { throw "Native Detroit staging failed ($LASTEXITCODE)" }
 }
 
 # --- 3. pack -----------------------------------------------------------------------------

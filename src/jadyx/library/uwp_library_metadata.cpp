@@ -122,7 +122,7 @@ void ReadLibraryMetadata(const std::filesystem::path& root, std::vector<LibraryE
             entry.build_id = {};
             entry.display_version.clear();
             entry.icon.clear();
-            if (media == MediaKind::NativePortExecutable) {
+            if (media == MediaKind::NativePortExecutable || media == MediaKind::DetroitPrepared) {
                 SetCatalogPlatform(entry, media);
                 continue;
             }

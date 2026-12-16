@@ -402,7 +402,11 @@ if (MSVC)
     # workers, and the driver's own). The driver's shader compiler recursed past the 1 MiB default
     # on pixel shaders with large private arrays and the process died of a stack overflow. Only
     # address space is reserved; pages are committed as the stack grows.
-    target_link_options(jadyx PRIVATE /STACK:8388608)
+    if(JADYX_DETROIT_SOURCE_DIR)
+        target_link_options(jadyx PRIVATE /STACK:16777216,65536)
+    else()
+        target_link_options(jadyx PRIVATE /STACK:8388608)
+    endif()
     # CRT bridge for the two bundled prebuilt deps that are /MT and have NO from-source path on Windows:
     # ffmpeg (Eden disables YUZU_USE_EXTERNAL_FFMPEG on WIN32) and SDL3. They inject /DEFAULTLIB:LIBCMT,
     # which the /MD Store-CRT app can't satisfy; ignoring it forces their CRT symbols onto the app's
@@ -454,4 +458,33 @@ if(JADYX_XENIA_RUNTIME_DIR)
         COMMENT "Verifying and staging embedded Xenia runtime and marker"
         VERBATIM)
     add_dependencies(jadyx_stage_xenia jadyx)
+endif()
+
+# Experimental Detroit worker: XAML and runtime live in a fresh process, never
+# alongside the active hub presenter. Explicit clean source checkout only.
+set(JADYX_DETROIT_SOURCE_DIR "" CACHE PATH "Pinned XStation-UWPtest source checkout")
+if(JADYX_DETROIT_SOURCE_DIR)
+    find_package(Python3 REQUIRED COMPONENTS Interpreter)
+    set(_detroit_source "${JADYX_DETROIT_SOURCE_DIR}/source")
+    set(_detroit_host "${CMAKE_CURRENT_BINARY_DIR}/generated/detroit_worker.cpp")
+    execute_process(COMMAND "${Python3_EXECUTABLE}"
+        "${PROJECT_SOURCE_DIR}/tools/xbox/prepare-detroit-host.py"
+        "${JADYX_DETROIT_SOURCE_DIR}" "${_detroit_host}"
+        RESULT_VARIABLE _detroit_prepare)
+    if(NOT _detroit_prepare EQUAL 0)
+        message(FATAL_ERROR "Detroit worker source preparation failed")
+    endif()
+    target_sources(jadyx PRIVATE "${_detroit_host}"
+        "${_detroit_source}/native_cache_bridge.cpp" "${_detroit_source}/usb_files.cpp")
+    # Restrict XStation defines/includes to its own compilation units.
+    set_source_files_properties("${_detroit_host}"
+        "${_detroit_source}/native_cache_bridge.cpp" "${_detroit_source}/usb_files.cpp"
+        PROPERTIES COMPILE_DEFINITIONS "XSTATION_DETROIT_STANDALONE;XSTATION_PUBLIC;UNICODE;_UNICODE;NOMINMAX;WIN32_LEAN_AND_MEAN"
+        INCLUDE_DIRECTORIES "${_detroit_source}"
+        COMPILE_OPTIONS "/bigobj;/utf-8")
+    target_compile_definitions(jadyx PRIVATE ARARA_DETROIT_ENABLED=1)
+    target_link_libraries(jadyx PRIVATE bcrypt runtimeobject)
+    if(NOT JADYX_GOW3_LOW_STACK)
+        target_link_options(jadyx PRIVATE /HIGHENTROPYVA:NO /DYNAMICBASE)
+    endif()
 endif()
