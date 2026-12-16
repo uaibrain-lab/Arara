@@ -27,7 +27,8 @@ using Json = nlohmann::json;
 using Clock = std::chrono::steady_clock;
 /// A browser that vanished stops holding the other uploads after this long.
 constexpr auto IdleLimit = std::chrono::seconds{60};
-/// Between two writes of the progress while small files arrive. A restart asks again for those
+/// Between two writes of the progress while whole small files arrive; a file left part way is always
+/// recorded. A restart asks again for those
 /// after the last one, which are thousands in a dump and were costing more than their own bytes.
 constexpr auto CheckpointEvery = std::chrono::seconds{1};
 constexpr std::uint64_t CheckpointBytes = 1u << 20;
@@ -425,7 +426,7 @@ UploadResult DumpUpload::Append(const std::string& id, std::uint64_t index, std:
             impl->offset += length;
             if (impl->offset == size) { ++impl->index; impl->offset = 0; impl->SkipEmpty(); }
             impl->unsaved = true;
-            if (length >= CheckpointBytes || impl->index == impl->files.size() || Clock::now() - impl->checkpoint >= CheckpointEvery)
+            if (impl->offset || length >= CheckpointBytes || impl->index == impl->files.size() || Clock::now() - impl->checkpoint >= CheckpointEvery)
                 impl->SaveProgress();
         } catch (...) { impl->index = old_index; impl->offset = old_offset; error = "disk"; }
     }
