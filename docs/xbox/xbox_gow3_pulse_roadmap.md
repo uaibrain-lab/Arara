@@ -23,6 +23,14 @@ The NX design (revoking execute permission, recovering from the faults) is
 3. Repeat until no thread is inside a guest entry or callback. The host calls
    `gow3_uwp_request_guest_stop` until it returns 1.
 
+A thread that calls any import after the stop leaves at the call itself: the
+loader binds every imported function through a gate (one compare and a jump) that
+takes the same boundary before a host frame exists. Step 2 is for loops that never
+call one. Looking alone was not enough: a loop around a short import is nearly
+always seen inside the host, and stops took up to 5 s. An evicted callback also
+kept a raised priority on its way back to the guest and could starve the host
+window; its priority now returns when the callback ends.
+
 This covers loops that never call an import. It uses SuspendThread,
 GetThreadContext, SetThreadContext and ResumeThread (the managed-runtime hijack
 pattern). It does not terminate threads, unwind host frames or abandon locks. The
@@ -60,33 +68,50 @@ are still not contained.
 Menu and View stay hidden from the game until both are released after the Arara
 chord. The host retries the chord if the overlay is busy instead of losing it.
 
+### Host integration (G0.1, G0.3)
+
+- The isolated branch contains the central hub (`6ab83ad7`). Only the GoW III files
+  differ from it. The old parallel PS2 line of this branch is out of the tree.
+- The library now launches the game. Until this round every version refused it: the
+  launch gate returned "unsupported" for native ports, and validation asked for
+  Switch keys. It now needs the staged engine and a valid dump.
+- The executable is linked with `/HIGHENTROPYVA:NO`: guest stacks must lie below
+  1 TiB, and the executable decides that, not the DLL.
+- Loading progress and the performance readout draw inside Arara (Portuguese).
+- Found in the central hub, fixed here: `stage-embedded-xenia.py` imports
+  `verify_core_exports`, which `stage-embedded-ps2.py` there no longer defines.
+
 ### Evidence
 
-Motor `c34c030081bae338a9bb871ea93b332f783333e6`, engine CI run
-https://github.com/uaibrain-lab/gow3_xboxteste/actions/runs/49665662739 (Windows,
-clang-cl, synthetic guest code, production modules):
+Engine `f6f7c6aa6add0fd85f700485c4f75979c99222d8`, Windows CI run
+https://github.com/uaibrain-lab/gow3_xboxteste/actions/runs/49676649248
+(clang-cl, production modules, no game data):
 
 | Check | Result |
 |---|---|
 | Embedded DLL with the full renderer | compiled and linked |
-| Boot, stop, release, rearm: 30 cycles, 13 threads stuck in different ways | pass; slowest stop 32 ms; handles 95 -> 95 |
-| Eviction: 50 sessions x 48 spinning threads on 4 cores | pass; slowest stop 4.1 s (deliberate overload) |
+| Synthetic game in the real loader: 30 boots ending by player exit, game exit, crash, crash during a save | pass; slowest stop 16 ms; handles 106 -> 106; private memory 2472 -> 2472 KiB |
+| Same test: each boot loads the save the last one committed; memory is zero again; direct memory size changes between boots; 32 MiB paged out and back intact | pass |
+| Boot, stop, release, rearm: 30 cycles | pass; slowest 31 ms; handles 95 -> 95 |
+| Eviction: 50 sessions x 48 spinning threads on 4 cores | pass; slowest stop 16 ms |
 | Save transactions with real I/O failures | pass |
 | Semaphore lifecycle | pass |
 
-The cycle test covers threads, locks, semaphores, once/TLS and the stop. It does
-not cover loader, GPU, pager, guest memory, audio or AV teardown. The inherited
-revision cf721c1 did not compile (`pool()` undeclared in guest_swap.inc).
-**Not done: host application build, APPX, any run on a console.**
+Arara run https://github.com/uaibrain-lab/Arara/actions/runs/49670346027 (commit
+`d3947c9d`, engine `79ffaeb1`): the whole host application and the packaged engine
+with Dozen both built, for the first time. The joint staging check failed there on
+line endings of the workflow's own checkout; it runs again with the current pin.
+
+Not covered by any test: renderer, audio, AV and pad teardown; the Arara window,
+overlay and Menu+View chord. **Not done: APPX, any run on a console.**
 `tests/run_embedded_win.sh` runs the module tests under Wine.
 
-### Open before a console build
+### Open
 
-1. Host application build with this pin (only the DLL is linked in the engine CI).
-2. Console: that Xbox permits SetThreadContext inside the package. WindowsApp.lib
-   exports it, but only hardware proves it.
-3. Console: GPU, pager, audio and AV teardown with the real game, then 50 cycles.
-4. `stack_fail` (guest stack canary) still ends the process by design.
+1. Console: that Xbox permits SetThreadContext inside the package. If not, only
+   loops that never call an import remain, because of the gates.
+2. Console: renderer, audio and AV teardown with the real game, then 50 cycles.
+3. `stack_fail` (guest stack canary) still ends the process by design.
 
 ## Product contract
 

@@ -157,6 +157,8 @@ jobs:
     runs-on: windows-2025
     timeout-minutes: 20
     steps:
+      - name: Git settings # the engine job's, or its text files differ in line endings
+        run: git config --global core.autocrlf false
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
