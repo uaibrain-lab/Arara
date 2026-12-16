@@ -97,10 +97,11 @@ https://github.com/uaibrain-lab/gow3_xboxteste/actions/runs/49676649248
 | Save transactions with real I/O failures | pass |
 | Semaphore lifecycle | pass |
 
-Arara run https://github.com/uaibrain-lab/Arara/actions/runs/49670346027 (commit
-`d3947c9d`, engine `79ffaeb1`): the whole host application and the packaged engine
-with Dozen both built, for the first time. The joint staging check failed there on
-line endings of the workflow's own checkout; it runs again with the current pin.
+Arara run https://github.com/uaibrain-lab/Arara/actions/runs/49683077987 (commit
+`bbfd30b1`, that engine pin): the whole host application, Dozen and the packaged
+engine built; staged together without DLL collisions; all ABI v1 exports present;
+`jadyx.exe` DllCharacteristics 0x9140 (AppContainer, no high-entropy addresses).
+No package was made or signed.
 
 Not covered by any test: renderer, audio, AV and pad teardown; the Arara window,
 overlay and Menu+View chord. **Not done: APPX, any run on a console.**
