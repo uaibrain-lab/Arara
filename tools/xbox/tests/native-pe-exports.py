@@ -24,7 +24,10 @@ PS2_NAMES = (
     "uaibrain_ps2_core_backup_card_v2",
 )
 XENIA_NAMES = tuple("uaibrain_xenia_core_" + name + "_v1"
-                    for name in ("abi", "create", "boot", "tick", "release"))
+                    for name in ("abi", "create", "boot", "tick", "release",
+                                 "set_frame_limit", "set_paused", "set_menu_image",
+                                 "capture_menu_backdrop", "set_controls", "set_display",
+                                 "set_boot_graphics"))
 
 
 def fixture(names):
@@ -40,6 +43,8 @@ def fixture(names):
     struct.pack_into("<I", data, optional + 108, 16)
     struct.pack_into("<II", data, optional + 112, 0x1000, 0x400)
     struct.pack_into("<IIII", data, optional + 0xf0 + 8, 0xe00, 0x1000, 0xe00, 0x200)
+    # Code section (executable): the Xenia stager also rejects non-executable export targets.
+    struct.pack_into("<I", data, optional + 0xf0 + 36, 0x60000020)
     n = len(names)
     struct.pack_into("<IIIII", data, 0x200 + 20, n, n, 0x1040, 0x1080, 0x10c0)
     for i, name in enumerate(names):
