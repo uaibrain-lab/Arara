@@ -737,6 +737,17 @@ async function testVerifiedDelete(api){
  const blank=new Uint8Array(8192*1024).fill(255);
  const initial=ps2CardEditor(blank).importPsu(save(other,42)).bytes;
  const imported=ps2CardEditor(initial).importPsu(save(id,7)).bytes;
+ // As mymc writes them (checked against its output): both names of a save's own folder are visible.
+ // A hidden ".." left the game one file short, and it said the card was corrupted.
+ {
+  const dots=image=>{const stride=image.length/8192/2,found=[],u16=o=>image[o]|image[o+1]<<8;
+   for(let p=0;p<16384;p++){const o=p*stride;if(image[o+64]===46&&image[o+65]===46&&image[o+66]===0&&(u16(o)&0x8020)===0x8020)found.push(u16(o));}return found.sort();};
+  assert.deepEqual(dots(imported),[0x8427,0x8427,0xa426]);
+  // A card an earlier version wrote is mended by the next import.
+  const old=initial.slice(),stride=old.length/8192/2;
+  for(let p=0;p<16384;p++){const o=p*stride;if(old[o+64]===46&&old[o+65]===46&&old[o+66]===0&&old[o]===0x27&&old[o+1]===0x84)old[o]=0x26,old[o+1]=0xa4;}
+  if(stride===512)assert.deepEqual(dots(ps2CardEditor(old).importPsu(save(id,7)).bytes),[0x8427,0x8427,0xa426]);
+ }
  const catalog=[{name:'Mcd001.ps2',folder:false},{name:'Mcd002.ps2',folder:false}];
  const preserved=ps2CardEditor(imported).exportSave(other).bytes;
  const expectError=async(fn,code)=>{let actual;try{await fn();}catch(e){actual=e.message;}check(actual===code,'expected '+code+', got '+actual);};

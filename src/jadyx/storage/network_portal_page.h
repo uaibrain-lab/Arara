@@ -2210,7 +2210,9 @@ function ps2CardEditor(input) {
   for(let i=0;i<list.length;i++){const b=new Uint8Array(1024);b.set(data.subarray(i*1024,(i+1)*1024));writeCluster(offset+list[i],b);}
  }
  function dotEntry(base,n,cluster,index,count){
-  const e=base.slice();put16(e,0,n==='.'?0x8427:0xa426);put32(e,4,count);put32(e,16,cluster);put32(e,20,index);setName(e,n);return e;
+  // Only the root's ".." is hidden. In a save's folder a hidden one is left out of what the game
+  // lists, and games that skip the first two names then report a corrupted card.
+  const e=base.slice();put16(e,0,0x8427);put32(e,4,count);put32(e,16,cluster);put32(e,20,index);setName(e,n);return e;
  }
  function list(){
   const result=[];for(let i=2;i<rootData.length/512;i++){const e=entry(rootData,i);if(dir(e))result.push(name(e));}return result;
@@ -2319,6 +2321,12 @@ function ps2CardEditor(input) {
   }
   d.set(store(tree,0,slot,0,0));
   const updated=new Uint8Array(newCount*512);updated.set(rootData);updated.set(d,slot*512);put32(updated,4,newCount);writeData(rootChain,updated);
+  // Saves an earlier version of this page imported have the hidden entry: mend them along the way.
+  for(let i=2;i<newCount;i++){
+   const e=entry(updated,i);if(!exists(e)||!dir(e))continue;
+   const at=offset+u32(e,16),first=readCluster(at);
+   if(u16(first,512)===0xa426){put16(first,512,0x8427);writeCluster(at,first);}
+  }
   for(const i of dirty)writeCluster(fatPhysical[i],fat[i]);
   rootData=updated;rootCount=newCount;
   // Return a snapshot, never the caller's input. Reopen before publication.
