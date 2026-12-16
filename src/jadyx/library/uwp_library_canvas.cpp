@@ -4491,13 +4491,13 @@ private:
         if(!bitmap)return false;
         // Fill the frame and crop what does not fit: a disc's portrait cover is never squashed.
         const float scale=std::max(w/float(image->width),h/float(image->height));
-        ComPtr<ID2D1BitmapBrush> brush;
-        if(FAILED(target->CreateBitmapBrush(bitmap,&brush)))return false;
-        brush->SetInterpolationMode(D2D1_BITMAP_INTERPOLATION_MODE_LINEAR);
-        brush->SetTransform(D2D1::Matrix3x2F::Scale(scale,scale)*D2D1::Matrix3x2F::Translation(
+        ComPtr<ID2D1BitmapBrush> picture;
+        if(FAILED(target->CreateBitmapBrush(bitmap,&picture)))return false;
+        picture->SetInterpolationMode(D2D1_BITMAP_INTERPOLATION_MODE_LINEAR);
+        picture->SetTransform(D2D1::Matrix3x2F::Scale(scale,scale)*D2D1::Matrix3x2F::Translation(
             x+(w-image->width*scale)/2,y+(h-image->height*scale)/2));
         const float radius=std::min(16.f,std::min(w,h)*.16f);
-        target->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(x,y,x+w,y+h),radius,radius),brush.Get());
+        target->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(x,y,x+w,y+h),radius,radius),picture.Get());
         return true;
     }
     void DrawAchievementToast(const AchievementView::ProfileNavigation& n){
