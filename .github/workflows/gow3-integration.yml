@@ -19,6 +19,17 @@ env:
   DXC_URL: https://github.com/microsoft/DirectXShaderCompiler/releases/download/v1.9.2609/dxc_2026_09_29.zip
   DXC_SHA256: ad31b1fc8443175d204f77a611fdb3ef2ec42759bdc2f1167368de24a4a7e7f1
 jobs:
+  portal:
+    name: Portal page and game files
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: sudo apt-get update -q && sudo apt-get install -yq nlohmann-json3-dev libssl-dev
+      - run: node tools/xbox/tests/network-portal-page.cjs
+      - run: g++ -std=c++20 -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all -Isrc tools/xbox/tests/foreign-games.cpp src/jadyx/storage/dump_upload.cpp -lcrypto -o /tmp/foreign-games && /tmp/foreign-games
   host:
     uses: ./.github/workflows/build.yml
     with:

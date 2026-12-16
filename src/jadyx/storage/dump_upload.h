@@ -1,0 +1,67 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#pragma once
+
+// A game that is a folder, sent by Jadyx Portal: the God of War III dump (eboot.bin, sce_sys,
+// sce_module and the data). One file at a time, resumable, staged outside the games folder so the
+// library never lists half a game, and moved into it whole once every file is there. What decides
+// whether the dump can run at all (its title and its executable) is asked for and checked first.
+
+#include <cstdint>
+#include <filesystem>
+#include <memory>
+#include <stop_token>
+#include <string>
+#include <vector>
+#include "jadyx/storage/nsp_upload.h"
+
+namespace Jadyx {
+
+struct DumpFile {
+    std::string path; ///< '/'-separated UTF-8, relative to the folder that holds eboot.bin.
+    std::uint64_t length{};
+    bool operator==(const DumpFile&) const = default;
+};
+
+struct DumpUploadStatus {
+    std::string id, phase{"idle"}, error; ///< idle, receiving, paused, ready, validating, complete.
+    std::string destination{"internal"};
+    std::string path;       ///< The file wanted next, and where it continues.
+    std::uint64_t index{}, offset{};
+    std::uint64_t files{}, length{}, received{};
+    std::uint64_t free_bytes{}, developer_free_bytes{};
+    bool busy{}, available{}, developer_available{};
+};
+
+/// The order the files are asked for in, or an error word: "dump_files" (not a dump: one of the
+/// four files every GoW III dump has is missing), "dump_path" (a name the console cannot hold) or
+/// "dump_limit". Pure, so it is tested without a disk.
+std::string PlanDump(std::vector<DumpFile>& files);
+
+class DumpUpload {
+public:
+    /// Leaves room for the library scan, which stops at 10000 entries.
+    static constexpr std::size_t MaxFiles = 8000;
+    static constexpr const char* FolderName = "God of War III Remastered";
+    explicit DumpUpload(std::filesystem::path games);
+    ~DumpUpload();
+    DumpUploadStatus Snapshot() const;
+    void SetAvailable(bool enabled);
+    bool BlockForLocalOperation(); ///< False while bytes are arriving or the folder is published.
+    void Cancel();
+    void Suspend();
+    void Resume();
+    /// Starts an upload, or continues the pending one when it is the same folder.
+    UploadResult Create(std::vector<DumpFile> files, bool developer);
+    UploadResult Append(const std::string& id, std::uint64_t index, std::uint64_t offset, std::uint64_t length,
+                        const UploadReader& reader);
+    UploadResult Pause(const std::string& id);
+    UploadResult Discard(const std::string& id);
+    /// Only the library coordinator calls this, once the phase is "ready".
+    std::string Finalize();
+
+private:
+    struct Impl;
+    std::unique_ptr<Impl> impl;
+};
+
+} // namespace Jadyx

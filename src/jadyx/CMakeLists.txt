@@ -34,6 +34,7 @@ add_executable(jadyx WIN32
     pulse/pulse_sessions.h
     library/favorites.cpp
     library/favorites.h
+    library/foreign_game_files.h
     library/game_removal.cpp
     library/game_removal.h
     library/play_history.cpp
@@ -81,6 +82,8 @@ add_executable(jadyx WIN32
     storage/network_portal_page.h
     storage/portal_fault_log.cpp
     storage/portal_fault_log.h
+    storage/dump_upload.cpp
+    storage/dump_upload.h
     storage/nsp_upload.cpp
     storage/nsp_upload.h
     storage/nsp_import.cpp

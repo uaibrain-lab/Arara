@@ -220,7 +220,13 @@ a.pill#nx-open{color:var(--canvas);background:var(--text);border-color:transpare
 <div class="actions"><button id="send" class="primary">Upload / resume</button><button id="pause">Pause</button><button id="rename">Rename pending file</button>
 <button class="danger" id="discard">Discard partial file</button></div>
 <div class="panel" id="upload-panel" hidden><div class="panel-top"><p id="job" role="status" aria-live="polite"></p><span class="pct" id="percent"></span></div>
-<progress id="progress" max="1" value="0"></progress><div class="stats"><p id="confirmed"></p><p id="rate"></p><p id="eta"></p><p id="queue"></p></div></div></section>
+<progress id="progress" max="1" value="0"></progress><div class="stats"><p id="confirmed"></p><p id="rate"></p><p id="eta"></p><p id="queue"></p></div></div>
+<div class="panel" id="dump-box" hidden><h3>God of War III Remastered</h3><p id="dump-hint"></p>
+<label class="folder"><input id="dump-folder" type="file" webkitdirectory multiple><span id="dump-pick"></span></label><p id="dump-picked"></p>
+<div class="actions"><button class="primary" id="dump-send"></button><button id="dump-pause"></button><button class="danger" id="dump-discard"></button></div>
+<div id="dump-status" hidden><div class="panel-top"><p id="dump-job" role="status" aria-live="polite"></p><span class="pct" id="dump-percent"></span></div>
+<progress id="dump-progress" max="1" value="0"></progress><div class="stats"><p id="dump-rate"></p><p id="dump-eta"></p></div></div>
+<p id="dump-note" role="status" aria-live="polite"></p></div></section>
 <section class="card" id="ps2-import" hidden><button class="back" id="ps2-back">← Library</button><div class="head"><h2 id="ps2-import-title">PlayStation 2</h2><p id="ps2-import-hint">Games and system files.</p></div>
 <div class="head-actions ps2-game-actions"><button class="primary" id="ps2-add-games">Add PS2 games</button></div><nav class="seg" role="tablist"><button id="ps2-tab-cards" role="tab" aria-selected="true">Memory cards</button><button id="ps2-tab-system" role="tab" aria-selected="false">System files</button></nav><div id="ps2-import-tools" hidden><div class="field"><label for="ps2-import-kind" id="ps2-kind-label">Type</label><select id="ps2-import-kind"><option value="ps2bios">BIOS</option><option value="ps2card">Memory card</option><option value="ps2hdd">HDD image (.raw)</option><option value="ps2usb">USB image</option></select></div>
 <label class="drop"><input id="ps2-import-file" type="file" accept=".bin,.rom"><strong id="ps2-import-pick">Choose file</strong><span class="picked" id="ps2-picked"></span></label><div class="actions"><button class="primary" id="ps2-import-send">Import</button></div><div class="actions"><button id="ps2-choose-bios">Import BIOS</button><button id="ps2-choose-card">Import memory card</button></div><p id="ps2-bios-status" role="status"></p></div>
@@ -239,6 +245,7 @@ a.pill#nx-open{color:var(--canvas);background:var(--text);border-color:transpare
 <div class="hero"><div class="art" id="game-art"></div><div><h2 id="game-name"></h2><p id="game-meta"></p></div><button class="danger" id="game-remove">Delete game</button></div>
 <p id="game-warning"></p>
 <div id="ps2-game-tools" hidden><div class="actions"><button id="ps2-game-cards" class="primary" type="button">Memory cards</button></div><p id="ps2-game-note"></p></div>
+<div id="native-game-tools" hidden><div class="head"><h3 id="native-saves-title"></h3><p id="native-saves-note"></p></div><ul class="items" id="native-saves"></ul></div>
 <div id="switch-game-tools"><nav class="seg" role="tablist"><button id="kind-update" role="tab" aria-selected="true">Updates</button><button id="kind-dlc" role="tab" aria-selected="false">DLC</button><button id="kind-save" role="tab" aria-selected="false">Save</button></nav>
 <ul class="items" id="items"></ul>
 <nav class="seg" id="content-where" role="tablist" hidden><button id="content-where-internal" role="tab" aria-selected="true"><svg class="ico" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M9 9h6v6H9z"/></svg><span id="content-where-internal-label">Internal storage</span></button><button id="content-where-developer" role="tab" aria-selected="false"><svg class="ico" viewBox="0 0 24 24"><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M5 13 7.5 5h9L19 13M7 16.5h.01"/></svg><span id="content-where-developer-label">Dev storage (D:)</span></button></nav>
@@ -385,6 +392,7 @@ for(const kind of ['keys','firmware','logs'])$('cat-'+kind).addEventListener('cl
 const selectedChunk=Number(new URLSearchParams(location.search).get('chunk'));
 const chunk=(selectedChunk===4||selectedChunk===16||selectedChunk===64?selectedChunk:16)*1048576;
 let session='',timer,state={},running=false,stopped=false,currentXHR=null,currentId='',rates=[],pane='library',contentRunning=false,where='internal';
+let dumpRunning=false,dumpStopped=false,dumpPlan=null,nativeSaves=null;
 let systemPane='keys',systemRunning=false,systemReviewId='',saveDownloading=false;
 const delay=ms=>new Promise(r=>setTimeout(r,ms)),mib=n=>(n/1048576).toFixed(1),reason=e=>words[e.message]||words.interrupted;
 const size=n=>n>=1073741824?(n/1073741824).toFixed(2)+' GiB':mib(n)+' MiB',percent=(done,total)=>total?Math.floor(100*Math.min(1,done/total))+' %':'';
@@ -545,7 +553,7 @@ function render(){
  $('percent').textContent=percent(transfer.received||0,transfer.length);
  $('confirmed').textContent=words.confirmed+': '+mib(transfer.offset||0)+' / '+mib(transfer.length||0)+' MiB';
  $('files').disabled=running;$('name').disabled=running||s.phase==='validating'||s.phase==='publishing';
- $('send').disabled=running||contentRunning||systemRunning||state.system?.busy||!session||!state.uploads||s.phase==='ready'||s.phase==='validating'||s.phase==='publishing';
+ $('send').disabled=running||contentRunning||systemRunning||dumpRunning||state.dump?.busy||state.system?.busy||!session||!state.uploads||s.phase==='ready'||s.phase==='validating'||s.phase==='publishing';
  $('pause').disabled=systemRunning||state.system?.busy||!s.id||s.phase==='complete'||s.phase==='validating'||s.phase==='publishing';
  $('discard').disabled=systemRunning||state.system?.busy||!s.id||s.phase==='complete'||s.phase==='validating'||s.phase==='publishing';
  $('rename').disabled=running||systemRunning||state.system?.busy||!s.id||s.phase==='complete'||s.phase==='validating'||s.phase==='publishing';
@@ -554,7 +562,9 @@ function render(){
  $('ps2-add-games').disabled=running||contentRunning||systemRunning||!!state.system?.busy||!!state.ps2_card_export_busy||(pending&&!isPs2GameName(s.name||''));
  $('library-ps2').disabled=running||contentRunning||systemRunning||!!state.system?.busy;
  $('upload-back').hidden=!state.library;$('library-add').hidden=!state.uploads;
- $('library-add').textContent=pending?nav.uploading+' · '+percent(s.received||0,s.length):nav.add;
+ renderDump();
+ const d=state.dump||{};
+ $('library-add').textContent=pending?nav.uploading+' · '+percent(s.received||0,s.length):d.id&&d.phase!=='complete'?nav.uploading+' · '+percent(d.received||0,d.length):nav.add;
  if(s.error)$('message').textContent=words[s.error]||words.interrupted;
  renderSystem();
  renderLibrary();
@@ -582,6 +592,8 @@ async function connected(token){
  // An upload left unfinished is what the player came back for.
  if(state.uploads&&state.transfer?.id&&state.transfer.phase!=='complete'){
   setGameImportMode(isPs2GameName(state.transfer.name||''));$('name').value=state.transfer.name||'';pane='games';render();
+ }else if(state.uploads&&state.dump?.id&&state.dump.phase!=='complete'){
+  pane='games';render();
  }else if(state.uploads&&state.ps2_card_export&&state.content?.id&&state.content.phase!=='complete'&&state.content.tag?.startsWith('ps2edit:')){
   pane='ps2';render();void showPs2Section('cards');
  }else if(state.uploads&&state.ps2_card_export&&state.content?.id&&state.content.phase!=='complete'&&Object.hasOwn(ps2Accept,state.content.tag)){
@@ -590,7 +602,7 @@ async function connected(token){
  timer=setInterval(async()=>{if(polling)return;polling=true;try{await refresh();failures=0;$('connection').textContent=words.ok;}catch(error){
  // After the package went to Device Portal, the console going away is the install closing Arara.
  if(updateStarted&&(error.message==='lost'||++failures>=3)){clearInterval(timer);session='';updateGone=true;renderUpdate();}
- else if(error.message==='lost'){clearInterval(timer);stopped=true;if(currentXHR)currentXHR.abort();session='';$('pair').hidden=false;$('upload').hidden=true;$('connection').textContent=words.lost;}
+ else if(error.message==='lost'){clearInterval(timer);stopped=true;dumpStopped=true;if(currentXHR)currentXHR.abort();session='';$('pair').hidden=false;$('upload').hidden=true;$('connection').textContent=words.lost;}
  else $('connection').textContent=words.interrupted;
  }finally{polling=false;}},1000);
 }
@@ -760,6 +772,141 @@ async function control(action,target=gameTarget){
 $('pause').addEventListener('click',()=>control('pause'));$('discard').addEventListener('click',()=>control('discard'));
 $('rename').addEventListener('click',async()=>{try{await api('/api/v1/uploads/'+state.transfer.id+'/rename',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:gameDestination(state.transfer.name,$('name').value,pendingGamePlatform(),false)})});$('message').textContent='';await refresh();}catch(error){$('message').textContent=error.message==='iso_platform'?(pt?'Mantenha a plataforma e a extensão da ISO.':es?'Conserva la plataforma y la extensión de la ISO.':'Keep the ISO platform and extension.'):reason(error);}});
 
+// God of War III is a folder. The console names the file and the offset it wants next, so a page
+// opened again with the same folder continues where the last one stopped.
+const dumpWords=pt?{
+ hint:'Selecione a pasta do jogo extraído e descriptografado: a que contém eboot.bin, sce_sys e sce_module. Arquivos PKG não são aceitos.',pick:'Selecionar pasta do jogo',send:'Enviar / retomar',pause:'Pausar',discard:'Descartar envio',
+ receiving:'Enviando',paused:'Pausado. Selecione a mesma pasta para continuar.',ready:'Aguardando o console',validating:'Conferindo os arquivos',files:'arquivos',done:'God of War III está na biblioteca do Arara.',
+ dump_files:'Essa pasta não é um jogo completo: faltam eboot.bin, sce_sys/param.sfo ou os módulos de sce_module.',dump_multiple:'Há mais de um jogo nessa pasta. Selecione só a do God of War III.',dump_path:'Há um arquivo com nome que o console não aceita.',dump_limit:'A pasta tem arquivos demais.',
+ dump_title:'Esse não é o God of War III Remastered (CUSA01623, CUSA01715 ou CUSA01720).',dump_encrypted:'O eboot.bin está criptografado. É preciso um dump descriptografado do seu jogo.',dump_damaged:'Um arquivo chegou incompleto ao disco. Descarte e envie de novo.',dump_other:'Há um envio pendente de outra pasta. Continue com ela ou descarte.',
+ exists:'O God of War III já está neste armazenamento. Apague-o da biblioteca antes de enviar de novo.',
+ remove_ps2:'Apaga só o arquivo do jogo. Os memory cards e os saves ficam. Não pode ser desfeito.',remove_native:'Apaga só os arquivos do jogo. Seus saves ficam no console. Não pode ser desfeito.',
+ saves:'Saves',none:'Nenhum save gravado ainda.',loading:'Lendo os saves…',failed:'Não foi possível ler os saves.',note:'Só aparecem saves concluídos. Baixe uma cópia em ZIP para guardar.',download:'Baixar',
+ dump_root:'O jogo está solto na pasta de jogos; mova-o para uma subpasta para poder apagá-lo.',dump_shared:'Há outros jogos dentro da pasta do God of War III; nada foi apagado.'
+}:es?{
+ hint:'Selecciona la carpeta del juego extraído y descifrado: la que contiene eboot.bin, sce_sys y sce_module. No se aceptan archivos PKG.',pick:'Seleccionar carpeta del juego',send:'Subir / reanudar',pause:'Pausar',discard:'Descartar subida',
+ receiving:'Subiendo',paused:'En pausa. Selecciona la misma carpeta para continuar.',ready:'Esperando a la consola',validating:'Comprobando los archivos',files:'archivos',done:'God of War III está en la biblioteca de Arara.',
+ dump_files:'Esa carpeta no es un juego completo: faltan eboot.bin, sce_sys/param.sfo o los módulos de sce_module.',dump_multiple:'Hay más de un juego en esa carpeta. Selecciona solo la de God of War III.',dump_path:'Hay un archivo con un nombre que la consola no admite.',dump_limit:'La carpeta tiene demasiados archivos.',
+ dump_title:'Ese no es God of War III Remastered (CUSA01623, CUSA01715 o CUSA01720).',dump_encrypted:'El eboot.bin está cifrado. Hace falta un volcado descifrado de tu juego.',dump_damaged:'Un archivo llegó incompleto al disco. Descártalo y súbelo de nuevo.',dump_other:'Hay una subida pendiente de otra carpeta. Continúa con ella o descártala.',
+ exists:'God of War III ya está en este almacenamiento. Elimínalo de la biblioteca antes de subirlo otra vez.',
+ remove_ps2:'Borra solo el archivo del juego. Las tarjetas de memoria y las partidas se conservan. No se puede deshacer.',remove_native:'Borra solo los archivos del juego. Tus partidas se quedan en la consola. No se puede deshacer.',
+ saves:'Partidas',none:'Todavía no hay partidas guardadas.',loading:'Leyendo las partidas…',failed:'No se pudieron leer las partidas.',note:'Solo aparecen partidas completas. Descarga una copia en ZIP para guardarla.',download:'Descargar',
+ dump_root:'El juego está suelto en la carpeta de juegos; muévelo a una subcarpeta para poder borrarlo.',dump_shared:'Hay otros juegos dentro de la carpeta de God of War III; no se borró nada.'
+}:{
+ hint:'Choose the extracted, decrypted game folder: the one with eboot.bin, sce_sys and sce_module. PKG files are not accepted.',pick:'Choose game folder',send:'Upload / resume',pause:'Pause',discard:'Discard upload',
+ receiving:'Uploading',paused:'Paused. Choose the same folder to continue.',ready:'Waiting for the console',validating:'Checking the files',files:'files',done:'God of War III is in the Arara library.',
+ dump_files:'That folder is not a whole game: eboot.bin, sce_sys/param.sfo or the sce_module files are missing.',dump_multiple:'There is more than one game in that folder. Choose only the God of War III one.',dump_path:'A file has a name the console cannot hold.',dump_limit:'The folder has too many files.',
+ dump_title:'That is not God of War III Remastered (CUSA01623, CUSA01715 or CUSA01720).',dump_encrypted:'eboot.bin is encrypted. A decrypted dump of your game is needed.',dump_damaged:'A file reached the disk incomplete. Discard it and upload again.',dump_other:'An upload of another folder is pending. Continue with that one or discard it.',
+ exists:'God of War III is already in this storage. Delete it from the library before uploading again.',
+ remove_ps2:'Deletes only the game file. Memory cards and saves stay. This cannot be undone.',remove_native:'Deletes only the game files. Your saves stay on the console. This cannot be undone.',
+ saves:'Saves',none:'No saves yet.',loading:'Reading the saves…',failed:'The saves could not be read.',note:'Only finished saves are listed. Download a ZIP copy to keep.',download:'Download',
+ dump_root:'The game sits loose in the games folder; move it into a subfolder to delete it.',dump_shared:'Other games are inside the God of War III folder; nothing was deleted.'
+};
+for(const [id,key]of[['dump-hint','hint'],['dump-pick','pick'],['dump-send','send'],['dump-pause','pause'],['dump-discard','discard'],['native-saves-title','saves'],['native-saves-note','note']])$(id).textContent=dumpWords[key];
+const dumpReason=error=>dumpWords[error.message]||reason(error);
+/// The files of the one game in a chosen folder, at any depth, named as the console keeps them.
+function planDump(files){
+ const entries=files.map(file=>({file,path:(file.webkitRelativePath||file.name).split('/')})),paths=new Set(entries.map(e=>e.path.join('/').toLowerCase()));
+ const roots=entries.filter(e=>e.path.slice(-2).join('/').toLowerCase()==='sce_sys/param.sfo').map(e=>e.path.slice(0,-2))
+  .filter(root=>paths.has([...root,'eboot.bin'].join('/').toLowerCase()));
+ if(!roots.length)throw Error('dump_files');if(roots.length>1)throw Error('dump_multiple');
+ const root=roots[0],plan=new Map();let bytes=0;
+ for(const {file,path}of entries){
+  const inside=path.slice(root.length);
+  if(!inside.length||root.some((part,i)=>part!==path[i])||/^(\.ds_store|thumbs\.db|desktop\.ini|\._.*)$/i.test(inside[inside.length-1]))continue;
+  plan.set(inside.join('/'),file);bytes+=file.size;
+ }
+ return {files:plan,bytes};
+}
+function patchDump(url,offset,blob){return new Promise((resolve,reject)=>{
+ const xhr=new XMLHttpRequest();currentXHR=xhr;xhr.open('PATCH',url);
+ for(const [key,value]of Object.entries(headers({'Content-Type':'application/offset+octet-stream','Upload-Offset':String(offset)})))xhr.setRequestHeader(key,value);
+ xhr.onload=()=>{currentXHR=null;let body={};try{body=JSON.parse(xhr.responseText);}catch{}if(xhr.status===200)resolve(body);else reject(Error(xhr.status===401?'lost':body.error||'interrupted'));};
+ xhr.onerror=()=>{currentXHR=null;reject(Error('interrupted'));};xhr.onabort=()=>{currentXHR=null;reject(Error('paused'));};xhr.send(blob);
+});}
+async function sendDump(plan){
+ const list=JSON.stringify({destination:where,files:[...plan.files].map(([path,file])=>[path,file.size])});
+ const open=async()=>(await api('/api/v1/dumps',{method:'POST',headers:{'Content-Type':'application/json'},body:list})).json();
+ let next=await open(),attempts=0,speeds=[];
+ while(next.phase==='receiving'){
+  if(dumpStopped)throw Error('paused');
+  const file=plan.files.get(next.path);if(!file)throw Error('dump_other');
+  const began=performance.now(),before=next.received;
+  try{
+   next=await patchDump('/api/v1/dumps/'+next.id+'/'+next.index,next.offset,file.slice(next.offset,Math.min(file.size,next.offset+chunk)));
+   attempts=0;state.dump=next;
+   speeds.push({bytes:next.received-before,time:Math.max(.001,(performance.now()-began)/1000)});if(speeds.length>24)speeds.shift();
+   const speed=speeds.reduce((a,x)=>a+x.bytes,0)/speeds.reduce((a,x)=>a+x.time,0);
+   $('dump-rate').textContent=words.speed+': '+mib(speed)+' MiB/s';$('dump-eta').textContent=words.eta+': '+formatDuration((next.length-next.received)/speed);
+   renderDump();
+  }catch(error){
+   if(dumpStopped||!['interrupted','offset','busy'].includes(error.message)||attempts++>=5)throw error;
+   await delay(Math.min(3000,250*2**attempts));if(dumpStopped)throw Error('paused');
+   // The console knows what it really kept. Still offline: try again on the next turn.
+   try{next=await open();}catch(failure){if(!['interrupted','busy'].includes(failure.message)&&!(failure instanceof TypeError))throw failure;}
+  }
+ }
+ for(;;){await refresh();const s=state.dump||{};if(s.phase==='complete')return;if(s.error)throw Error(s.error);if(dumpStopped||s.phase==='paused')throw Error('paused');await delay(500);}
+}
+function renderDump(){
+ const d=state.dump||{},pending=!!d.id&&d.phase!=='complete',finishing=d.phase==='ready'||d.phase==='validating';
+ $('dump-box').hidden=!d.supported||ps2GameMode;if($('dump-box').hidden)return;
+ if(pending&&!running&&!state.transfer?.id){where=d.destination==='developer'?'developer':'internal';}
+ for(const id of ['internal','developer'])if(pending||dumpRunning){$('where-'+id).disabled=true;$('where-'+id).setAttribute('aria-selected',String(where===id));}
+ $('dump-folder').disabled=dumpRunning;
+ $('dump-send').disabled=!dumpPlan||dumpRunning||finishing||running||contentRunning||systemRunning||!!state.system?.busy||!!state.transfer?.busy||!!state.content?.busy;
+ $('dump-pause').hidden=!pending||finishing||!dumpRunning;$('dump-discard').hidden=!pending||finishing||dumpRunning;
+ $('dump-status').hidden=!pending;
+ $('dump-job').textContent=(dumpWords[d.phase==='receiving'&&!dumpRunning?'paused':d.phase]||'')+(d.path&&dumpRunning?' · '+d.path:'');
+ $('dump-percent').textContent=percent(d.received||0,d.length);$('dump-progress').value=d.length?Math.min(1,(d.received||0)/d.length):0;
+ if(d.error&&!dumpRunning)$('dump-note').textContent=dumpReason(Error(d.error));
+}
+$('dump-folder').addEventListener('change',()=>{
+ dumpPlan=null;$('dump-note').textContent='';$('dump-picked').textContent='';
+ const files=Array.from($('dump-folder').files||[]);
+ if(files.length)try{dumpPlan=planDump(files);$('dump-picked').textContent=dumpPlan.files.size+' '+dumpWords.files+' · '+size(dumpPlan.bytes);}catch(error){$('dump-note').textContent=dumpReason(error);}
+ renderDump();
+});
+$('dump-send').addEventListener('click',async()=>{
+ if(dumpRunning||!dumpPlan)return;
+ dumpRunning=true;dumpStopped=false;$('dump-note').textContent='';render();let note='';
+ try{await sendDump(dumpPlan);note=dumpWords.done;dumpPlan=null;$('dump-folder').value='';$('dump-picked').textContent='';}
+ catch(error){note=error.message==='paused'?'':dumpReason(error instanceof TypeError?Error('interrupted'):error);}
+ finally{dumpRunning=false;$('dump-rate').textContent=$('dump-eta').textContent='';try{await refresh();}catch{}$('dump-note').textContent=note;renderDump();}
+});
+async function controlDump(action){
+ dumpStopped=true;if(currentXHR&&dumpRunning)currentXHR.abort();
+ try{await refresh();const id=state.dump?.id;if(!id)return;
+ for(let retry=0;;retry++)try{await api('/api/v1/dumps/'+id+(action==='pause'?'/pause':''),{method:action==='pause'?'POST':'DELETE'});break;}
+ catch(error){if(error.message!=='busy'||retry>=15)throw error;await delay(100);}
+ $('dump-note').textContent='';await refresh();}catch(error){$('dump-note').textContent=dumpReason(error);}
+}
+$('dump-pause').addEventListener('click',()=>controlDump('pause'));$('dump-discard').addEventListener('click',()=>controlDump('discard'));
+async function loadNativeSaves(id){
+ try{const data=await(await api('/api/v1/library/'+id+'/saves')).json();if(id===gameId)nativeSaves=data.saves;}
+ catch{if(id===gameId)nativeSaves='failed';}
+ if(id===gameId){drawnSaves='';renderNativeSaves();}
+}
+let drawnSaves='';
+function renderNativeSaves(){
+ const key=gameId+':'+JSON.stringify(nativeSaves)+saveDownloading;if(key===drawnSaves)return;drawnSaves=key;
+ if(!Array.isArray(nativeSaves)||!nativeSaves.length){$('native-saves').replaceChildren(node('li','empty',nativeSaves==='failed'?dumpWords.failed:nativeSaves?dumpWords.none:dumpWords.loading));return;}
+ $('native-saves').replaceChildren(...nativeSaves.map(save=>{
+  const row=node('li'),text=node('span'),slot=save.id.split('/').pop(),button=node('button','',dumpWords.download);
+  text.append(node('b','',save.subtitle||save.title||slot),node('small','',[save.detail,save.modified?new Date(save.modified*1000).toLocaleString():'',save.bytes<1048576?Math.ceil(save.bytes/1024)+' KiB':size(save.bytes),slot].filter(Boolean).join(' · ')));
+  button.type='button';button.disabled=saveDownloading;button.addEventListener('click',()=>downloadNativeSave(save.id,slot));
+  row.append(text,button);return row;
+ }));
+}
+async function downloadNativeSave(id,slot){
+ if(saveDownloading)return;saveDownloading=true;renderNativeSaves();
+ try{
+  const blob=await(await api('/api/v1/library/'+gameId+'/saves/file?id='+encodeURIComponent(id))).blob(),url=URL.createObjectURL(blob),link=document.createElement('a');
+  link.href=url;link.download='GodOfWarIII-'+slot.replace(/[^A-Za-z0-9_-]/g,'_')+'.zip';link.click();setTimeout(()=>URL.revokeObjectURL(url),60000);
+ }catch(error){$('message').textContent=libraryReason(error);}
+ saveDownloading=false;renderNativeSaves();
+}
+
 // Library: the console's games, each opening into its updates and DLC. An upload is installed
 // in internal storage by the console's content import; a deletion runs there too, after the
 // same second press the console asks for.
@@ -830,7 +977,7 @@ for(const [id,key]of [['library-title','title'],['library-intro','intro'],['libr
  ['kind-update','update'],['kind-dlc','dlc'],['content-send','send'],['content-pick','pick_update'],
  ['content-where-internal-label','where_internal'],['content-where-developer-label','where_developer']])$(id).textContent=libraryWords[key];
 for(const [id,key]of [['content-drop','files-drop'],['content-pause','pause'],['content-discard','discard']])if(words[key])$(id).textContent=words[key];
-const libraryReason=error=>libraryWords[error.message]||words[error.message]||libraryWords.failed;
+const libraryReason=error=>libraryWords[error.message]||dumpWords[error.message]||words[error.message]||libraryWords.failed;
 // A game's save: downloaded as a .zip, loaded from an archive the player made anywhere. The file
 // is checked here first so a wrong one never spends an upload; the console checks it all again.
 const saveWords=pt?{
@@ -938,7 +1085,7 @@ function planSaveFolder(files,id){
 // game stays excluded; no choice made by the browser can override server validation.
 function planSaveBatch(files,games){
  const titles=new Set(),byTitle=new Map(),results=[];
- for(const g of games){if(g.platform==="ps2")continue;const id=String(g.id).toUpperCase();if(/^[0-9A-F]{16}$/.test(id))titles.add(id);}
+ for(const g of games){if(g.platform==="ps2"||g.platform==="native")continue;const id=String(g.id).toUpperCase();if(/^[0-9A-F]{16}$/.test(id))titles.add(id);}
  for(const file of files){
   const parts=(file.webkitRelativePath||'').split('/');
   const id=parts.slice(0,-1).map(p=>p.toUpperCase()).find(p=>titles.has(p));
@@ -1052,14 +1199,15 @@ function renderGames(){
  $('library-empty').hidden=shown.length>0;
 }
 async function loadContents(){
- const id=gameId;if(!id||games.find(g=>g.id===id)?.platform==="ps2")return;
+ const id=gameId;if(!id)return;
+ const platform=games.find(g=>g.id===id)?.platform;if(platform==='native')return loadNativeSaves(id);if(platform==="ps2")return;
  try{const data=await(await api('/api/v1/library/'+id+'/content')).json();if(id===gameId){contents=data.contents;renderItems();}}
  catch(error){$('message').textContent=libraryReason(error);}
 }
 function openGame(id,fresh){
  const game=games.find(g=>g.id===id);
  if(!game||gone.has(id)){gameId='';render();return;}
- if(fresh){gameId=id;contents=null;armed='';if(game.platform!=='ps2')chooseKind('update');$('library-note').textContent='';$('content-files').value='';$('content-picked').textContent='';
+ if(fresh){gameId=id;contents=null;armed='';if(game.platform!=='ps2'&&game.platform!=='native')chooseKind('update');nativeSaves=null;$('library-note').textContent='';$('content-files').value='';$('content-picked').textContent='';
   $('save-file').value='';$('save-picked').textContent='';resetSaveFolder();clearSaveError();showSaveHelp(false);}
  $('game-name').textContent=game.name;$('game-meta').textContent=[game.developer,game.version].filter(Boolean).join(' · ');
  showCover($('game-art'),id);loadContents();render();
@@ -1075,7 +1223,7 @@ function chooseKind(next){
 // Nothing deletes or installs while another storage job runs; the server refuses it as well.
 function libraryBusy(){
  const r=state.removal||{};
- return running||contentRunning||systemRunning||!!state.system?.busy||!!state.transfer?.busy||!!state.content?.busy||r.phase==='pending'||r.phase==='running';
+ return running||contentRunning||systemRunning||dumpRunning||!!state.dump?.busy||!!state.system?.busy||!!state.transfer?.busy||!!state.content?.busy||r.phase==='pending'||r.phase==='running';
 }
 // The first press arms a deletion and the second, within six seconds, sends it.
 function arm(key){
@@ -1240,10 +1388,13 @@ function renderLibrary(){
  if(r.phase==='pending'||r.phase==='running')$('library-note').textContent=r.destination?libraryWords.moving:libraryWords.removing;
  renderSaveBatch();
  if(!game)return;
- const ps2=game.platform==='ps2';
- $('switch-game-tools').hidden=ps2;$('ps2-game-tools').hidden=!ps2;$('game-warning').hidden=ps2;
+ const ps2=game.platform==='ps2',native=game.platform==='native';
+ $('switch-game-tools').hidden=ps2||native;$('ps2-game-tools').hidden=!ps2;$('native-game-tools').hidden=!native;
+ $('game-remove').hidden=!game.removable;$('game-remove').disabled=libraryBusy();
+ $('game-remove').textContent=armed==='game'?libraryWords.confirm:libraryWords.remove_game;
+ if(ps2||native)$('game-warning').textContent=game.removable?dumpWords[ps2?'remove_ps2':'remove_native']:libraryWords.external;
+ if(native){renderNativeSaves();return;}
  if(ps2){
-  $('game-remove').hidden=true;
   $('ps2-game-cards').disabled=!state.ps2_card_export||libraryBusy();
   $('ps2-game-cards').textContent=pt?'Gerenciar memory cards':es?'Gestionar tarjetas de memoria':'Manage memory cards';
   $('ps2-game-note').textContent=pt?'Os saves deste jogo ficam nos memory cards do PS2.':es?'Las partidas están en las tarjetas de memoria de PS2.':'Saves are stored on PS2 memory cards.';
@@ -1264,8 +1415,6 @@ function renderLibrary(){
  const free=((contentWhere==='developer'?content.developer_free_bytes:content.free_bytes)||0)/1073741824;
  $('content-where-hint').className=contentWhere==='developer'?'dev':'';
  $('content-where-hint').innerHTML=libraryWords['where_'+contentWhere+'_hint'].replace('{free}',free.toFixed(1)+' GiB');
- $('game-remove').hidden=!game.removable;$('game-remove').disabled=busy;
- $('game-remove').textContent=armed==='game'?libraryWords.confirm:libraryWords.remove_game;
  $('game-warning').textContent=game.removable?libraryWords.warning:libraryWords.external;
  const active=s.id&&!['complete','validating','publishing'].includes(s.phase);
  $('content-files').disabled=contentRunning;

@@ -1,0 +1,205 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// The GoW III folder upload, the deletion of PS2 and GoW III games and the engine's saves.
+// g++ -std=c++20 -Isrc tools/xbox/tests/foreign-games.cpp src/jadyx/storage/dump_upload.cpp -lcrypto
+#include <cstdio>
+#include <cstdlib>
+#include <functional>
+#include "jadyx/library/foreign_game_files.h"
+#include "jadyx/storage/dump_upload.h"
+using namespace Jadyx;
+namespace fs = std::filesystem;
+#define CHECK(x) do { if (!(x)) { std::printf("FAIL line %d: %s\n", __LINE__, #x); std::exit(1); } } while (0)
+
+static std::string Sfo(const std::string& title) {
+    std::string s(20, '\0');
+    const auto put = [&](std::size_t at, std::uint32_t v) { std::memcpy(s.data() + at, &v, 4); };
+    s[1] = 'P'; s[2] = 'S'; s[3] = 'F';
+    s.resize(36);
+    put(8, 36); put(12, 48); put(16, 1);
+    const std::uint32_t entry[4]{0x02040000, 10, 12, 0};
+    std::memcpy(s.data() + 20, entry, 16);
+    s += std::string{"TITLE_ID\0\0\0\0", 12} + title + std::string(3, '\0');
+    return s;
+}
+static void Write(const fs::path& path, const std::string& text) {
+    fs::create_directories(path.parent_path());
+    std::ofstream{path, std::ios::binary} << text;
+}
+static std::string Read(const fs::path& path) {
+    std::ifstream in{path, std::ios::binary};
+    return {std::istreambuf_iterator<char>{in}, {}};
+}
+using Content = std::vector<std::pair<std::string, std::string>>;
+static Content Dump(const std::string& title = "CUSA01623") {
+    return {{"data/big.psarc", std::string(300000, 'x')}, {"data/empty.bin", ""}, {"eboot.bin", std::string{"\x7f" "ELF"} + std::string(60, 'e')},
+            {"sce_module/libSceFios2.prx", "fios"}, {"sce_module/libc.prx", "libc"}, {"sce_sys/param.sfo", Sfo(title)}, {"zero", ""}};
+}
+static std::vector<DumpFile> List(const Content& content) {
+    std::vector<DumpFile> files;
+    for (const auto& [path, data] : content) files.push_back({path, data.size()});
+    return files;
+}
+static const std::string& Data(const Content& content, const std::string& path) {
+    for (const auto& [name, data] : content) if (name == path) return data;
+    std::abort();
+}
+/// Sends what the console asks for next, at most `chunk` bytes.
+static UploadResult Step(DumpUpload& upload, const Content& content, std::size_t chunk, bool drop = false) {
+    const auto s = upload.Snapshot();
+    const auto& data = Data(content, s.path);
+    const auto length = std::min<std::size_t>(chunk, data.size() - s.offset);
+    return upload.Append(s.id, s.index, s.offset, length, [&](const UploadSink& sink) {
+        if (drop) { sink(data.data() + s.offset, length / 2); return false; }
+        return sink(data.data() + s.offset, length);
+    });
+}
+static void SendAll(DumpUpload& upload, const Content& content, std::size_t chunk) {
+    while (upload.Snapshot().phase == "receiving") CHECK(Step(upload, content, chunk).error.empty());
+}
+
+static void Plans() {
+    const auto plan = [](const std::vector<std::string>& extra, std::function<void(std::vector<DumpFile>&)> edit = {}) {
+        auto files = List(Dump());
+        for (const auto& path : extra) files.push_back({path, 1});
+        if (edit) edit(files);
+        return PlanDump(files);
+    };
+    CHECK(plan({}).empty());
+    for (const auto* bad : {"../x", "a/../x", "/x", "a//b", "a\\b", "c:x", "con", "a/NUL.txt", "x.", "x ", "EBOOT.BIN", "data", "eboot.bin/x", "a\x01", "a/"})
+        CHECK(plan({bad}) == "dump_path");
+    CHECK(plan({std::string(111, 'a')}) == "dump_path");
+    for (const auto* missing : {"eboot.bin", "sce_module/libc.prx", "sce_sys/param.sfo"})
+        CHECK(plan({}, [&](auto& f) { std::erase_if(f, [&](const auto& x) { return x.path == missing; }); }) == "dump_files");
+    CHECK(plan({}, [](auto& f) { f[0].length = ~0ull; }) == "dump_limit");
+    CHECK(plan({}, [](auto& f) { for (int i = 0; i < 8000; ++i) f.push_back({"f" + std::to_string(i), 1}); }) == "dump_limit");
+    auto files = List(Dump());
+    CHECK(PlanDump(files).empty() && files[0].path == "sce_sys/param.sfo" && files[1].path == "eboot.bin");
+}
+
+static void Uploads(const fs::path& root) {
+    const auto games = root / "games";
+    fs::create_directories(games);
+    const auto content = Dump();
+    const auto target = games / DumpUpload::FolderName;
+    std::string id;
+    {
+        DumpUpload upload{games};
+        CHECK(upload.Create(List(content), false).error == "busy"); // Not until the coordinator allows it.
+        upload.SetAvailable(true);
+        CHECK(upload.Create(List(content), false).status == 201);
+        id = upload.Snapshot().id;
+        CHECK(!upload.BlockForLocalOperation());
+        CHECK(Step(upload, content, 1 << 20).error.empty() && Step(upload, content, 1 << 20).error.empty());
+        while (upload.Snapshot().path != "data/big.psarc") CHECK(Step(upload, content, 1 << 20).error.empty());
+        CHECK(Step(upload, content, 100000).error.empty());
+        CHECK(Step(upload, content, 100000, true).error == "interrupted"); // The connection drops halfway.
+        const auto s = upload.Snapshot();
+        CHECK(s.phase == "receiving" && s.offset == 100000 && s.received < s.length);
+        CHECK(upload.Append(id, s.index, 0, 10, [](const UploadSink&) { return true; }).error == "offset");
+        CHECK(upload.Append("0", s.index, s.offset, 10, [](const UploadSink&) { return true; }).status == 404);
+        CHECK(upload.Append(id, s.index, s.offset, 200001, [](const UploadSink&) { return true; }).error == "length");
+        CHECK(ScanGameLibrary(games).entries.empty()); // Half a game is never listed.
+    }
+    // The app was closed; bytes past the checkpoint must not count.
+    Write(root / "jadyx/transfers/dump/data/data/big.psarc", std::string(150000, 'x') + "garbage");
+    {
+        DumpUpload upload{games};
+        upload.SetAvailable(true);
+        auto s = upload.Snapshot();
+        CHECK(s.id == id && s.phase == "paused" && s.path == "data/big.psarc" && s.offset == 100000);
+        auto other = Dump();
+        other[0].second += "y";
+        CHECK(upload.Create(List(other), false).error == "dump_other");
+        CHECK(upload.Create(List(content), false).status == 200);
+        CHECK(upload.Pause(id).error.empty() && Step(upload, content, 10).error == "paused");
+        CHECK(upload.BlockForLocalOperation());
+        CHECK(upload.Create(List(content), false).error == "busy");
+        upload.SetAvailable(true);
+        CHECK(upload.Create(List(content), false).status == 200);
+        CHECK(upload.Finalize() == "interrupted");
+        SendAll(upload, content, 70000);
+        s = upload.Snapshot();
+        CHECK(s.phase == "ready" && s.received == s.length && s.busy);
+        CHECK(upload.Discard(id).error == "busy");
+        CHECK(upload.Finalize().empty() && upload.Snapshot().phase == "complete");
+    }
+    for (const auto& [path, data] : content) CHECK(Read(target / path) == data);
+    CHECK(!fs::exists(root / "jadyx/transfers/dump/manifest.json") && !fs::exists(root / "jadyx/transfers/dump/data"));
+    const auto scan = ScanGameLibrary(games);
+    CHECK(scan.entries.size() == 1 && scan.entries[0].platform == GamePlatform::NativePort);
+
+    DumpUpload upload{games};
+    upload.SetAvailable(true);
+    CHECK(upload.Snapshot().phase == "idle" && upload.Create(List(content), false).error == "exists");
+    fs::remove_all(target);
+    // Another game is refused at its first file, an encrypted one at its second.
+    const auto wrong = Dump("CUSA00001");
+    CHECK(upload.Create(List(wrong), false).status == 201 && Step(upload, wrong, 1 << 20).error == "dump_title");
+    CHECK(upload.Create(List(wrong), false).error == "dump_title" && upload.Discard(upload.Snapshot().id).error.empty());
+    auto locked = Dump();
+    const auto self = [](unsigned flags) {
+        std::string s(128, '\0');
+        std::memcpy(s.data(), "O\x15=\x1d", 4); s[24] = 1; s[32] = static_cast<char>(flags); s[33] = static_cast<char>(flags >> 8);
+        return s;
+    };
+    locked[2].second = self(0x802);
+    CHECK(upload.Create(List(locked), false).status == 201 && Step(upload, locked, 1 << 20).error.empty());
+    CHECK(Step(upload, locked, 1 << 20).error == "dump_encrypted" && upload.Discard(upload.Snapshot().id).error.empty());
+    locked[2].second = self(0x800);
+    CHECK(upload.Create(List(locked), false).status == 201);
+    SendAll(upload, locked, 1 << 20);
+    // A file the disk lost is noticed before the game is published.
+    fs::resize_file(root / "jadyx/transfers/dump/data/data/big.psarc", 5);
+    CHECK(upload.Finalize() == "dump_damaged" && !fs::exists(target));
+    CHECK(upload.Discard(upload.Snapshot().id).error.empty() && upload.Snapshot().phase == "idle");
+}
+
+static void Removals(const fs::path& root) {
+    const auto games = root / "removal", trash = root / "trash";
+    const auto dump = [&](const fs::path& folder) { for (const auto& [path, data] : Dump()) Write(folder / path, data); };
+    Write(games / "ps2/a.ps2.iso", "x"); Write(games / "ps2/b.chd", "x"); Write(games / "c.nsp", "x");
+    CHECK(RemoveDiscImage(games, "ps2/a.ps2.iso").empty() && fs::exists(games / "ps2/b.chd"));
+    CHECK(RemoveDiscImage(games, "ps2/b.chd").empty() && !fs::exists(games / "ps2") && fs::exists(games));
+    CHECK(RemoveDiscImage(games, "c.nsp") == "game" && RemoveDiscImage(games, "../removal/c.nsp") == "game" && fs::exists(games / "c.nsp"));
+    dump(games / "gow"); dump(games / "mixed"); dump(games);
+    Write(games / "mixed/other.chd", "x");
+    CHECK(RemoveDumpFolder(games, "gow/eboot.bin", trash).empty() && !fs::exists(games / "gow") && !fs::exists(trash / "removed-0"));
+    CHECK(RemoveDumpFolder(games, "mixed/eboot.bin", trash) == "dump_shared" && fs::exists(games / "mixed/eboot.bin"));
+    CHECK(RemoveDumpFolder(games, "eboot.bin", trash) == "dump_root" && fs::exists(games / "eboot.bin"));
+    CHECK(RemoveDumpFolder(games, "gow/eboot.bin", trash) == "game");
+    CHECK(RemoveDumpFolder(games / "x", "../mixed/eboot.bin", trash) == "game");
+}
+
+static void Saves(const fs::path& root) {
+    const auto title = root / "user/savedata/1/CUSA01623";
+    std::string param(1328, '\0');
+    param.replace(0, 14, "God of War III"); param.replace(128, 5, "Ol\xc3\xadmp"); param.replace(256, 2, "\xff\xfe");
+    const auto slot = title / ".arara-save/SLOT00";
+    const std::string now = "g-00000002-0000abcd", old = "g-00000001-0000abcd";
+    Write(slot / now / "data/save.bin", "12345"); Write(slot / now / "meta/param.bin", param); Write(slot / "current", now);
+    Write(slot / old / "data/save.bin", "older");
+    Write(title / "SLOT00/legacy.bin", "legacy"); // Replaced by the generation above.
+    Write(title / "SLOT01/plain.bin", "plain"); Write(title / "SLOT01.sce_sys/param.bin", param);
+    Write(title / ".arara-save/SLOT02/current", "deleted"); Write(title / "SLOT02/x", "x");
+    Write(title / ".arara-save/SLOT03" / now / "data/x", "unfinished");
+    Write(title / ".arara-save/SLOT04/current", "../../evil");
+    Write(root / "user/savedata/1/CUSA01623.memory/memory.dat", "m");
+    const auto saves = ListGow3Saves(root / "user");
+    CHECK(saves.size() == 2);
+    for (const auto& save : saves) {
+        CHECK(save.title == "God of War III" && save.subtitle == "Ol\xc3\xadmp" && save.detail.empty() && save.bytes == 5 && save.modified > 1600000000);
+        CHECK(save.id == "1/CUSA01623/SLOT00" ? save.folder == slot / now : save.id == "1/CUSA01623/SLOT01" && save.folder == title / "SLOT01");
+    }
+    CHECK(ListGow3Saves(root / "absent").empty());
+}
+
+int main() {
+    const auto root = fs::temp_directory_path() / "arara-foreign-games";
+    fs::remove_all(root);
+    Plans();
+    Uploads(root);
+    Removals(root);
+    Saves(root);
+    fs::remove_all(root);
+    std::puts("PASS: GoW III folder upload (resume, refusals, publication), PS2 and GoW III deletion, engine saves");
+}

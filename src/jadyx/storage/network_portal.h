@@ -12,6 +12,7 @@
 #include <string>
 #include <string_view>
 #include <vector>
+#include "jadyx/storage/dump_upload.h"
 #include "jadyx/storage/nsp_upload.h"
 #include "jadyx/storage/system_upload.h"
 
@@ -62,6 +63,7 @@ struct PortalStatus {
     UploadSnapshot transfer;
     UploadSnapshot content; ///< Update/DLC package or save archive; its tag is "<kind>:<application hex>".
     SystemUploadStatus system;
+    DumpUploadStatus dump; ///< The God of War III folder.
     PortalRemoval removal;
 };
 
@@ -78,6 +80,7 @@ struct PortalGame {
     std::string name, developer, version;
     bool removable{}; ///< Every dump is in internal storage, so the console can delete it.
     bool ps2{}; ///< Portal-only identity; no Switch content/save operations are valid.
+    bool native{}; ///< God of War III: portal-only identity too, with the engine's own saves.
     bool operator==(const PortalGame&) const = default;
 };
 
@@ -89,6 +92,13 @@ struct PortalContent {
     bool developer{}; ///< The console's copy is on D: (only with `internal`).
 };
 
+/// One save a native game keeps. Its id is only ever compared with the list.
+struct PortalSave {
+    std::string id, title, subtitle, detail;
+    std::int64_t modified{}; ///< Unix seconds, 0 when unknown.
+    std::uint64_t bytes{};
+};
+
 /// Read-only library view supplied by the coordinator. Every callback runs on a portal
 /// worker, must be thread safe and must outlive the server.
 struct PortalLibrary {
@@ -98,6 +108,9 @@ struct PortalLibrary {
     std::function<std::pair<std::uint64_t, std::uint64_t>()> progress;      ///< installed MiB, total MiB
     /// Zips the game's save into the string; returns an error word ("no_save" when there is none).
     std::function<std::string(std::uint64_t, std::string&)> save_export;
+    /// The saves of a native game, and one of them zipped into the string (an error word).
+    std::function<std::vector<PortalSave>(std::uint64_t)> native_saves;
+    std::function<std::string(std::uint64_t, const std::string& id, std::string&)> native_save_export;
 };
 
 struct PortalAmiiboFile {
@@ -180,6 +193,8 @@ public:
     void SetNextendo(PortalNextendo nextendo);
     bool BlockForLocalOperation();
     std::string FinalizeGame(const GameValidator& validate);
+    /// Publishes the folder once the dump's phase is "ready"; same caller.
+    std::string FinalizeDump();
     /// Only the library coordinator calls this, after its metadata worker has joined.
     std::string FinalizeContent(const ContentValidator& validate);
     /// Runs the pending removal, if any. Only the library coordinator calls this, from its

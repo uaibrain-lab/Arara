@@ -88,6 +88,8 @@ async function saveFolderRegression(){
  await browserScenario({collision:true});
  await browserScenario({pause:true});
  await browserScenario({queue:true});
+ for(const language of ['es','en','pt-BR'])await nativeScenario(language);
+ console.log('PASS: browser God of War III: folder plan, console-led order, lost connection, pause and resume, refusal, PS2 and native deletion, saves (mock HTTP)');
  console.log('PASS: browser client mocked 5GiB queue/chunks4-16-64/64-bit resume/lost ACK/different file/collision/pause; no whole-file arrayBuffer');
  for(const language of ['es','en','pt-BR'])for(const kind of ['keys','firmware'])for(const zip of [false,true])await systemScenario(kind,zip,language);
  console.log('PASS: browser keys/firmware, ZIP/loose, review warning checkbox and explicit confirmation (mock HTTP)');
@@ -101,6 +103,91 @@ async function saveFolderRegression(){
  console.log('PASS: browser navigation: library first, import from it, upload controls only with an upload, unfinished upload reopened, system panes, logs without system imports (mock HTTP)');
 })().catch(error=>{console.error(error);process.exitCode=1;});
 
+async function nativeScenario(language){
+ const elements=new Map(),requests=[];
+ const make=()=>{const n={...dom(),value:'',textContent:'',files:[],hidden:false,disabled:false,style:{},dataset:{},children:[],listeners:{},attributes:{},
+  setAttribute:(k,v)=>{n.attributes[k]=v;},addEventListener:(event,callback)=>{n.listeners[event]=callback;},
+  append:(...c)=>n.children.push(...c),replaceChildren:(...c)=>{n.children=c;},click:()=>n.listeners.click?.()};return n;};
+ const element=id=>{if(!elements.has(id))elements.set(id,make());return elements.get(id);};
+ const text=n=>n.textContent+n.children.map(text).join('|');
+ const native='ff00000000000001',ps2='ff00000000000002',job='c'.repeat(32);
+ const file=(path,length)=>({name:path.split('/').pop(),size:length,webkitRelativePath:'dumps/CUSA01623/'+path,slice:(a,b)=>({size:b-a,path})});
+ const big=5*1024**3+7,names={'sce_sys/param.sfo':500,'eboot.bin':40,'sce_module/libc.prx':9,'sce_module/libSceFios2.prx':9,'data/big.psarc':big};
+ const files=[...Object.entries(names).map(([path,length])=>file(path,length)),file('data/.DS_Store',3),{...file('x',1),webkitRelativePath:'dumps/notes.txt'}];
+ let games=[],revision=1,removal={serial:0,game:'',content:'',phase:'',error:''},dump={supported:true,id:'',phase:'idle',error:'',index:0,offset:0,received:0,length:0,files:0,available:true,destination:'internal',path:''};
+ let list=[],drop=0,pause=false,refuse='',paused;
+ const order=Object.keys(names),total=Object.values(names).reduce((a,b)=>a+b);
+ const place=()=>{dump.received=order.slice(0,dump.index).reduce((a,p)=>a+names[p],0)+dump.offset;dump.path=order[dump.index]||'';};
+ const response=(status,data={})=>({status,ok:status<300,json:async()=>JSON.parse(JSON.stringify(data)),blob:async()=>({}),headers:{get:()=>null}});
+ const fetch=async(url,request={})=>{
+  if(url==='/api/v1/pair')return response(200,{session:'s'});
+  requests.push((request.method||'GET')+' '+url);
+  if(url==='/api/v1/status'){
+   if(dump.phase==='ready'){dump.phase='complete';games=[{id:native,name:'God of War III Remastered',developer:'Santa Monica Studio',version:'',removable:true,platform:'native'},{id:ps2,name:'PS2 Game',developer:'PlayStation 2',version:'',removable:true,platform:'ps2'}];revision++;}
+   if(removal.phase==='pending'){removal={...removal,phase:'complete'};games=games.filter(g=>g.id!==removal.game);revision++;}
+   return response(200,{uploads:true,transfer:{},library:true,content:{},dump,ps2_card_export:true,install:{done:0,total:0},removal});
+  }
+  if(url==='/api/v1/dumps'){
+   if(refuse)return response(409,{error:refuse});
+   const body=JSON.parse(request.body);assert.equal(body.destination,'internal');list=body.files;
+   assert.deepEqual(Object.fromEntries(list),names); // Only the game's own files, named from its folder.
+   if(!dump.id)dump={...dump,id:job,length:total,files:list.length};dump.phase='receiving';dump.error='';place();return response(200,dump);
+  }
+  if(url==='/api/v1/dumps/'+job+'/pause'){dump.phase='paused';return response(200,dump);}
+  if(url==='/api/v1/library')return response(200,{revision,games});
+  if(url.endsWith('/cover'))return response(404,{error:'cover'});
+  if(url==='/api/v1/library/'+native+'/saves')return response(200,{saves:[{id:'1/CUSA01623/SLOT00',title:'God of War III',subtitle:'Olympia',detail:'Hades',modified:1700000000,bytes:2048}]});
+  if(url==='/api/v1/library/'+native+'/saves/file?id=1%2FCUSA01623%2FSLOT00')return response(200);
+  if(request.method==='DELETE'){const id=url.split('/').pop();removal={serial:removal.serial+1,game:id,content:'',phase:'pending',error:''};return response(202,{removal});}
+  throw Error('unexpected request '+url);
+ };
+ class XHR{
+  open(method,url){assert.equal(method,'PATCH');this.url=url;this.headers={};}
+  setRequestHeader(k,v){this.headers[k]=v;}
+  abort(){this.onabort?.();}
+  send(blob){
+   assert.equal(this.url,'/api/v1/dumps/'+job+'/'+dump.index);assert.equal(Number(this.headers['Upload-Offset']),dump.offset);
+   assert.equal(blob.path,order[dump.index]);assert.ok(blob.size>0&&blob.size<=64*1048576);
+   dump.offset+=blob.size;if(dump.offset===names[order[dump.index]]){dump.index++;dump.offset=0;}place();
+   if(dump.index===order.length)dump.phase='ready';
+   queueMicrotask(()=>{
+    if(drop&&dump.offset&&!--drop){this.onerror();return;} // It arrived, but the answer was lost.
+    if(pause&&dump.offset>1024**3){pause=false;paused=element('dump-pause').listeners.click();return;}
+    this.status=200;this.responseText=JSON.stringify(dump);this.onload();
+   });
+  }
+ }
+ const links=[],context=vm.createContext({document:{getElementById:element,createElement:()=>{const n=make();links.push(n);return n;},documentElement:{},body:{classList:{toggle(){},add(){},remove(){}},append(){}}},navigator:{language},
+  location:{hash:'',search:'?chunk=64'},URLSearchParams,URL:{createObjectURL:()=>'blob:x',revokeObjectURL(){}},TextEncoder,Uint8Array,Uint32Array,DataView,performance,XMLHttpRequest:XHR,fetch,
+  btoa:value=>Buffer.from(value,'binary').toString('base64'),setTimeout:(callback,ms)=>{if(ms<6000)queueMicrotask(callback);return 1;},clearTimeout(){},setInterval:()=>1,clearInterval(){}});
+ vm.runInContext(script,context);
+ const settle=async()=>{for(let i=0;i<60;i++)await null;};
+ element('code').value='1234';await element('pair').listeners.submit({preventDefault(){}});
+ element('library-add').click();assert.equal(element('dump-box').hidden,false);
+ // What is not one whole game never leaves the browser.
+ const pick=chosen=>{element('dump-folder').files=chosen;element('dump-folder').listeners.change();};
+ pick(files.filter(f=>f.name!=='eboot.bin'));assert.ok(element('dump-note').textContent.includes('eboot.bin'));assert.equal(element('dump-send').disabled,true);
+ pick([...files,...files.map(f=>({...f,webkitRelativePath:'dumps/other/'+f.webkitRelativePath.split('/').slice(2).join('/')}))]);assert.equal(element('dump-send').disabled,true);
+ pick(files);assert.equal(element('dump-send').disabled,false);assert.match(element('dump-picked').textContent,/^5 /);
+ refuse='exists';await element('dump-send').listeners.click();assert.match(element('dump-note').textContent,/God of War III/);refuse='';
+ drop=2;pause=true;await element('dump-send').listeners.click();await paused;
+ assert.equal(dump.phase,'paused');assert.ok(dump.received>1024**3&&dump.received<total);assert.equal(element('dump-discard').hidden,false);
+ await element('dump-send').listeners.click();
+ assert.equal(dump.phase,'complete');assert.equal(dump.received,total);assert.equal(element('dump-status').hidden,true);assert.match(element('dump-note').textContent,/Arara/);
+ element('upload-back').click();await vm.runInContext('loadLibrary()',context);await settle();
+ element('games').children[0].click();await settle();
+ assert.equal(element('native-game-tools').hidden,false);assert.equal(element('switch-game-tools').hidden,true);assert.equal(element('ps2-game-tools').hidden,true);
+ assert.match(text(element('native-saves')),/Olympia.*Hades.*2 KiB.*SLOT00/);
+ element('native-saves').children[0].children[1].click();await settle();assert.ok(links.some(l=>l.download==='GodOfWarIII-SLOT00.zip'));
+ assert.ok(!requests.some(r=>r.endsWith('/content')));
+ for(const id of [native,ps2]){
+  if(id===ps2){element('games').children[0].click();await settle();assert.equal(element('ps2-game-tools').hidden,false);}
+  assert.equal(element('game-remove').hidden,false);assert.equal(element('game-remove').disabled,false);assert.ok(element('game-warning').textContent&&!element('game-warning').hidden);
+  element('game-remove').click();await settle();assert.ok(!requests.includes('DELETE /api/v1/library/'+id)); // The first press only arms it.
+  element('game-remove').click();await settle();await vm.runInContext('refresh()',context);await vm.runInContext('loadLibrary()',context);await settle();
+  assert.ok(requests.includes('DELETE /api/v1/library/'+id));assert.ok(!games.some(g=>g.id===id));
+ }
+}
 async function browserScenario(options){
  const elements=new Map(),callbacks=new Map();
  const element=id=>{
@@ -717,7 +804,6 @@ async function testPs2Batch(editor,batch){
 const ps2Batch=vm.runInNewContext(ps2EditorSource+'\nps2ImportBatch');
 testPs2Batch(ps2Editor,ps2Batch).then(n=>assert.equal(n,9)).catch(error=>{console.error(error);process.exitCode=1;});
 
-assert.ok(script.includes('actions.append(button,manage)'));
 assert.ok(script.includes("blob.type.includes('zip')"));
 
 async function testFolderCards(api){

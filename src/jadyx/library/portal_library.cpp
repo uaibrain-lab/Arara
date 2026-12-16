@@ -3,6 +3,7 @@
 #include "jadyx/library/portal_library.h"
 #include <algorithm>
 #include <charconv>
+#include <fstream>
 #include <mutex>
 #include <stdexcept>
 #include <fmt/format.h>
@@ -13,7 +14,10 @@
 #include "core/hle/service/acc/profile_manager.h"
 #include "jadyx/content/content_actions.h"
 #include "jadyx/content/content_service.h"
+#include "jadyx/library/foreign_game_files.h"
 #include "jadyx/library/save_transfer.h"
+#include "jadyx/pulse/pulse_sessions.h"
+#include "jadyx/storage/storage_location.h"
 #include "jadyx/storage/storage_path.h"
 #include "jadyx/storage/utf8.h"
 
@@ -63,6 +67,19 @@ std::string ImportSave(const std::filesystem::path& archive, std::uint64_t appli
     return error;
 }
 
+/// Where the GoW III engine keeps what the player saved (native_gow3.h).
+std::filesystem::path Gow3User(const std::filesystem::path& root) { return root.parent_path() / L"gow3" / L"user"; }
+
+/// The artwork a dump carries for the console's own menu.
+std::optional<std::string> DumpIcon(const std::filesystem::path& eboot) {
+    std::ifstream in{eboot.parent_path() / L"sce_sys" / L"icon0.png", std::ios::binary};
+    std::string bytes(4u << 20, '\0');
+    in.read(bytes.data(), static_cast<std::streamsize>(bytes.size()));
+    bytes.resize(static_cast<std::size_t>(in.gcount()));
+    if (!bytes.starts_with("\x89PNG") || bytes.size() == 4u << 20) return std::nullopt;
+    return bytes;
+}
+
 } // namespace
 
 std::uint64_t ContentTagApplication(const std::string& tag) {
@@ -110,12 +127,14 @@ void PortalLibrarySource::Publish(const std::vector<LibraryEntry>& entries, std:
                         .launch_path = entry.launch_path, .relative_path = entry.relative_path,
                         .files = std::move(files)});
     }
-    // PS2 discs have no Switch title ID. Keep one portal card per actual launch path,
+    // PS2 discs and God of War III have no Switch title ID. Keep one portal card per actual launch path,
     // using a portal-only ID in a separate range; never pass that ID to Eden.
     for (const auto& entry : entries) {
-        if (entry.launch_path.empty() || ClassifyMediaPath(entry.launch_path) != MediaKind::PS2Disc) continue;
+        if (entry.launch_path.empty() || (ClassifyMediaPath(entry.launch_path) != MediaKind::PS2Disc &&
+                                          ClassifyMediaPath(entry.launch_path) != MediaKind::NativePortExecutable)) continue;
+        const bool native = ClassifyMediaPath(entry.launch_path) == MediaKind::NativePortExecutable;
         if (std::any_of(next.begin(), next.end(), [&](const auto& g) {
-                return g.info.ps2 && g.launch_path == entry.launch_path;
+                return (g.info.ps2 || g.info.native) && g.launch_path == entry.launch_path;
             })) continue;
         std::uint64_t hash = 14695981039346656037ull;
         for (unsigned char byte : entry.launch_path) { hash ^= byte; hash *= 1099511628211ull; }
@@ -127,7 +146,8 @@ void PortalLibrarySource::Publish(const std::vector<LibraryEntry>& entries, std:
         });
         const bool cover_ready = !entry.icon.empty() || (known != previous.end() && known->ps2_cover_ready);
         next.push_back({.info = {.program_id = id, .name = Utf16ToUtf8(LibraryDisplayTitle(entry)),
-                                 .developer = "PlayStation 2", .version = {}, .removable = false, .ps2 = true},
+                                 .developer = native ? Utf16ToUtf8(entry.developer) : "PlayStation 2", .version = {},
+                                 .removable = !IsStoragePath(entry.launch_path), .ps2 = !native, .native = native},
                         .launch_path = entry.launch_path, .relative_path = entry.relative_path, .files = {},
                         .ps2_cover_ready = cover_ready});
     }
@@ -150,7 +170,7 @@ PortalLibrary PortalLibrarySource::View() {
         .cover = [this](std::uint64_t application) { return Cover(application); },
         .contents = [this](std::uint64_t application) {
             const auto game = Find(application);
-            if (!game || game->info.ps2) return std::vector<PortalContent>{};
+            if (!game || game->info.ps2 || game->info.native) return std::vector<PortalContent>{};
             Content::Catalog catalog;
             if (Content::DefaultStore().Load(catalog) != Content::Error::None) throw std::runtime_error{"catalog"};
             std::vector<PortalContent> list;
@@ -166,8 +186,24 @@ PortalLibrary PortalLibrarySource::View() {
         .progress = [this] { return std::pair{installed.load() >> 20, install_total.load() >> 20}; },
         .save_export = [this](std::uint64_t application, std::string& zip) -> std::string {
             const auto game = Find(application);
-            if (!game || game->info.ps2) return "game";
+            if (!game || game->info.ps2 || game->info.native) return "game";
             return ExportSave(application, zip);
+        },
+        .native_saves = [this](std::uint64_t application) {
+            std::vector<PortalSave> list;
+            const auto game = Find(application);
+            if (!game || !game->info.native) return list;
+            for (auto& save : ListGow3Saves(Gow3User(root)))
+                list.push_back({.id = std::move(save.id), .title = std::move(save.title), .subtitle = std::move(save.subtitle),
+                                .detail = std::move(save.detail), .modified = save.modified, .bytes = save.bytes});
+            return list;
+        },
+        .native_save_export = [this](std::uint64_t application, const std::string& id, std::string& zip) -> std::string {
+            const auto game = Find(application);
+            if (!game || !game->info.native) return "game";
+            for (const auto& save : ListGow3Saves(Gow3User(root)))
+                if (save.id == id) return ExportSaveFolder(save.folder, zip);
+            return "no_save";
         },
     };
 }
@@ -186,7 +222,7 @@ std::string PortalLibrarySource::Install(const std::filesystem::path& package, c
     const auto application = ContentTagApplication(tag);
     if (!application) return "file";
     const auto game = Find(application);
-    if (!game || game->info.ps2) return "game";
+    if (!game || game->info.ps2 || game->info.native) return "game";
     const auto report = [&](std::uint64_t done, std::uint64_t total) {
         Progress(done, total);
         if (progress) progress(done, total);
@@ -199,7 +235,23 @@ std::string PortalLibrarySource::Install(const std::filesystem::path& package, c
 std::string PortalLibrarySource::Remove(const PortalRemoval& removal, std::stop_token stop,
                                         const Content::Progress& progress) {
     const auto game = Find(removal.application);
-    if (!game || game->info.ps2) return "game";
+    if (!game) return "game";
+    if (game->info.ps2 || game->info.native) {
+        if (!game->info.removable || !removal.content.empty()) return "game";
+        // Dumps in Dev Mode's storage are named by their absolute path.
+        const bool developer = game->relative_path.is_absolute();
+        if (developer && !InDeveloperGames(game->relative_path)) return "game";
+        const auto base = developer ? DeveloperGames() : root;
+        const auto relative = developer ? game->relative_path.lexically_normal().lexically_relative(base) : game->relative_path;
+        // On the same volume as the game: the folder is renamed there before it is erased.
+        const auto trash = developer ? DeveloperFiles() / L"Jadyx" / L"transfers" / L"removed" :
+                                       root.parent_path() / L"jadyx" / L"transfers" / L"removed";
+        EmptyDumpTrash(trash);
+        const auto error = game->info.native ? RemoveDumpFolder(base, relative, trash) : RemoveDiscImage(base, relative);
+        if (error.empty()) PulseSessions::Discard(game->launch_path);
+        else LOG_WARNING(Frontend, "Portal: {} not deleted: {}", game->info.name, error);
+        return error;
+    }
     if (removal.content.empty()) return RemoveGame(root, game->files);
     if (removal.destination.empty()) return Content::RemoveContent(removal.application, removal.content);
     const auto report = [&](std::uint64_t done, std::uint64_t total) {
@@ -213,6 +265,7 @@ std::optional<std::string> PortalLibrarySource::Cover(std::uint64_t application)
     const auto found = Find(application);
     if (!found) return std::nullopt;
     const auto& game = *found;
+    if (game.info.native) return IsStoragePath(game.launch_path) ? std::nullopt : DumpIcon(root / game.relative_path);
     std::uint32_t game_language{};
     {
         std::lock_guard lock{mutex};

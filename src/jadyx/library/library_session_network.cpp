@@ -131,6 +131,9 @@ void LibrarySession::PollNetwork(TimePoint now) {
             configuration.network.content.received != state.content.received ||
             configuration.network.content.phase != state.content.phase ||
             configuration.network.content.error != state.content.error ||
+            configuration.network.dump.received != state.dump.received ||
+            configuration.network.dump.phase != state.dump.phase ||
+            configuration.network.dump.error != state.dump.error ||
             configuration.network.removal != state.removal ||
             configuration.network.system.phase != state.system.phase ||
             configuration.network.system.processed != state.system.processed ||
@@ -143,6 +146,7 @@ void LibrarySession::PollNetwork(TimePoint now) {
         const std::optional<StorageJob> next_job = removal_request ? StorageJob::Removal :
             system_pending ? StorageJob::PortalSystem : state.removal.phase == "pending" ? StorageJob::PortalRemoval :
             state.transfer.phase == "ready" ? StorageJob::PortalGame :
+            state.dump.phase == "ready" ? StorageJob::PortalDump :
             state.content.phase == "ready" ? std::optional{StorageJob::PortalContent} : std::nullopt;
         if (next_job && !configuration.busy && !global_ps2_card_task.valid() && !ps2_storage_task.valid() && !loading &&
 #ifdef ARARA_ACHIEVEMENTS_ENABLED
@@ -185,6 +189,7 @@ void LibrarySession::StartStorageJob(StorageJob next, const PortalStatus& state)
                 // A move copies the update/DLC like an install and shows the same progress.
                 return network_portal.RunRemoval([&](const PortalRemoval& r) { return portal_library.Remove(r, stop, report); });
             case StorageJob::PortalContent: return network_portal.FinalizeContent(install);
+            case StorageJob::PortalDump: return network_portal.FinalizeDump();
             default: return network_portal.FinalizeGame(ValidateUploadedGame);
             }
         }};
@@ -193,7 +198,7 @@ void LibrarySession::StartStorageJob(StorageJob next, const PortalStatus& state)
         ((state.content.tag == "ps2bios" || state.content.tag == "ps2card" || state.content.tag == "ps2hdd" || state.content.tag == "ps2usb") ? std::nullopt : std::optional{ContentTagApplication(state.content.tag)}) :
         storage_job == StorageJob::PortalRemoval ? std::optional{state.removal.application} :
         storage_job == StorageJob::Removal ? std::optional{removal_request->application} :
-        storage_job == StorageJob::PortalGame ? std::optional<std::uint64_t>{0} : std::nullopt;
+        storage_job == StorageJob::PortalGame || storage_job == StorageJob::PortalDump ? std::optional<std::uint64_t>{0} : std::nullopt;
     removal_request.reset();
     import_future=task.get_future();
     import_worker=std::jthread(std::move(task));

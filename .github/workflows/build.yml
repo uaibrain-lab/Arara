@@ -226,6 +226,14 @@ jobs:
         shell: pwsh
         run: tools/xbox/tests/run-updater-gates.ps1
 
+      - name: Test portal folder uploads over HTTP
+        shell: pwsh
+        run: |
+          try { & tools/xbox/tests/run-network-portal-dump.ps1 2>&1 | Tee-Object portal-dump.log } catch { $failed = $_ }
+          $text = ((Select-String -Path portal-dump.log -Pattern 'error|FAIL|PASS|unresolved' | Select-Object -First 25 -ExpandProperty Line) -join "`n") -replace '%','%25' -replace "`r",'' -replace "`n",'%0A'
+          if ($failed) { Write-Host "::error title=Portal folder gate::$failed%0A$text"; exit 1 }
+          Write-Host "::notice title=Portal folder gate::$text"
+
       - name: Compiler cache stats
         if: always()
         continue-on-error: true

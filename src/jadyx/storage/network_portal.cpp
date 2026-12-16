@@ -40,6 +40,8 @@ using Clock = std::chrono::steady_clock;
 using Json = nlohmann::json;
 /// The largest save archive a game's Save tab takes (SaveMaxImportBytes in save_transfer.h).
 constexpr std::uint64_t SaveUploadLimit = 1ull << 30;
+/// The list of files that starts a folder upload (DumpUpload::MaxFiles names).
+constexpr std::uint64_t DumpListLimit = 2ull << 20;
 
 // Presence only, not a claim that the native BIOS loader accepts every file.
 // Polling the portal never reads the ROM contents or exports any filenames.
@@ -286,6 +288,13 @@ Json RemovalJson(const PortalRemoval& info) {
         {"content", info.content}, {"destination", info.destination}, {"phase", info.phase}, {"error", info.error}};
 }
 
+Json DumpJson(const DumpUploadStatus& info) {
+    return {{"supported", true}, {"id", info.id}, {"phase", info.phase}, {"error", info.error}, {"destination", info.destination},
+        {"path", info.path}, {"index", info.index}, {"offset", info.offset}, {"files", info.files}, {"length", info.length},
+        {"received", info.received}, {"busy", info.busy}, {"available", info.available}, {"free_bytes", info.free_bytes},
+        {"developer_available", info.developer_available}, {"developer_free_bytes", info.developer_free_bytes}};
+}
+
 Json SystemJson(const SystemUploadStatus& info){
     const auto& r=info.review;
     auto files=Json::array();for(const auto& f:info.files)files.push_back({{"name",f.name},{"length",f.length},{"fingerprint",f.fingerprint}});
@@ -498,13 +507,14 @@ struct NetworkPortal::Impl {
     std::unique_ptr<NspUpload> upload;
     std::unique_ptr<NspUpload> content; ///< Update/DLC packages, consumed into internal storage.
     std::unique_ptr<SystemUpload> system;
+    std::unique_ptr<DumpUpload> dump;
     PortalLibrary library;
     PortalAmiibo amiibo;
     PortalProfiles profiles;
     PortalNextendo nextendo;
     bool storage_failed{};
 
-    /// Excludes both resumable uploads, or neither. Caller holds `admission`.
+    /// Excludes every resumable upload, or none. Caller holds `admission`.
     bool BlockUploads() {
         if(ps2_export_active.load(std::memory_order_acquire))return false;
         if (upload && !upload->BlockForLocalOperation()) return false;
@@ -512,11 +522,17 @@ struct NetworkPortal::Impl {
             if (upload) upload->SetAvailable(imports_available);
             return false;
         }
+        if (dump && !dump->BlockForLocalOperation()) {
+            if (upload) upload->SetAvailable(imports_available);
+            if (content) content->SetAvailable(imports_available);
+            return false;
+        }
         return true;
     }
     void RestoreUploads() {
         if (upload) upload->SetAvailable(imports_available);
         if (content) content->SetAvailable(imports_available);
+        if (dump) dump->SetAvailable(imports_available);
     }
     bool RemovalActive() const {
         std::lock_guard lock{mutex};
@@ -528,6 +544,7 @@ struct NetworkPortal::Impl {
         if (upload) upload->Cancel();
         if (content) content->Cancel();
         if (system) system->Cancel();
+        if (dump) dump->Cancel();
         {
             std::lock_guard lock{mutex};
             status.running = status.paired = false;
@@ -542,6 +559,7 @@ struct NetworkPortal::Impl {
         if (upload) upload->Suspend();
         if (content) content->Suspend();
         if (system) system->Suspend();
+        if (dump) dump->Suspend();
     }
 
     void Routes() {
@@ -579,7 +597,8 @@ struct NetworkPortal::Impl {
             if (request.has_header("Transfer-Encoding") || request.has_header("Content-Encoding") ||
                 (request.has_header("Content-Length") &&
                  (!Unsigned(request.get_header_value("Content-Length"), length) || length > (patch ? NspUpload::MaxChunk :
-                     request.path == "/api/v1/pair" ? 1024 : request.path == "/api/v1/profiles/avatar" && request.method == "POST" ? 262144 : 4096)))) {
+                     request.path == "/api/v1/pair" ? 1024 : request.path == "/api/v1/profiles/avatar" && request.method == "POST" ? 262144 :
+                     request.path == "/api/v1/dumps" && request.method == "POST" ? DumpListLimit : 4096)))) {
                 response.set_header("Connection", "close");
                 Reply(response, 413, {{"error", "chunk"}});
                 return httplib::Server::HandlerResponse::Handled;
@@ -653,6 +672,7 @@ struct NetworkPortal::Impl {
                 {"install", InstallJson()},
                 {"removal", [this] { std::lock_guard lock{mutex}; return RemovalJson(status.removal); }()},
                 {"system_supported",system_supported},{"system",system ? SystemJson(system->Snapshot()) : Json::object()},
+                {"dump", dump ? DumpJson(dump->Snapshot()) : Json::object()},
                 {"logs", LogsJson()}, {"update", {{"offered", update_offered.load()}}}});
         });
         server->Post("/api/v1/update/download", [this](const auto&, auto& response) {
@@ -709,6 +729,7 @@ struct NetworkPortal::Impl {
         });
         UploadRoutes("/api/v1/uploads", upload.get(), content.get());
         UploadRoutes("/api/v1/content/uploads", content.get(), upload.get());
+        DumpRoutes();
         LibraryRoutes();
         Ps2CardRoutes();
         ProfileRoutes();
@@ -1085,7 +1106,7 @@ struct NetworkPortal::Impl {
                 for (const auto& game : games)
                     list.push_back({{"id", Hex16(game.program_id)}, {"name", game.name},
                         {"developer", game.developer}, {"version", game.version}, {"removable", game.removable},
-                        {"platform", game.ps2 ? "ps2" : "switch"}});
+                        {"platform", game.ps2 ? "ps2" : game.native ? "native" : "switch"}});
                 Reply(response, 200, {{"revision", revision}, {"games", std::move(list)}});
             } catch (...) { Reply(response, 500, {{"error", "library"}}); }
         });
@@ -1095,7 +1116,8 @@ struct NetworkPortal::Impl {
             try {
                 auto bytes = library.cover(id);
                 if (!bytes || bytes->empty()) { Reply(response, 404, {{"error", "cover"}}); return; }
-                response.set_content(std::move(*bytes), "image/jpeg");
+                const bool png = bytes->starts_with("\x89PNG"); // A native game's own icon.
+                response.set_content(std::move(*bytes), png ? "image/png" : "image/jpeg");
             } catch (...) { Reply(response, 500, {{"error", "cover"}}); }
         });
         server->Get("/api/v1/library/([0-9a-f]{16})/content", [this](const auto& request, auto& response) {
@@ -1134,6 +1156,31 @@ struct NetworkPortal::Impl {
             std::transform(name.begin(), name.end(), name.begin(), [](unsigned char c) { return static_cast<char>(std::toupper(c)); });
             response.set_header("Content-Disposition", "attachment; filename=\"" + name + "-save.zip\"");
             response.set_header("Cache-Control", "no-store");
+            response.set_content(std::move(zip), "application/zip");
+        });
+        // What a native game saved: the list, and one save as a .zip.
+        server->Get("/api/v1/library/([0-9a-f]{16})/saves", [this](const auto& request, auto& response) {
+            std::uint64_t id{};
+            if (!library.native_saves || !ParseHex16(request.matches[1].str(), id)) { Reply(response, 404, {{"error", "game"}}); return; }
+            try {
+                auto list = Json::array();
+                for (const auto& save : library.native_saves(id))
+                    list.push_back({{"id", save.id}, {"title", save.title}, {"subtitle", save.subtitle}, {"detail", save.detail},
+                                    {"modified", save.modified}, {"bytes", save.bytes}});
+                Reply(response, 200, {{"saves", std::move(list)}});
+            } catch (...) { Reply(response, 500, {{"error", "library"}}); }
+        });
+        server->Get("/api/v1/library/([0-9a-f]{16})/saves/file", [this](const auto& request, auto& response) {
+            std::uint64_t id{};
+            if (!library.native_save_export || !ParseHex16(request.matches[1].str(), id) || request.get_param_value_count("id") != 1) {
+                Reply(response, 404, {{"error", "game"}}); return;
+            }
+            std::string zip, error;
+            try { error = library.native_save_export(id, request.get_param_value("id"), zip); } catch (...) { error = "disk"; }
+            if (!error.empty()) {
+                Reply(response, error == "no_save" || error == "game" ? 404 : error == "save_limit" ? 413 : 500, {{"error", error}}); return;
+            }
+            response.set_header("Content-Disposition", "attachment; filename=\"save.zip\"");
             response.set_content(std::move(zip), "application/zip");
         });
         server->Delete("/api/v1/library/([0-9a-f]{16})", [this](const auto& request, auto& response) {
@@ -1217,7 +1264,8 @@ struct NetworkPortal::Impl {
     void RequestRemoval(const std::string& game, std::string id, httplib::Response& response,
                         std::string destination = {}) {
         std::uint64_t application{};
-        if (!ParseHex16(game, application) || !KnownGame(application)) { Reply(response, 404, {{"error", "game"}}); return; }
+        // PS2 and native games only delete whole: they have no updates or DLC to remove or move.
+        if (!ParseHex16(game, application) || !KnownGame(application, id.empty() && destination.empty())) { Reply(response, 404, {{"error", "game"}}); return; }
         if (destination == "developer" && !DeveloperStorageAvailable()) {
             Reply(response, 409, {{"error", "destination"}}); return;
         }
@@ -1232,11 +1280,13 @@ struct NetworkPortal::Impl {
         Reply(response, 202, {{"removal", RemovalJson(status.removal)}});
     }
 
-    bool KnownGame(std::uint64_t id) const {
+    bool KnownGame(std::uint64_t id, bool any_platform = false) const {
         if (!library.games) return false;
         try {
             const auto games = library.games().second;
-            return std::any_of(games.begin(), games.end(), [id](const auto& game) { return !game.ps2 && game.program_id == id; });
+            return std::any_of(games.begin(), games.end(), [&](const auto& game) {
+                return game.program_id == id && (game.ps2 || game.native ? any_platform && game.removable : true);
+            });
         } catch (...) { return false; }
     }
 
@@ -1265,7 +1315,7 @@ struct NetworkPortal::Impl {
         });
         server->Post(base, [this,version,result,base,target,other,tagged,games](const auto& request, auto& response) {
             std::lock_guard admission_lock{admission};
-            if((system&&system->Snapshot().busy)||(other&&other->Snapshot().busy)){Reply(response,409,{{"error","busy"}});return;}
+            if((system&&system->Snapshot().busy)||(other&&other->Snapshot().busy)||(dump&&dump->Snapshot().busy)){Reply(response,409,{{"error","busy"}});return;}
             if (!version(request,response)) return;
             if (!target) { Reply(response,503,{{"error","unavailable"}}); return; }
             std::uint64_t length{};
@@ -1375,6 +1425,53 @@ struct NetworkPortal::Impl {
                 }
             });
     }
+    /// A game that is a folder. The console says which file and offset it wants next, so a page that
+    /// lost its place (or another browser with the same folder) continues from there.
+    void DumpRoutes() {
+        const auto result = [this](auto& response, const UploadResult& value) {
+            if (value.error.empty()) Reply(response, value.status == 204 ? 200 : value.status, DumpJson(dump->Snapshot()));
+            else { response.set_header("Connection", "close"); Reply(response, value.status, {{"error", value.error}}); }
+        };
+        server->Post("/api/v1/dumps", [this, result](const auto& request, auto& response) {
+            if (!dump) { Reply(response, 503, {{"error", "unavailable"}}); return; }
+            const auto body = Json::parse(request.body, nullptr, false);
+            std::vector<DumpFile> files;
+            bool developer{};
+            try {
+                const auto destination = body.at("destination").template get<std::string>();
+                if (destination != "internal" && destination != "developer") throw std::runtime_error{"destination"};
+                developer = destination == "developer";
+                for (const auto& file : body.at("files")) {
+                    if (!file.at(1).is_number_unsigned() || files.size() > DumpUpload::MaxFiles) throw std::runtime_error{"file"};
+                    files.push_back({file.at(0).template get<std::string>(), file.at(1).template get<std::uint64_t>()});
+                }
+            } catch (...) { Reply(response, 400, {{"error", "metadata"}}); return; }
+            std::lock_guard admission_lock{admission};
+            if (!imports_available || RemovalActive() || (system && system->Snapshot().busy) ||
+                (upload && upload->Snapshot().busy) || (content && content->Snapshot().busy)) {
+                Reply(response, 409, {{"error", "busy"}}); return;
+            }
+            result(response, dump->Create(std::move(files), developer));
+        });
+        server->Patch("/api/v1/dumps/([0-9a-f]{32})/([0-9]{1,5})",
+            [this, result](const httplib::Request& request, httplib::Response& response, const httplib::ContentReader& reader) {
+                if (!dump) { Reply(response, 503, {{"error", "unavailable"}}); return; }
+                std::uint64_t index{}, offset{}, length{};
+                if (request.get_header_value("Content-Type") != "application/offset+octet-stream" ||
+                    !Unsigned(request.matches[2].str(), index) || !Unsigned(request.get_header_value("Upload-Offset"), offset) ||
+                    !Unsigned(request.get_header_value("Content-Length"), length)) { result(response, {400, "offset"}); return; }
+                result(response, dump->Append(request.matches[1].str(), index, offset, length,
+                    [&](const UploadSink& sink) { return reader([&](const char* bytes, std::size_t count) { return sink(bytes, count); }); }));
+            });
+        server->Post("/api/v1/dumps/([0-9a-f]{32})/pause", [this, result](const auto& request, auto& response) {
+            if (!dump) { Reply(response, 503, {{"error", "unavailable"}}); return; }
+            result(response, dump->Pause(request.matches[1].str()));
+        });
+        server->Delete("/api/v1/dumps/([0-9a-f]{32})", [this, result](const auto& request, auto& response) {
+            if (!dump) { Reply(response, 503, {{"error", "unavailable"}}); return; }
+            result(response, dump->Discard(request.matches[1].str()));
+        });
+    }
     void SystemRoutes(){
         const auto result=[](auto& response,const UploadResult& value){
             response.status=value.status;if(!value.error.empty()){
@@ -1444,6 +1541,7 @@ NetworkPortal::NetworkPortal(std::filesystem::path games,SystemImportBackend bac
             impl->system=std::make_unique<SystemUpload>(games.parent_path(),std::move(backend));
             const auto transfers=games.parent_path()/"jadyx/transfers/content";
             impl->content=std::make_unique<NspUpload>(games,false,transfers,true,true);
+            impl->dump=std::make_unique<DumpUpload>(games);
             impl->upload=std::make_unique<NspUpload>(std::move(games),false,std::filesystem::path{},false,true);
         }
         catch (...) { impl->storage_failed=true; }
@@ -1465,6 +1563,7 @@ bool NetworkPortal::Start(const std::string& ipv4, unsigned short port, unsigned
     if (impl->upload) impl->upload->Resume();
     if (impl->content) impl->content->Resume();
     if (impl->system) impl->system->Resume();
+    if (impl->dump) impl->dump->Resume();
     if (impl->logs) impl->logs->Resume();
     if (!LocalIpv4(ipv4) || port == 0) {
         std::lock_guard lock{impl->mutex}; impl->status.error = PortalError::NoAddress; return false;
@@ -1549,6 +1648,7 @@ PortalStatus NetworkPortal::Status() const {
     if (impl->upload) result.transfer=impl->upload->Snapshot();
     if (impl->content) result.content=impl->content->Snapshot();
     if (impl->system) result.system=impl->system->Snapshot();
+    if (impl->dump) result.dump=impl->dump->Snapshot();
     return result;
 }
 
@@ -1591,6 +1691,7 @@ void NetworkPortal::SetUploadsAvailable(bool enabled) {
     const bool idle=(!impl->system||!impl->system->Snapshot().busy)&&!removing;
     if(impl->upload)impl->upload->SetAvailable(enabled&&idle);
     if(impl->content)impl->content->SetAvailable(enabled&&idle);
+    if(impl->dump)impl->dump->SetAvailable(enabled&&idle);
 }
 bool NetworkPortal::BlockForLocalOperation() {
     std::lock_guard lock{impl->admission};
@@ -1607,6 +1708,12 @@ std::string NetworkPortal::FinalizeGame(const GameValidator& validate) {
         return validate(path, name, stop);
     });
     if (error == "interrupted" && Status().running) impl->upload->Resume();
+    return error;
+}
+std::string NetworkPortal::FinalizeDump() {
+    if (!impl->dump) return "unavailable";
+    const auto error = impl->dump->Finalize();
+    if (error == "interrupted" && Status().running) impl->dump->Resume();
     return error;
 }
 std::string NetworkPortal::FinalizeContent(const ContentValidator& validate) {
@@ -1647,7 +1754,7 @@ std::string NetworkPortal::RunRemoval(const RemovalRunner& run) {
     if (impl->system) impl->system->SetAvailable(impl->imports_available);
     return error;
 }
-void NetworkPortal::CancelTransfer() { if (impl->upload) impl->upload->Cancel();if(impl->content)impl->content->Cancel();if(impl->system)impl->system->Cancel(); }
+void NetworkPortal::CancelTransfer() { if (impl->upload) impl->upload->Cancel();if(impl->content)impl->content->Cancel();if(impl->system)impl->system->Cancel();if(impl->dump)impl->dump->Cancel(); }
 std::string NetworkPortal::RunSystemImport(std::stop_token stop){return impl->system?impl->system->RunPending(stop):"unavailable";}
 
 } // namespace Jadyx
