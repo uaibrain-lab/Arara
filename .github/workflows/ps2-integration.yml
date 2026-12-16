@@ -29,6 +29,8 @@ jobs:
     with:
       package: false
       lto: false
+    secrets:
+      ARARA_ACHIEVEMENTS_TOKEN: ${{ secrets.ARARA_ACHIEVEMENTS_TOKEN }}
   ps2:
     name: Build and stage XBSX2
     runs-on: windows-2025

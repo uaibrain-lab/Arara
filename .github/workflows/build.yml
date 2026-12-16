@@ -32,6 +32,9 @@ on:
         required: false
       SCCACHE_R2_SECRET_ACCESS_KEY:
         required: false
+      ARARA_ACHIEVEMENTS_TOKEN:
+        description: Read-only access to the achievement core while its repository is private
+        required: false
 
 permissions:
   contents: read
@@ -195,6 +198,15 @@ jobs:
         with:
           disable_annotations: true
 
+      - name: Achievement core and SQLite
+        id: achievements
+        shell: pwsh
+        env:
+          ARARA_ACHIEVEMENTS_TOKEN: ${{ secrets.ARARA_ACHIEVEMENTS_TOKEN }}
+        run: |
+          $options = & tools/xbox/fetch-achievements.ps1 -OutDir (Join-Path $env:RUNNER_TEMP "achievements")
+          "options=$options" >> $env:GITHUB_OUTPUT
+
       # USE_CCACHE (externals/cmake-modules/UseCcache.cmake) makes sccache the compiler launcher, and
       # openssl-cmake writes it into OpenSSL's makefile. CCACHE_BINARY stays a bare name, found on the
       # PATH: the makefile runs its dependency scans through cmd, which rejects the C:/... path that
@@ -212,6 +224,7 @@ jobs:
           -DUSE_CCACHE=ON -DCCACHE_BINARY=sccache
           -DCMAKE_POLICY_DEFAULT_CMP0141=NEW -DCMAKE_MSVC_DEBUG_INFORMATION_FORMAT=Embedded
           -DJADYX_HOST_LTO=${{ inputs.lto && 'ON' || 'OFF' }}
+          ${{ steps.achievements.outputs.options }}
 
       - name: Build
         shell: powershell

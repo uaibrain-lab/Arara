@@ -35,6 +35,8 @@ jobs:
     with:
       package: false
       lto: false
+    secrets:
+      ARARA_ACHIEVEMENTS_TOKEN: ${{ secrets.ARARA_ACHIEVEMENTS_TOKEN }}
   dozen:
     name: Dozen for UWP
     runs-on: windows-2025

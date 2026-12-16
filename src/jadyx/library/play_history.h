@@ -226,8 +226,8 @@ void SetPlayListenerFactory(PlayListenerFactory factory);
 /// to games.
 class PlaySession {
 public:
-    PlaySession(std::string launch_path, std::uint64_t program_id)
-        : PlaySession(PlayLaunch{std::move(launch_path), program_id}) {}
+    PlaySession(std::string path, std::uint64_t program)
+        : PlaySession(PlayLaunch{std::move(path), program}) {}
     explicit PlaySession(PlayLaunch launch);
     ~PlaySession(); ///< Saves what is left.
     PlaySession(const PlaySession&) = delete;
