@@ -127,7 +127,7 @@ const Catalog SpanishCatalog = MakeCatalog({
     {Text::ControllerTitle, L"Tu mando"},
     {Text::ControllerSubtitle, L"Jugador 1 · Ajustes para todos tus juegos"},
     {Text::ControllerDevice, L"Dispositivo"},
-    {Text::ControllerSeenAs, L"La consola lo ve como"},
+    {Text::ControllerSeenAs, L"Modo del mando"},
     {Text::FaceButtons, L"Botones A / B / X / Y"},
     {Text::DeadZone, L"Zona muerta de sticks"},
     {Text::RightStickInvertX, L"Invertir eje X del stick derecho"},

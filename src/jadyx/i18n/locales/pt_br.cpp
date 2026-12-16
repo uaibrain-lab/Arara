@@ -127,7 +127,7 @@ const Catalog PortugueseBrazilCatalog = MakeCatalog({
     {Text::ControllerTitle, L"Seu controle"},
     {Text::ControllerSubtitle, L"Jogador 1 · Configuração para todos os seus jogos"},
     {Text::ControllerDevice, L"Dispositivo"},
-    {Text::ControllerSeenAs, L"O console o reconhece como"},
+    {Text::ControllerSeenAs, L"Modo do controle"},
     {Text::FaceButtons, L"Botões A / B / X / Y"},
     {Text::DeadZone, L"Zona morta do analógico"},
     {Text::RightStickInvertX, L"Inverter eixo X do analógico direito"},

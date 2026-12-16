@@ -127,7 +127,7 @@ const Catalog EnglishCatalog = MakeCatalog({
     {Text::ControllerTitle, L"Your controller"},
     {Text::ControllerSubtitle, L"Player 1 · Settings for all your games"},
     {Text::ControllerDevice, L"Device"},
-    {Text::ControllerSeenAs, L"The console sees it as"},
+    {Text::ControllerSeenAs, L"Controller mode"},
     {Text::FaceButtons, L"A / B / X / Y buttons"},
     {Text::DeadZone, L"Stick dead zone"},
     {Text::RightStickInvertX, L"Invert right stick X axis"},
