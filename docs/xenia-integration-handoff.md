@@ -65,4 +65,4 @@ Where this differs from the sections above, it is the current state. Nothing her
 - Achievements: definitions and unlocks go to the local store under `xbox360:<title>`, with the play time, and a notice over the game.
 - Limits: split DLC is refused; Pulse is impossible while the engine rejects embedded save states; Arcade packages without a licence may open as a trial; no per-game Xenia settings.
 
-Checked: portable tests (packages, install, removal, save adoption, folder upload, page in three languages) and the Windows build of host, both engines and their staging: run 49876954184 on d71ad3c9.
+Checked: portable tests (packages, install, removal, save adoption, folder upload, page in three languages) and the Windows build of host, both engines and their staging: run 49881498521 on cf65fd4d.
