@@ -1546,9 +1546,9 @@ private:
         for(unsigned i=0;i<4;++i)Round(88+i*279.f,100,266,5,2,i<=w.step?Palette::Accent:Palette::Surface);
         const wchar_t* titles[]{tr(L"Bem-vindo ao Arara",L"Welcome to Arara",L"Bienvenido a Arara"),L"PlayStation 2",L"Nintendo Switch",tr(L"Sua biblioteca está esperando",L"Your library is waiting",L"Tu biblioteca te espera")};
         const wchar_t* body[]{
-            tr(L"Uma biblioteca para todos os seus jogos. Use o Portal Arara pelo celular ou computador para importar arquivos. As configurações de cada plataforma ficam em Emuladores.",L"One library for all your games. Use Arara Portal on your phone or computer to import files. Each platform has its own emulator settings.",L"Una biblioteca para tus juegos. Usa el Portal Arara para importar archivos. Cada plataforma tiene sus propios ajustes."),
-            tr(L"Importe a BIOS extraída do seu próprio PlayStation 2 pelo Portal. O Arara usa os padrões do console e permite configurar imagem, controles e memory cards separadamente.",L"Import the BIOS dumped from your own PlayStation 2 through the Portal. Arara uses console defaults and provides individual display, control and memory card settings.",L"Importa la BIOS de tu propia PlayStation 2 mediante el Portal. Ajusta imagen, mandos y tarjetas por separado."),
-            tr(L"Importe as chaves e o firmware do seu próprio Nintendo Switch pelo Portal. Você pode importar jogos na mesma sessão ou fazer isso mais tarde.",L"Import the keys and firmware from your own Nintendo Switch through the Portal. Import games in the same session or later.",L"Importa las claves y el firmware de tu propia Nintendo Switch mediante el Portal. Puedes importar juegos ahora o después."),
+            tr(L"Uma biblioteca para todos os seus jogos. Use o Portal Arara pelo celular ou computador para importar arquivos, ou um pendrive direto no console. As configurações de cada plataforma ficam em Emuladores.",L"One library for all your games. Use Arara Portal on your phone or computer to import files, or a USB drive in the console. Each platform has its own emulator settings.",L"Una biblioteca para tus juegos. Usa el Portal Arara para importar archivos, o un USB en la consola. Cada plataforma tiene sus propios ajustes."),
+            tr(L"Importe a BIOS extraída do seu próprio PlayStation 2 pelo Portal ou de um pendrive. O Arara usa os padrões do console e permite configurar imagem, controles e memory cards separadamente.",L"Import the BIOS dumped from your own PlayStation 2 through the Portal or from a USB drive. Arara uses console defaults and provides individual display, control and memory card settings.",L"Importa la BIOS de tu propia PlayStation 2 mediante el Portal. Ajusta imagen, mandos y tarjetas por separado."),
+            tr(L"Importe as chaves e o firmware do seu próprio Nintendo Switch pelo Portal ou de um pendrive. Você pode importar jogos na mesma sessão ou fazer isso mais tarde.",L"Import the keys and firmware from your own Nintendo Switch through the Portal or a USB drive. Import games in the same session or later.",L"Importa las claves y el firmware de tu propia Nintendo Switch mediante el Portal. Puedes importar juegos ahora o después."),
             tr(L"Abra a Biblioteca para jogar ou adicionar jogos. O God of War III Remastered não precisa de BIOS nem de chaves: envie a pasta do seu jogo pelo Portal. Volte a este assistente em Configurações quando quiser.",L"Open Library to play or add games. God of War III Remastered needs no BIOS or keys: send your game's folder through the Portal. Return to this assistant from Settings any time.",L"Abre Biblioteca para jugar o añadir juegos. God of War III Remastered no necesita BIOS ni claves: envía la carpeta de tu juego por el Portal. Vuelve al asistente desde Ajustes cuando quieras.")};
         const unsigned step=std::min(w.step,3u);
         Type(titles[step],TypeRole::HeadlineLarge,88,148,1104,Palette::Text);
@@ -1561,17 +1561,18 @@ private:
         for(unsigned i=0;i<w.Count();++i){
             const wchar_t* label=i==w.Count()-1?(step==0?tr(L"Configurar depois",L"Set up later",L"Configurar después"):step==3?tr(L"Concluir",L"Finish",L"Finalizar"):tr(L"Pular esta plataforma",L"Skip this platform",L"Omitir esta plataforma")):
                 step==0?tr(L"Começar",L"Get started",L"Comenzar"):
-                step==3?tr(L"Ir para a biblioteca",L"Go to library",L"Ir a biblioteca"):
+                step==3?tr(L"Adicionar jogos de um pendrive",L"Add games from a USB drive",L"Añadir juegos desde un USB"):
+                i==1?tr(L"Usar um pendrive",L"Use a USB drive",L"Usar un USB"):
                 i==0?tr(L"Abrir Portal Arara",L"Open Arara Portal",L"Abrir Portal Arara"):tr(L"Continuar",L"Continue",L"Continuar");
             if(w.persist_failed&&i==w.Count()-1)label=tr(L"Sair sem salvar",L"Exit without saving",L"Salir sin guardar");
-            const float y=382+i*74.f;const bool focus=i==w.choice;
-            Round(88,y,1104,64,14,focus?Palette::RowActive:Palette::Surface);
-            if(focus)FocusGlow(88,y,1104,64,14,1);
-            Type(label,TypeRole::LabelLarge,110,y+20,1050,Palette::Text);
-            AddHit(88,y,1104,64,LibraryHit::FirstUseChoice,i);
+            const float stride=w.Count()>3?62.f:74.f,height=stride-10,y=(w.Count()>3?370.f:382.f)+i*stride;const bool focus=i==w.choice;
+            Round(88,y,1104,height,14,focus?Palette::RowActive:Palette::Surface);
+            if(focus)FocusGlow(88,y,1104,height,14,1);
+            Type(label,TypeRole::LabelLarge,110,y+height/2-11,1050,Palette::Text);
+            AddHit(88,y,1104,height,LibraryHit::FirstUseChoice,i);
         }
         if(w.persist_failed)Type(tr(L"Não foi possível salvar a conclusão.",L"Could not save completion.",L"No se pudo guardar."),TypeRole::Label,88,616,1104,Palette::Warning);
-        else if(!view.configuration.notice.empty())Type(view.configuration.notice,TypeRole::Label,88,616,1104,Palette::Warning);
+        else if(!view.configuration.notice.empty())Type(view.configuration.notice,TypeRole::LabelLarge,88,626,1104,Palette::Warning);
         float footer=88;
         footer+=ControlPrompt(Navigation::Play,Tr(T::Select),footer,670);
         ControlPrompt(Navigation::Back,Tr(T::Back),footer,670);

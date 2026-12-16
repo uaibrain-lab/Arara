@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: Copyright 2026 Jadyx Project
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "jadyx/storage/network_portal.h"
+#include "jadyx/library/ps2_bios.h"
 #include "jadyx/storage/log_export.h"
 #include "jadyx/storage/network_portal_logo.h"
 #include "jadyx/storage/network_portal_page.h"
@@ -47,34 +48,6 @@ constexpr std::uint64_t DumpListLimit = 8ull << 20;
 
 // Presence only, not a claim that the native BIOS loader accepts every file.
 // Polling the portal never reads the ROM contents or exports any filenames.
-std::size_t Ps2BiosSettingIndex() {
-    for(std::size_t i=0;i<Ps2Rows.size();++i)
-        if(std::string_view(Ps2Rows[i].section)=="System"&&std::string_view(Ps2Rows[i].key)=="BiosFile")
-            return i;
-    return Ps2Rows.size();
-}
-std::string ActivePs2Bios(const std::filesystem::path& root) {
-    const auto bytes=ReadWholeFile(root/L"jadyx-ps2.ini");
-    const auto index=Ps2BiosSettingIndex();
-    if(!bytes||bytes->size()>2u*1024u*1024u||index>=Ps2Rows.size())return {};
-    const auto name=ParsePs2Graphics(*bytes).files[index];
-    if(!SafePs2Filename(name))return {};
-    std::error_code ec;
-    const auto file=root/L"bios"/std::filesystem::path(std::u8string(name.begin(),name.end()));
-    return std::filesystem::is_regular_file(file,ec)&&!ec?name:std::string{};
-}
-bool ActivateImportedPs2Bios(const std::filesystem::path& root,std::string_view name) {
-    const auto index=Ps2BiosSettingIndex();
-    if(index>=Ps2Rows.size()||!SafePs2Filename(name))return false;
-    const auto config=root/L"jadyx-ps2.ini";
-    std::error_code ec;
-    const bool exists=std::filesystem::exists(config,ec);
-    if(ec)return false;
-    const auto bytes=ReadWholeFile(config);
-    if((exists&&!bytes)||(bytes&&bytes->size()>2u*1024u*1024u))return false;
-    const auto updated=UpdateGlobalPs2File(bytes.value_or(""),index,name);
-    return WriteFileAtomically(config,updated)&&ActivePs2Bios(root)==name;
-}
 Json Ps2SetupStatus(const std::filesystem::path& root) {
     Json result={{"known",false},{"bios",0},{"cards",0}};
     try {
@@ -516,7 +489,7 @@ struct NetworkPortal::Impl {
     Clock::time_point logs_ticket_until{};
     std::mutex admission;
     std::function<std::optional<Updates::UpdatePackage>()> update_package;
-    std::atomic<bool> update_offered{};
+    std::atomic<bool> update_offered{}, switch_keys{}, switch_firmware{}, switch_known{};
     std::optional<Updates::UpdatePackage> ticket_package;
     std::string update_ticket;
     Clock::time_point update_ticket_until{};
@@ -697,6 +670,7 @@ struct NetworkPortal::Impl {
                 {"profile_recap",bool(profiles.recap_image)},
                 {"profile_avatar",bool(profiles.stage_avatar)&&bool(profiles.avatar_phase)},
                 {"ps2_setup",ps2_cards_root.empty()?Json::object():Ps2SetupStatus(ps2_cards_root.parent_path())},
+                {"switch_setup", {{"known", switch_known.load()}, {"keys", switch_keys.load()}, {"firmware", switch_firmware.load()}}},
                 {"ps2_card_export",!ps2_cards_root.empty()}, {"ps2_card_export_busy",ps2_export_active.load()},
                 {"nextendo", nextendo.sign_in_url ? !nextendo.sign_in_url().empty() : false},
                 {"content", content ? UploadJson(content->Snapshot()) : Json::object()},
@@ -1707,6 +1681,9 @@ PortalStatus NetworkPortal::Status() const {
 }
 
 void NetworkPortal::SetUpdateOffered(bool offered) { impl->update_offered = offered; }
+void NetworkPortal::SetSwitchSetup(bool keys, bool firmware) {
+    impl->switch_keys = keys; impl->switch_firmware = firmware; impl->switch_known = true;
+}
 void NetworkPortal::SetUpdatePackage(std::function<std::optional<Updates::UpdatePackage>()> package) {
     std::lock_guard lock{impl->mutex}; impl->update_package = std::move(package);
 }

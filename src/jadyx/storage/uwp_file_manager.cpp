@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: Copyright 2026 Jadyx Project
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "jadyx/storage/uwp_file_manager.h"
+#include "jadyx/library/ps2_bios.h"
+#include "jadyx/storage/ps2_import.h"
 #include "jadyx/i18n/localization.h"
 #include "jadyx/storage/storage_path.h"
 #include <algorithm>
@@ -130,12 +132,14 @@ std::string ImportSystemFiles(const StorageFolder& source, FileImport kind,
                 std::transform(name.begin(),name.end(),name.begin(),[](unsigned char c){return static_cast<char>(std::tolower(c));});
                 if(ValidSystemFilename(name,kind))files.push_back(file);
                 else if(name.ends_with(".zip"))archives.push_back(file);
-                if(files.size()>(keys?2U:MaxFirmwareFiles)||archives.size()>1)throw std::runtime_error("file_limit");
+                if(files.size()>(keys?2U:MaxFirmwareFiles))throw std::runtime_error("file_limit");
             }
             if(stop.stop_requested())throw std::runtime_error("interrupted");
             if(page.Size()<PageSize)break;
             if(start>=16384)throw std::runtime_error("file_limit");
         }
+        // Loose files win: people keep prod.keys next to the firmware's ZIP.
+        if(files.empty()&&archives.size()>1)throw std::runtime_error("file_limit");
         if(files.empty()&&archives.size()==1){
             const auto size=archives.front().GetBasicPropertiesAsync().get().Size();
             if(size>(keys?16ULL<<20:4ULL<<30))throw std::runtime_error("archive_limit");
@@ -146,7 +150,7 @@ std::string ImportSystemFiles(const StorageFolder& source, FileImport kind,
             ExtractSystemZip(zip_path,stage_path,kind,[&](unsigned done,unsigned total){progress.completed=done;progress.total=total;},stop);
             std::filesystem::remove(zip_path);zip_path.clear();
         }else{
-            if(files.empty()||!archives.empty())throw std::runtime_error("file");
+            if(files.empty())throw std::runtime_error("file");
             progress.total=static_cast<unsigned>(files.size());std::uint64_t total{};
             for(const auto& file:files){
                 if(stop.stop_requested())throw std::runtime_error("interrupted");
@@ -177,6 +181,96 @@ std::string ImportSystemFiles(const StorageFolder& source, FileImport kind,
     }catch(...){
         progress.confirmation=false;RemoveSystemStage(stage_path,kind);
         if(!zip_path.empty()){std::error_code ec;std::filesystem::remove(zip_path,ec);}
+        return I18n::ToUtf8(I18n::Tr(I18n::Text::ImportFailedKept));
+    }
+}
+
+namespace {
+std::string InUiLanguage(const wchar_t* pt,const wchar_t* es,const wchar_t* en){
+    const std::wstring_view tag=I18n::CurrentUiLanguage().tag;
+    return I18n::ToUtf8(tag.starts_with(L"pt")?pt:tag.starts_with(L"es")?es:en);
+}
+std::string LowerName(const IStorageItem& item){
+    auto name=winrt::to_string(item.Name());
+    std::transform(name.begin(),name.end(),name.begin(),[](unsigned char c){return static_cast<char>(std::tolower(c));});
+    return name;
+}
+/// The chosen folder and the ones right inside it: a drive's root works as well as the exact folder.
+std::vector<StorageFolder> NearbyFolders(const StorageFolder& chosen){
+    std::vector<StorageFolder> result{chosen};
+    try{for(const auto& folder:chosen.GetFoldersAsync().get()){if(result.size()>=64)break;result.push_back(folder);}}
+    catch(const winrt::hresult_error&){} // The chosen folder alone.
+    return result;
+}
+}
+std::string ImportSwitchFolder(const StorageFolder& chosen,FileImportProgress& progress,std::stop_token stop){
+    try{
+        std::optional<StorageFolder> keys,firmware,keys_zip,firmware_zip;
+        for(const auto& folder:NearbyFolders(chosen)){
+            if(stop.stop_requested())return I18n::ToUtf8(I18n::Tr(I18n::Text::ImportFailedKept));
+            for(unsigned start=0;start<16384;start+=PageSize){
+                const auto page=folder.GetFilesAsync(Search::CommonFileQuery::DefaultQuery,start,PageSize).get();
+                for(const auto& file:page){
+                    const auto name=LowerName(file);
+                    if(!keys&&name=="prod.keys")keys=folder;
+                    else if(!firmware&&ValidSystemFilename(name,FileImport::Firmware))firmware=folder;
+                    else if(name.ends_with(".zip")){
+                        auto& slot=name.find("key")!=std::string::npos?keys_zip:firmware_zip;
+                        if(!slot)slot=folder;
+                    }
+                }
+                if(page.Size()<PageSize)break;
+            }
+        }
+        // Without loose keys a ZIP holds them, if its name says so.
+        if(!keys)keys=keys_zip;
+        if(!firmware)firmware=firmware_zip;
+        if(!keys&&!firmware)return InUiLanguage(L"Essa pasta não tem prod.keys nem firmware.",L"Esa carpeta no tiene prod.keys ni firmware.",
+            L"That folder has no prod.keys and no firmware.");
+        // The keys first: the firmware is checked with them.
+        if(keys)if(auto error=ImportSystemFiles(*keys,FileImport::Keys,progress,stop);!error.empty())return error;
+        if(firmware){
+            progress.completed=0;progress.total=0;
+            if(auto error=ImportSystemFiles(*firmware,FileImport::Firmware,progress,stop);!error.empty())
+                return keys?InUiLanguage(L"Chaves importadas. Firmware: ",L"Claves importadas. Firmware: ",L"Keys imported. Firmware: ")+error:error;
+        }
+        return {};
+    }catch(...){return I18n::ToUtf8(I18n::Tr(I18n::Text::ImportFailedKept));}
+}
+std::string ImportPs2BiosFolder(const StorageFolder& chosen,FileImportProgress& progress,std::stop_token stop){
+    const auto missing=[]{return InUiLanguage(L"Nenhuma BIOS de PlayStation 2 válida nessa pasta (.bin ou .rom).",
+        L"Ninguna BIOS de PlayStation 2 válida en esa carpeta (.bin o .rom).",L"No valid PlayStation 2 BIOS in that folder (.bin or .rom).");};
+    std::filesystem::path stage;
+    try{
+        const std::filesystem::path local{winrt::Windows::Storage::ApplicationData::Current().LocalFolder().Path().c_str()};
+        stage=local/L"ps2-bios-import";
+        std::error_code ec;std::filesystem::remove_all(stage,ec);std::filesystem::create_directories(stage);
+        const auto target=StorageFolder::GetFolderFromPathAsync(BrokerPath(stage)).get();
+        std::string first;
+        for(const auto& folder:NearbyFolders(chosen)){
+            for(const auto& file:folder.GetFilesAsync(Search::CommonFileQuery::DefaultQuery,0,512).get()){
+                if(stop.stop_requested())break;
+                const auto lower=LowerName(file);
+                if(!lower.ends_with(".bin")&&!lower.ends_with(".rom"))continue;
+                // Never copy a disc image to find out that it is not a BIOS.
+                const auto size=file.GetBasicPropertiesAsync().get().Size();
+                if(!size||size>Ps2ImportLimit("ps2bios"))continue;
+                const auto copy=file.CopyAsync(target,L"candidate.bin",NameCollisionOption::ReplaceExisting).get();
+                const auto name=winrt::to_string(file.Name());
+                const auto error=ImportPs2File(stage/L"candidate.bin",local,name,"ps2bios",stop);
+                // One already there is as good as a new one.
+                if(error.empty()||error=="exists"){if(first.empty())first=name;progress.completed.fetch_add(1);}
+            }
+            if(!first.empty()||stop.stop_requested())break;
+        }
+        std::filesystem::remove_all(stage,ec);
+        if(first.empty())return missing();
+        return ActivateImportedPs2Bios(local,first)?std::string{}:
+            InUiLanguage(L"BIOS copiada, mas não foi possível ativá-la. Escolha-a em PlayStation 2 › Sistema.",
+                L"BIOS copiada, pero no se pudo activar. Elígela en PlayStation 2 › Sistema.",
+                L"The BIOS was copied but could not be activated. Choose it in PlayStation 2 › System.");
+    }catch(...){
+        std::error_code ec;if(!stage.empty())std::filesystem::remove_all(stage,ec);
         return I18n::ToUtf8(I18n::Tr(I18n::Text::ImportFailedKept));
     }
 }

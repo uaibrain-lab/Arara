@@ -27,7 +27,8 @@ struct FirstUsePage {
     bool bios_present{};
     bool checking{};
     bool persist_failed{};
-    unsigned Count() const { return step==1||step==2?3:2; }
+    /// Steps 1 and 2: the portal, a USB drive, continue, skip.
+    unsigned Count() const { return step==1||step==2?4:2; }
 };
 struct ConfigurationPanel {
     FirstUsePage first_use;
@@ -51,12 +52,22 @@ struct ConfigurationPanel {
 /// Rows of the settings home, in order.
 enum ConfigurationHomeRow : size_t { HomeSystem, HomeGraphics, HomeControllers, HomeFiles, HomeRowCount };
 enum FileManagerNetworkRow : size_t { FilesNetwork = 5, FilesNetworkAddress, FilesNetworkCode, FilesSources };
-// Global storage rows exclude Switch-specific imports (actions 1 through 4).
-inline constexpr size_t GeneralFilesAction(size_t row) { return row == 0 ? 0 : row + 4; }
-inline constexpr size_t GeneralFilesNetworkRow = FilesNetwork - 4;
-static_assert(GeneralFilesAction(0)==0 && GeneralFilesAction(1)==FilesNetwork &&
-              GeneralFilesAction(2)==FilesNetworkAddress && GeneralFilesAction(3)==FilesNetworkCode &&
-              GeneralFilesAction(4)==FilesSources && GeneralFilesAction(5)==FilesSources+1);
+// ConfigurationPanel::selected always holds the action (0 to 4, then FileManagerNetworkRow), never
+// the row on screen: only drawing and moving convert. The global page leaves out Switch's imports,
+// actions 1 to 4.
+inline constexpr size_t FileRowOf(bool switch_files, size_t action) {
+    return switch_files || action == 0 ? action : action < FilesNetwork ? 0 : action - 4;
+}
+inline constexpr size_t FileActionOf(bool switch_files, size_t row) {
+    return switch_files || row == 0 ? row : row + 4;
+}
+static_assert([] {
+    for (size_t action = 0; action < FilesSources + 4; ++action) {
+        if (FileActionOf(true, FileRowOf(true, action)) != action) return false;
+        if ((action == 0 || action >= FilesNetwork) && FileActionOf(false, FileRowOf(false, action)) != action) return false;
+    }
+    return FileActionOf(false, 1) == FilesNetwork;
+}());
 static_assert(EngineSettingsCount(EngineSettingsPane::Switch)==4);
 inline size_t ConfigurationRowCount(const ConfigurationPanel& panel) {
     return panel.files ? FilesSources - 4 + panel.status.sources.size() : HomeRowCount;
@@ -67,10 +78,10 @@ inline bool SwitchFiles(const ConfigurationPanel& panel){
     return panel.engines.pane==EngineSettingsPane::Switch;
 }
 inline size_t VisibleFileRow(const ConfigurationPanel& panel,size_t actual){
-    return SwitchFiles(panel)||actual==0?actual:actual<FilesNetwork?0:actual-4;
+    return FileRowOf(SwitchFiles(panel),actual);
 }
 inline size_t ActualFileRow(const ConfigurationPanel& panel,size_t visible){
-    return SwitchFiles(panel)||visible==0?visible:visible+4;
+    return FileActionOf(SwitchFiles(panel),visible);
 }
 inline size_t VisibleFileCount(const ConfigurationPanel& panel){
     return FilesSources+panel.status.sources.size()-(SwitchFiles(panel)?0:4);
@@ -91,6 +102,13 @@ FileSetupStatus ReadFileSetupStatus();
 void ForgetGameFolder(std::string_view token);
 std::string ImportSystemFiles(const winrt::Windows::Storage::StorageFolder& source,
                              FileImport kind, FileImportProgress& progress, std::stop_token stop);
+/// The player's one folder (a drive's root too, or a folder right inside it): prod.keys and then the
+/// firmware, whichever are there. Same return as ImportSystemFiles.
+std::string ImportSwitchFolder(const winrt::Windows::Storage::StorageFolder& chosen,
+                              FileImportProgress& progress, std::stop_token stop);
+/// The PS2 BIOS files of a folder, checked and copied; the first becomes the active one.
+std::string ImportPs2BiosFolder(const winrt::Windows::Storage::StorageFolder& chosen,
+                               FileImportProgress& progress, std::stop_token stop);
 bool HasUsableHeaderKey();
 bool RunFileManagerGate(const std::function<void(std::string)>& diagnostic);
 } // namespace Jadyx

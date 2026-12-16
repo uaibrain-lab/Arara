@@ -235,6 +235,9 @@ private:
     void FinishFirstUse();
     void ActivateFilesRow();
     void ActivateFilesAction(size_t action);
+    /// What the folder the system picker returns is for (picker_kind).
+    enum PickedFolder : unsigned { PickGames, PickKeys, PickFirmware, PickContent, PickMods, PickSwitchSetup, PickPs2Bios };
+    void PickFolder(PickedFolder kind, std::wstring notice);
     void HandleControllerPanel();
     void HandleNavigation();
     void HandlePin(bool on_game);
@@ -345,7 +348,7 @@ private:
     Settings::Language title_language{};
     const LibraryCache cache{DefaultLibraryCacheDirectory()};
     bool return_to_configuration = false;
-    unsigned picker_kind = 0; // 0 games, 1 keys, 2 firmware
+    unsigned picker_kind = PickGames;
     std::future<FileSetupStatus> setup_future;
     std::jthread setup_worker;
     FileImportProgress import_progress;

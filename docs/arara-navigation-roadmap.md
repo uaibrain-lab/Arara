@@ -53,3 +53,17 @@ Responsabilidades: Integração central possui cabeçalho, navegação, bibliote
 - Global files now show only game folders and portal/network actions; Switch keys, firmware, updates and DLC remain available under Nintendo Switch > System files. Back navigation retains platform context and setup may skip PS2 and Switch independently.
 
 - General settings now contain only hub-level preferences; Switch System owns game language, region, emulated date, surround audio, mod filtering and Mii editor. Stable persisted settings keys retained; navigation and pointer mapping use one scoped row projection. Regression coverage checks complete disjoint row sets and wraparound.
+
+## Pedidos do usuário — 16/12/2026
+
+- [x] Código: o primeiro uso vale também no Portal (cartão "Primeiros passos": jogos, Switch, PS2 e God of War III; mostra o que já está no console, pode ser pulado e reaberto).
+- [x] Código: ninguém precisa de computador para começar. O assistente do console aceita um pendrive para a BIOS do PS2, para chaves e firmware do Switch (uma pasta só) e para os jogos.
+- [x] Código: Arquivos do sistema do Switch. As linhas convertiam a seleção duas vezes desde a união dos ramos: chaves abriam o portal e DLC fechava o app.
+- [ ] Saves separados por perfil (futuro). Cada perfil com conta própria do Switch, cartões de PS2 e saves do GoW III próprios; migrar os atuais para o primeiro perfil sem mover nem apagar o original.
+- [ ] Cópia dos saves no pendrive, para os jogos que rodam dele. Jogar direto do pendrive, com atualizações e DLC sem copiar, já existe para Switch, PS2 e GoW III. Regras da cópia:
+  - O save interno continua sendo o que o jogo usa; o pendrive recebe uma cópia depois de o jogo fechar, nunca durante a gravação.
+  - Uma pasta visível (`Arara/saves/<plataforma>/<jogo>/<perfil>`), com gerações completas: copiar, conferir, só então publicar. Pendrive retirado no meio deixa a geração anterior inteira.
+  - Ao abrir um jogo cujo pendrive traz um save de outro console, ou depois de resetar o Xbox, perguntar: continuar do pendrive ou do console. Nunca escolher por data nem juntar. O que for trocado vira cópia.
+  - Chaves, firmware e BIOS não vão para o pendrive.
+  - A pasta de jogos precisa ser autorizada com escrita; sem isso, dizer que a cópia está desligada em vez de falhar calado.
+- [ ] Abrir um pendrive já preparado em outro Xbox: uma autorização da pasta basta para ver jogos e saves.

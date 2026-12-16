@@ -73,7 +73,7 @@ void LibrarySession::HandlePicker() {
                 if (folder && picker_kind == 0) StartScan(folder);
                 else if (folder && picker_kind == 3 && content_session) content_session->AuthorizeFolder(folder);
                 else if (folder && picker_kind == 4 && mod_session) mod_session->AddFolder(folder);
-                else if (picker_kind >= 3) {} // A page's folder whose page closed meanwhile.
+                else if (picker_kind == PickContent || picker_kind == PickMods) {} // A page's folder whose page closed meanwhile.
                 else if (folder) {
                     configuration.busy = true;
                     configuration.notice.clear();
@@ -85,7 +85,9 @@ void LibrarySession::HandlePicker() {
                             if (old_metadata.joinable()) old_metadata.join();
                             winrt::init_apartment(winrt::apartment_type::multi_threaded);
                             struct Uninitialize { ~Uninitialize() { winrt::uninit_apartment(); } } guard;
-                            return ImportSystemFiles(folder, kind == 1 ? FileImport::Keys : FileImport::Firmware, progress, stop);
+                            if (kind == PickSwitchSetup) return ImportSwitchFolder(folder, progress, stop);
+                            if (kind == PickPs2Bios) return ImportPs2BiosFolder(folder, progress, stop);
+                            return ImportSystemFiles(folder, kind == PickKeys ? FileImport::Keys : FileImport::Firmware, progress, stop);
                         }};
                     storage_job = StorageJob::Files;
                     import_future = task.get_future();
@@ -399,7 +401,7 @@ void LibrarySession::HandlePageShortcuts() {
                 auto failure = configuration.notice;
                 SwitchTab(LibraryTab::Settings);
                 configuration.files = true;
-                configuration.selected = GeneralFilesNetworkRow;
+                configuration.selected = FilesNetwork;
                 configuration.notice = std::move(failure);
             }
         }
@@ -669,8 +671,19 @@ void LibrarySession::HandleFirstUse(){
         if(w.persist_failed&&w.choice==w.Count()-1){
             // Explicit exit even on a read-only installation; next launch may offer setup again.
             w={};configuration.open=configuration.files=false;configuration.engines={};tab=LibraryTab::Home;
-        }else if(w.step==3||(w.step==0&&w.choice==1)){
+        }else if((w.step==3&&w.choice==1)||(w.step==0&&w.choice==1)){
             FinishFirstUse();
+        }else if(w.step==3||(w.step!=0&&w.choice==1)){
+            // Everything can come from a drive: nobody needs a computer or a phone to start.
+            const auto tag=I18n::CurrentUiLanguage().tag;
+            const bool pt=tag.starts_with(L"pt"),es=tag.starts_with(L"es");
+            if(checking||picker||validation.valid())configuration.notice=Tr(T::WaitForCheck);
+            else if(!network_portal.BlockForLocalOperation())configuration.notice=Tr(T::NetworkBusy);
+            else if(w.step==3)PickFolder(PickGames,std::wstring{Tr(T::PickGamesFolder)});
+            else if(w.step==2)PickFolder(PickSwitchSetup,pt?L"Escolha o pendrive ou a pasta com prod.keys e o firmware.":
+                es?L"Elige el USB o la carpeta con prod.keys y el firmware.":L"Choose the USB drive or the folder with prod.keys and the firmware.");
+            else PickFolder(PickPs2Bios,pt?L"Escolha o pendrive ou a pasta com a BIOS do seu PlayStation 2.":
+                es?L"Elige el USB o la carpeta con la BIOS de tu PlayStation 2.":L"Choose the USB drive or the folder with your PlayStation 2 BIOS.");
         }else if(w.step==0||w.choice!=0){
             ++w.step;w.choice=0;configuration.notice.clear();
         }else if(!checking&&!picker&&!validation.valid()){
@@ -707,7 +720,7 @@ void LibrarySession::OpenHomeCategory() {
 }
 
 void LibrarySession::ActivateFilesRow() {
-    ActivateFilesAction(GeneralFilesAction(configuration.selected));
+    ActivateFilesAction(configuration.selected);
 }
 
 void LibrarySession::ActivateFilesAction(size_t action) {
@@ -756,22 +769,29 @@ void LibrarySession::ActivateFilesAction(size_t action) {
         configuration.network_action = 1;
     }
     else if (action >= FilesSources) {
+        // The list can have changed since the row was drawn (a drive taken out).
+        if (action - FilesSources >= configuration.status.sources.size()) { configuration.selected = 0; return; }
         try {
             ForgetGameFolder(configuration.status.sources[action - FilesSources].token);
             configuration.notice = Tr(T::FolderRemoved);
             configuration.selected = 0; RefreshSetup(); StartScan();
         } catch (...) { configuration.notice = Tr(T::FolderRemoveFailed); }
     } else {
-        picker_kind = static_cast<unsigned>(action);
-        try {
-            winrt::Windows::Storage::Pickers::FolderPicker folder_picker;
-            folder_picker.SuggestedStartLocation(winrt::Windows::Storage::Pickers::PickerLocationId::ComputerFolder);
-            folder_picker.FileTypeFilter().Append(L"*");
-            picker = folder_picker.PickSingleFolderAsync();
-            configuration.notice = Tr(picker_kind == 0 ? T::PickGamesFolder :
-                                      picker_kind == 1 ? T::PickKeysFolder : T::PickFirmwareFolder);
-        } catch (...) { configuration.notice = Tr(T::PickerOpenFailed); }
+        const auto kind = static_cast<PickedFolder>(action);
+        PickFolder(kind, std::wstring{Tr(kind == PickGames ? T::PickGamesFolder :
+                                         kind == PickKeys ? T::PickKeysFolder : T::PickFirmwareFolder)});
     }
+}
+
+void LibrarySession::PickFolder(PickedFolder kind, std::wstring text) {
+    picker_kind = kind;
+    try {
+        winrt::Windows::Storage::Pickers::FolderPicker folder_picker;
+        folder_picker.SuggestedStartLocation(winrt::Windows::Storage::Pickers::PickerLocationId::ComputerFolder);
+        folder_picker.FileTypeFilter().Append(L"*");
+        picker = folder_picker.PickSingleFolderAsync();
+        configuration.notice = std::move(text);
+    } catch (...) { configuration.notice = Tr(T::PickerOpenFailed); }
 }
 
 void LibrarySession::HandleControllerPanel() {

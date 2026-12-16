@@ -104,6 +104,8 @@ void LibrarySession::PollNetwork(TimePoint now) {
         }
         network_poll_at = now + std::chrono::milliseconds{500};
         network_portal.SetUpdateOffered(system_page.update.phase == Updates::Phase::Assistance);
+        if (!setup_future.valid())
+            network_portal.SetSwitchSetup(configuration.status.keys_ready, configuration.status.firmware_files > 0);
         auto state = network_portal.Status();
         // The listener died on its own, or the console left the network it listens on (the
         // Wi-Fi dropped, the cable came out, the router gave another address): say so.
