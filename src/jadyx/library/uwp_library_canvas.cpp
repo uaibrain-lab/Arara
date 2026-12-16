@@ -1427,7 +1427,7 @@ private:
         if(pad_editor){
             const bool pt=I18n::CurrentUiLanguage().tag.starts_with(L"pt");
             const auto label=guided?std::to_wstring(std::min(pad_editor->guided_step+1,GuidedPadActions.size()))+L" / "+std::to_wstring(GuidedPadActions.size()):
-                std::wstring{pt?L"Menu  ·  Mapear todos":L"Menu  ·  Map all inputs"};
+                std::wstring{pt?L"Menu  ·  Mapear todos":Spanish()?L"Menu  ·  Asignar todos":L"Menu  ·  Map all inputs"};
             Round(GuidedPadButton.x,GuidedPadButton.y,GuidedPadButton.w,GuidedPadButton.h,8,Palette::RowActive);
             Text(label,GuidedPadButton.x,GuidedPadButton.y,15,Palette::Text,GuidedPadButton.w,GuidedPadButton.h,true,false,true);
         }
@@ -1548,9 +1548,9 @@ private:
         if (editor.capturing) {
             const bool pt=I18n::CurrentUiLanguage().tag.starts_with(L"pt");
             const auto hint=pad_editor&&(pad_editor->await_neutral||pad_editor->release_gate)?
-                std::wstring{pt?L"Solte os botões":L"Release the inputs"}:std::wstring{Tr(waiting)};
+                std::wstring{pt?L"Solte os botões":Spanish()?L"Suelta los botones":L"Release the inputs"}:std::wstring{Tr(waiting)};
             Text(hint,120,654,15,Palette::Text,700,24,true);
-            if(guided)Text(pt?L"Menu + View · Cancelar":L"Menu + View · Cancel",850,654,14,Palette::TextSecondary,300,24);
+            if(guided)Text(pt?L"Menu + View · Cancelar":Spanish()?L"Menu + View · Cancelar":L"Menu + View · Cancel",850,654,14,Palette::TextSecondary,300,24);
         } else if (prompt_family == PromptFamily::Keyboard) {
             Text(Tr(T::KeyboardHelp), 120, 654, 14, Palette::TextSecondary, 1040, 24);
         } else {
@@ -1799,7 +1799,7 @@ private:
                         const bool second=k>=4;
                         const std::wstring_view br[]{L"Tipo de controle",L"Zona morta",L"Vibração forte",L"Vibração leve"};
                         const std::wstring_view english[]{L"Controller type",L"Deadzone",L"Large motor",L"Small motor"};
-                        name=pt?L"Controle ":L"Player ";
+                        name=pt?L"Controle ":Spanish()?L"Mando ":L"Player ";
                         name+=second?L"2 · ":L"1 · ";
                         name+=(pt?br:english)[k%4];
                     }
@@ -3656,14 +3656,14 @@ private:
         hits.clear();
         Round(0,0,1280,720,0,Palette::Canvas,.97f);
         Type(L"PlayStation 2",TypeRole::LabelLarge,80,100,1120,Palette::TextSecondary);
-        Type(pt?L"Mapear controle":L"Map controller",TypeRole::HeadlineLarge,80,130,1120,Palette::Text);
+        Type(pt?L"Mapear controle":Spanish()?L"Asignar mando":L"Map controller",TypeRole::HeadlineLarge,80,130,1120,Palette::Text);
         const auto progress=std::to_wstring(std::min(wizard.step+1,Ps2BindingCount))+L" / "+std::to_wstring(Ps2BindingCount);
         Type(progress,TypeRole::HeadlineMedium,850,140,350,Palette::Accent,1,TextAlign::Trailing);
         Round(80,196,1120,8,4,Palette::Row);
         Round(80,196,1120*static_cast<float>(wizard.step)/Ps2BindingCount,8,4,Palette::Accent);
         const auto rows=Ps2BindingRows(wizard.port);
         if(wizard.phase==Phase::Review||wizard.phase==Phase::ReviewRelease){
-            Type(pt?L"Revise os comandos antes de salvar":L"Review bindings before saving",TypeRole::BodyLarge,80,216,1120,Palette::TextSecondary);
+            Type(pt?L"Revise os comandos antes de salvar":Spanish()?L"Revisa los botones antes de guardar":L"Review bindings before saving",TypeRole::BodyLarge,80,216,1120,Palette::TextSecondary);
             for(std::size_t i=0;i<rows.size();++i){
                 const auto index=rows[i];if(index>=Ps2Rows.size())continue;
                 const float x=80+static_cast<float>(i/8)*376,y=260+static_cast<float>(i%8)*42;
@@ -3671,7 +3671,7 @@ private:
                 Type(pt?Ps2Rows[index].pt:Ps2Rows[index].en,TypeRole::LabelLarge,x+10,y+8,220,Palette::Text);
                 Type(Ps2SettingLabel(index,wizard.inputs[i],pt),TypeRole::LabelLarge,x+214,y+8,136,Palette::Accent,1,TextAlign::Trailing);
             }
-            Type(wizard.phase==Phase::ReviewRelease?(pt?L"Solte o botão para continuar":L"Release the button to continue"):(pt?L"A · Salvar     X · Refazer último     B · Descartar":L"A · Save     X · Redo last     B · Discard"),TypeRole::BodyLarge,80,644,1120,Palette::TextSecondary);
+            Type(wizard.phase==Phase::ReviewRelease?(pt?L"Solte o botão para continuar":Spanish()?L"Suelta el botón para continuar":L"Release the button to continue"):(pt?L"A · Salvar     X · Refazer último     B · Descartar":Spanish()?L"A · Guardar     X · Repetir el último     B · Descartar":L"A · Save     X · Redo last     B · Discard"),TypeRole::BodyLarge,80,644,1120,Palette::TextSecondary);
             return;
         }
         const auto idx=rows[std::min(wizard.step,Ps2BindingCount-1)];
@@ -3680,14 +3680,14 @@ private:
         const auto label=wizard.candidate>=0?Ps2SettingLabel(idx,wizard.candidate,pt):std::wstring{L"—"};
         DrawPs2BindingDiagram(&def,label,pt,wizard.blink||wizard.phase==Phase::Release);
         const bool release=wizard.phase==Phase::Neutral||wizard.phase==Phase::Release||wizard.phase==Phase::CancelRelease;
-        Type(std::wstring{pt?L"Controle ":L"Controller "}+std::to_wstring(wizard.port),TypeRole::LabelLarge,630,315,550,Palette::TextHint);
+        Type(std::wstring{pt?L"Controle ":Spanish()?L"Mando ":L"Controller "}+std::to_wstring(wizard.port),TypeRole::LabelLarge,630,315,550,Palette::TextHint);
         Type(pt?def.pt:def.en,TypeRole::HeadlineMedium,630,356,550,Palette::Text);
-        Type(wizard.ambiguous?(pt?L"Use uma entrada por vez.":L"Use one input at a time."):
-             wizard.duplicate?(pt?L"Botão já usado. Tente outro.":L"Input already used. Try another."):
-             release?(pt?L"Solte os botões":L"Release the inputs"):
-             (pt?L"Pressione o botão correspondente":L"Press the matching input"),
+        Type(wizard.ambiguous?(pt?L"Use uma entrada por vez.":Spanish()?L"Usa un botón a la vez.":L"Use one input at a time."):
+             wizard.duplicate?(pt?L"Botão já usado. Tente outro.":Spanish()?L"Botón ya usado. Prueba otro.":L"Input already used. Try another."):
+             release?(pt?L"Solte os botões":Spanish()?L"Suelta los botones":L"Release the inputs"):
+             (pt?L"Pressione o botão correspondente":Spanish()?L"Pulsa el botón correspondiente":L"Press the matching input"),
              TypeRole::BodyLarge,630,405,550,Palette::Accent,1,TextAlign::Leading,2);
-        const auto next_label=wizard.candidate>=0?(pt?L"Registrado · solte para continuar":L"Recorded · release to continue"):(pt?L"Menu + View  ·  Cancelar":L"Menu + View  ·  Cancel");
+        const auto next_label=wizard.candidate>=0?(pt?L"Registrado · solte para continuar":Spanish()?L"Registrado · suelta para continuar":L"Recorded · release to continue"):(pt?L"Menu + View  ·  Cancelar":Spanish()?L"Menu + View  ·  Cancelar":L"Menu + View  ·  Cancel");
         Type(next_label,TypeRole::LabelLarge,80,644,1120,Palette::TextSecondary);
     }
     void DrawGameOptionsOverview(const GameOptionsView& view) {
@@ -3699,7 +3699,7 @@ private:
         Cover(game,80,148,224);
         Type(LibraryDisplayTitle(game),TypeRole::HeadlineSmall,80,390,224,Palette::Text,1,TextAlign::Leading,3);
         Type(LibraryPlatformLabel(game.platform),TypeRole::LabelLarge,80,510,224,Palette::TextSecondary);
-        Type(pt?L"Opções do jogo":L"Game options",TypeRole::HeadlineLarge,360,128,864,Palette::Text);
+        Type(pt?L"Opções do jogo":Spanish()?L"Opciones del juego":L"Game options",TypeRole::HeadlineLarge,360,128,864,Palette::Text);
         const auto options=GameOptions(view.page.foreign,view.page.ps2,view.page.gow3);
         for(std::size_t i=0;i<options.size();++i){
             const float x=360+static_cast<float>(i%2)*432,y=192+static_cast<float>(i/2)*104;
@@ -3714,7 +3714,8 @@ private:
             if(const auto ps2=Ps2OptionPage(options[i])){
                 constexpr std::array br{L"Gráficos",L"Áudio",L"Controles",L"Sistema",L"Salvamentos"};
                 constexpr std::array en{L"Graphics",L"Audio",L"Controls",L"System",L"Saves"};
-                label=(pt?br:en)[static_cast<std::size_t>(*ps2)];
+                constexpr std::array sp{L"Gráficos",L"Audio",L"Mandos",L"Sistema",L"Partidas"};
+                label=(pt?br:Spanish()?sp:en)[static_cast<std::size_t>(*ps2)];
             }else if(options[i]==GameOption::Favorite)label=Tr(game.pinned?T::Unpin:T::Pin);
             Type(label,TypeRole::BodyLarge,x+88,y+30,w-112,Palette::Text,1,TextAlign::Leading,2);
             AddHit(x,y,w,h,LibraryHit::GameOptionSelect,i);
@@ -3853,7 +3854,7 @@ private:
                 Card(56, 214, 1168, 368, 24);
                 Icon(UiIcon::Display, 80, 240, Palette::Text);
                 Type(L"God of War III", TypeRole::HeadlineMedium, 132, 234, 1056, Palette::Text);
-                Type(pt ? L"Vale na próxima vez que o jogo abrir." : L"Applies the next time the game opens.",
+                Type(pt ? L"Vale na próxima vez que o jogo abrir." : Spanish() ? L"Se aplica la próxima vez que se abra el juego." : L"Applies the next time the game opens.",
                      TypeRole::Label, 80, 278, 1120, Palette::TextHint);
                 const auto row = [&](std::size_t index, std::wstring_view label, std::wstring_view value) {
                     const float y = 310 + static_cast<float>(index) * 54;
@@ -3863,12 +3864,12 @@ private:
                     AddHit(80, y, 1120, 46, LibraryHit::ManagerRow, index);
                 };
                 const auto toggle = [&](std::size_t i) -> std::wstring_view {
-                    return choices[i] ? (pt ? L"Ativado" : L"On") : (pt ? L"Desativado" : L"Off");
+                    return choices[i] ? (pt ? L"Ativado" : Spanish() ? L"Activado" : L"On") : (pt ? L"Desativado" : Spanish() ? L"Desactivado" : L"Off");
                 };
-                row(0, pt ? L"Resolução interna" : L"Internal resolution", Gow3ResolutionLabels[choices[0] % Gow3Resolutions.size()]);
-                row(1, pt ? L"Shaders assíncronos" : L"Async shaders", toggle(1));
-                row(2, pt ? L"Leitura adiada da GPU" : L"Deferred readback", toggle(2));
-                row(3, pt ? L"Reutilizar leitura da GPU" : L"Stale readback", toggle(3));
+                row(0, pt ? L"Resolução interna" : Spanish() ? L"Resolución interna" : L"Internal resolution", Gow3ResolutionLabels[choices[0] % Gow3Resolutions.size()]);
+                row(1, pt ? L"Shaders assíncronos" : Spanish() ? L"Shaders asíncronos" : L"Async shaders", toggle(1));
+                row(2, pt ? L"Leitura adiada da GPU" : Spanish() ? L"Lectura diferida de GPU" : L"Deferred readback", toggle(2));
+                row(3, pt ? L"Reutilizar leitura da GPU" : Spanish() ? L"Reutilizar lectura de GPU" : L"Stale readback", toggle(3));
                 Prompt(PromptKey(Navigation::Play).letters, Palette::Text, Tr(T::Change), 80, 542);
             } else if (const auto page = Ps2OptionPage(option)) {
                 const bool pt = I18n::CurrentUiLanguage().tag.starts_with(L"pt");
@@ -3878,36 +3879,39 @@ private:
                 constexpr std::array en_titles{L"Graphics", L"Audio", L"Controls", L"System", L"Saves"};
                 constexpr std::array pt_titles{L"Gráficos", L"Áudio", L"Controles", L"Sistema", L"Saves"};
                 const auto n = static_cast<std::size_t>(*page);
-                Type(pt ? pt_titles[n] : en_titles[n], TypeRole::HeadlineMedium, 132, 232, 1056, Palette::Text);
-                const auto scope = view.page.ps2_per_game ? (pt ? L"Este jogo" : L"This game") :
+                constexpr std::array es_titles{L"Gráficos", L"Audio", L"Mandos", L"Sistema", L"Partidas"};
+                Type(pt ? pt_titles[n] : Spanish() ? es_titles[n] : en_titles[n], TypeRole::HeadlineMedium, 132, 232, 1056, Palette::Text);
+                const auto scope = view.page.ps2_per_game ? (pt ? L"Este jogo" : Spanish() ? L"Este juego" : L"This game") :
                     (pt ? L"Global" : L"Global");
                 const auto count = Ps2RowCount(*page, view.page.ps2_pad_port, view.page.ps2_macro_bank, view.page.ps2_system_bank,&view.page.ps2_usb_bindings,view.page.ps2_graphics_bank);
                 std::wstring scope_label = view.page.ps2_settings_loaded ?
                     std::wstring{scope} :
-                    (pt ? L"Falha ao ler perfil" : L"Profile read failed");
+                    (pt ? L"Falha ao ler perfil" : Spanish() ? L"No se pudo leer el perfil" : L"Profile read failed");
                 std::wstring subgroup;
                 if (*page == Ps2Page::Graphics) {
                     constexpr std::array en{L"Display",L"Image quality",L"Performance",L"On-screen display",L"Textures and captures",L"Advanced"};
                     constexpr std::array br{L"Tela e resolução",L"Qualidade de imagem",L"Desempenho",L"Indicadores na tela",L"Texturas e capturas",L"Avançado"};
-                    subgroup=(pt ? br : en)[view.page.ps2_graphics_bank];
+                    constexpr std::array sp{L"Pantalla y resolución",L"Calidad de imagen",L"Rendimiento",L"Indicadores en pantalla",L"Texturas y capturas",L"Avanzado"};
+                    subgroup=(pt ? br : Spanish() ? sp : en)[view.page.ps2_graphics_bank];
                 }
                 if (*page == Ps2Page::Controls) {
                     constexpr std::array ports{L"1A",L"2A",L"1B",L"1C",L"1D",L"2B",L"2C",L"2D"};
-                    subgroup=std::wstring(pt?L"Controle ":L"Controller ")+ports[view.page.ps2_pad_port-1];
+                    subgroup=std::wstring(pt?L"Controle ":Spanish()?L"Mando ":L"Controller ")+ports[view.page.ps2_pad_port-1];
                     if(view.page.ps2_macro_bank) subgroup+=L" · Macro "+std::to_wstring(view.page.ps2_macro_bank);
                 }
                 if (*page == Ps2Page::System) {
                     constexpr std::array en{L"Emulation",L"Network and HDD",L"USB",L"Hotkeys",L"USB bindings"};
                     constexpr std::array br{L"Emulação",L"Rede e HDD",L"USB",L"Atalhos",L"Controles USB"};
-                    subgroup=(pt ? br : en)[view.page.ps2_system_bank];
+                    constexpr std::array sp{L"Emulación",L"Red y HDD",L"USB",L"Atajos",L"Controles USB"};
+                    subgroup=(pt ? br : Spanish() ? sp : en)[view.page.ps2_system_bank];
                 }
-                if (view.page.ps2_storage_busy) scope_label = pt ? L"Criando armazenamento..." : L"Creating storage...";
+                if (view.page.ps2_storage_busy) scope_label = pt ? L"Criando armazenamento..." : Spanish() ? L"Creando almacenamiento..." : L"Creating storage...";
                 Type(scope_label,TypeRole::Label,80,272,260,Palette::TextHint);
                 if(!subgroup.empty()) Type(subgroup,TypeRole::LabelLarge,350,268,600,Palette::Text,1,TextAlign::Center);
                 const std::wstring position=std::to_wstring(count?std::min(view.page.ps2_graphics_row+1,count):0)+L" / "+std::to_wstring(count);
                 Type(position,TypeRole::Label,960,272,240,Palette::TextHint,1,TextAlign::Trailing);
                 if(count==0 && *page==Ps2Page::System && view.page.ps2_system_bank==4)
-                    Type(pt?L"Selecione um periférico USB com controles configuráveis":L"Select a USB peripheral with configurable controls",TypeRole::BodyLarge,100,330,1080,Palette::TextHint);
+                    Type(pt?L"Selecione um periférico USB com controles configuráveis":Spanish()?L"Selecciona un periférico USB con controles configurables":L"Select a USB peripheral with configurable controls",TypeRole::BodyLarge,100,330,1080,Palette::TextHint);
                 const bool diagram=*page==Ps2Page::Controls && view.page.ps2_macro_bank==0;
                 if(diagram) {
                     const Ps2Row* selected=nullptr;
@@ -3923,7 +3927,7 @@ private:
                     }
                     DrawPs2BindingDiagram(selected,binding,pt);
                     Round(94,580,472,36,10,Palette::RowActive);
-                    Type(pt?L"X  ·  Mapear todos os botões":L"X  ·  Map all inputs",TypeRole::LabelLarge,104,587,452,Palette::Text,1,TextAlign::Center);
+                    Type(pt?L"X  ·  Mapear todos os botões":Spanish()?L"X  ·  Asignar todos los botones":L"X  ·  Map all inputs",TypeRole::LabelLarge,104,587,452,Palette::Text,1,TextAlign::Center);
                     AddHit(94,580,472,36,LibraryHit::ManagerRow,SIZE_MAX);
                 }
                 const float rx=diagram?600.0f:80.0f, rw=diagram?600.0f:1120.0f;
@@ -3966,10 +3970,10 @@ private:
                         if (!actual.empty()) {
                             try { value = winrt::to_hstring(actual).c_str(); } catch (...) {}
                             if(view.page.ps2_per_game&&settings.files[k].empty())value+=L" · global";
-                        } else value = files.empty() ? (section == "Network" ? (pt ? L"Sem imagem .raw" : L"No .raw image") :
-                            section == "USB" ? (pt ? L"Sem imagem USB" : L"No USB image") :
-                            (pt ? L"Importar pelo Portal" : L"Import via Portal")) :
-                            view.page.ps2_per_game ? (pt ? L"Seguir global" : L"Follow global") : (pt ? L"Automático" : L"Automatic");
+                        } else value = files.empty() ? (section == "Network" ? (pt ? L"Sem imagem .raw" : Spanish() ? L"Sin imagen .raw" : L"No .raw image") :
+                            section == "USB" ? (pt ? L"Sem imagem USB" : Spanish() ? L"Sin imagen USB" : L"No USB image") :
+                            (pt ? L"Importar pelo Portal" : Spanish() ? L"Importar por el Portal" : L"Import via Portal")) :
+                            view.page.ps2_per_game ? (pt ? L"Seguir global" : Spanish() ? L"Seguir global" : L"Follow global") : (pt ? L"Automático" : Spanish() ? L"Automático" : L"Automatic");
                     }
                     if(row.type==Ps2Value::AudioEndpoint)
                         value=Ps2AudioEndpointLabel(settings,view.page.ps2_global_graphics,view.page.ps2_per_game,view.page.ps2_audio_catalogue,k,pt);
@@ -3984,7 +3988,7 @@ private:
                     else if (row.type == Ps2Value::CreateHdd) value = Ps2SettingLabel(k, static_cast<int>(view.page.ps2_hdd_create_type), pt);
                     else if (row.type == Ps2Value::BackupCard) {
                         const auto& files = view.page.ps2_card_files;
-                        value = pt ? L"Sem cartões" : L"No cards";
+                        value = pt ? L"Sem cartões" : Spanish() ? L"Sin tarjetas" : L"No cards";
                         if (!files.empty()) {
                             try { value = winrt::to_hstring(files[view.page.ps2_backup_card_index % files.size()]).c_str(); } catch (...) {}
                         }
@@ -4128,10 +4132,10 @@ private:
             Round(0,G::FooterLine+1,1280,720-G::FooterLine-1,0,Palette::Canvas);
             float next=56;
             next+=ControlPrompt(Navigation::Play,Tr(T::Change),next,footer);
-            next+=Prompt(L"←/→",Palette::Text,pt?L"Ajustar":L"Adjust",next,footer);
+            next+=Prompt(L"←/→",Palette::Text,pt?L"Ajustar":Spanish()?L"Ajustar":L"Adjust",next,footer);
             if(current_page==Ps2Page::Graphics || current_page==Ps2Page::Controls || current_page==Ps2Page::System)
-                next+=internal_prompt(pt?L"Seção":L"Section",next);
-            ControlPrompt(Navigation::Refresh,view.page.ps2_settings_loaded?(pt?L"Perfil":L"Profile"):(pt?L"Tentar novamente":L"Retry"),next,footer);
+                next+=internal_prompt(pt?L"Seção":Spanish()?L"Sección":L"Section",next);
+            ControlPrompt(Navigation::Refresh,view.page.ps2_settings_loaded?(pt?L"Perfil":Spanish()?L"Perfil":L"Profile"):(pt?L"Tentar novamente":Spanish()?L"Reintentar":L"Retry"),next,footer);
             back_prompt(Tr(T::Back));
         } else if (view.page.focus != GameOptionsFocus::Content || !view.page.page) {
             Round(0, G::FooterLine + 1, 1280, 720 - G::FooterLine - 1, 0, Palette::Canvas);
@@ -4150,12 +4154,12 @@ private:
             const auto& setting=Ps2Rows[index];
             Round(0,0,1280,720,0,Palette::Canvas,.92f);
             Card(210,42,860,636,24);
-            Type(pt?L"Escolher botão do Xbox":L"Choose Xbox button",TypeRole::HeadlineLarge,250,66,780,Palette::Text);
+            Type(pt?L"Escolher botão do Xbox":Spanish()?L"Elegir botón de Xbox":L"Choose Xbox button",TypeRole::HeadlineLarge,250,66,780,Palette::Text);
             const auto phase=view.page.ps2_binding_capture;
-            const wchar_t* capture_hint=phase==1?(pt?L"Solte todos os botões":L"Release all buttons"):
-                phase==2?(pt?L"Pressione o botão desejado":L"Press the desired input"):
-                phase==3?(pt?L"Solte o botão":L"Release the input"):
-                phase==4?(pt?L"Solte os botões":L"Release the inputs"):nullptr;
+            const wchar_t* capture_hint=phase==1?(pt?L"Solte todos os botões":Spanish()?L"Suelta todos los botones":L"Release all buttons"):
+                phase==2?(pt?L"Pressione o botão desejado":Spanish()?L"Pulsa el botón deseado":L"Press the desired input"):
+                phase==3?(pt?L"Solte o botão":Spanish()?L"Suelta el botón":L"Release the input"):
+                phase==4?(pt?L"Solte os botões":Spanish()?L"Suelta los botones":L"Release the inputs"):nullptr;
             Type(capture_hint?capture_hint:(pt?setting.pt:setting.en),TypeRole::BodyLarge,250,116,780,
                 phase?Palette::Accent:Palette::TextSecondary);
             constexpr float cell_w=183,cell_h=54,gap=10;
@@ -4170,7 +4174,7 @@ private:
                 const auto inherited=view.page.ps2_global_graphics.values[index];
                 const auto name=value<0?
                     (view.page.ps2_per_game&&inherited>=0?Ps2SettingLabel(index,inherited,pt)+L" · global":
-                    std::wstring(view.page.ps2_per_game?(pt?L"Padrão global":L"Global default"):(pt?L"Padrão do motor":L"Engine default"))):
+                    std::wstring(view.page.ps2_per_game?(pt?L"Padrão global":Spanish()?L"Predeterminado global":L"Global default"):(pt?L"Padrão do motor":Spanish()?L"Predeterminado del motor":L"Engine default"))):
                     Ps2SettingLabel(index,value,pt);
                 Type(name,TypeRole::LabelLarge,x+6,y+12,cell_w-12,active?Palette::Text:Palette::TextSecondary,1,TextAlign::Center);
                 if(saved) Round(x+cell_w/2-12,y+cell_h-8,24,3,1.5f,Palette::Accent);
@@ -4179,7 +4183,7 @@ private:
                 TypeRole::Label,250,606,780,Palette::Warning);
             if(!phase) {
                 ControlPrompt(Navigation::Play,Tr(T::Select),250,638);
-                ControlPrompt(Navigation::AddFolder,pt?L"Capturar botão":L"Capture input",470,638);
+                ControlPrompt(Navigation::AddFolder,pt?L"Capturar botão":Spanish()?L"Capturar botón":L"Capture input",470,638);
                 ControlPrompt(Navigation::Back,Tr(T::Back),850,638);
             }
         }
@@ -4528,6 +4532,7 @@ private:
     bool online_pulse{};
     /// Two screens of the grid and a mod's gallery: 640 px wide at most, ~0.6 MiB each.
     static constexpr size_t MaxPictures = 48;
+    static bool Spanish() { return I18n::CurrentUiLanguage().tag.starts_with(L"es"); }
     ComPtr<ID3D11DeviceContext> context;
     ComPtr<IDXGISwapChain1> swapchain;
     ComPtr<ID2D1DeviceContext> target;
