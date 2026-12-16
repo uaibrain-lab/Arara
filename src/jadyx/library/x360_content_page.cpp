@@ -91,7 +91,8 @@ std::wstring Name(const Package& package) {
     return package.name.empty() ? std::wstring{say.dlc} : Utf8ToUtf16(package.name);
 }
 std::wstring Detail(const Package& package) {
-    return std::wstring{package.kind == Kind::Update ? Say().update : Say().dlc} + L"  ·  " + Size(package.bytes);
+    // An update is already named by its kind, and so is a DLC without a name.
+    return package.kind == Kind::Update || package.name.empty() ? Size(package.bytes) : std::wstring{Say().dlc} + L"  ·  " + Size(package.bytes);
 }
 } // namespace
 
@@ -275,8 +276,8 @@ bool ContentPage::Handle(Content::Input input) {
 
 void DrawContentPage(UiPainter& paint, const ContentPage& page, std::wstring_view game, const Content::Keys& keys) {
     // The measures of the Switch content page (content_view.cpp), under the same tab bars.
-    constexpr float Top = 214, Rows = 260, Stride = 48, Status = 626, Footer = 676;
-    constexpr std::size_t Visible = 7;
+    constexpr float Top = 214, Rows = 260, Stride = 60, Status = 632, Footer = 676;
+    constexpr std::size_t Visible = 6;
     using Screen = ContentPage::Screen;
     const auto& view = page.View();
     const auto& say = Say();
@@ -334,20 +335,20 @@ void DrawContentPage(UiPainter& paint, const ContentPage& page, std::wstring_vie
         const auto first = view.selected / Visible * Visible;
         for (auto i = first; i < std::min(rows.size(), first + Visible); ++i) {
             const float y = Rows + static_cast<float>(i - first) * Stride;
-            paint.SelectionCard(56, y, 1168, 44, i == view.selected, 12);
-            paint.Icon(rows[i].icon, 76, y + 8, Palette::Text);
-            paint.Text(rows[i].name, 126, y + 2, 17, Palette::Text, 1074, 24, true);
-            paint.Text(rows[i].detail, 126, y + 26, 12, Palette::TextHint, 1074, 16);
+            paint.SelectionCard(56, y, 1168, 54, i == view.selected, 12);
+            paint.Icon(rows[i].icon, 76, y + 13, Palette::Text);
+            paint.Text(rows[i].name, 126, y + 6, 17, Palette::Text, 1074, 24, true);
+            paint.Text(rows[i].detail, 126, y + 31, 13, Palette::TextHint, 1074, 18);
         }
-        paint.ScrollIndicator(1238, Rows, (Visible - 1) * Stride + 44, first, Visible, rows.size());
+        paint.ScrollIndicator(1238, Rows, (Visible - 1) * Stride + 54, first, Visible, rows.size());
         if (view.screen == Screen::Installed && view.installed.empty())
-            paint.Type(say.empty, TypeRole::BodyLarge, 80, Rows + 64, 1100, Palette::TextHint);
+            paint.Type(say.empty, TypeRole::BodyLarge, 80, Rows + 76, 1100, Palette::TextHint);
     }
     if (!view.error.empty()) paint.Text(ContentErrorText(view.error), 56, Status, 17, Palette::Warning, 1168, 32);
     else if (view.done) paint.Text(say.installed, 56, Status, 18, Palette::Text, 1168, 26, true);
     else if (view.screen == Screen::Sources) paint.Text(say.no_usb, 56, Status, 17, Palette::Text, 1168, 32);
     paint.Prompt(keys.confirm.letters, keys.confirm.color, view.screen == Screen::Review ? std::wstring_view{say.confirm} :
-                 view.screen == Screen::Remove ? std::wstring_view{say.remove} : Tr(T::Select), 56, Footer);
+                 view.screen == Screen::Remove || (view.screen == Screen::Installed && view.selected) ? std::wstring_view{say.remove} : Tr(T::Select), 56, Footer);
     back(view.screen == Screen::Review || view.screen == Screen::Remove ? Tr(T::Cancel) : Tr(T::Back));
 }
 

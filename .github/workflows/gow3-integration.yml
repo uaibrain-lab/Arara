@@ -262,8 +262,12 @@ jobs:
         if: steps.cache.outputs.cache-hit != 'true'
         working-directory: _xenia
         run: |
-          cmake --build build-embedded-uwp --config Release --target uaibrain_xenia_embedded --parallel
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cmake --build build-embedded-uwp --config Release --target uaibrain_xenia_embedded --parallel 2>&1 | Tee-Object build.log
+          if ($LASTEXITCODE -ne 0) {
+            $errors = Select-String -Path build.log -Pattern '(error [A-Z]+\d+:|fatal error).*' | ForEach-Object { $_.Line.Trim() } | Sort-Object -Unique | Select-Object -First 12
+            Write-Output "::error::$($errors -join '%0A')"
+            exit 1
+          }
       - name: Collect
         if: steps.cache.outputs.cache-hit != 'true'
         shell: pwsh
