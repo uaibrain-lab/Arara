@@ -441,3 +441,13 @@ Run 49769063522 (host 198b899c) is green, now with `play-recorder.cpp` against t
 - First use says how God of War III gets in. A game's options show its play time.
 
 Compiled and staged only; none of it has run on a console. Open: in-game trophy notice for GoW III, GoW III save restore from the portal, a GoW III stack failure still closes the app, per-profile accounts and saves.
+
+### First console findings — 2026-12-16
+
+From the player's test of package 0.4.6.0 (host 198b899c), fixed in a2e224a8 (run 49784834389 green):
+
+- The folder upload was refused at once and the page called it an interrupted transfer. A whole dump has about 1200 voice files per language, over the limit of 8000. The limit is now 60000; the portal gate uploads a list of 14000 names and `foreign-games.cpp` a dump of 13000 files. The exact refusal was not read from the console: the cause is inferred from the limit and reproduced in the test.
+- Both library scans stop at 10000 entries and would have stopped inside such a dump. A dump is now one entry.
+- The Switch system files rows ran the wrong action, and DLC closed the app (a merge error). Fixed at the source and held by a compile-time check.
+
+Not run on a console yet.
