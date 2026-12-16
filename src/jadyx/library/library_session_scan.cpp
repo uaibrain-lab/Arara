@@ -302,7 +302,7 @@ void LibrarySession::StartValidation(bool on_game) {
             (NativePs2Candidate(path) && NativePs2Staged()) ||
             (NativeXeniaCandidate(path) && NativeXeniaStaged()) ||
             (NativeGow3Candidate(path) && NativeGow3Staged()) ||
-            (NativeDetroitCandidate(path) && NativeDetroitStaged());
+            (NativePs4Candidate(path) && NativePs4Staged(path));
         if (IsForeignMedia(media) && !native_ready) {
             notice = Tr(media == MediaKind::AmbiguousDisc ? T::UniversalDiscUnassigned :
                                                            T::UniversalEngineUnavailable);
@@ -342,9 +342,9 @@ void LibrarySession::StartValidation(bool on_game) {
                 return file.is_absolute() && std::filesystem::is_regular_file(file, ec) && !ec
                     ? std::string{} : I18n::ToUtf8(Tr(T::GameLoadFailed));
             }
-            if (NativeDetroitCandidate(path)) {
-                #ifdef ARARA_DETROIT_ENABLED
-                if (NativeDetroitPrepared(path) && VerifyDetroitBoot(Detroit::Boot(Detroit::GameRoot(DetroitLocal()))))
+            if (NativePs4Candidate(path)) {
+                #ifdef ARARA_PS4_ENABLED
+                if (VerifyPs4Prepared(path))
                     return std::string{};
 #endif
                 return I18n::ToUtf8(Tr(T::ContentUnavailable));

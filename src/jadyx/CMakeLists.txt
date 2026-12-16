@@ -460,7 +460,7 @@ if(JADYX_XENIA_RUNTIME_DIR)
     add_dependencies(jadyx_stage_xenia jadyx)
 endif()
 
-# Experimental Detroit worker: XAML and runtime live in a fresh process, never
+# Experimental PS4 worker: XAML and runtime live in a fresh process, never
 # alongside the active hub presenter. Explicit clean source checkout only.
 set(JADYX_DETROIT_SOURCE_DIR "" CACHE PATH "Pinned XStation-UWPtest source checkout")
 if(JADYX_DETROIT_SOURCE_DIR)
@@ -472,7 +472,7 @@ if(JADYX_DETROIT_SOURCE_DIR)
         "${JADYX_DETROIT_SOURCE_DIR}" "${_detroit_host}"
         RESULT_VARIABLE _detroit_prepare)
     if(NOT _detroit_prepare EQUAL 0)
-        message(FATAL_ERROR "Detroit worker source preparation failed")
+        message(FATAL_ERROR "PS4 worker source preparation failed")
     endif()
     target_sources(jadyx PRIVATE "${_detroit_host}"
         "${_detroit_source}/native_cache_bridge.cpp" "${_detroit_source}/usb_files.cpp")
@@ -482,7 +482,7 @@ if(JADYX_DETROIT_SOURCE_DIR)
         PROPERTIES COMPILE_DEFINITIONS "XSTATION_DETROIT_STANDALONE;XSTATION_PUBLIC;UNICODE;_UNICODE;NOMINMAX;WIN32_LEAN_AND_MEAN"
         INCLUDE_DIRECTORIES "${_detroit_source}"
         COMPILE_OPTIONS "/bigobj;/utf-8")
-    target_compile_definitions(jadyx PRIVATE ARARA_DETROIT_ENABLED=1)
+    target_compile_definitions(jadyx PRIVATE ARARA_PS4_ENABLED=1)
     target_link_libraries(jadyx PRIVATE bcrypt runtimeobject)
     if(NOT JADYX_GOW3_LOW_STACK)
         target_link_options(jadyx PRIVATE /HIGHENTROPYVA:NO /DYNAMICBASE)

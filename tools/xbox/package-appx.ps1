@@ -40,8 +40,8 @@ param(
     [switch] $BuildXenia,
     [string] $Gow3RuntimeDir,
     [string] $Gow3ForkSourceDir,
-    [string] $DetroitStageDir,
-    [string] $DetroitSourceDir,
+    [Alias("Ps4StageDir")][string] $DetroitStageDir,
+    [Alias("Ps4SourceDir")][string] $DetroitSourceDir,
     [ValidateSet("Visual Studio 18 2026", "Visual Studio 17 2022")]
     [string] $XeniaGenerator = "Visual Studio 18 2026",
     # Folder library for PC/Series; game files live under the app's LocalState\games.
@@ -112,7 +112,7 @@ if ([bool]$DetroitStageDir -ne [bool]$DetroitSourceDir) {
     throw 'Specify both DetroitStageDir and DetroitSourceDir'
 }
 if ($DetroitStageDir -and ($Release -or $Canary -or !$Library)) {
-    throw 'Detroit staging is restricted to the experimental local library package'
+    throw 'PS4 staging is restricted to the experimental local library package'
 }
 if ($BuildXenia -and (!$XeniaForkSourceDir -or $XeniaRuntimeDir)) {
     throw 'BuildXenia requires XeniaForkSourceDir and cannot be combined with XeniaRuntimeDir'
@@ -426,10 +426,10 @@ if ($DetroitStageDir) {
     }
     $configured = (Resolve-Path -LiteralPath $Matches[1].Trim()).Path
     if ($configured -ne (Resolve-Path -LiteralPath $DetroitSourceDir).Path) {
-        throw 'Detroit staging source must match the worker build source'
+        throw 'PS4 staging source must match the worker build source'
     }
     & python (Join-Path $repo 'tools\xbox\stage-detroit.py') $DetroitStageDir $layout $DetroitSourceDir
-    if ($LASTEXITCODE -ne 0) { throw "Native Detroit staging failed ($LASTEXITCODE)" }
+    if ($LASTEXITCODE -ne 0) { throw "Native PS4 staging failed ($LASTEXITCODE)" }
 }
 
 # --- 3. pack -----------------------------------------------------------------------------

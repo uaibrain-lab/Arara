@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Only the isolated Detroit hub branch; no deployment, release or APPX.
-name: Detroit isolated host gate
+# Only the isolated PS4 hub branch; no deployment, release or APPX.
+name: PS4 isolated host gate
 on:
   push:
     branches: [integration/ps4-detroit-hub]

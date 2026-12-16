@@ -38,7 +38,7 @@ def fixture(names):
     return data
 
 
-class DetroitStage(unittest.TestCase):
+class Ps4Stage(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
@@ -72,7 +72,49 @@ class DetroitStage(unittest.TestCase):
         self.assertTrue((self.layout / mod["MARKER"]).is_file())
         self.assertFalse((self.layout / "private-game.pkg").exists())
         self.assertTrue((self.layout / "Engines/CUSA08344/tlou-uwp-runtime.dll").is_file())
-        self.assertTrue((self.layout / "licenses/detroit/msys2-dependencies/COPYING").is_file())
+        self.assertTrue((self.layout / "licenses/ps4/msys2-dependencies/COPYING").is_file())
+
+    def add_title(self, title, abi):
+        engine = self.runtime / "Engines" / title
+        engine.mkdir(parents=True)
+        defaults = self.source / "engines" / title / "defaults"
+        defaults.mkdir(parents=True)
+        if abi == 2:
+            (defaults / "bbport.ini").write_text("fixture")
+            (defaults / "game-layout.txt").write_text("109")
+            (engine / "bb-uwp-runtime.dll").write_bytes(fixture(mod["BB_EXPORTS"]))
+        else:
+            (defaults / "bb-env.txt").write_text("fixture")
+            (engine / "tlou-uwp-runtime.dll").write_bytes(fixture(mod["RUNTIME_EXPORTS"]))
+        (engine / "vulkan_dzn.dll").write_bytes(fixture(mod["DRIVER_EXPORTS"]))
+        return engine
+
+    def test_all_five(self):
+        for title, abi in mod["TITLES"].items():
+            if title != "CUSA08344":
+                self.add_title(title, abi)
+        (self.runtime / "Engines/CUSA00900/patches.bin").write_text("private")
+        self.stage()
+        for title, abi in mod["TITLES"].items():
+            engine = self.layout / "Engines" / title
+            self.assertTrue((engine / mod["ENGINE_MARKER"]).is_file())
+            self.assertTrue((engine / ("bb-uwp-runtime.dll" if abi == 2 else "tlou-uwp-runtime.dll")).is_file())
+            self.assertFalse((engine / "patches.bin").exists())
+
+    def test_wrong_bloodborne_abi(self):
+        engine = self.add_title("CUSA00900", 2)
+        (engine / "bb-uwp-runtime.dll").write_bytes(fixture(mod["RUNTIME_EXPORTS"]))
+        with self.assertRaises(ValueError):
+            self.stage()
+        self.assertFalse((self.layout / mod["MARKER"]).exists())
+        self.assertFalse((self.layout / "Engines/CUSA08344").exists())
+
+    def test_wrong_bloodborne_layout(self):
+        self.add_title("CUSA00900", 2)
+        (self.source / "engines/CUSA00900/defaults/game-layout.txt").write_text("100")
+        with self.assertRaises(ValueError):
+            self.stage()
+        self.assertFalse((self.layout / mod["MARKER"]).exists())
 
     def test_missing_export(self):
         (self.engine / "tlou-uwp-runtime.dll").write_bytes(fixture({"tlou_uwp_initialize"}))

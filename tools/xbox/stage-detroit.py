@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Stage the title-specific XStation Detroit build without copying game files."""
+"""Stage the title-specific XStation PS4 builds without copying game files."""
 import argparse
 import hashlib
 import json
@@ -10,11 +10,13 @@ from pathlib import Path
 
 source_revision = runpy.run_path(str(Path(__file__).with_name("prepare-detroit-host.py")))["source_revision"]
 PE = runpy.run_path(str(Path(__file__).with_name("stage-embedded-ps2.py")))
-MARKER = "Detroit-Native-Dependencies.json"
-TITLE = Path("Engines/CUSA08344")
+MARKER = "PS4-Native-Dependencies.json"
+ENGINE_MARKER = "Arara-Native-Dependencies.json"
+TITLES = {"CUSA08344": 1, "CUSA00552": 1, "CUSA07408": 1, "CUSA02343": 1, "CUSA00900": 2}
 RUNTIME_EXPORTS = {"tlou_uwp_abi_version", "tlou_uwp_initialize", "tlou_uwp_run_game",
                    "tlou_uwp_identity", "tlou194_unique_game_frames", "tlou194_reused_presents",
                    "tlou_uwp_set_text_input_host"}
+BB_EXPORTS = {"bb_uwp_initialize", "bb_uwp_run_game", "bb_uwp_runtime_identity"}
 DRIVER_EXPORTS = {"vk_icdGetInstanceProcAddr", "vk_icdNegotiateLoaderICDInterfaceVersion"}
 
 
@@ -31,36 +33,52 @@ def stage(runtime, layout, source):
     revision = source_revision(source)
     if not runtime.is_dir() or runtime.is_symlink() or not layout.is_dir() or layout.is_symlink():
         raise ValueError("Invalid staging root")
-    # The stage must be produced explicitly for the pinned title. All DLLs are validated,
-    # and no GameBoot, GameData, .pkg, eboot, keys, or original payload is accepted.
-    engine = runtime / TITLE
-    if engine.is_symlink() or engine.parent.is_symlink():
+    # Only known, explicitly built title-specific engines are admitted.
+    if (runtime / "Engines").is_symlink():
         raise ValueError("Unsafe engine directory")
-    for dll, exports in [("tlou-uwp-runtime.dll", RUNTIME_EXPORTS), ("vulkan_dzn.dll", DRIVER_EXPORTS)]:
-        file = engine / dll
-        PE["_validate_x64_dll"](file)
-        PE["verify_core_exports"](file, exports, "Detroit")
-    payload = [(engine / dll, TITLE / dll) for dll in ("tlou-uwp-runtime.dll", "vulkan_dzn.dll")]
+    titles = {title: abi for title, abi in TITLES.items()
+              if (runtime / "Engines" / title).exists() or (runtime / "Engines" / title).is_symlink()}
+    if not titles:
+        raise ValueError("No supported staged PS4 engine")
+    payload = []
+    for title, abi in titles.items():
+        relative = Path("Engines") / title
+        engine = runtime / relative
+        if engine.is_symlink() or not engine.is_dir():
+            raise ValueError("Unsafe engine directory")
+        dll = "bb-uwp-runtime.dll" if abi == 2 else "tlou-uwp-runtime.dll"
+        for name, exports in [(dll, BB_EXPORTS if abi == 2 else RUNTIME_EXPORTS),
+                              ("vulkan_dzn.dll", DRIVER_EXPORTS)]:
+            file = engine / name
+            PE["_validate_x64_dll"](file)
+            PE["verify_core_exports"](file, exports, title)
+            payload.append((file, relative / name))
+        defaults = source / "engines" / title / "defaults"
+        if not defaults.is_dir() or defaults.is_symlink():
+            raise ValueError("Missing pinned defaults for " + title)
+        required = ["bbport.ini", "game-layout.txt"] if abi == 2 else ["bb-env.txt"]
+        if any(not regular(defaults / name) for name in required):
+            raise ValueError("Missing mandatory defaults for " + title)
+        if abi == 2 and (defaults / "game-layout.txt").read_text().strip() != "109":
+            raise ValueError("Bloodborne requires layout 109")
+        for file in sorted(defaults.iterdir()):
+            if regular(file) and file.suffix.lower() in (".ini", ".txt", ".cfg", ".json"):
+                payload.append((file, relative / "defaults" / file.name))
+        # Optional upstream source recipe is metadata, never copy a game shader pack.
+        recipe = source / "engines" / title / "pipelines.recipe"
+        if regular(recipe):
+            payload.append((recipe, relative / recipe.name))
     for file in sorted(runtime.iterdir()):
         if file.suffix.lower() == ".dll":
             if not re.fullmatch(r"[a-zA-Z0-9_.+-]+[.]dll", file.name, re.I):
                 raise ValueError("Invalid dependency name")
             PE["_validate_x64_dll"](file)
             payload.append((file, Path(file.name)))
-    # Only source-controlled defaults; never accept user configs from an arbitrary stage.
-    defaults = source / "engines" / "CUSA08344" / "defaults"
-    if not defaults.is_dir() or defaults.is_symlink():
-        raise ValueError("Missing pinned Detroit defaults")
-    for file in sorted(defaults.iterdir()):
-        if regular(file) and file.suffix.lower() in (".ini", ".txt", ".cfg", ".json"):
-            payload.append((file, TITLE / "defaults" / file.name))
-    if not any(dest.name == "bb-env.txt" for _, dest in payload):
-        raise ValueError("Missing pinned bb-env.txt")
     for name in ("LICENSE", "THIRD_PARTY_NOTICES.md"):
         path = source / name
         if not regular(path):
             raise ValueError("Missing source license " + name)
-        payload.append((path, Path("licenses/detroit") / name))
+        payload.append((path, Path("licenses/ps4") / name))
     # Include transitive MSYS licenses generated by XStation's own staging script.
     licenses = runtime / "licenses" / "msys2-dependencies"
     if not licenses.is_dir() or licenses.is_symlink():
@@ -69,16 +87,16 @@ def stage(runtime, layout, source):
         if path.is_symlink():
             raise ValueError("Symlink in dependency licenses")
         if regular(path):
-            payload.append((path, Path("licenses/detroit/msys2-dependencies") / path.relative_to(licenses)))
+            payload.append((path, Path("licenses/ps4/msys2-dependencies") / path.relative_to(licenses)))
     records = [(src, dest, sha(src)) for src, dest in payload]
     marker = layout / MARKER
-    lock = layout / ".detroit-staging.lock"
+    lock = layout / ".ps4-staging.lock"
     created = []
     with lock.open("xb"):
         pass
     try:
         if marker.exists() or marker.is_symlink():
-            raise ValueError("Detroit marker already exists")
+            raise ValueError("PS4 marker already exists")
         seen = set()
         for src, relative, digest in records:
             key = relative.as_posix().casefold()
@@ -103,9 +121,18 @@ def stage(runtime, layout, source):
                 shutil.copyfileobj(reader, writer)
             if sha(dest) != digest:
                 raise ValueError("Copy digest mismatch: " + str(relative))
+        for title, abi in titles.items():
+            relative = Path("Engines") / title
+            engine_marker = layout / relative / ENGINE_MARKER
+            with engine_marker.open("x", encoding="utf-8") as f:
+                created.append(engine_marker)
+                json.dump({"schema": 2, "title": title, "abi": abi, "source_revision": revision,
+                           "files": {dest.as_posix(): digest for _, dest, digest in records
+                                     if relative in dest.parents}}, f, indent=2)
+                f.write("\n")
         with marker.open("x", encoding="utf-8") as f:
             created.append(marker)
-            json.dump({"schema": 1, "title": "CUSA08344", "abi": 1, "source_revision": revision,
+            json.dump({"schema": 2, "titles": titles, "source_revision": revision,
                        "files": {dest.as_posix(): digest for _, dest, digest in records}}, f, indent=2)
             f.write("\n")
     except BaseException:

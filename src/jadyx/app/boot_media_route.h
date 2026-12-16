@@ -23,7 +23,7 @@ inline bool HasNativeWindowAdapter(std::string_view path) {
     const auto media = ClassifyMediaPath(path);
     return media == MediaKind::PS2Disc || media == MediaKind::Xbox360Executable ||
            media == MediaKind::Xbox360Disc || media == MediaKind::NativePortExecutable ||
-           media == MediaKind::DetroitPrepared;
+           media == MediaKind::PS4Prepared;
 }
 
 } // namespace Jadyx

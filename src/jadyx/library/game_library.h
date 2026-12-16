@@ -24,7 +24,7 @@ inline constexpr std::string_view MiiEditorLaunch = "jadyx:mii-editor";
 // Stable platform tags for catalog and storage routing, independent of guest title IDs.
 enum class GamePlatform : std::uint8_t { Switch = 0, PS2 = 1, Xbox360 = 2, NativePort = 3, PS4Runtime = 4 };
 
-enum class MediaKind : std::uint8_t { Unknown, SwitchPackage, PS2Disc, Xbox360Executable, AmbiguousDisc, Xbox360Disc, NativePortExecutable, DetroitPrepared };
+enum class MediaKind : std::uint8_t { Unknown, SwitchPackage, PS2Disc, Xbox360Executable, AmbiguousDisc, Xbox360Disc, NativePortExecutable, PS4Prepared };
 
 // Extension-only recognition is a candidate, never a claim that a file is valid or playable.
 constexpr MediaKind ClassifyMediaExtension(std::string_view ext) {
@@ -38,7 +38,7 @@ constexpr MediaKind ClassifyMediaExtension(std::string_view ext) {
 
 // Classify the filename only, including token-scoped USB paths. Do not guess ISO platform.
 inline MediaKind ClassifyMediaPath(std::string_view path) {
-    if (Detroit::Candidate(path)) return MediaKind::DetroitPrepared;
+    if (PS4::Candidate(path)) return MediaKind::PS4Prepared;
     const auto separator = path.find_last_of("/\\");
     std::string filename{path.substr(separator == std::string_view::npos ? 0 : separator + 1)};
     std::transform(filename.begin(), filename.end(), filename.begin(),
@@ -66,7 +66,7 @@ inline MediaKind ClassifyMediaPath(std::string_view path) {
 inline GamePlatform PlatformForMedia(MediaKind kind) {
     switch (kind) {
     case MediaKind::NativePortExecutable: return GamePlatform::NativePort;
-    case MediaKind::DetroitPrepared: return GamePlatform::PS4Runtime;
+    case MediaKind::PS4Prepared: return GamePlatform::PS4Runtime;
     case MediaKind::PS2Disc: return GamePlatform::PS2;
     case MediaKind::Xbox360Disc:
     case MediaKind::Xbox360Executable: return GamePlatform::Xbox360;
@@ -77,7 +77,7 @@ inline GamePlatform PlatformForMedia(MediaKind kind) {
 inline bool IsForeignMedia(MediaKind kind) {
     return kind == MediaKind::PS2Disc || kind == MediaKind::Xbox360Executable ||
            kind == MediaKind::Xbox360Disc || kind == MediaKind::AmbiguousDisc ||
-           kind == MediaKind::NativePortExecutable || kind == MediaKind::DetroitPrepared;
+           kind == MediaKind::NativePortExecutable || kind == MediaKind::PS4Prepared;
 }
 
 struct LibraryEntry {
@@ -181,11 +181,15 @@ inline bool IsCatalogMedia(MediaKind kind) {
 
 inline void SetCatalogPlatform(LibraryEntry& entry, MediaKind kind) {
     entry.platform = PlatformForMedia(kind);
-    if (kind == MediaKind::DetroitPrepared) {
-        entry.name = L"Detroit: Become Human";
-        entry.developer = L"Quantic Dream";
-        entry.display_version = L"1.00";
-        entry.title_loaded = true;
+    if (kind == MediaKind::PS4Prepared) {
+        const auto encoded = entry.relative_path.u8string();
+        const auto* title = PS4::CandidateTitle(std::string{encoded.begin(), encoded.end()});
+        if (title) {
+            entry.name = title->name;
+            entry.developer = title->developer;
+            entry.display_version = title->version;
+            entry.title_loaded = true;
+        }
         return;
     }
     if (kind == MediaKind::NativePortExecutable) {
@@ -256,15 +260,17 @@ inline LibraryScan ScanGameLibrary(const std::filesystem::path& root,
         // A folder that is a whole game is one entry: its thousands of files are not looked at, or
         // they would use up the traversal and hide the games that come after it.
         if (std::filesystem::is_directory(status)) {
-            // The Detroit prepared folder is one indivisible internal library entry.
+            // Each known PS4 prepared folder is a single internal library entry.
             // Never descend into its GameData or confuse its boot image with GoW III.
-            if (it.depth() == 0 && it->path().filename() == "CUSA08344") {
+            const auto filename = it->path().filename().u8string();
+            const auto* ps4 = PS4::FindTitle(std::string{filename.begin(), filename.end()});
+            if (it.depth() == 0 && ps4) {
                 it.disable_recursion_pending();
-                if (Detroit::Prepared(it->path())) {
-                    const auto boot = Detroit::Boot(it->path());
+                if (PS4::Prepared(it->path(), *ps4)) {
+                    const auto boot = PS4::Boot(it->path(), *ps4);
                     LibraryEntry entry{};
                     entry.relative_path = boot.lexically_relative(root);
-                    SetCatalogPlatform(entry, MediaKind::DetroitPrepared);
+                    SetCatalogPlatform(entry, MediaKind::PS4Prepared);
                     result.entries.push_back(std::move(entry));
                 }
                 continue;

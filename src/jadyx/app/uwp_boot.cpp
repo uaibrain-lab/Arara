@@ -638,12 +638,12 @@ struct BootView : implements<BootView, IFrameworkViewSource, IFrameworkView> {
                 focus_path = *choice.library_game;
 
             const auto& native_game = choice.library_game ? choice.library_game : choice.direct_native_game;
-            if (native_game && NativeDetroitCandidate(*native_game)) {
+            if (native_game && NativePs4Candidate(*native_game)) {
                 library_active = true;
                 Jadyx::ReleaseLaunchSplash();
                 window.Dispatcher().ProcessEvents(CoreProcessEventsOption::ProcessAllIfPresent);
                 if (host_closed) return;
-                if (RequestDetroitRestart(window, *native_game)) return;
+                if (RequestPs4Restart(window, *native_game)) return;
                 library_active = false;
                 if (!choice.show_library) return;
                 library_error = *LibraryNotice(EngineUnavailable);
@@ -744,30 +744,33 @@ private:
 
 } // namespace Jadyx
 
-#ifdef ARARA_DETROIT_ENABLED
+#ifdef ARARA_PS4_ENABLED
 // Compiled from the pinned XStation standalone host. It owns XAML and guest lifetime.
-int AraraDetroitWorkerMain(const wchar_t* profile);
+int AraraPs4WorkerMain(const wchar_t* profile, const wchar_t* title_id);
 #endif
 int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
-#ifdef ARARA_DETROIT_ENABLED
+#ifdef ARARA_PS4_ENABLED
     // Decide BEFORE constructing a CoreApplication or starting any hub worker.
-    std::optional<std::string> profile;
+    std::optional<Jadyx::PS4::Launch> launch;
     winrt::init_apartment();
     try {
-        const auto local = Jadyx::DetroitLocal();
-        profile = Jadyx::Detroit::Consume(local);
-        if (profile) {
-            const auto game = Jadyx::Detroit::GameRoot(local);
-            if (!Jadyx::NativeDetroitStaged() || !Jadyx::Detroit::Prepared(game)) {
-                Jadyx::WriteDiag("Detroit: prepared image or stage failed verification");
-                profile.reset();
+        const auto local = Jadyx::Ps4Local();
+        launch = Jadyx::PS4::Consume(local);
+        if (launch) {
+            const auto& title = *launch->title;
+            const auto game = Jadyx::PS4::GameRoot(local, title);
+            const auto boot = Jadyx::PS4::Boot(game, title).u8string();
+            if (!Jadyx::PS4::Staged(Jadyx::Ps4Installed(), title) || !Jadyx::VerifyPs4Prepared(std::string{boot.begin(), boot.end()})) {
+                Jadyx::WriteDiag("PS4: prepared image or stage failed verification");
+                launch.reset();
             } else {
-                std::filesystem::create_directories(Jadyx::Detroit::SaveRoot(local, *profile));
+                std::filesystem::create_directories(Jadyx::PS4::SaveRoot(local, launch->profile, title));
             }
         }
-    } catch (...) { profile.reset(); }
+    } catch (...) { launch.reset(); }
     winrt::uninit_apartment();
-    if (profile) return AraraDetroitWorkerMain(winrt::to_hstring(*profile).c_str());
+    if (launch) return AraraPs4WorkerMain(winrt::to_hstring(launch->profile).c_str(),
+        winrt::to_hstring(launch->title->id).c_str());
 #endif
     winrt::init_apartment();
     CoreApplication::Run(winrt::make<Jadyx::BootView>());
