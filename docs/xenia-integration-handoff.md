@@ -51,3 +51,18 @@ Merged into `feature/universal-hub` at the player's request. Where this section 
 - A broken engine restarts the app into the library (`app/engine_recovery.*`) for Xenia and PS2 as well as God of War III: unhandled faults, `abort`, `exit` (Xenia's `FatalError`), a refused release. A Xenia release still running after 45 s counts as one. The engine's release keeps its own rule: it refuses rather than free a running guest.
 - A bare `.iso` is not guessed. The library says to name it `.ps2.iso` or `.x360.iso`, or to send it through the portal.
 - Open: everything on the console (first frame, speed, sound, saves, exit, second launch); packages (GOD/STFS), title updates and DLC; saves through the portal and on the drive; achievements; Pulse; per-game settings.
+
+## The whole Xbox 360 side — 2026-12-16 (branch `feature/xenia-complete-20261216`, not on the central branch yet)
+
+Where this differs from the sections above, it is the current state. Nothing here has run on a console.
+
+- Engine: `xenia-canarytest@feature/arara-complete-20261216`, pinned in `tools/xbox/xenia-source-revision.txt`. New optional exports: `set_profile`, `profile_ready`, `set_achievement_sink`, `set_notice_image`. It signs one profile in by itself, reports achievements, survives a title update meant for another edition and an unlock without its own interface, answers the game's message boxes and keyboard with their default when nobody can, and reads games and package data from authorized drives.
+- Accounts: each Arara profile is an Xbox 360 account of its own (`X360::PlayerFor`), so saves are separate by profile.
+- Games: `.xex`, `.x360.iso`, `.x360` (one package) and the console's own layout `<title>/<type>/<name>`, with its `.data` folder. Names and icons come from the package or the executable. Discs and executables have no cover.
+- Updates and DLC (`library/x360_content.*`): the package header decides what a file is and which game it belongs to; another game's, a game, an incomplete or a split package is refused with a reason. Installing an update replaces the one before it. Removal never touches saves. Console page: `x360_content_page.*`; portal: the same list, kinds `x360` and `x360save`.
+- Portal: packaged games go as one file (named from the header) or as a folder through the resumable folder upload; saves are downloaded and loaded as an archive, made the current account's, and the previous one is kept in `xenia/save-backups`.
+- Drive copy of saves: `Arara/saves/xbox360/<title>/<player>`. A console whose profile has another name is offered the only player found there.
+- Achievements: definitions and unlocks go to the local store under `xbox360:<title>`, with the play time, and a notice over the game.
+- Limits: split DLC is refused; Pulse is impossible while the engine rejects embedded save states; Arcade packages without a licence may open as a trial; no per-game Xenia settings.
+
+Checked: portable tests (packages, install, removal, save adoption, folder upload, page in three languages) and the Windows build of host, both engines and their staging: run 49876954184 on d71ad3c9.
