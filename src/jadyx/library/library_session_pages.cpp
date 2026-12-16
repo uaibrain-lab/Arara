@@ -1049,6 +1049,7 @@ void LibrarySession::Draw() {
                   .online = online_page,
                   .game_options = options_view,
                   .missing_content = missing_content,
+                  .drive_question = drive_question->open && !validation.valid() ? drive_question.get() : nullptr,
                   .rail = rail,
                   .tab = tab,
                   .filter = filter,

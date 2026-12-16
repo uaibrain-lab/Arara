@@ -116,6 +116,16 @@ LibrarySession::LibrarySession(void* window_abi, unsigned swap_width, unsigned s
     pointer = window.PointerPressed(winrt::auto_revoke, [this](auto&&, PointerEventArgs const& e) { OnPointerPressed(e); });
     wheel = window.PointerWheelChanged(winrt::auto_revoke, [this](auto&&, PointerEventArgs const& e) { OnWheel(e); });
     StartScan();
+    // The game that just closed, or one closed from the dashboard: its save goes to its drive.
+    if (!app_mode && DriveSaves::AnythingOwed()) {
+        std::packaged_task<DriveSaves::Report()> task{[] {
+            winrt::init_apartment(winrt::apartment_type::multi_threaded);
+            struct Uninitialize { ~Uninitialize() { winrt::uninit_apartment(); } } guard;
+            return DriveSaves::CopyOwed();
+        }};
+        drive_copy = task.get_future();
+        drive_worker = std::jthread(std::move(task));
+    }
     // Do not interrupt a direct launch or an App-mode memory warning.
     std::error_code onboarding_error;
     const auto onboarding_marker=Common::FS::GetEdenPath(Common::FS::EdenPath::EdenDir)/L"arara-first-use-v1";
@@ -127,7 +137,7 @@ std::optional<std::string> LibrarySession::Run() {
     while (true) {
         window.Dispatcher().ProcessEvents(CoreProcessEventsOption::ProcessAllIfPresent);
         const auto now = std::chrono::steady_clock::now();
-        network_portal.SetUploadsAvailable(!configuration.busy && !global_ps2_card_task.valid() && !ps2_storage_task.valid() && !picker && !validation.valid() &&
+        network_portal.SetUploadsAvailable(!configuration.busy && !drive_copy.valid() && !drive_question->open && !global_ps2_card_task.valid() && !ps2_storage_task.valid() && !picker && !validation.valid() &&
             !game_options.open && !content_session && !settings && !system_page.open && !configuration.engines.ps2_wizard.Active() &&
 #ifdef ARARA_ACHIEVEMENTS_ENABLED
             !AchievementTransferBusy() && !ProfileLocalBusy() &&
@@ -221,6 +231,8 @@ std::optional<std::string> LibrarySession::Run() {
             dirty = true;
         }
         HandlePicker();
+        HandleDriveSaves(now);
+        HandleDriveQuestion();
         if (HandleMissingContent()) return launch;
         if (PollValidation()) return launch;
         PollSetup();
@@ -251,7 +263,7 @@ std::optional<std::string> LibrarySession::Run() {
         PollOnline();
         PollDsu();
         const bool top_level = !settings && !system_page.open && !graphics_page.open && !configuration.files && !configuration.busy &&
-                               !picker && !validation.valid() && !game_options.open && !missing_content;
+                               !picker && !validation.valid() && !game_options.open && !missing_content && !drive_question->open;
         if(!HandleHeaderNavigation(now)){
         HandlePressedTab(top_level);
         HandleTabBumpers(top_level);

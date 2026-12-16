@@ -320,10 +320,14 @@ void LibrarySession::StartValidation(bool on_game) {
         dirty = true;
         metadata_worker.request_stop();
         metadata = {};
-        std::packaged_task<std::string()> task{[path = selected_path, old_metadata = std::move(metadata_worker)]() mutable {
+        drive_launch = {selected_path, scan.entries[selected].program_id, Utf16ToUtf8(LibraryDisplayTitle(scan.entries[selected]))};
+        *drive_question = {};
+        std::packaged_task<std::string()> task{[path = selected_path, old_metadata = std::move(metadata_worker),
+                                                drive = drive_launch, question = drive_question]() mutable {
             if (old_metadata.joinable()) old_metadata.join();
             winrt::init_apartment(winrt::apartment_type::multi_threaded);
             struct Uninitialize { ~Uninitialize() { winrt::uninit_apartment(); } } guard;
+            const auto check = [&path]() -> std::string {
             if (NativePs2Candidate(path) || NativeXeniaCandidate(path)) {
                 // Both native engines require a directly accessible file,
                 // not a Switch content provider or Switch encryption keys.
@@ -356,6 +360,11 @@ void LibrarySession::StartValidation(bool on_game) {
             const auto resolved = Content::ResolveLaunchContent(*system.GetFilesystem(), path, provider);
             if (resolved.error == Content::Error::Unavailable) return std::string{"content-missing"};
             return resolved.error == Content::Error::None ? std::string{} : I18n::ToUtf8(Content::LaunchErrorText(resolved));
+            };
+            auto error = check();
+            // Last, with the game known to open: it waits for a copy under way, whatever the game.
+            if (error.empty() && DriveSaves::BeforeLaunch(drive, *question)) error = "drive-save";
+            return error;
         }};
         validation = task.get_future();
         validation_worker = std::jthread(std::move(task));
@@ -366,12 +375,60 @@ void LibrarySession::StartValidation(bool on_game) {
 bool LibrarySession::HandleMissingContent() {
     if (missing_content) {
         if (actions & Quit) { missing_content = false; actions = 0; }
-        else if (actions & Swap) { Content::AllowMissingForNextLaunch(selected_path); launch = selected_path; return true; }
+        else if (actions & Swap) { Content::AllowMissingForNextLaunch(selected_path); DriveSaves::Owe(drive_launch); launch = selected_path; return true; }
         else if (actions & Play) missing_content = false;
         else actions = 0;
         dirty = true;
     }
     return false;
+}
+
+/// The copy made as the library opened: said once, and only when a game just closed or one was made.
+void LibrarySession::HandleDriveSaves(TimePoint now) {
+    if (!drive_notice.empty() && now >= drive_notice_until) {
+        if (notice == drive_notice) { notice.clear(); dirty = true; }
+        drive_notice.clear();
+    }
+    if (!drive_copy.valid() || drive_copy.wait_for(std::chrono::seconds{0}) != std::future_status::ready) return;
+    DriveSaves::Report report;
+    try { report = drive_copy.get(); } catch (...) { report.failed = 1; }
+    const auto tag = I18n::CurrentUiLanguage().tag;
+    const bool pt = tag.starts_with(L"pt"), es = tag.starts_with(L"es"), played = !initial_focus.empty();
+    if (report.failed || (report.missing && played))
+        drive_notice = pt ? L"O save não foi copiado para o pendrive. Ele está guardado no console e a cópia será tentada de novo." :
+                       es ? L"La partida no se copió al USB. Está guardada en la consola y la copia se intentará de nuevo." :
+                            L"The save was not copied to the drive. It is kept on the console, and the copy will be tried again.";
+    else if (report.copied)
+        drive_notice = pt ? L"Save copiado para o pendrive." : es ? L"Partida copiada al USB." : L"Save copied to the drive.";
+    if (drive_notice.empty()) return;
+    if (!notice.empty()) { drive_notice.clear(); return; } // Why a game did not open matters more.
+    notice = drive_notice;
+    drive_notice_until = now + std::chrono::seconds{report.failed || report.missing ? 10 : 5};
+    dirty = true;
+}
+
+void LibrarySession::HandleDriveQuestion() {
+    if (!drive_question->open || validation.valid()) return;
+    if (actions & (Left | Right | Up | Down)) drive_question->choice ^= 1u;
+    if (actions & Quit) *drive_question = {};
+    else if (actions & Play) {
+        std::packaged_task<std::string()> task{[launch = drive_launch, question = *drive_question] {
+            winrt::init_apartment(winrt::apartment_type::multi_threaded);
+            struct Uninitialize { ~Uninitialize() { winrt::uninit_apartment(); } } guard;
+            if (DriveSaves::Choose(launch, question)) return std::string{};
+            const auto tag = I18n::CurrentUiLanguage().tag;
+            return I18n::ToUtf8(tag.starts_with(L"pt") ? L"Não foi possível trazer o save do pendrive. O do console não mudou." :
+                                tag.starts_with(L"es") ? L"No se pudo traer la partida del USB. La de la consola no cambió." :
+                                                         L"The drive's save could not be brought over. The console's did not change.");
+        }};
+        *drive_question = {};
+        notice = Tr(T::CheckingGame);
+        validation = task.get_future();
+        validation_worker = std::jthread(std::move(task));
+    }
+    if (actions) dirty = true;
+    actions = 0;
+    pressed_tab.reset();
 }
 
 bool LibrarySession::PollValidation() {
@@ -382,6 +439,7 @@ bool LibrarySession::PollValidation() {
                 const auto error = validation.get();
                 if (error.empty()) { launch = selected_path; return true; }
                 if (error == "content-missing") missing_content = true;
+                else if (error == "drive-save") notice.clear(); // drive_question is open.
                 else notice = Wide(error);
             } catch (const std::exception& e) {
                 LOG_WARNING(Frontend, "Game check failed: {}", e.what());
@@ -453,7 +511,7 @@ void LibrarySession::ScheduleMetadata() {
     const bool covers_due = !configuration.open && (metadata_dirty || retained_page != page);
     if (metadata.valid() && metadata_background && covers_due)
         metadata_worker.request_stop();
-    if (!configuration.busy && !setup_future.valid() && !content_session && !validation.valid() && !missing_content && !loading && !metadata.valid() && !scan.entries.empty()) {
+    if (!configuration.busy && !setup_future.valid() && !content_session && !validation.valid() && !missing_content && !drive_question->open && !loading && !metadata.valid() && !scan.entries.empty()) {
         MetadataOptions request{title_language};
         std::vector<LibraryEntry> requested;
         if (covers_due) {

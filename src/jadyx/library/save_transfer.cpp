@@ -387,7 +387,7 @@ SavePlan PlanSaveImport(const std::vector<Mods::ArchiveItem>& items, std::uint64
     return plan;
 }
 
-std::string ExportSaveFolder(const fs::path& folder, std::string& zip, bool stable_time) {
+std::string ExportSaveFolder(const fs::path& folder, std::string& zip, bool stable_time, const std::string& skip) {
     zip.clear();
     std::error_code ec;
     if (!fs::is_directory(folder, ec)) return "no_save";
@@ -396,7 +396,7 @@ std::string ExportSaveFolder(const fs::path& folder, std::string& zip, bool stab
     bool any_file = false;
     for (fs::recursive_directory_iterator it{folder, ec}, end; it != end; it.increment(ec)) {
         if (ec) return "disk";
-        if (it->is_symlink(ec)) {
+        if (it->is_symlink(ec) || (!skip.empty() && it.depth() == 0 && Utf8(it->path().filename()) == skip)) {
             it.disable_recursion_pending();
             continue;
         }

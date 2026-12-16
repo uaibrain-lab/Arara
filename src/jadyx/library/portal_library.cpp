@@ -21,10 +21,7 @@
 #include "jadyx/storage/utf8.h"
 
 namespace Jadyx {
-namespace {
 
-/// The current user's save folder for `application`, the one the game opens; empty when there
-/// is no user profile.
 std::filesystem::path GameSavePath(std::uint64_t application) {
     // Reading the profiles makes the default user when there is none, as a game's boot would:
     // one at a time, so two portal jobs never make two.
@@ -45,6 +42,7 @@ std::filesystem::path GameSavePath(std::uint64_t application) {
            fmt::format("{:016X}", application);
 }
 
+namespace {
 std::string ExportSave(std::uint64_t application, std::string& zip) {
     const auto folder = GameSavePath(application);
     if (folder.empty()) return "profile";

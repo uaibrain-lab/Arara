@@ -18,6 +18,7 @@
 #include "jadyx/settings/system_page.h"
 #include "jadyx/input/uwp_input.h"
 #include "jadyx/input/uwp_controllers.h"
+#include "jadyx/storage/uwp_drive_saves.h"
 #include "jadyx/storage/uwp_file_manager.h"
 #ifdef ARARA_ACHIEVEMENTS_ENABLED
 #include "jadyx/achievements/profile_navigation.h"
@@ -62,6 +63,7 @@ struct LibraryView {
     const OnlinePage& online;
     const GameOptionsView& game_options;
     bool missing_content{};
+    const DriveSaves::Question* drive_question{}; ///< Which save the game goes on from, when asked.
     bool rail{}; ///< The focus is in the played games' row (library_layout.h).
     LibraryLayout::LibraryTab tab{};
     LibraryLayout::Filter filter{};
@@ -93,7 +95,7 @@ enum class LibraryHit : unsigned {
     OnlineNetwork, ///< The Online tab's network switch: 0 Eden rooms, 1 Nextendo.
     NextendoRow,   ///< A row of the Nextendo view's left column (NextendoPage::Row).
     NextendoGame,  ///< A game of the Nextendo catalog list.
-    Profile, ProfileEdit, ProfileRoute, FirstUseChoice,
+    Profile, ProfileEdit, ProfileRoute, FirstUseChoice, DriveSaveChoice,
 };
 inline constexpr std::size_t UpdateBackHit = 99;
 /// A press: what, and which (the tab, the filter, the entry, the shelf position or the row).

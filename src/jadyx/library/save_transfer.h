@@ -42,7 +42,9 @@ SavePlan PlanSaveImport(const std::vector<Mods::ArchiveItem>& items, std::uint64
                         const std::vector<std::string>& existing = {});
 
 /// Zips `folder`'s contents (stored, no compression) into `zip`. Returns an error word.
-std::string ExportSaveFolder(const std::filesystem::path& folder, std::string& zip, bool stable_time = false);
+/// `skip`, when given, is a name right under `folder` that is left out.
+std::string ExportSaveFolder(const std::filesystem::path& folder, std::string& zip, bool stable_time = false,
+                             const std::string& skip = {});
 
 /// Replaces `target` with the save in `archive`; the previous one is moved under `backups`.
 /// Returns an error word, with ":detail" when there is one; `target` is unchanged on failure.

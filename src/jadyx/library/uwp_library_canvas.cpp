@@ -373,10 +373,11 @@ public:
         if(view.profile_navigation)DrawAchievementToast(*view.profile_navigation);
 #endif
         if (view.missing_content) Content::DrawMissingContent(*this);
+        if (view.drive_question) DrawDriveQuestion(*view.drive_question);
         // Over the Home as it loads; any page opened meanwhile ends it.
         if (view.tab == LibraryTab::Home && !management && !configuration.open && !configuration.network_screen &&
             !configuration.confirm_import && !view.system.updates_open && !view.controller_panel &&
-            !view.missing_content && !panel.BindingEditorOpen() && !view.system.name_editor)
+            !view.missing_content && !view.drive_question && !panel.BindingEditorOpen() && !view.system.name_editor)
             DrawIntro(now);
         else EndIntro();
         // A text whose fallback font the system cannot read (0x8007067D, now and then on the
@@ -1586,6 +1587,70 @@ private:
     /// Pin and Rescan are the library's Y and X (Refresh and AddFolder elsewhere).
     enum class Navigation : unsigned { Play, Explore, Settings, Options, Back, AddFolder, Space, Refresh, Tabs, Pin, Rescan,
                                        Triggers }; ///< Triggers: LT/RT (PgUp/PgDn), a page's own views.
+    /// Day and time as the player reads them, from Unix seconds.
+    static std::wstring Moment(std::int64_t unix_seconds) {
+        if (unix_seconds <= 0) return L"—";
+        ULARGE_INTEGER ticks{};
+        ticks.QuadPart = static_cast<ULONGLONG>(unix_seconds) * 10'000'000ull + 116'444'736'000'000'000ull;
+        const FILETIME file{ticks.LowPart, ticks.HighPart};
+        SYSTEMTIME utc{}, local{};
+        if (!FileTimeToSystemTime(&file, &utc) || !SystemTimeToTzSpecificLocalTime(nullptr, &utc, &local)) return L"—";
+        const auto two = [](unsigned value) { return (value < 10 ? L"0" : L"") + std::to_wstring(value); };
+        const auto year = std::to_wstring(local.wYear);
+        return (I18n::CurrentUiLanguage().tag.starts_with(L"en") ? year + L"-" + two(local.wMonth) + L"-" + two(local.wDay) :
+                                                                   two(local.wDay) + L"/" + two(local.wMonth) + L"/" + year) +
+               L" · " + two(local.wHour) + L":" + two(local.wMinute);
+    }
+    /// A game's drive holds a save that is not this console's: the player says which one goes on.
+    void DrawDriveQuestion(const DriveSaves::Question& question) {
+        const auto tag = I18n::CurrentUiLanguage().tag;
+        const bool pt = tag.starts_with(L"pt"), es = tag.starts_with(L"es");
+        const auto tr = [&](const wchar_t* br, const wchar_t* en, const wchar_t* sp) { return pt ? br : es ? sp : en; };
+        hits.clear();
+        Round(0, 0, 1280, 720, 0, Palette::Canvas, 0.88f);
+        Card(160, 104, 960, 496, 24);
+        Type(question.title, TypeRole::LabelLarge, 208, 140, 864, Palette::TextSecondary);
+        Type(tr(L"De qual save você quer continuar?", L"Which save do you want to go on from?", L"¿Desde qué partida quieres continuar?"),
+             TypeRole::HeadlineMedium, 208, 166, 864, Palette::Text);
+        Type(question.shared ?
+                 tr(L"O pendrive traz memory cards diferentes dos deste console. Eles guardam os saves de todos os seus jogos de PS2.",
+                    L"The drive has memory cards that differ from this console's. They hold the saves of all your PS2 games.",
+                    L"El USB trae tarjetas de memoria distintas de las de esta consola. Guardan las partidas de todos tus juegos de PS2.") :
+                 tr(L"O pendrive traz um save diferente do que está neste console.",
+                    L"The drive has a save that differs from the one on this console.",
+                    L"El USB trae una partida distinta de la que está en esta consola."),
+             TypeRole::Body, 208, 212, 864, Palette::TextHint, 1, TextAlign::Leading, 2);
+        const auto& found = question.comparison;
+        for (unsigned i = 0; i < 2; ++i) {
+            const float x = 208 + static_cast<float>(i) * 440, y = 280, w = 424, h = 176;
+            const bool focused = question.choice == i;
+            if (focused) FocusGlow(x, y, w, h, 18, 1);
+            Round(x, y, w, h, 18, focused ? Palette::RowActive : Palette::Canvas, 0.95f);
+            Outline(x + 0.5f, y + 0.5f, w - 1, h - 1, 17.5f, focused ? Palette::Accent : 0xffffff, focused ? 0.9f : 0.08f);
+            Icon(i == 0 ? UiIcon::Archive : UiIcon::Game, x + 24, y + 26, focused ? Palette::Text : Palette::TextSecondary, 28);
+            Type(i == 0 ? tr(L"Do pendrive", L"From the drive", L"Desde el USB") : tr(L"Deste console", L"From this console", L"Desde esta consola"),
+                 TypeRole::HeadlineSmall, x + 68, y + 26, w - 92, Palette::Text);
+            const bool none = i == 1 && !found.console_save;
+            Type(none ? tr(L"Nenhum save aqui: o jogo começa do zero", L"No save here: the game starts over", L"Sin partida aquí: el juego empieza de cero") :
+                        Moment(i == 0 ? found.drive.saved : found.console_saved),
+                 TypeRole::BodyLarge, x + 24, y + 78, w - 48, focused ? Palette::Text : Palette::TextHint, 1, TextAlign::Leading, 2);
+            if (!none)
+                Type(i == 0 ? tr(L"Copiado para o pendrive nesse dia", L"Copied to the drive on that day", L"Copiada al USB ese día") :
+                              tr(L"Gravado pela última vez nesse dia", L"Last written on that day", L"Guardada por última vez ese día"),
+                     TypeRole::Label, x + 24, y + 112, w - 48, Palette::TextSecondary);
+            AddHit(x, y, w, h, LibraryHit::DriveSaveChoice, i);
+        }
+        Type(tr(L"O save que você não escolher fica guardado como cópia.", L"The save you do not choose is kept as a copy.",
+                L"La partida que no elijas se guarda como copia."), TypeRole::Body, 208, 474, 864, Palette::TextSecondary);
+        if (question.pulse)
+            Type(tr(L"Escolher o pendrive descarta a sessão Pulse deste console, que é do save atual.",
+                    L"Choosing the drive discards this console's Pulse session, which belongs to its current save.",
+                    L"Elegir el USB descarta la sesión Pulse de esta consola, que es de su partida actual."),
+                 TypeRole::Body, 208, 500, 864, Palette::Warning);
+        float x = 208;
+        x += ControlPrompt(Navigation::Play, Tr(T::Select), x, 540);
+        ControlPrompt(Navigation::Back, Tr(T::Cancel), x, 540);
+    }
     void DrawFirstUse(const LibraryView& view){
         const auto& w=view.configuration.first_use;
         const auto tag=I18n::CurrentUiLanguage().tag;

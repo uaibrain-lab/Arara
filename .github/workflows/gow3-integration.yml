@@ -27,11 +27,12 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - run: sudo apt-get update -q && sudo apt-get install -yq nlohmann-json3-dev libssl-dev
+      - run: sudo apt-get update -q && sudo apt-get install -yq nlohmann-json3-dev libssl-dev libarchive-dev
       - run: node tools/xbox/tests/network-portal-page.cjs
       - run: g++ -std=c++20 -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all -Isrc tools/xbox/tests/foreign-games.cpp src/jadyx/storage/dump_upload.cpp -lcrypto -o /tmp/foreign-games && /tmp/foreign-games
       - run: g++ -std=c++20 -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all -Isrc tools/xbox/tests/trophy-package.cpp -o /tmp/trophy-package && /tmp/trophy-package
       - run: g++ -std=c++20 -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all -Isrc tools/xbox/tests/arara-intro.cpp -o /tmp/arara-intro && /tmp/arara-intro dist/uwp/Assets/AraraLockup.svg
+      - run: g++ -std=c++20 -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all -Isrc tools/xbox/tests/drive-saves.cpp src/jadyx/storage/drive_saves.cpp src/jadyx/library/save_transfer.cpp src/jadyx/mods/mod_archive.cpp src/jadyx/mods/mod_layout.cpp -larchive -lcrypto -o /tmp/drive-saves && /tmp/drive-saves
       - run: g++ -std=c++20 -Isrc -fsyntax-only tools/xbox/tests/profile-route-request.cpp
       - name: Play history against the pinned achievement core
         run: |

@@ -28,6 +28,10 @@ namespace Jadyx {
 /// or "save"); 0 when malformed.
 std::uint64_t ContentTagApplication(const std::string& tag);
 
+/// The current user's save folder for `application`, the one the game opens; empty when there
+/// is no user profile.
+std::filesystem::path GameSavePath(std::uint64_t application);
+
 class PortalLibrarySource {
 public:
     PortalLibrarySource(std::filesystem::path root, std::filesystem::path cache_directory);

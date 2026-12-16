@@ -82,6 +82,10 @@ add_executable(jadyx WIN32
     storage/network_portal_page.h
     storage/portal_fault_log.cpp
     storage/portal_fault_log.h
+    storage/drive_saves.cpp
+    storage/drive_saves.h
+    storage/uwp_drive_saves.cpp
+    storage/uwp_drive_saves.h
     storage/dump_upload.cpp
     storage/dump_upload.h
     storage/nsp_upload.cpp

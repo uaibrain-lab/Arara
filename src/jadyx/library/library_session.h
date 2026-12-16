@@ -17,6 +17,7 @@
 #include "jadyx/achievements/achievement_audio.h"
 #include "jadyx/achievements/profile_navigation.h"
 #endif
+#include "jadyx/storage/uwp_drive_saves.h"
 #include "jadyx/storage/uwp_rom_storage.h"
 #include "jadyx/storage/storage_path.h"
 #include "jadyx/storage/storage_location.h"
@@ -127,6 +128,8 @@ private:
     void AutoPick();
     void StartValidation(bool on_game);
     bool HandleMissingContent();
+    void HandleDriveSaves(TimePoint now);
+    void HandleDriveQuestion();
     bool PollValidation();
     void MergeMetadata();
     void ScheduleMetadata();
@@ -398,6 +401,13 @@ private:
     std::shared_ptr<Ps2SaveManagerResult> global_ps2_save_result;
     std::jthread validation_worker;
     std::string selected_path;
+    /// Which save a game on a drive goes on from (drive_saves.h); the validation fills it.
+    std::shared_ptr<DriveSaves::Question> drive_question = std::make_shared<DriveSaves::Question>();
+    DriveSaves::Launch drive_launch;
+    std::future<DriveSaves::Report> drive_copy;
+    std::jthread drive_worker;
+    TimePoint drive_notice_until{};
+    std::wstring drive_notice;
     bool resize = false, window_closed = false;
     winrt::Windows::UI::Core::CoreWindow::SizeChanged_revoker size_changed;
     winrt::Windows::UI::Core::CoreWindow::Closed_revoker closed;
