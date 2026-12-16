@@ -133,7 +133,8 @@ overlay and Menu+View chord. **Not done: any run on a console.**
 1. Console: that Xbox permits SetThreadContext inside the package. If not, only
    loops that never call an import remain, because of the gates.
 2. Console: renderer, audio and AV teardown with the real game, then 50 cycles.
-3. `stack_fail` (guest stack canary) still ends the process by design.
+3. `stack_fail` (guest stack canary) still ends the process by design; the host then starts the app again
+   ("A failure returns to the library" below). Not seen on a console.
 
 ## Product contract
 
@@ -451,3 +452,14 @@ From the player's test of package 0.4.6.0 (host 198b899c), fixed in a2e224a8 (ru
 - The Switch system files rows ran the wrong action, and DLC closed the app (a merge error). Fixed at the source and held by a compile-time check.
 
 Not run on a console yet.
+
+### A failure returns to the library — 2026-12-16
+
+Faults in the game's own code were already contained and end only the session. What is left cannot be played on from in the same process: a corrupted guest stack, a host-side fatal, a crash in the renderer or driver, an exit that never finishes. Host 5e0e4805 with engine dcb47765 (engine run 49815798165, host run 49817778363, both green):
+
+- The engine reports a terminal failure once (`gow3_uwp_bind_terminal_v1`) and parks the failing thread for at most 30 s before ending the process. Nothing is unwound or resumed, no lock is abandoned to code that goes on running.
+- `app/engine_recovery.*`: a thread made at startup records the failure through a file that is already open, asks the system to restart the app, and ends the process if it refuses. The next opening lands in the library, on that game, with a notice. Closing from the dashboard while playing is not taken for a failure.
+- An exit the player confirmed, with no save holding it back, that takes over 45 s restarts the app too.
+- `tools/xbox/tests/engine-recovery.cpp` runs in CI on Windows with real faults in child processes: access violation, abort, failure on the window's thread, heap lock held, unfinished teardown, restart refused. The restart itself is simulated there.
+
+Not proven: `CoreApplication::RequestRestartAsync` on the console, and in front of a game that stopped presenting. If it is refused the app closes as before and the next opening explains. Cannot be caught: `__fastfail`, the system ending the process (memory, suspension), a frozen driver. Progress since the last native save is lost. Only God of War III sessions use this; a direct boot without the library does not.

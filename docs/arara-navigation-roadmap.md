@@ -70,4 +70,5 @@ Responsabilidades: Integração central possui cabeçalho, navegação, bibliote
   - Ao abrir um jogo cujo pendrive traz um save de outro console, ou depois de resetar o Xbox, perguntar: continuar do pendrive ou do console. Nunca escolher por data nem juntar. O que for trocado vira cópia.
   - Chaves, firmware e BIOS não vão para o pendrive.
   - A pasta de jogos precisa ser autorizada com escrita; sem isso, dizer que a cópia está desligada em vez de falhar calado.
+- [x] Código (falta provar no Xbox): uma falha do God of War III reinicia o Arara na biblioteca, com aviso, em vez de fechar o app (`app/engine_recovery.*`). Se o console recusar o reinício, o app fecha e a próxima abertura explica. CI: run 49817778363, commit 5e0e4805. Detalhes em `docs/xbox/xbox_gow3_pulse_roadmap.md`.
 - [ ] Abrir um pendrive já preparado em outro Xbox: uma autorização da pasta basta para ver jogos e saves.
