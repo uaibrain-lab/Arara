@@ -118,8 +118,14 @@ engine built; staged together without DLL collisions; all ABI v1 exports present
 `jadyx.exe` DllCharacteristics 0x9140 (AppContainer, no high-entropy addresses).
 No package was made or signed.
 
+One signed test APPX, authorized by the owner on 2026-12-16 (no release, no deployment):
+https://github.com/uaibrain-lab/Arara/actions/runs/49748212478, identity
+`Arara.Test.GoW3.20261216` 0.4.5.0, engines Eden, PS2 and GoW III, SHA-256
+`0ae8b92c7a8ee9876b88e80825564ca8b5dd857d64ce0e379d33372f07c7248a`. It packs the
+verified binaries of runs 49744084273 and 49382381829 (PS2) and installs next to Arara.
+
 Not covered by any test: renderer, audio, AV and pad teardown; the Arara window,
-overlay and Menu+View chord. **Not done: APPX, any run on a console.**
+overlay and Menu+View chord. **Not done: any run on a console.**
 `tests/run_embedded_win.sh` runs the module tests under Wine.
 
 ### Open
