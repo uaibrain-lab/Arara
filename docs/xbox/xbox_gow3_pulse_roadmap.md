@@ -419,14 +419,14 @@ The hub, the PS2 staging branch and the GoW III candidate are one line. Run 4975
 
 Engine ca2d1e194d60c743df74f0d501e2f8c809ab8871 adds `gow3_uwp_bind_trophies_v1`: the host gives the trophy set and what the profile already earned, and the game is told a trophy was unlocked only after the host took it. `tests/test_trophy_bridge.c` covers refusal, retry, platinum and the next session (Windows CI run 49753360092, with the five earlier tests).
 
-Implemented in the host, compiled by the CI only as far as it does not need the achievement core:
+Implemented in the host:
 
-- Play time for PS2 (its pause menu does not count) and GoW III (the exit confirmation does not count; its own pause does, because the host cannot see it). Compiled.
+- Play time for PS2 (its pause menu does not count) and GoW III (the exit confirmation does not count; its own pause does, because the host cannot see it).
 - `achievements/play_recorder.h`, `play_library.h`: every engine's sessions into the one profile, identified by title id or disc serial, not by path; the earlier play history is taken over once; removing a game keeps its numbers. Tested on Linux against the real core (ASan/UBSan and TSan).
 - `achievements/trophy_package.h`: the player's own `trophy00.trp`. Encrypted names are numbered, never guessed, and then no platinum is awarded automatically. Tested with synthetic packages only: no real package has been read.
 - Profile pages show covers and trophy pictures, dates and play time; a toast on return to the library. No in-game toast.
 - The only profile adopts the existing Switch account, so turning profiles on does not turn Pulse off.
 
-The achievement core's repository is private and this one is public. `tools/xbox/fetch-achievements.ps1` fetches the pinned revision with the optional secret `ARARA_ACHIEVEMENTS_TOKEN`; without access the build succeeds with a warning and has no profile, achievements or recap. Until then the enabled code has only passed a clang syntax check with the Windows headers: not MSVC, not linked, not run.
+The achievement core's repository is public since 2026-12-16. `tools/xbox/fetch-achievements.ps1` fetches its pinned revision (`tools/xbox/achievements-source-revision.txt`) and SQLite 3.55.0 by hash. Run 49766134803 (host f48fff9d) compiled and linked the app with profiles, achievements and recap enabled, and staged it with the engine. The enabled screens and the store have not been run inside the app.
 
 Nothing in this entry has run on a console.
