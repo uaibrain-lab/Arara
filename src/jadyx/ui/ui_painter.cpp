@@ -36,8 +36,8 @@ constexpr std::array<TypeStyle, static_cast<size_t>(TypeRole::Count)> TypeScale{
     {22, 28, DWRITE_FONT_WEIGHT_MEDIUM, -0.01f, false},
     {18, 26, DWRITE_FONT_WEIGHT_NORMAL, -0.005f, false},
     {15, 22, DWRITE_FONT_WEIGHT_NORMAL, 0, false},
-    {14, 20, DWRITE_FONT_WEIGHT_MEDIUM, 0.01f, true},
-    {12, 16, DWRITE_FONT_WEIGHT_MEDIUM, 0.02f, true},
+    {15, 20, DWRITE_FONT_WEIGHT_MEDIUM, 0, true},
+    {13, 17, DWRITE_FONT_WEIGHT_MEDIUM, 0.01f, true},
     {13, 18, DWRITE_FONT_WEIGHT_SEMI_BOLD, 0.015f, true},
     {12, 16, DWRITE_FONT_WEIGHT_SEMI_BOLD, 0.2f, false},
 }};
@@ -336,6 +336,15 @@ void UiPainter::Icon(UiIcon icon, float x, float y, unsigned color, float size) 
         line(3,15,16,4);line(16,4,29,15);
         line(7,13,7,28);line(7,28,13,28);line(13,28,13,20);
         line(13,20,19,20);line(19,20,19,28);line(19,28,25,28);line(25,28,25,13);
+        break;
+    case UiIcon::Pin:
+        line(11, 3, 21, 3); line(13, 3, 13, 13); line(19, 3, 19, 13);
+        line(13, 13, 8, 19); line(19, 13, 24, 19); line(8, 19, 24, 19); line(16, 19, 16, 29);
+        break;
+    case UiIcon::Sound:
+        line(3, 12, 3, 20); line(3, 12, 9, 12); line(3, 20, 9, 20);
+        line(9, 12, 16, 6); line(9, 20, 16, 26); line(16, 6, 16, 26);
+        line(21, 12, 21, 20); line(26, 8, 26, 24);
         break;
     case UiIcon::Library:
         for(float x0:{3.f,18.f})for(float y0:{3.f,18.f})

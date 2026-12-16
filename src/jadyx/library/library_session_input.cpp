@@ -687,6 +687,10 @@ void LibrarySession::PressLibrary(float x, float y) {
         actions |= Play;
         dirty = true;
         break;
+    case LibraryHit::ImportDrive:
+        actions |= Options;
+        dirty = true;
+        break;
     default: break;
     }
 }

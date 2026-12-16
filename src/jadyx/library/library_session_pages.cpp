@@ -382,13 +382,23 @@ void LibrarySession::HandlePageShortcuts() {
         SwitchTab(LibraryTab::Settings);
     // The import tile is a direct portal entry, not a trip through Settings.
     // Preserve the current tab/filter/focus so Back returns to this tile.
-    if (actions & Play && tab == LibraryTab::Library && !filter_focus && shelf_focus >= shelf.size() &&
-        LibraryLayout::HasImportTile(filter) && !settings && !configuration.open && !game_options.open) {
+    // A Home without games offers the same two ways in: the portal (A) or a USB drive (Menu).
+    const bool import_tile = tab == LibraryTab::Library && !filter_focus && shelf_focus >= shelf.size() &&
+                             LibraryLayout::HasImportTile(filter);
+    const bool empty_home = tab == LibraryTab::Home && !loading && scan.entries.empty();
+    if (actions & (Play | Options) && (import_tile || empty_home) && !settings && !configuration.open &&
+        !game_options.open) {
+        const bool drive = !(actions & Play);
         actions = 0;
         pressed_tab.reset();
         if (loading || setup_future.valid() || configuration.busy || picker ||
             validation.valid() || content_session) {
             notice = Tr(T::WaitForCheck);
+        } else if (drive) {
+            if (network_portal.BlockForLocalOperation()) {
+                PickFolder(PickGames, std::wstring{Tr(T::PickGamesFolder)});
+                if (!picker) notice = configuration.notice; // The system picker did not open: say so here.
+            } else notice = Tr(T::NetworkBusy);
         } else {
             configuration.notice.clear();
             configuration.network_update = false;
@@ -660,12 +670,15 @@ void LibrarySession::HandleFirstUse(){
         next_bios_check=now+std::chrono::milliseconds{500};
         bool present=false;
         try{present=!Ps2LocalFiles(true).empty();}catch(...){}
-        if(present!=w.bios_present){w.bios_present=present;dirty=true;}
+        // What was missing arrived (or was there all along): the next press moves on.
+        if(present!=w.bios_present){w.bios_present=present;if(present)w.choice=2;dirty=true;}
     }
+    const bool switch_ready=configuration.status.keys_ready&&configuration.status.firmware_files;
+    if(w.step==2&&switch_ready!=w.switch_present){w.switch_present=switch_ready;if(switch_ready)w.choice=2;dirty=true;}
     if(actions&Up)w.choice=(w.choice+w.Count()-1)%w.Count();
     if(actions&Down)w.choice=(w.choice+1)%w.Count();
     if(actions&Quit){
-        if(w.step>0){--w.step;w.choice=0;configuration.notice.clear();}
+        if(w.step>0){--w.step;w.choice=0;w.bios_present=w.switch_present=false;next_bios_check={};configuration.notice.clear();}
         else FinishFirstUse();
     }else if(actions&Play){
         if(w.persist_failed&&w.choice==w.Count()-1){
@@ -685,7 +698,7 @@ void LibrarySession::HandleFirstUse(){
             else PickFolder(PickPs2Bios,pt?L"Escolha o pendrive ou a pasta com a BIOS do seu PlayStation 2.":
                 es?L"Elige el USB o la carpeta con la BIOS de tu PlayStation 2.":L"Choose the USB drive or the folder with your PlayStation 2 BIOS.");
         }else if(w.step==0||w.choice!=0){
-            ++w.step;w.choice=0;configuration.notice.clear();
+            ++w.step;w.choice=0;w.bios_present=w.switch_present=false;configuration.notice.clear();
         }else if(!checking&&!picker&&!validation.valid()){
             configuration.notice.clear();
             configuration.network_update=false;

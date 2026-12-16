@@ -847,6 +847,8 @@ enum class Text : std::uint16_t {
     FilterPinnedEmpty,
     ImportTitle,
     ImportTitleHint,
+    AddFromPortal, ///< Adding games: A starts Arara Portal...
+    AddFromDrive,  ///< ...and Menu chooses a folder of a USB drive.
     Import,
     MenuQuick,
     MenuPaused,

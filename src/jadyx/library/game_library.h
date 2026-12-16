@@ -150,7 +150,7 @@ inline constexpr std::wstring_view LibraryPlatformLabel(GamePlatform platform) {
     switch (platform) {
     case GamePlatform::PS2: return L"PlayStation 2";
     case GamePlatform::Xbox360: return L"Xbox 360";
-    case GamePlatform::NativePort: return L"Port nativo";
+    case GamePlatform::NativePort: return L"PlayStation 4"; // What the player owns, not how it runs.
     case GamePlatform::Switch: return L"Nintendo Switch";
     }
     return {};

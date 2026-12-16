@@ -25,10 +25,11 @@ struct FirstUsePage {
     bool open{};
     unsigned step{}, choice{};
     bool bios_present{};
+    bool switch_present{}; ///< Keys and firmware, as last seen by step 2.
     bool checking{};
     bool persist_failed{};
-    /// Steps 1 and 2: the portal, a USB drive, continue, skip.
-    unsigned Count() const { return step==1||step==2?4:2; }
+    /// Steps 1 and 2: the portal, a USB drive, then on ("continue" once the files are there, or "skip").
+    unsigned Count() const { return step==1||step==2?3:2; }
 };
 struct ConfigurationPanel {
     FirstUsePage first_use;

@@ -307,9 +307,20 @@ public:
             Type(Tr(view.loading ? T::LoadingTitle : T::EmptyTitle), TypeRole::HeadlineLarge,
                  LibraryLayout::Margin, 220, 1000, Palette::Text, 1, TextAlign::Leading, 2);
             Type(Tr(view.loading ? T::LoadingBody : T::EmptyBody), TypeRole::BodyLarge,
-                 LibraryLayout::Margin, 330, 900, Palette::TextSecondary, 1, TextAlign::Leading, 3);
+                 LibraryLayout::Margin, 290, 860, Palette::TextSecondary, 1, TextAlign::Leading, 3);
+            if (!view.loading) {
+                // The two ways in, with the buttons that take them (HandleAddGames).
+                const auto portal = PromptKey(Navigation::Play), drive = PromptKey(Navigation::Options);
+                const float first = PillButton(Tr(T::AddFromPortal), portal.letters, portal.color,
+                                               LibraryLayout::Margin, 400, true, LibraryLayout::PillHeight);
+                AddHit(LibraryLayout::Margin, 400, first, LibraryLayout::PillHeight, LibraryHit::Import);
+                const float next = LibraryLayout::Margin + first + 14;
+                const float second = PillButton(Tr(T::AddFromDrive), drive.letters, drive.color, next, 400, false,
+                                                LibraryLayout::PillHeight);
+                AddHit(next, 400, second, LibraryLayout::PillHeight, LibraryHit::ImportDrive);
+            }
             if (!view.notice.empty())
-                Type(view.notice, TypeRole::Body, LibraryLayout::Margin, 430, 1000, Palette::Warning,
+                Type(view.notice, TypeRole::Body, LibraryLayout::Margin, 480, 1000, Palette::Warning,
                      1, TextAlign::Leading, 2);
         }
         if (!management && !configuration.network_screen && !configuration.confirm_import && !view.system.updates_open) {
@@ -732,9 +743,8 @@ private:
         Type(Upper(name.substr(0,1)),TypeRole::BodyLarge,Margin,middle-13,38,Palette::Text,1,TextAlign::Center);
         Type(name,TypeRole::BodyLarge,Margin+50,middle-13,198,Palette::Text);
         // Chevron points down: the profile opens a menu, not a navigation tab.
-        const float ax=Margin+256,ay=middle;
-        Round(ax-4,ay-1,8,2,1,Palette::TextSecondary);
-        Round(ax-1,ay+2,2,2,1,Palette::TextSecondary);
+        const float ax=Margin+50+std::min(MeasureType(name,TypeRole::BodyLarge),198.f)+16,ay=middle;
+        MoreBelow(ax,ay,.9f);
         AddHit(Margin-8,HeaderTop-4,profile_width,HeaderButtonHeight+8,LibraryHit::Profile);
         const std::array<std::wstring_view,4> tabs{Tr(T::TabHome),Tr(T::TabLibrary),Tr(T::Online),Tr(T::TabSettings)};
         constexpr std::array nav_icons{UiIcon::Home,UiIcon::Library,UiIcon::Globe,UiIcon::Settings};
@@ -927,9 +937,8 @@ private:
         const float title = 336 - 64.0f * lines + lift;
         // The hero is a game launcher, not a file inspector. Show just its own platform,
         // title and actions; storage, format, version and history belong in game details.
-        if (game.platform != GamePlatform::NativePort)
-            Type(LibraryPlatformLabel(game.platform), TypeRole::Caps, Margin, title - 27, width,
-                 Palette::TextSecondary, shown);
+        Type(LibraryPlatformLabel(game.platform), TypeRole::Caps, Margin, title - 27, width,
+             Palette::TextSecondary, shown);
         Type(display_title, TypeRole::Hero, Margin, title, width, Palette::Text, shown, TextAlign::Leading, lines);
         const auto play = PromptKey(Navigation::Play);
         const auto menu = PromptKey(Navigation::Options);
@@ -1004,7 +1013,7 @@ private:
     }
     /// A cover, its title and its meta line; `amount` (0..1) of the way into focus: larger,
     /// lifted, ringed and with a brighter title.
-    void DrawTile(const LibraryView&, const LibraryEntry& entry, float x, float y, float amount, float alpha) {
+    void DrawTile(const LibraryView& view, const LibraryEntry& entry, float x, float y, float amount, float alpha) {
         using LibraryLayout::Tile;
         const float size = Tile * (1 + 0.06f * amount);
         const float left = x + (Tile - size) / 2;
@@ -1021,8 +1030,14 @@ private:
             Round(cx - 4, cy - 4, 8, 8, 4, Palette::Text, alpha);
         }
         const float text = y + Tile + 10 + 6 * amount;
-        Type(LibraryDisplayTitle(entry), TypeRole::LabelLarge, x, text, Tile,
-             amount > 0.5f ? Palette::Text : Palette::TextSecondary, alpha);
+        const auto title = LibraryDisplayTitle(entry);
+        const bool lit = amount > 0.5f, shelf = view.tab == LibraryLayout::LibraryTab::Library;
+        // Home spells the focused title out in its hero; here it takes a second line when it needs one.
+        const bool two = shelf && lit && MeasureType(title, TypeRole::LabelLarge) > Tile;
+        Type(title, TypeRole::LabelLarge, x, text, Tile, lit ? Palette::Text : Palette::TextHint, alpha,
+             TextAlign::Leading, two ? 2 : 1);
+        if (shelf && !two)
+            Type(LibraryPlatformLabel(entry.platform), TypeRole::Label, x, text + 20, Tile, Palette::TextSecondary, alpha);
     }
     /// The Library tab: the heading and the filter on one line, the filtered collection under them.
     void DrawShelf(const LibraryView& view, Tween::Clock::time_point now) {
@@ -1143,7 +1158,10 @@ private:
             const bool import = shelf && view.shelf && view.shelf_focus >= view.shelf->size();
             if (!(shelf && view.filter_focus)) {
                 // On Home the hero's pills already show Play and Options with their buttons.
-                if (import) x += ControlPrompt(Navigation::Play, Tr(T::Import), x, y);
+                if (import) {
+                    x += ControlPrompt(Navigation::Play, Tr(T::AddFromPortal), x, y);
+                    x += ControlPrompt(Navigation::Options, Tr(T::AddFromDrive), x, y);
+                }
                 else if (game && shelf) x += ControlPrompt(Navigation::Play, Tr(T::Play), x, y);
                 if (game && !import) {
                     if (shelf) x += ControlPrompt(Navigation::Options, Tr(T::Options), x, y);
@@ -1541,14 +1559,15 @@ private:
         const bool pt=tag.starts_with(L"pt"),es=tag.starts_with(L"es");
         const auto tr=[&](const wchar_t* br,const wchar_t* en,const wchar_t* sp){return pt?br:es?sp:en;};
         Type(L"ARARA",TypeRole::Caps,88,60,900,Palette::Accent);
+        const bool ready=w.step==1?w.bios_present:view.configuration.status.keys_ready&&view.configuration.status.firmware_files;
         const std::wstring progress=std::to_wstring(w.step+1)+L" / 4";
         Type(progress,TypeRole::LabelLarge,1030,60,162,Palette::TextSecondary,1,TextAlign::Trailing);
         for(unsigned i=0;i<4;++i)Round(88+i*279.f,100,266,5,2,i<=w.step?Palette::Accent:Palette::Surface);
         const wchar_t* titles[]{tr(L"Bem-vindo ao Arara",L"Welcome to Arara",L"Bienvenido a Arara"),L"PlayStation 2",L"Nintendo Switch",tr(L"Sua biblioteca está esperando",L"Your library is waiting",L"Tu biblioteca te espera")};
         const wchar_t* body[]{
             tr(L"Uma biblioteca para todos os seus jogos. Use o Portal Arara pelo celular ou computador para importar arquivos, ou um pendrive direto no console. As configurações de cada plataforma ficam em Emuladores.",L"One library for all your games. Use Arara Portal on your phone or computer to import files, or a USB drive in the console. Each platform has its own emulator settings.",L"Una biblioteca para tus juegos. Usa el Portal Arara para importar archivos, o un USB en la consola. Cada plataforma tiene sus propios ajustes."),
-            tr(L"Importe a BIOS extraída do seu próprio PlayStation 2 pelo Portal ou de um pendrive. O Arara usa os padrões do console e permite configurar imagem, controles e memory cards separadamente.",L"Import the BIOS dumped from your own PlayStation 2 through the Portal or from a USB drive. Arara uses console defaults and provides individual display, control and memory card settings.",L"Importa la BIOS de tu propia PlayStation 2 mediante el Portal. Ajusta imagen, mandos y tarjetas por separado."),
-            tr(L"Importe as chaves e o firmware do seu próprio Nintendo Switch pelo Portal ou de um pendrive. Você pode importar jogos na mesma sessão ou fazer isso mais tarde.",L"Import the keys and firmware from your own Nintendo Switch through the Portal or a USB drive. Import games in the same session or later.",L"Importa las claves y el firmware de tu propia Nintendo Switch mediante el Portal. Puedes importar juegos ahora o después."),
+            tr(L"Importe a BIOS extraída do seu próprio PlayStation 2 pelo Portal ou de um pendrive. O Arara usa os padrões do console e permite configurar imagem, controles e memory cards separadamente.",L"Import the BIOS dumped from your own PlayStation 2 through the Portal or from a USB drive. Arara uses console defaults and provides individual display, control and memory card settings.",L"Importa la BIOS de tu propia PlayStation 2 por el Portal o desde un USB. Ajusta imagen, mandos y tarjetas por separado."),
+            tr(L"Importe as chaves e o firmware do seu próprio Nintendo Switch pelo Portal ou de um pendrive. Você pode importar jogos na mesma sessão ou fazer isso mais tarde.",L"Import the keys and firmware from your own Nintendo Switch through the Portal or a USB drive. Import games in the same session or later.",L"Importa las claves y el firmware de tu propia Nintendo Switch por el Portal o desde un USB. Puedes importar juegos ahora o después."),
             tr(L"Abra a Biblioteca para jogar ou adicionar jogos. O God of War III Remastered não precisa de BIOS nem de chaves: envie a pasta do seu jogo pelo Portal. Volte a este assistente em Configurações quando quiser.",L"Open Library to play or add games. God of War III Remastered needs no BIOS or keys: send your game's folder through the Portal. Return to this assistant from Settings any time.",L"Abre Biblioteca para jugar o añadir juegos. God of War III Remastered no necesita BIOS ni claves: envía la carpeta de tu juego por el Portal. Vuelve al asistente desde Ajustes cuando quieras.")};
         const unsigned step=std::min(w.step,3u);
         Type(titles[step],TypeRole::HeadlineLarge,88,148,1104,Palette::Text);
@@ -1559,13 +1578,13 @@ private:
             Chip(w.checking?tr(L"Verificando arquivos…",L"Checking files…",L"Comprobando archivos…"):status,88,326,Palette::Text);
         }
         for(unsigned i=0;i<w.Count();++i){
-            const wchar_t* label=i==w.Count()-1?(step==0?tr(L"Configurar depois",L"Set up later",L"Configurar después"):step==3?tr(L"Concluir",L"Finish",L"Finalizar"):tr(L"Pular esta plataforma",L"Skip this platform",L"Omitir esta plataforma")):
+            const wchar_t* label=i==w.Count()-1?(step==0?tr(L"Configurar depois",L"Set up later",L"Configurar después"):step==3?tr(L"Concluir",L"Finish",L"Finalizar"):ready?tr(L"Continuar",L"Continue",L"Continuar"):tr(L"Pular por agora",L"Skip for now",L"Omitir por ahora")):
                 step==0?tr(L"Começar",L"Get started",L"Comenzar"):
                 step==3?tr(L"Adicionar jogos de um pendrive",L"Add games from a USB drive",L"Añadir juegos desde un USB"):
                 i==1?tr(L"Usar um pendrive",L"Use a USB drive",L"Usar un USB"):
-                i==0?tr(L"Abrir Portal Arara",L"Open Arara Portal",L"Abrir Portal Arara"):tr(L"Continuar",L"Continue",L"Continuar");
+                tr(L"Enviar pelo celular ou computador",L"Send from a phone or computer",L"Enviar desde el móvil o el PC");
             if(w.persist_failed&&i==w.Count()-1)label=tr(L"Sair sem salvar",L"Exit without saving",L"Salir sin guardar");
-            const float stride=w.Count()>3?62.f:74.f,height=stride-10,y=(w.Count()>3?370.f:382.f)+i*stride;const bool focus=i==w.choice;
+            const float stride=74,height=stride-10,y=382+i*stride;const bool focus=i==w.choice;
             Round(88,y,1104,height,14,focus?Palette::RowActive:Palette::Surface);
             if(focus)FocusGlow(88,y,1104,height,14,1);
             Type(label,TypeRole::LabelLarge,110,y+height/2-11,1050,Palette::Text);
@@ -1736,7 +1755,10 @@ private:
                     pt?L"Leitura adiada da GPU":es?L"Lectura diferida de GPU":L"Deferred readback",
                     pt?L"Reutilizar leitura da GPU":es?L"Reutilizar lectura de GPU":L"Stale readback"};
                 for(std::size_t k=0;k<Gow3GraphicsKeys.size();++k)
-                    rows.push_back({Kind::Choice,std::wstring{names[k]}, {},!e.loaded?std::wstring{L"—"}:
+                    rows.push_back({Kind::Choice,std::wstring{names[k]},
+                        k==0?std::wstring{}:std::wstring{k==1?(pt?L"Evita engasgos quando um efeito novo aparece":es?L"Evita tirones cuando aparece un efecto nuevo":L"Avoids hitches when a new effect appears"):
+                            (pt?L"Recomendado: Sim. Desligue se a imagem falhar":es?L"Recomendado: Sí. Apágalo si la imagen falla":L"Recommended: Yes. Turn off if the picture breaks")},
+                        !e.loaded?std::wstring{L"—"}:
                         k==0?std::wstring{Gow3ResolutionLabels[v[0]]}:std::wstring{Tr(v[k]?T::Yes:T::No)}});
             }else{
                 rows.push_back({Kind::Open,L"Nintendo Switch",{},L"Eden"});
@@ -3081,7 +3103,7 @@ private:
                 const auto tag=I18n::CurrentUiLanguage().tag;
                 summary=tag.starts_with(L"pt")?L"Configuração inicial":tag.starts_with(L"es")?L"Configuración inicial":L"Initial setup";
             } else {
-                summary = L"Portal Arara";
+                summary=I18n::CurrentUiLanguage().tag.starts_with(L"pt")?L"Portal e pendrive":I18n::CurrentUiLanguage().tag.starts_with(L"es")?L"Portal y USB":L"Portal and USB drive";
             }
             const unsigned color = chosen ? Palette::Text : Palette::TextSecondary;
             Round(x + 12, y + (h - 36) / 2, 36, 36, 10, Palette::Graphite, 0.85f);
@@ -3091,7 +3113,7 @@ private:
             const std::wstring_view title=i==HomeControllers?(ui.starts_with(L"pt")?L"Assistente":ui.starts_with(L"es")?L"Asistente":L"Setup assistant"):std::wstring_view{Tr(titles[i])};
             Type(title, TypeRole::LabelLarge, x + 56, y + 10, w - 92, chosen ? Palette::Text : Palette::TextHint);
             Type(summary, TypeRole::Label, x + 56, y + 31, w - 92, chosen ? Palette::TextHint : Palette::TextSecondary,
-                 chosen ? 0.85f : 0.7f);
+                 chosen ? 1.0f : 0.9f);
             Chevron(x + w - 22, y + h / 2, color);
             AddHit(x, y, w, h, LibraryHit::Category, i);
         }
@@ -3144,7 +3166,7 @@ private:
         if(view.system.open&&view.system.scope==SystemScope::Switch)
             page_name=ui.starts_with(L"es")||ui.starts_with(L"pt")?L"Nintendo Switch · Sistema":L"Nintendo Switch · System";
         if(engine==EngineSettingsPane::Switch&&view.controller_panel)page_name=L"Nintendo Switch · "+page_name;
-        if(engine==EngineSettingsPane::Switch&&configuration.files)page_name=L"Nintendo Switch · "+page_name;
+        if(engine==EngineSettingsPane::Switch&&configuration.files)page_name=ui.starts_with(L"pt")?L"Nintendo Switch · Arquivos":ui.starts_with(L"es")?L"Nintendo Switch · Archivos":L"Nintendo Switch · Files";
         if(category==HomeGraphics && !view.graphics.open && IsPs2Settings(engine)){
             const auto tag=I18n::CurrentUiLanguage().tag;
             const bool pt=tag.starts_with(L"pt"),es=tag.starts_with(L"es");
@@ -3168,6 +3190,13 @@ private:
         const std::wstring_view busy_text=locale.starts_with(L"pt")?L"Salvando memory card…":locale.starts_with(L"es")?L"Guardando memory card…":L"Saving memory card…";
         const std::wstring_view page_hint=view.system.open&&view.system.scope==SystemScope::Switch?(ui.starts_with(L"pt")?L"Preferências do sistema emulado.":ui.starts_with(L"es")?L"Preferencias del sistema emulado.":L"Emulated system preferences."):category==HomeControllers&&!view.controller_panel?(ui.starts_with(L"pt")?L"Configure as plataformas no seu ritmo.":ui.starts_with(L"es")?L"Configura las plataformas a tu ritmo.":L"Set up platforms at your own pace."):std::wstring_view{Tr(page_about)};
         std::wstring manager_hint;
+        // What the open platform's page covers, rather than the list's own subtitle again.
+        if(category==HomeGraphics&&!view.graphics.open&&!IsPs2ManagerPane(engine)){
+            const bool pt=ui.starts_with(L"pt"),es=ui.starts_with(L"es");
+            if(engine==EngineSettingsPane::Switch)manager_hint=pt?L"Imagem, controles, chaves e firmware.":es?L"Imagen, mandos, claves y firmware.":L"Picture, controllers, keys and firmware.";
+            else if(engine==EngineSettingsPane::Ps2||IsPs2Settings(engine))manager_hint=pt?L"Vale para os jogos de PS2 sem ajuste próprio.":es?L"Para los juegos de PS2 sin ajustes propios.":L"For the PS2 games without settings of their own.";
+            else if(engine==EngineSettingsPane::Gow3)manager_hint=pt?L"Vale na próxima vez que o jogo abrir.":es?L"Se aplica la próxima vez que se abra el juego.":L"Applies the next time the game opens.";
+        }
         if(IsPs2ManagerPane(engine)){
             const bool pt=locale.starts_with(L"pt"),es=locale.starts_with(L"es");
             if(engine==EngineSettingsPane::Ps2ManageCards)manager_hint=pt?L"Selecione um cartão PS2":es?L"Selecciona una tarjeta PS2":L"Select a PS2 card";
@@ -3190,7 +3219,7 @@ private:
         Outline(px + 0.5f, SettingsRowsTop - 11.5f, pw - 1, card_h - 1, 18, 0xffffff, 0.06f);
         for (std::size_t i = first; i < first + visible; ++i) {
             const float y = SettingsRowsTop + (i - first) * SettingsRowStride;
-            DrawSettingsRow(rows[i], px + 12, y, pw - 24, SettingsRowHeight, i == selected, in_pane ? 1.0f : 0.75f);
+            DrawSettingsRow(rows[i], px + 12, y, pw - 24, SettingsRowHeight, i == selected, in_pane ? 1.0f : 0.9f);
             AddHit(px + 12, y, pw - 24, SettingsRowHeight, LibraryHit::SettingRow, i);
         }
         ScrollIndicator(px + pw + 8, SettingsRowsTop, card_h - 24, first, visible, rows.size());
@@ -3570,10 +3599,8 @@ private:
         Round(0,94,1280,626,0,Palette::Canvas,.96f);
         Round(56,124,272,492,20,Palette::Surface,.85f);
         Cover(game,80,148,224);
-        Type(game.name,TypeRole::HeadlineSmall,80,390,224,Palette::Text,1,TextAlign::Leading,3);
-        const std::wstring_view platform=game.platform==GamePlatform::PS2?L"PlayStation 2":
-            game.platform==GamePlatform::Xbox360?L"Xbox 360":game.platform==GamePlatform::NativePort?L"God of War III":L"Nintendo Switch";
-        Type(platform,TypeRole::LabelLarge,80,510,224,Palette::TextSecondary);
+        Type(LibraryDisplayTitle(game),TypeRole::HeadlineSmall,80,390,224,Palette::Text,1,TextAlign::Leading,3);
+        Type(LibraryPlatformLabel(game.platform),TypeRole::LabelLarge,80,510,224,Palette::TextSecondary);
         Type(pt?L"Opções do jogo":L"Game options",TypeRole::HeadlineLarge,360,128,864,Palette::Text);
         const auto options=GameOptions(view.page.foreign,view.page.ps2,view.page.gow3);
         for(std::size_t i=0;i<options.size();++i){
@@ -3728,7 +3755,7 @@ private:
                 Card(56, 214, 1168, 368, 24);
                 Icon(UiIcon::Display, 80, 240, Palette::Text);
                 Type(L"God of War III", TypeRole::HeadlineMedium, 132, 234, 1056, Palette::Text);
-                Type(pt ? L"Configuração do motor · boot embutido pendente" : L"Engine settings · embedded boot pending",
+                Type(pt ? L"Vale na próxima vez que o jogo abrir." : L"Applies the next time the game opens.",
                      TypeRole::Label, 80, 278, 1120, Palette::TextHint);
                 const auto row = [&](std::size_t index, std::wstring_view label, std::wstring_view value) {
                     const float y = 310 + static_cast<float>(index) * 54;

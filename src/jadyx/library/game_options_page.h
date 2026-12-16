@@ -108,11 +108,11 @@ inline UiIcon GameOptionIcon(GameOption option) {
     case GameOption::Gow3Graphics:
     case GameOption::Ps2Graphics:
     case GameOption::Graphics: return UiIcon::Display;
-    case GameOption::Ps2Audio: return UiIcon::Settings;
+    case GameOption::Ps2Audio: return UiIcon::Sound;
     case GameOption::Ps2Controls: return UiIcon::Controller;
     case GameOption::Ps2System: return UiIcon::Firmware;
     case GameOption::Ps2Saves: return UiIcon::Archive;
-    case GameOption::Favorite: return UiIcon::Settings;
+    case GameOption::Favorite: return UiIcon::Pin;
     }
     return UiIcon::Settings;
 }

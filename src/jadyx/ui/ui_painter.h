@@ -53,8 +53,8 @@ enum class TypeRole : unsigned {
     HeadlineSmall,  ///< 22/28 medium, section titles.
     BodyLarge,      ///< 18/26.
     Body,           ///< 15/22.
-    LabelLarge,     ///< 14/20 medium.
-    Label,          ///< 12/16 medium, tabular figures.
+    LabelLarge,     ///< 15/20 medium.
+    Label,          ///< 13/17 medium, tabular figures: the smallest a TV shows well from the sofa.
     Hint,           ///< 13/18 semibold, controller prompts.
     Caps,           ///< 12/16 semibold, widely tracked: the kicker over a title (pass it upper-cased).
     Count,
