@@ -52,7 +52,7 @@ Merged into `feature/universal-hub` at the player's request. Where this section 
 - A bare `.iso` is not guessed. The library says to name it `.ps2.iso` or `.x360.iso`, or to send it through the portal.
 - Open: everything on the console (first frame, speed, sound, saves, exit, second launch); packages (GOD/STFS), title updates and DLC; saves through the portal and on the drive; achievements; Pulse; per-game settings.
 
-## The whole Xbox 360 side — 2026-12-16 (branch `feature/xenia-complete-20261216`, not on the central branch yet)
+## The whole Xbox 360 side — 2026-12-16 (on the central branch)
 
 Where this differs from the sections above, it is the current state. Nothing here has run on a console.
 
@@ -66,3 +66,5 @@ Where this differs from the sections above, it is the current state. Nothing her
 - Limits: split DLC is refused; Pulse is impossible while the engine rejects embedded save states; Arcade packages without a licence may open as a trial; no per-game Xenia settings.
 
 Checked: portable tests (packages, install, removal, save adoption, folder upload, page in three languages) and the Windows build of host, both engines and their staging: run 49881498521 on cf65fd4d.
+
+Test package for one Developer Mode console: `Arara.Test.GoW3.20261216` 0.4.7.0, engines Eden, PS2, Xenia and GoW III, host cf65fd4d, engine ad868600, SHA-256 5da3cbd23089e48b14c717a920ad0515d7d86b4c80fd01b832924d81e7109774, run 49886260337. Not yet installed on a console.
