@@ -79,8 +79,12 @@ typedef enum UaiBrainPs2MenuResultV2 {
 UAIBRAIN_PS2_CORE_ENTRY int uaibrain_ps2_core_menu_submit_v2(int command, int slot);
 // Latest command result, valid until next accepted command or session release.
 UAIBRAIN_PS2_CORE_ENTRY int uaibrain_ps2_core_menu_result_v2(void);
+// Consume successful change as row*256+native_value, or -1.
+UAIBRAIN_PS2_CORE_ENTRY int uaibrain_ps2_core_menu_adjusted_value_v2(void);
 // -1 = unavailable, 0 = running, 1 = paused.
 UAIBRAIN_PS2_CORE_ENTRY int uaibrain_ps2_core_menu_paused_v2(void);
+// Read serial from disc metadata without booting a VM.
+UAIBRAIN_PS2_CORE_ENTRY int uaibrain_ps2_core_disc_serial_v2(const char* path,char* output,unsigned capacity);
 // Packed overlay snapshot: bit 0 visible; bits 1..3 row; 4..7 slot;
 // 8..10 notice (0 none,1 working,2 success,3 failure,4 confirm,5 pausing,6 hardcore restriction);
 // 11..12 language (0 English,1 Portuguese,2 Spanish); bit 13 is the high row bit.

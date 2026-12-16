@@ -355,6 +355,8 @@ public:
         }catch(const Failure& e){return e.reason;}
     }
     struct Result {std::string error;std::vector<std::string> saves;std::size_t freed{};std::vector<Record> records;};
+    // Independent server-side gate for the MCMAN write-recovery markers.
+    // An offline save import must never publish a card with an active journal.
     static bool HasCleanJournal(const std::vector<Byte>& bytes){
         if(bytes.size()<512)return false;
         const auto* sb=bytes.data();

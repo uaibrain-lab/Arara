@@ -29,6 +29,8 @@
 #include <winrt/Windows.Networking.Connectivity.h>
 #include <winrt/Windows.Storage.h>
 #include "jadyx/storage/ps2_import.h"
+#include "jadyx/library/engine_settings.h"
+#include "jadyx/storage/atomic_file.h"
 #include "jadyx/storage/ps2_card_export.h"
 #include "jadyx/storage/ps2_save_file_edit.h"
 #include "jadyx/storage/ps2_folder_snapshot.h"
@@ -45,6 +47,34 @@ constexpr std::uint64_t DumpListLimit = 2ull << 20;
 
 // Presence only, not a claim that the native BIOS loader accepts every file.
 // Polling the portal never reads the ROM contents or exports any filenames.
+std::size_t Ps2BiosSettingIndex() {
+    for(std::size_t i=0;i<Ps2Rows.size();++i)
+        if(std::string_view(Ps2Rows[i].section)=="System"&&std::string_view(Ps2Rows[i].key)=="BiosFile")
+            return i;
+    return Ps2Rows.size();
+}
+std::string ActivePs2Bios(const std::filesystem::path& root) {
+    const auto bytes=ReadWholeFile(root/L"jadyx-ps2.ini");
+    const auto index=Ps2BiosSettingIndex();
+    if(!bytes||bytes->size()>2u*1024u*1024u||index>=Ps2Rows.size())return {};
+    const auto name=ParsePs2Graphics(*bytes).files[index];
+    if(!SafePs2Filename(name))return {};
+    std::error_code ec;
+    const auto file=root/L"bios"/std::filesystem::path(std::u8string(name.begin(),name.end()));
+    return std::filesystem::is_regular_file(file,ec)&&!ec?name:std::string{};
+}
+bool ActivateImportedPs2Bios(const std::filesystem::path& root,std::string_view name) {
+    const auto index=Ps2BiosSettingIndex();
+    if(index>=Ps2Rows.size()||!SafePs2Filename(name))return false;
+    const auto config=root/L"jadyx-ps2.ini";
+    std::error_code ec;
+    const bool exists=std::filesystem::exists(config,ec);
+    if(ec)return false;
+    const auto bytes=ReadWholeFile(config);
+    if((exists&&!bytes)||(bytes&&bytes->size()>2u*1024u*1024u))return false;
+    const auto updated=UpdateGlobalPs2File(bytes.value_or(""),index,name);
+    return WriteFileAtomically(config,updated)&&ActivePs2Bios(root)==name;
+}
 Json Ps2SetupStatus(const std::filesystem::path& root) {
     Json result={{"known",false},{"bios",0},{"cards",0}};
     try {
@@ -66,7 +96,7 @@ Json Ps2SetupStatus(const std::filesystem::path& root) {
             if(ec) throw std::runtime_error("ps2_status");
             return total;
         };
-        result={{"known",true},{"bios",count(L"bios",true)},{"cards",count(L"memcards",false)}};
+        result={{"known",true},{"bios",count(L"bios",true)},{"cards",count(L"memcards",false)},{"active_bios",ActivePs2Bios(root)}};
     } catch(...) {}
     return result;
 }
@@ -930,15 +960,15 @@ struct NetworkPortal::Impl {
                 Reply(res,200,{{"backup",result.backup},{"revision",result.revision},{"freed",result.freed}});
             }catch(...){Reply(res,500,{{"error","disk"}});}
         });
-        server->Post("/api/v1/ps2/cards/delete-card",[this,authorized](const auto& req,auto& res){
+        server->Post("/api/v1/ps2/cards/archive",[this,authorized](const auto& req,auto& res){
             try{
                 std::lock_guard lock{admission};
                 if(!authorized(req)){Reply(res,401,{{"error","session"}});return;}
                 if(req.get_param_value_count("name")!=1||req.get_param_value_count("revision")!=1||!req.body.empty()){
                     Reply(res,400,{{"error","file"}});return;
                 }
-                const auto card=req.get_param_value("name"),revision=req.get_param_value("revision");
-                if(!SafePs2CardName(card)||revision.size()!=64||revision.find_first_not_of("0123456789abcdef")!=std::string::npos){
+                const auto name=req.get_param_value("name"),revision=req.get_param_value("revision");
+                if(!SafePs2CardName(name)||revision.size()!=64||revision.find_first_not_of("0123456789abcdef")!=std::string::npos){
                     Reply(res,400,{{"error","file"}});return;
                 }
                 if(!ps2_export_available||ps2_export_active.load()||RemovalActive()||
@@ -953,9 +983,9 @@ struct NetworkPortal::Impl {
                 struct Restore {Impl* owner;~Restore(){
                     owner->RestoreUploads();if(owner->system)owner->system->SetAvailable(owner->imports_available);
                 }} restore{this};
-                const auto result=ArchivePs2MemoryCard(ps2_cards_root,card,revision);
+                const auto result=ArchivePs2Card(ps2_cards_root,name,revision);
                 if(!result.error.empty()){
-                    Reply(res,result.error=="ps2_card_changed"||result.error=="busy"?409:result.error=="disk"?500:400,{{"error",result.error}});return;
+                    Reply(res,result.error=="disk"?500:409,{{"error",result.error}});return;
                 }
                 Reply(res,200,{{"backup",result.backup}});
             }catch(...){Reply(res,500,{{"error","disk"}});}
@@ -981,6 +1011,12 @@ struct NetworkPortal::Impl {
                         if(system)system->SetAvailable(imports_available);
                         Reply(res,409,{{"error","busy"}});return;
                     }
+                    // Folder export builds a complete in-memory ZIP under
+                    // admission; release the upload gate on success and error.
+                    struct RestoreFolderExport {Impl* owner;~RestoreFolderExport(){
+                        owner->RestoreUploads();
+                        if(owner->system)owner->system->SetAvailable(owner->imports_available);
+                    }} restore{this};
                     std::string zip;
                     const auto error=ExportPs2FolderBackup(path,zip);
                     if(!error.empty()){Reply(res,error=="busy"?409:error=="save_limit"?413:400,{{"error",error}});return;}
@@ -1727,7 +1763,10 @@ std::string NetworkPortal::FinalizeContent(const ContentValidator& validate) {
             const auto root=std::filesystem::path{local.c_str()};
             if(IsPs2CardEditTag(snapshot.tag))
                 return ReplacePs2CardWithImportedSaves(root/L"memcards",path,snapshot.name,std::string_view(snapshot.tag).substr(8),stop);
-            return ImportPs2File(path,root,snapshot.name,snapshot.tag,stop);
+            const auto imported=ImportPs2File(path,root,snapshot.name,snapshot.tag,stop);
+            if(!imported.empty())return imported;
+            if(snapshot.tag=="ps2bios"&&!ActivateImportedPs2Bios(root,snapshot.name))return "bios_activation";
+            return {};
         }
         return validate(path, snapshot.tag, developer, stop);
     });

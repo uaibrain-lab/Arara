@@ -15,7 +15,7 @@ void LibrarySession::SaveKeyboard() {
     dirty = true;
 }
 
-void LibrarySession::SavePadMap(bool reset) {
+bool LibrarySession::SavePadMap(bool reset) {
     auto& editor = panel.pad_map;
     const bool saved = map_target &&
                        (reset ? ResetPadBindings(*map_target) && SavePadMenuShortcut(*map_target, std::nullopt)
@@ -33,6 +33,7 @@ void LibrarySession::SavePadMap(bool reset) {
     keyboard_notice_until = saved ? std::chrono::steady_clock::now() + std::chrono::seconds{3} :
                                    std::chrono::steady_clock::time_point::max();
     dirty = true;
+    return saved;
 }
 
 void LibrarySession::OpenPadPicker() {
@@ -98,6 +99,8 @@ void LibrarySession::OpenPadMap(const ControllerDevice& device, size_t number) {
     editor.selected = KeyboardPageActions(0).front();
     editor.notice.clear();
     editor.capturing = false;
+    editor.guided=editor.await_neutral=editor.release_gate=editor.advance=editor.cancelled=false;
+    editor.guided_step=0;
     editor.open = true;
     dirty = true;
 }
@@ -112,7 +115,7 @@ void LibrarySession::CloseBindingEditor() {
     dirty = true;
     if (!panel.pad_map.open) return panel.CloseBindingEditors();
     auto& editor = panel.pad_map;
-    editor.capturing = false;
+    if(editor.capturing){CancelPadCapture();return;}
     const std::optional<PadMenuShortcut> saved_shortcut =
         map_target && map_target->menu_shortcut ? std::optional{*map_target->menu_shortcut} : std::nullopt;
     // Without changes it just leaves, whatever a pad with few inputs can't complete.
@@ -122,7 +125,7 @@ void LibrarySession::CloseBindingEditor() {
             editor.selected = *missing;
             return RefuseBinding(editor, T::PadMapMissing, *missing);
         }
-        SavePadMap(false);
+        if(!SavePadMap(false))return;
         panel.notice = std::move(editor.notice);
         editor.notice.clear();
         controller_notice_until = std::chrono::steady_clock::now() + std::chrono::seconds{3};
@@ -169,16 +172,37 @@ void LibrarySession::BeginCapture() {
         if (!map_target) return;
         try {
             const auto current = ReadPadSnapshot(*map_target);
-            panel.pad_map.capture.Begin(current);
-            panel.pad_map.shortcut_capture.Begin(current);
+            auto& map=panel.pad_map;
+            map.rest=map.standard?PadSnapshot{}:current;
+            map.await_neutral=true;map.release_gate=map.advance=map.cancelled=false;
+            map.capture.Begin(current);
+            map.shortcut_capture.Begin(current);
         } catch (const winrt::hresult_error&) { return; }
     }
     editor->notice.clear();
     editor->capturing = true;
-    capture_until = std::chrono::steady_clock::now() + std::chrono::seconds{on_pad ? 6 : 4};
+    capture_until = std::chrono::steady_clock::now() + std::chrono::seconds{on_pad ? 30 : 4};
     dirty = true;
 }
 
+void LibrarySession::BeginGuidedPadCapture(){
+    auto& map=panel.pad_map;
+    if(!map.open||map.capturing||!map_target)return;
+    map.guided_original=map.bindings;
+    map.guided_step=0;map.guided=true;
+    // Clear only the draft's required sequence so swaps never collide with old assignments.
+    for(auto action:GuidedPadActions)map.bindings[action]={};
+    map.selected=GuidedPadActions.front();map.page=KeyboardPageFor(map.selected);
+    BeginCapture();
+    if(!map.capturing){map.bindings=map.guided_original;map.guided=false;}
+}
+void LibrarySession::CancelPadCapture(){
+    auto& map=panel.pad_map;
+    if(map.guided)map.bindings=map.guided_original;
+    map.guided=false;map.advance=false;map.await_neutral=false;
+    map.cancelled=true;map.release_gate=true;map.capturing=true;
+    actions=0;dirty=true;
+}
 void LibrarySession::OnKeyDown(KeyEventArgs const& e) {
     if (e.KeyStatus().WasKeyDown && e.VirtualKey() != VirtualKey::Up &&
         e.VirtualKey() != VirtualKey::Down && e.VirtualKey() != VirtualKey::Left &&
@@ -204,9 +228,15 @@ void LibrarySession::OnKeyDown(KeyEventArgs const& e) {
         e.Handled(true);
         return;
     }
+    auto& wizard=game_options.open?game_options.ps2_wizard:configuration.engines.ps2_wizard;
+    if(wizard.Active()){
+        if(e.VirtualKey()==VirtualKey::Escape){wizard.Cancel();dirty=true;}
+        e.Handled(true);return;
+    }
     if (BindingEditor* const editor = panel.OpenEditor()) {
         const auto key = e.VirtualKey();
         const auto code = static_cast<unsigned>(key);
+        if(IsGamepadVirtualKey(code)&&editor==&panel.pad_map){e.Handled(true);return;}
         if (editor->capturing && editor == &panel.keyboard) {
             // The console sends each pad press here too, starting with the A that opened this.
             if (!IsGamepadVirtualKey(code)) {
@@ -224,10 +254,11 @@ void LibrarySession::OnKeyDown(KeyEventArgs const& e) {
             }
         } else if (editor->capturing) {
             // Mapping a pad: ReadPad detects it, the keyboard can only cancel.
-            if (key == VirtualKey::Escape) { editor->capturing = false; dirty = true; }
+            if (key == VirtualKey::Escape) CancelPadCapture();
         } else if (key == VirtualKey::Escape) CloseBindingEditor();
         else if (key == VirtualKey::Tab) { TurnBindingPage(*editor, false); dirty = true; }
         else if (key == VirtualKey::Enter) BeginCapture();
+        else if (key == VirtualKey::F2 && editor==&panel.pad_map) BeginGuidedPadCapture();
         else if (key == VirtualKey::Delete) ClearBinding();
         else if (key == VirtualKey::Up || key == VirtualKey::Down ||
                  key == VirtualKey::Left || key == VirtualKey::Right) {
@@ -280,6 +311,13 @@ void LibrarySession::OnPointerPressed(PointerEventArgs const& e) {
     const auto scale = std::max(0.01f, std::min(width / 1280.0f, height / 720.0f));
     const float x = static_cast<float>((p.X * dpi - (width - 1280 * scale) / 2) / scale);
     const float y = static_cast<float>((p.Y * dpi - (height - 720 * scale) / 2) / scale);
+    if(configuration.first_use.open&&!configuration.network_screen&&!configuration.confirm_import){
+        const auto hit=canvas->HitAt(x,y);
+        if(hit.hit==LibraryHit::FirstUseChoice&&hit.index<configuration.first_use.Count()){
+            configuration.first_use.choice=static_cast<unsigned>(hit.index);actions|=Play;dirty=true;
+        }
+        e.Handled(true);return;
+    }
 #ifdef ARARA_ACHIEVEMENTS_ENABLED
     if(profile_navigation.route!=AchievementView::ProfileRoute::closed&&!configuration.confirm_import){
         if(system_page.name_editor){PressDialog(x,y);e.Handled(true);return;}
@@ -310,6 +348,9 @@ void LibrarySession::OnPointerPressed(PointerEventArgs const& e) {
         if(target.hit==LibraryHit::ProfileEdit)actions|=Play;
         else {profile_menu=false;header_focus=0;actions=0;}
         dirty=true;e.Handled(true);return;
+    }
+    if(game_options.ps2_wizard.Active()||configuration.engines.ps2_wizard.Active()){
+        e.Handled(true);return;
     }
     const bool handled = PressDialog(x, y) || PressGameOptions(x, y) || PressUpdatePage(x, y) || PressHeader(x, y) ||
                          PressOnline(x, y) || PressConfiguration(x, y) || PressKeyboardEditor(x, y) || PressPadPicker(x, y);
@@ -372,6 +413,9 @@ bool LibrarySession::PressGameOptions(float x, float y) {
             game_options.focus = GameOptionsFocus::ManagerTabs;
             dirty = true;
         } else if (target.hit == LibraryHit::ManagerRow) {
+            if(game_options.ps2 && GameOptions(game_options.foreign,game_options.ps2,game_options.gow3)[game_options.selected]==GameOption::Ps2Controls && target.index==SIZE_MAX){
+                actions|=AddFolder;dirty=true;return true;
+            }
             if (game_options.gow3 && GameOptions(game_options.foreign, game_options.ps2, game_options.gow3)[game_options.selected] == GameOption::Gow3Graphics && target.index < 4) {
                 game_options.gow3_graphics_row = target.index; actions |= Play;
             } else if (const auto page = Ps2OptionPage(GameOptions(game_options.foreign, game_options.ps2, game_options.gow3)[game_options.selected]);
@@ -497,7 +541,8 @@ bool LibrarySession::PressConfiguration(float x, float y) {
         const auto target = canvas->HitAt(x, y);
         const bool in_page = system_page.open || graphics_page.open || configuration.files || settings ||
                              configuration.engines.pane != EngineSettingsPane::Closed;
-        const size_t shown = system_page.open ? HomeSystem : graphics_page.open ? HomeGraphics :
+        const size_t shown = system_page.open ? (system_page.scope==SystemScope::Switch?HomeGraphics:HomeSystem) :
+                             (graphics_page.open||configuration.engines.pane!=EngineSettingsPane::Closed)?HomeGraphics:
                              configuration.files ? HomeFiles : settings ? HomeControllers : configuration.selected;
         auto category = target.hit == LibraryHit::Category ? std::optional<size_t>{target.index} :
                         target.hit == LibraryHit::Controller ? std::optional<size_t>{HomeControllers} :
@@ -508,6 +553,7 @@ bool LibrarySession::PressConfiguration(float x, float y) {
         } else if (category && !(in_page && *category == shown)) {
             // Another category: leave the open page and enter it.
             system_page.open = graphics_page.open = configuration.files = settings = return_to_configuration = false;
+            system_page.scope=SystemScope::General;
             configuration.engines = {};
             panel.notice.clear();
             configuration.selected = *category;
@@ -515,13 +561,14 @@ bool LibrarySession::PressConfiguration(float x, float y) {
             dirty = true;
         } else if (target.hit == LibraryHit::SettingRow) {
             if (system_page.open && system_page.stats_open) system_page.stats_selected = target.index;
-            else if (system_page.open) system_page.selected = target.index;
+            else if (system_page.open) {if(!SelectSystemVisibleRow(system_page,target.index))return true;}
             else if (graphics_page.open) graphics_page.cursor.selected = target.index;
+            else if(configuration.files) configuration.selected=ActualFileRow(configuration,target.index);
+            else if(settings)setting_row=static_cast<unsigned>(target.index);
             else if(configuration.engines.pane!=EngineSettingsPane::Closed){
                 if(target.index>=EngineSettingsCount(configuration.engines))return true;
                 configuration.engines.row=target.index;
             }
-            else if (configuration.files) configuration.selected = target.index;
             else setting_row = static_cast<unsigned>(target.index);
             actions |= Play;
             dirty = true;
@@ -538,6 +585,7 @@ bool LibrarySession::PressKeyboardEditor(float x, float y) {
     if (Contains(BindingCloseButton, x, y)) {
         CloseBindingEditor();
     } else if (!editor.capturing) {
+        if(&editor==&panel.pad_map&&Contains(GuidedPadButton,x,y)){BeginGuidedPadCapture();return true;}
         bool on_tab = false;
         for (unsigned page = 0; page < editor.page_count; ++page) {
             if (!Contains(BindingTabFor(editor, page), x, y)) continue;
@@ -683,9 +731,7 @@ void LibrarySession::ExpireNotices(TimePoint now) {
     SYSTEMTIME clock{};
     GetLocalTime(&clock);
     if (clock.wMinute != shown_minute) { shown_minute = clock.wMinute; dirty = true; }
-    if ((panel.keyboard.capturing || panel.pad_map.capturing) && now >= capture_until) {
-        panel.keyboard.capturing = panel.pad_map.capturing = false; dirty = true;
-    }
+    if(panel.keyboard.capturing&&now>=capture_until){panel.keyboard.capturing=false;dirty=true;}
 }
 
 void LibrarySession::UpdateControllers(TimePoint now) {
@@ -748,6 +794,7 @@ void LibrarySession::WorkBindingEditor(BindingEditor& editor, unsigned direction
     if (hit(GamepadButtons::RightShoulder)) { TurnBindingPage(editor, false); dirty = true; }
     if (hit(GamepadButtons::X)) ClearBinding();
     if (hit(GamepadButtons::Y)) RestoreBindings();
+    if(&editor==&panel.pad_map&&hit(GamepadButtons::Menu)){BeginGuidedPadCapture();return;}
     if (hit(GamepadButtons::A)) BeginCapture();
 }
 
@@ -798,25 +845,59 @@ void LibrarySession::ReadMapTarget(TimePoint now) {
     if (!panel.pad_map.open || !map_target) return;
     auto& editor = panel.pad_map;
     try {
-        if (editor.capturing && editor.selected == MenuShortcutAction) {
-            if (const auto shortcut = editor.shortcut_capture.Update(ReadPadSnapshot(*map_target))) {
-                editor.capturing = false;
-                editor.menu_shortcut = *shortcut;
-                // Whatever is still held opens nothing in the editor until it is released.
-                previous = target_previous = static_cast<GamepadButtons>(0xFFFFFFFFu);
-                dirty = true;
+        if(editor.capturing){
+            const auto snapshot=ReadPadSnapshot(*map_target);
+            const auto physical=ReadMenuController(*map_target).gamepad.Buttons;
+            const auto cancel_combo=GamepadButtons::View|GamepadButtons::Menu;
+            if(!editor.cancelled&&((physical&cancel_combo)==cancel_combo||now>=capture_until))CancelPadCapture();
+            if(editor.guided){
+                const bool blink=(std::chrono::duration_cast<std::chrono::milliseconds>(now.time_since_epoch()).count()/350)%2==0;
+                if(blink!=editor.blink){editor.blink=blink;dirty=true;}
             }
-        } else if (editor.capturing) {
-            if (const auto source = editor.capture.Detect(ReadPadSnapshot(*map_target))) {
-                editor.capturing = false;
-                if (const auto owner = PadSourceOwner(editor.bindings, editor.selected, *source)) {
-                    RefuseBinding(editor, T::BindingInUse, *owner);
-                } else {
-                    AssignPadSource(editor.bindings, editor.selected, *source);
+            if(editor.release_gate){
+                if(!PadSnapshotReleased(snapshot,editor.rest)){
+                    if(!editor.cancelled||editor.standard||snapshot.buttons||
+                        std::any_of(snapshot.switches.begin(),snapshot.switches.end(),[](auto v){return v!=0;}))return;
+                    const auto read=ReadMenuController(*map_target).gamepad;
+                    if(read.Buttons!=GamepadButtons::None||std::abs(read.LeftThumbstickX)>.25||std::abs(read.LeftThumbstickY)>.25||
+                        std::abs(read.RightThumbstickX)>.25||std::abs(read.RightThumbstickY)>.25||read.LeftTrigger>.25||read.RightTrigger>.25)return;
                 }
-                // The input just pressed must not also work the editor: nothing until it is released.
-                previous = target_previous = static_cast<GamepadButtons>(0xFFFFFFFFu);
-                dirty = true;
+                editor.release_gate=false;
+                if(editor.guided&&editor.advance){
+                    editor.advance=false;
+                    ++editor.guided_step;
+                    if(editor.guided_step==GuidedPadActions.size()){
+                        editor.guided=false;editor.capturing=false;
+                        SavePadMap(false);
+                    }else{
+                        editor.selected=GuidedPadActions[editor.guided_step];
+                        editor.page=KeyboardPageFor(editor.selected);
+                        editor.capture.Begin(snapshot);
+                        capture_until=now+std::chrono::seconds(30);
+                    }
+                }else if(editor.guided&&!editor.cancelled){
+                    editor.capture.Begin(snapshot);
+                    capture_until=now+std::chrono::seconds(30);
+                }else{editor.capturing=false;editor.cancelled=false;}
+                dirty=true;return;
+            }
+            if(editor.await_neutral){
+                if(!PadSnapshotReleased(snapshot,editor.rest))return;
+                editor.await_neutral=false;editor.capture.Begin(snapshot);editor.shortcut_capture.Begin(snapshot);
+                dirty=true;return;
+            }
+            if(editor.selected==MenuShortcutAction){
+                if(const auto shortcut=editor.shortcut_capture.Update(snapshot)){
+                    editor.menu_shortcut=*shortcut;editor.release_gate=true;dirty=true;
+                }
+            }else if(const auto source=editor.capture.Detect(snapshot)){
+                if(const auto owner=PadSourceOwner(editor.bindings,editor.selected,*source)){
+                    RefuseBinding(editor,T::BindingInUse,*owner);editor.advance=false;
+                }else{
+                    AssignPadSource(editor.bindings,editor.selected,*source);
+                    editor.advance=editor.guided;
+                }
+                editor.release_gate=true;dirty=true;
             }
         } else if (!pad || pad->id != map_target->id) {
             // The primary pad works the editor below; the one in the player's hands does too.
@@ -846,14 +927,26 @@ void LibrarySession::ReadMapTarget(TimePoint now) {
             WorkBindingEditor(editor, directions, edges);
         }
     } catch (...) {
-        // The catalog will notice it left; until then it just doesn't answer.
-        editor.capturing = false;
+        // Never keep a partially recorded map after the target disconnects.
+        if(editor.guided)editor.bindings=editor.guided_original;
+        editor.guided=editor.release_gate=editor.await_neutral=editor.capturing=false;
         dirty = true;
     }
 }
 
 void LibrarySession::ReadPad(TimePoint now) {
+    const bool was_capturing=panel.pad_map.open&&panel.pad_map.capturing;
     ReadMapTarget(now);
+    if(was_capturing){
+        // A captured press is never also an editor action in this frame.
+        actions=0;previous=target_previous=static_cast<GamepadButtons>(0xFFFFFFFFu);
+        stick_navigation.Reset();target_stick.Reset();manager_dpad.Reset();trigger_tabs.Reset();
+        return;
+    }
+    auto& wizard=game_options.open?game_options.ps2_wizard:configuration.engines.ps2_wizard;
+    if(wizard.Active()&&(!pad||pad->id!=wizard.device_id)){
+        wizard.phase=Ps2BindingWizard::Phase::Cancelled;actions=0;dirty=true;return;
+    }
     if (pad) {
         try {
             const auto reading = ReadMenuController(*pad).gamepad;
@@ -864,7 +957,7 @@ void LibrarySession::ReadPad(TimePoint now) {
                 SwapControllerFaceButtons(*pad, options.swap_face_buttons));
             previous = buttons;
             auto hit = [&](GamepadButtons b) { return (edges & b) == b; };
-            if(game_options.open && game_options.ps2_binding_picker && game_options.ps2_binding_capture) {
+            if(wizard.Active() || (game_options.open && game_options.ps2_binding_picker && game_options.ps2_binding_capture)) {
                 // The native PS2 setting stores Xbox positions, not the launcher face-button swap.
                 // Accept exactly one input, after all previous navigation inputs are released.
                 constexpr std::array physical{GamepadButtons::A,GamepadButtons::B,GamepadButtons::X,GamepadButtons::Y,
@@ -879,6 +972,12 @@ void LibrarySession::ReadPad(TimePoint now) {
                 values[18]=-reading.LeftThumbstickX; values[19]=reading.LeftThumbstickX;
                 values[20]=reading.RightThumbstickY; values[21]=-reading.RightThumbstickY;
                 values[22]=-reading.RightThumbstickX; values[23]=reading.RightThumbstickX;
+                if(wizard.Active()){
+                    // Nintendo's standard reader reports printed letters, not Xbox positions.
+                    if(pad->nintendo){std::swap(values[0],values[1]);std::swap(values[2],values[3]);}
+                    dirty|=wizard.Update(values,now);
+                    actions=0;manager_dpad.Reset();stick_navigation.Reset();trigger_tabs.Reset();return;
+                }
                 const bool neutral=std::none_of(values.begin(),values.end(),[](double v){return v>.25;});
                 auto& phase=game_options.ps2_binding_capture;
                 // A timeout cancels detection, but held inputs must never leak into the picker.
@@ -896,7 +995,8 @@ void LibrarySession::ReadPad(TimePoint now) {
                         game_options.ps2_binding_choice=candidate;
                         phase=3;dirty=true;
                     }
-                } else if((phase==3 || phase==4) && neutral) {phase=0;dirty=true;}
+                } else if(phase==3 && neutral) {phase=5;dirty=true;}
+                else if(phase==4 && neutral) {phase=0;dirty=true;}
                 actions=0;
                 manager_dpad.Reset();stick_navigation.Reset();trigger_tabs.Reset();
                 return;
@@ -986,7 +1086,9 @@ void LibrarySession::ReadPad(TimePoint now) {
                     const bool library = !settings && !configuration.open && !game_options.open &&
                                          !missing_content;
                     if (hit(GamepadButtons::X)) {
-                        if (system_page.updates_open) actions |= Quit;
+                        if (game_options.open && game_options.ps2 &&
+                            (game_options.ps2_binding_picker || GameOptions(game_options.foreign,game_options.ps2,game_options.gow3)[game_options.selected]==GameOption::Ps2Controls)) actions|=AddFolder;
+                        else if (system_page.updates_open) actions |= Quit;
                         else if (settings || content_session || missing_content) actions |= Swap;
                         else if (library) actions |= Refresh;
                         else if (!configuration.open) actions |= AddFolder;

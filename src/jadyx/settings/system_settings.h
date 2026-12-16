@@ -25,7 +25,7 @@ namespace Jadyx {
 
 /// The Switch shows user names of up to 10 characters; games lay them out for that.
 inline constexpr std::size_t MaxUserNameLength = 10;
-inline constexpr std::wstring_view DefaultUserName = L"Jadyx";
+inline constexpr std::wstring_view DefaultUserName = L"Jogador";
 
 /// A calendar date the games see instead of the Xbox's (Settings > System > Game date).
 struct GameDate {

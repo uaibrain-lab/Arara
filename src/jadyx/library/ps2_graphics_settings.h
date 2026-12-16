@@ -1777,84 +1777,6 @@ inline bool SafePs2Filename(std::string_view name) {
         name.find_first_of("/\\:<>\"|?*\r\n") == std::string_view::npos &&
         std::none_of(name.begin(),name.end(),[](unsigned char ch){return ch < 32;});
 }
-// Translate only acknowledged native graphics values, never requested/unverified ones.
-// The native aspect enum and anisotropy multiplier are not Arara profile indices.
-inline bool CollectPs2QuickGraphics(std::map<std::string,int>& edits, int encoded) {
-    if (encoded < 0) return false;
-    const int id = encoded / 256;
-    int value = encoded % 256;
-    constexpr const char* keys[] = {"Resolution","Aspect","Vsync","TextureFilter","PresentFilter",
-        "Deinterlace","Anisotropy","BlendAccuracy","TexturePreload","FXAA","IntegerScale",
-        "pcrtc_antiblur","SkipDuplicate","CAS","CASSharpness"};
-    if (id < 17 || id > 31) return false;
-    if (id == 18) {
-        constexpr int indices[] = {3,0,1,2,4,5};
-        if (value >= 6) return false;
-        value = indices[value];
-    } else if (id == 23) {
-        constexpr int multipliers[] = {0,2,4,8,16};
-        const auto it = std::find(std::begin(multipliers),std::end(multipliers),value);
-        if (it == std::end(multipliers)) return false;
-        value = static_cast<int>(it-std::begin(multipliers));
-    }
-    const std::string_view key=keys[id-17];
-    for (const auto& row:Ps2Rows) {
-        if (std::string_view(row.section)=="Graphics" && key==row.key &&
-            value>=row.min && value<=row.max) {
-            edits[std::string(key)]=value;
-            return true;
-        }
-    }
-    return false;
-}
-
-// Update only the requested scalar keys, preserving comments, unknown options,
-// files, other sections and future profile settings verbatim.
-inline std::string PatchPs2QuickGraphics(std::string_view text, std::map<std::string,int> edits) {
-    std::string out;
-    bool graphics=false;
-    const auto insert_missing=[&] {
-        if(edits.empty()) return;
-        if(!out.empty() && out.back()!='\n') out+='\n';
-        for(const auto& [key,value]:edits) out+=key+"="+std::to_string(value)+"\n";
-        edits.clear();
-    };
-    // Existing matching keys are replaced in every Graphics section, including
-    // duplicates, so a later definition cannot undo the acknowledged value.
-    const auto all=edits;
-    while(!text.empty()) {
-        const auto end=text.find('\n');
-        const auto raw=text.substr(0,end==std::string_view::npos?text.size():end+1);
-        text.remove_prefix(raw.size());
-        auto line=raw;
-        if(line.ends_with('\n')) line.remove_suffix(1);
-        if(line.ends_with('\r')) line.remove_suffix(1);
-        if(line.starts_with('[')&&line.ends_with(']')) {
-            if(graphics) insert_missing();
-            graphics=line=="[Graphics]";
-        }
-        if(graphics) {
-            const auto eq=line.find('=');
-            if(eq!=std::string_view::npos) {
-                const std::string key{line.substr(0,eq)};
-                if(const auto it=all.find(key);it!=all.end()) {
-                    out+=key+"="+std::to_string(it->second);
-                    out+=raw.ends_with("\r\n")?"\r\n":raw.ends_with('\n')?"\n":"";
-                    edits.erase(key);
-                    continue;
-                }
-            }
-        }
-        out+=raw;
-    }
-    if(!edits.empty()) {
-        // Create Graphics only if it was absent, or finish the final section.
-        if(!out.empty()&&out.back()!='\n') out+='\n';
-        if(!graphics) out+="[Graphics]\n";
-        insert_missing();
-    }
-    return out;
-}
 
 struct Ps2GraphicsSettings {
     std::array<int, Ps2Rows.size()> values{};
@@ -1957,7 +1879,7 @@ inline std::wstring Ps2AudioEndpointLabel(const Ps2GraphicsSettings& current,con
     if(!(driver?catalogue.drivers_available:catalogue.devices_available))
         return pt?L"Selecione o backend":L"Select backend";
     const auto value=Ps2EffectiveAudioToken(current,global,per_game,k);
-    if(value.empty()) return pt?L"Manter atual":L"Keep current";
+    if(value.empty()) return pt?L"Padrão do dispositivo":L"Device default";
     if(value=="default") return pt?L"Padrão do sistema":L"System default";
     const auto& entries=driver?catalogue.drivers:catalogue.devices;
     const auto found=std::find_if(entries.begin(),entries.end(),[&](const auto& item){return item.first==value;});
@@ -2027,7 +1949,7 @@ inline std::wstring Ps2UsbEndpointLabel(const Ps2GraphicsSettings& current,const
     if(it->second.status<0) return pt?L"Catálogo indisponível":L"Catalogue unavailable";
     if(it->second.entries.empty()) return pt?L"Nenhum dispositivo":L"No devices";
     const auto value=Ps2EffectiveUsbEndpoint(current,global,per_game,k);
-    if(value.empty()) return pt?L"Manter atual":L"Keep current";
+    if(value.empty()) return pt?L"Padrão do dispositivo":L"Device default";
     const auto& entries=it->second.entries;
     const auto found=std::find_if(entries.begin(),entries.end(),[&](const auto& item){return item.first==value;});
     return found==entries.end()?(pt?L"Indisponível":L"Unavailable"):found->second;
@@ -2157,10 +2079,115 @@ inline void CyclePs2File(Ps2GraphicsSettings& settings, std::size_t index, const
     const std::size_t next = (current + (previous ? count-1 : 1)) % count;
     file = next == 0 ? std::string{} : candidates[next-1];
 }
+// Arara balanced Xbox Series S / modern TV profile. Applied only to unset
+// settings, before per-game overrides. This is an explicit compatibility-first
+// policy, not a claim about the native engine's unobserved default values.
+inline constexpr struct Ps2InitialChoice { std::string_view section,key; int value; } Ps2InitialChoices[]{
+    {"Graphics","Resolution",2}, {"Graphics","Aspect",5},
+    {"Graphics","Vsync",1}, {"Graphics","Widescreen",0}, {"Graphics","NoInterlace",0},
+    {"Graphics","TextureFilter",2}, {"Graphics","Anisotropy",2},
+    {"Graphics","IntegerScale",0}, {"Graphics","FXAA",0},
+    {"Graphics","PresentFilter",1}, {"Graphics","Deinterlace",0},
+    {"Graphics","CAS",0}, {"Graphics","CASSharpness",50},
+    {"Audio","Volume",100}, {"Audio","FastVolume",100}, {"Audio","Mute",0},
+    {"Audio","Buffer",100}, {"Audio","MinimalLatency",0}, {"Audio","OutputLatency",50},
+    {"Audio","Sync",1}, {"Audio","Expansion",0},
+    {"Controls","ControllerType",1}, {"Controls","Deadzone",10},
+    {"Controls","VibrationLarge",100}, {"Controls","VibrationSmall",100},
+    {"Controls","P2_ControllerType",0}, {"Controls","P2_Deadzone",10},
+    {"Controls","P2_VibrationLarge",100}, {"Controls","P2_VibrationSmall",100},
+    {"Controls","Multitap1",0}, {"Controls","Multitap2",0},
+    {"System","FastBoot",1}, {"System","FastForwardBoot",0},
+    {"System","GameFixes",1}, {"System","Patches",1}, {"System","Cheats",0},
+    {"System","MTVU",0}, {"System","FastCDVD",0},
+    {"Saves","SaveOnShutdown",1}, {"Saves","ResumeOnBoot",0},
+    {"Saves","CompressionType",2}, {"Saves","CompressionLevel",1},
+    {"Saves","Slot1",1}, {"Saves","Slot2",0}
+};
+static_assert([]{
+    for(const auto& choice:Ps2InitialChoices){
+        bool found=false;
+        for(const auto& row:Ps2Rows)
+            if(choice.section==row.section&&choice.key==row.key){
+                if(choice.value<row.min||choice.value>row.max||row.type==Ps2Value::File)return false;
+                found=true;break;
+            }
+        if(!found)return false;
+    }
+    return true;
+}());
+inline Ps2GraphicsSettings ApplyPs2InitialChoices(Ps2GraphicsSettings settings) {
+    for(std::size_t k=0;k<Ps2Rows.size();++k){
+        if(settings.values[k]>=0)continue;
+        for(const auto& choice:Ps2InitialChoices)
+            if(choice.section==Ps2Rows[k].section&&choice.key==Ps2Rows[k].key){
+                settings.values[k]=choice.value;break;
+            }
+    }
+    return settings;
+}
+// These profiles change only image-quality controls. Aspect ratio, widescreen
+// patches, timings, BIOS, cards and every per-game override remain untouched.
+struct Ps2ImageProfileChoice { std::string_view key; std::array<int,4> values; };
+inline constexpr Ps2ImageProfileChoice Ps2ImageProfileChoices[]{
+    {"Resolution",{1,2,3,6}},
+    {"TextureFilter",{2,2,2,2}},
+    {"Anisotropy",{0,2,3,3}},
+    {"PresentFilter",{1,1,2,2}},
+    {"FXAA",{0,0,0,0}},
+    {"CAS",{0,0,0,0}},
+    {"CASSharpness",{50,50,50,50}}
+};
+constexpr std::size_t Ps2ImageProfileIndex(std::string_view key){
+    for(std::size_t k=0;k<Ps2Rows.size();++k)
+        if(std::string_view(Ps2Rows[k].section)=="Graphics"&&key==Ps2Rows[k].key)return k;
+    return Ps2Rows.size();
+}
+static_assert([]{
+    for(const auto& choice:Ps2ImageProfileChoices){
+        const auto k=Ps2ImageProfileIndex(choice.key);
+        if(k==Ps2Rows.size())return false;
+        for(const auto value:choice.values)
+            if(value<Ps2Rows[k].min||value>Ps2Rows[k].max)return false;
+    }
+    return true;
+}());
+inline int DetectPs2ImageProfile(const Ps2GraphicsSettings& settings){
+    const auto effective=ApplyPs2InitialChoices(settings);
+    for(int profile=0;profile<4;++profile){
+        bool matches=true;
+        for(const auto& choice:Ps2ImageProfileChoices)
+            if(effective.values[Ps2ImageProfileIndex(choice.key)]!=choice.values[profile]){matches=false;break;}
+        if(matches)return profile;
+    }
+    return -1;
+}
+inline unsigned NextPs2ImageProfile(const Ps2GraphicsSettings& settings,bool previous){
+    const int current=DetectPs2ImageProfile(settings);
+    return current<0?1u:static_cast<unsigned>((current+(previous?3:1))%4);
+}
+inline std::wstring_view Ps2ImageProfileLabel(int profile,bool pt,bool es=false){
+    constexpr std::array br{L"Desempenho · 1x",L"Equilíbrio · 2x",L"Qualidade · 3x",L"4K · 6x"};
+    constexpr std::array en{L"Performance · 1x",L"Balanced · 2x",L"Quality · 3x",L"4K · 6x"};
+    constexpr std::array spanish{L"Rendimiento · 1x",L"Equilibrado · 2x",L"Calidad · 3x",L"4K · 6x"};
+    if(profile<0||profile>3)return pt?L"Personalizado":es?L"Personalizado":L"Custom";
+    return (pt?br:es?spanish:en)[static_cast<std::size_t>(profile)];
+}
+
+inline void CyclePs2GlobalChoice(Ps2GraphicsSettings& settings,std::size_t k,bool previous) {
+    if(k>=Ps2Rows.size())return;
+    const auto& row=Ps2Rows[k];
+    const auto initial=std::find_if(std::begin(Ps2InitialChoices),std::end(Ps2InitialChoices),
+        [&](const auto& choice){return choice.section==row.section&&choice.key==row.key;});
+    if(initial!=std::end(Ps2InitialChoices)&&settings.values[k]<0)settings.values[k]=initial->value;
+    CyclePs2Setting(settings,k,previous);
+    if(initial!=std::end(Ps2InitialChoices)&&settings.values[k]<0)settings.values[k]=previous?row.max:row.min;
+}
+
 inline std::wstring Ps2SettingLabel(std::size_t index, int value, bool pt) {
     if(index>=Ps2Rows.size()) return {};
     const auto& row = Ps2Rows[index];
-    if (value < row.min || value > row.max) return pt ? L"Manter atual" : L"Keep current";
+    if (value < row.min || value > row.max) return pt ? L"Padrão do motor":L"Engine default";
     switch (row.type) {
     case Ps2Value::Toggle: return value ? (pt ? L"Ativado" : L"On") : (pt ? L"Desativado" : L"Off");
     case Ps2Value::Resolution: return std::to_wstring(value) + L"x";
@@ -2341,9 +2368,10 @@ inline std::wstring Ps2SettingLabel(std::size_t index, int value, bool pt) {
         return (pt ? br : en)[static_cast<std::size_t>(value)];
     }
     case Ps2Value::Aspect: {
-        constexpr std::array en{L"Auto 4:3/3:2", L"4:3", L"16:9", L"Stretch", L"10:7", L"Auto (display)"};
-        constexpr std::array br{L"Auto 4:3/3:2", L"4:3", L"16:9", L"Esticar", L"10:7", L"Auto (tela)"};
-        return (pt ? br : en)[static_cast<std::size_t>(value)];
+        constexpr std::array labels{L"Original", L"4:3", L"16:9", L"Stretch", L"10:7", L"Auto (display)"};
+        if(pt&&value==3)return L"Esticar";
+        if(pt&&value==5)return L"Automático (tela)";
+        return labels[static_cast<std::size_t>(value)];
     }
     }
     return {};

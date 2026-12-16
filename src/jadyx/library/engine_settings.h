@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
-#include "jadyx/library/ps2_graphics_settings.h"
+#include "jadyx/library/ps2_binding_wizard.h"
 #include "jadyx/library/gow3_graphics_settings.h"
 #include "jadyx/library/xenia_display_settings.h"
 
@@ -25,6 +25,7 @@ struct EngineSettingsPage {
     std::string manage_card,card_revision,confirm_save;
     std::vector<Ps2ManagedSave> managed_saves;
     Ps2GraphicsSettings ps2;
+    Ps2BindingWizard ps2_wizard;
     Gow3GraphicsSettings gow3;
     XeniaDisplaySettings xenia;
 };
@@ -143,6 +144,25 @@ inline std::string UpdateGlobalPs2File(std::string_view text,std::size_t index,s
     if(index>=Ps2Rows.size()||Ps2Rows[index].type!=Ps2Value::File||(!file.empty()&&!SafePs2Filename(file)))return std::string{text};
     return UpdateGlobalPs2Value(text,index,file);
 }
+inline std::string UpdatePs2ImageProfile(std::string_view text,unsigned profile){
+    std::string updated{text};
+    if(profile>=4)return updated;
+    for(const auto& choice:Ps2ImageProfileChoices)
+        updated=UpdateGlobalPs2Scalar(updated,Ps2ImageProfileIndex(choice.key),choice.values[profile]);
+    return updated;
+}
+// The preset occupies the first row of Graphics; the regular definitions and
+// their stable indices are unchanged for persistence and other callers.
+constexpr bool IsPs2ImageProfileRow(EngineSettingsPane pane,std::size_t row){
+    return pane==EngineSettingsPane::Ps2Graphics&&row==0;
+}
+constexpr std::size_t EnginePs2MenuIndex(EngineSettingsPane pane,std::size_t row){
+    if(pane==EngineSettingsPane::Ps2Graphics){
+        if(row==0)return Ps2Rows.size();
+        --row;
+    }
+    return EnginePs2Index(pane,row);
+}
 constexpr bool HasPs2ImportRow(EngineSettingsPane p){return p==EngineSettingsPane::Ps2System||p==EngineSettingsPane::Ps2Saves;}
 inline constexpr std::size_t Ps2CreateCardRow=EnginePs2Saves.size()+1;
 inline constexpr std::size_t Ps2BackupCardRow=EnginePs2Saves.size()+2;
@@ -150,13 +170,15 @@ inline constexpr std::size_t Ps2ManageCardRow=Ps2BackupCardRow+1;
 inline constexpr std::array<std::wstring_view,6> Ps2CardKindLabels{L"PS2 8 MB",L"PS2 16 MB",L"PS2 32 MB",L"PS2 64 MB",L"PS1 128 KB",L"Folder"};
 inline constexpr std::size_t EngineSettingsCount(EngineSettingsPane p) {
     switch(p){case EngineSettingsPane::List:return 4;
-    case EngineSettingsPane::Switch:return 5;
+    case EngineSettingsPane::Switch:return 4;
     case EngineSettingsPane::Xenia:return XeniaDisplayRows;
     case EngineSettingsPane::Ps2:return Ps2Panes.size();
     case EngineSettingsPane::Gow3:return Gow3GraphicsKeys.size();
     case EngineSettingsPane::Ps2Saves:return Ps2ManageCardRow+1;
     case EngineSettingsPane::Ps2ConfirmDelete:return 2;
     case EngineSettingsPane::Ps2SaveActions:return 3;
+    case EngineSettingsPane::Ps2Controls:return EnginePs2Controls.size()+2;
+    case EngineSettingsPane::Ps2Graphics:return EnginePs2Graphics.size()+1;
     default:return EnginePs2Rows(p).size()+(HasPs2ImportRow(p)?1:0);}
 }
 inline bool IsPs2ManagerPane(EngineSettingsPane p){return p==EngineSettingsPane::Ps2ManageCards||p==EngineSettingsPane::Ps2ManageSaves||p==EngineSettingsPane::Ps2SaveActions||p==EngineSettingsPane::Ps2CopyDestination||p==EngineSettingsPane::Ps2ConfirmDelete;}

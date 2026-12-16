@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: Copyright 2026 Jadyx Project
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "jadyx/library/uwp_library_canvas.h"
+#include "jadyx/library/cover_geometry.h"
 #include "jadyx/storage/ps2_save_icon.h"
 #include "jadyx/updates/update_ui.h"
 #include <ctime>
@@ -43,6 +44,7 @@
 #include "jadyx/ui/ui_painter.h"
 #include "jadyx/ui/text_entry_panel.h"
 #include "jadyx/ui/tween.h"
+#include "jadyx/ui/uwp_startup_chime.h"
 #include "jadyx/ui/ui_text.h"
 #include "jadyx/input/uwp_input.h"
 #include "jadyx/input/dsu_client.h"
@@ -165,6 +167,7 @@ public:
             D2D1::Matrix3x2F::Translation((width - 1280 * scale) / 2, (height - 720 * scale) / 2));
     }
     ~Impl() {
+        intro_chime.Stop();
         target->SetTarget(nullptr);
         target.Reset();
         swapchain.Reset();
@@ -186,7 +189,14 @@ public:
         swap_prompt_faces = false;
         if (const auto active = SelectController(panel.devices, options.controller_id))
             swap_prompt_faces = SwapControllerFaceButtons(panel.devices[*active], options.swap_face_buttons);
+        if(configuration.first_use.open&&!configuration.network_screen&&!configuration.confirm_import&&!view.app_mode){
+            intro_chime.Stop();startup_intro.reset();
+            hits.clear();ambient=false;target->BeginDraw();target->Clear(D2D1::ColorF(Palette::Canvas));
+            DrawFirstUse(view);
+            winrt::check_hresult(target->EndDraw());winrt::check_hresult(swapchain->Present(1,0));animating=false;return;
+        }
         if (view.app_mode) {
+            intro_chime.Stop();
             DrawAppMode(view.app_memory_mib);
             return;
         }
@@ -194,6 +204,7 @@ public:
         if(view.profile_navigation&&view.profile_navigation->route!=AchievementView::ProfileRoute::closed&&
            !view.configuration.confirm_import){
             if(view.profile_navigation->route!=AchievementView::ProfileRoute::menu){
+                intro_chime.Stop();startup_intro.reset();
                 hits.clear();ambient=false;target->BeginDraw();target->Clear(D2D1::ColorF(Palette::Canvas));
                 const auto& n=*view.profile_navigation;
                 AchievementView::DrawProfileRoute(*this,n,I18n::CurrentUiLanguage().tag,
@@ -223,7 +234,7 @@ public:
         }
         const float intro_time = startup_intro ?
             std::chrono::duration<float>(now - *startup_intro).count() : 2.0f;
-        const bool intro_active = intro_time < 0.9f;
+        const bool intro_active = intro_time < 1.85f;
         using LibraryLayout::LibraryTab;
         const bool library = !view.loading && view.selected < scan.entries.size();
         const LibraryEntry* game = library ? &scan.entries[view.selected] : nullptr;
@@ -335,6 +346,8 @@ public:
             Round(0, 0, 1280, 94, 0, Palette::Canvas);
             DrawHeader(view, now);
         }
+        if(view.game_options.page.ps2_wizard.Active())DrawPs2Wizard(view.game_options.page.ps2_wizard);
+        else if(configuration.engines.ps2_wizard.Active())DrawPs2Wizard(configuration.engines.ps2_wizard);
         if (!view.system.updates_open && !management && !configuration.network_screen && !configuration.open &&
             view.tab != LibraryTab::Settings && view.tab != LibraryTab::Online && !view.controller_panel &&
             !view.missing_content && !panel.BindingEditorOpen()) {
@@ -351,8 +364,8 @@ public:
         }
 #endif
         if (view.missing_content) Content::DrawMissingContent(*this);
-        // Use time already spent scanning; never sleep or postpone a ready library.
-        if (view.loading && intro_active && view.tab == LibraryTab::Home &&
+        // Animate once even when the library finishes scanning immediately.
+        if (intro_active && view.tab == LibraryTab::Home &&
             !management && !configuration.open && !configuration.network_screen &&
             !configuration.confirm_import && !view.system.updates_open && !view.controller_panel &&
             !view.missing_content && !panel.BindingEditorOpen() && !view.system.name_editor) {
@@ -361,17 +374,27 @@ public:
                 intro_logo = LoadAssetBitmap(L"LaunchLogo.png");
             }
             if (intro_logo) {
-                const float p = std::clamp(intro_time / 0.6f, 0.0f, 1.0f);
+                if (!intro_chime_tried) {
+                    intro_chime_tried=true;
+                    // An unavailable audio endpoint must never prevent opening the library.
+                    (void)intro_chime.Start();
+                }
+                const float p = std::clamp(intro_time / 0.85f, 0.0f, 1.0f);
                 const float ease = 1 - (1 - p) * (1 - p) * (1 - p);
-                const float fade = std::clamp((0.9f - intro_time) / 0.23f, 0.0f, 1.0f);
+                const float fade = std::clamp((1.85f - intro_time) / 0.38f, 0.0f, 1.0f);
                 Round(0, 0, 1280, 720, 0, 0x101114, fade);
                 const auto size = intro_logo->GetSize();
-                const float h = 370 * (0.9f + 0.1f * ease);
+                const float h = 370 * (0.68f + 0.32f * ease);
                 const float w = h * size.width / size.height;
-                const float y = (720 - h) / 2 + 12 * (1 - ease);
+                const float y = (720 - h) / 2 + 34 * (1 - ease);
                 target->DrawBitmap(intro_logo.Get(), D2D1::RectF((1280-w)/2, y, (1280+w)/2, y+h),
                                    ease * fade, D2D1_INTERPOLATION_MODE_LINEAR);
             }
+            if(intro_time>=1.5f)intro_chime.Stop();
+        }else{
+            // A navigation action can dismiss the intro; never restart it on return.
+            intro_chime.Stop();
+            if(startup_intro)startup_intro.reset();
         }
         // A text whose fallback font the system cannot read (0x8007067D, now and then on the
         // console) fails the frame, not the library: the next frame draws again.
@@ -980,11 +1003,14 @@ private:
         const float size = Tile * (1 + 0.06f * amount);
         const float left = x + (Tile - size) / 2;
         const float top = y + (Tile - size) / 2 - 8 * amount;
-        FocusGlow(left, top, size, size, 12, amount * alpha);
-        Cover(entry, left, top, size, alpha);
+        const auto extent=CoverExtentFor(entry,size);
+        const float cover_left=left+(size-extent.width)/2;
+        const float cover_top=top+(size-extent.height)/2;
+        FocusGlow(cover_left,cover_top,extent.width,extent.height,12,amount*alpha);
+        Cover(entry,left,top,size,alpha);
         if (entry.pinned) {
             // A pin's head: a white dot in a graphite disc, at the top right.
-            const float cx = left + size - 18, cy = top + 18;
+            const float cx = cover_left + extent.width - 18, cy = cover_top + 18;
             Round(cx - 10, cy - 10, 20, 20, 10, Palette::Graphite, 0.9f * alpha);
             Round(cx - 4, cy - 4, 8, 8, 4, Palette::Text, alpha);
         }
@@ -1337,11 +1363,21 @@ private:
         DrawBindingClose();
         Round(120, 196, 480, 360, 16, Palette::Row);
         const size_t action = editor.selected;
+        const auto* pad_editor=number?static_cast<const PadMapEditor*>(&editor):nullptr;
+        const bool guided=pad_editor&&pad_editor->guided;
+        const auto diagram_action=guided&&!pad_editor->blink&&!pad_editor->release_gate?SIZE_MAX:action;
+        if(pad_editor){
+            const bool pt=I18n::CurrentUiLanguage().tag.starts_with(L"pt");
+            const auto label=guided?std::to_wstring(std::min(pad_editor->guided_step+1,GuidedPadActions.size()))+L" / "+std::to_wstring(GuidedPadActions.size()):
+                std::wstring{pt?L"Menu  ·  Mapear todos":L"Menu  ·  Map all inputs"};
+            Round(GuidedPadButton.x,GuidedPadButton.y,GuidedPadButton.w,GuidedPadButton.h,8,Palette::RowActive);
+            Text(label,GuidedPadButton.x,GuidedPadButton.y,15,Palette::Text,GuidedPadButton.w,GuidedPadButton.h,true,false,true);
+        }
         constexpr unsigned BodyFill = 0x2a2d32, BodyEdge = 0x4d5157, PartFill = 0x3d4046;
         // Behind the body, so only their tops show: the triggers, then the bumpers over them.
         for (const size_t i : {size_t{8}, size_t{9}, size_t{6}, size_t{7}}) {
             const auto& shape = controller_shoulders[i - 6];
-            brush->SetColor(D2D1::ColorF(action == i ? Palette::Accent : i < 8 ? PartFill : BodyFill));
+            brush->SetColor(D2D1::ColorF(diagram_action == i ? Palette::Accent : i < 8 ? PartFill : BodyFill));
             target->FillGeometry(shape.Get(), brush.Get());
             brush->SetColor(D2D1::ColorF(BodyEdge)); target->DrawGeometry(shape.Get(), brush.Get(), 1.2f);
         }
@@ -1349,12 +1385,12 @@ private:
         brush->SetColor(D2D1::ColorF(BodyEdge)); target->DrawGeometry(controller_outline.Get(), brush.Get(), 1.5f);
         for (const size_t i : {size_t{8}, size_t{9}}) {
             const auto tile = KeyboardDiagramTile(i);
-            Text(i == 8 ? L"ZL" : L"ZR", tile.x, tile.y, 11, action == i ? Palette::OnAccent : Palette::TextHint,
+            Text(i == 8 ? L"ZL" : L"ZR", tile.x, tile.y, 11, diagram_action == i ? Palette::OnAccent : Palette::TextHint,
                  tile.w, tile.h, true, false, true);
         }
         for (const size_t i : {size_t{6}, size_t{7}}) {
             const auto tile = KeyboardDiagramTile(i);
-            Text(i == 6 ? L"L" : L"R", tile.x, tile.y, 12, action == i ? Palette::OnAccent : Palette::TextHint,
+            Text(i == 6 ? L"L" : L"R", tile.x, tile.y, 12, diagram_action == i ? Palette::OnAccent : Palette::TextHint,
                  tile.w, tile.h, true, false, true);
         }
         auto circle = [&](float x, float y, float radius, const wchar_t* label, bool active, float font, unsigned fill) {
@@ -1367,7 +1403,7 @@ private:
         // The diagram's tiles are its hit areas: each part is drawn on its own.
         auto button = [&](size_t i, const wchar_t* label, float font) {
             const auto tile = KeyboardDiagramTile(i);
-            circle(tile.x + tile.w / 2, tile.y + tile.h / 2, tile.w / 2, label, action == i, font, Palette::Row);
+            circle(tile.x + tile.w / 2, tile.y + tile.h / 2, tile.w / 2, label, diagram_action == i, font, Palette::Row);
         };
         auto stick = [&](size_t i, const wchar_t* label, bool active) {
             const auto tile = KeyboardDiagramTile(i);
@@ -1375,19 +1411,19 @@ private:
             circle(x, y, tile.w / 2, L"", active, 12, Palette::Row);
             circle(x, y, tile.w / 2 - 9, label, false, 12, PartFill);
         };
-        stick(4, L"L3", action == 4 || (action >= 20 && action < 24));
-        stick(5, L"R3", action == 5 || (action >= 24 && action < KeyboardActionCount));
+        stick(4, L"L3", diagram_action == 4 || (diagram_action >= 20 && diagram_action < 24));
+        stick(5, L"R3", diagram_action == 5 || (diagram_action >= 24 && diagram_action < KeyboardActionCount));
         button(0, L"A", 15); button(1, L"B", 15); button(2, L"X", 15); button(3, L"Y", 15);
         Round(291, 372, 20, 60, 4, Palette::Row); Round(271, 392, 60, 20, 4, Palette::Row);
         // Left, up, right, down: an arrowhead on each arm.
         static constexpr std::array<D2D1_POINT_2F, 4> Arms{{{-1, 0}, {0, -1}, {1, 0}, {0, 1}}};
         for (size_t i = 12; i <= 15; ++i) {
             const auto tile = KeyboardDiagramTile(i);
-            if (action == i) Round(tile.x, tile.y, tile.w, tile.h, 4, Palette::Accent);
+            if (diagram_action == i) Round(tile.x, tile.y, tile.w, tile.h, 4, Palette::Accent);
             const auto arm = Arms[i - 12];
             const float x = tile.x + tile.w / 2, y = tile.y + tile.h / 2;
             const auto tip = D2D1::Point2F(x + arm.x * 3, y + arm.y * 3);
-            brush->SetColor(D2D1::ColorF(action == i ? Palette::OnAccent : Palette::TextSecondary));
+            brush->SetColor(D2D1::ColorF(diagram_action == i ? Palette::OnAccent : Palette::TextSecondary));
             target->DrawLine(tip, D2D1::Point2F(x - arm.x + arm.y * 3, y - arm.y + arm.x * 3), brush.Get(), 1.4f);
             target->DrawLine(tip, D2D1::Point2F(x - arm.x - arm.y * 3, y - arm.y - arm.x * 3), brush.Get(), 1.4f);
         }
@@ -1395,13 +1431,13 @@ private:
         button(18, L"", 12);
         const auto home = KeyboardDiagramTile(18);
         const float home_x = home.x + 9, home_y = home.y + 9;
-        brush->SetColor(D2D1::ColorF(action == 18 ? Palette::OnAccent : Palette::TextHint));
+        brush->SetColor(D2D1::ColorF(diagram_action == 18 ? Palette::OnAccent : Palette::TextHint));
         target->DrawLine(D2D1::Point2F(home_x - 5, home_y), D2D1::Point2F(home_x, home_y - 4), brush.Get(), 1.4f);
         target->DrawLine(D2D1::Point2F(home_x, home_y - 4), D2D1::Point2F(home_x + 5, home_y), brush.Get(), 1.4f);
         target->DrawRectangle(D2D1::RectF(home_x - 3, home_y, home_x + 3, home_y + 5), brush.Get(), 1.2f);
         const auto capture = KeyboardDiagramTile(19);
-        Round(capture.x, capture.y, capture.w, capture.h, 3, action == 19 ? Palette::Accent : Palette::Row);
-        brush->SetColor(D2D1::ColorF(action == 19 ? Palette::OnAccent : Palette::TextSecondary));
+        Round(capture.x, capture.y, capture.w, capture.h, 3, diagram_action == 19 ? Palette::Accent : Palette::Row);
+        brush->SetColor(D2D1::ColorF(diagram_action == 19 ? Palette::OnAccent : Palette::TextSecondary));
         target->DrawEllipse(D2D1::Ellipse(D2D1::Point2F(capture.x + 8, capture.y + 8), 4, 4), brush.Get(), 1.2f);
         Round(120, 564, 480, 67, 12, editor.capturing ? Palette::Accent : Palette::RowActive);
         Text(Tr(T::SelectedBinding), 140, 574, 11, editor.capturing ? Palette::OnAccent : Palette::TextSecondary, 300, 19, true);
@@ -1452,7 +1488,11 @@ private:
         if (!editor.notice.empty()) Text(editor.notice, 984, 592, 13, Palette::Text, 176, 44, true, true);
         Round(120, 644, 1040, 1, 0, Palette::Graphite);
         if (editor.capturing) {
-            Text(Tr(waiting), 120, 654, 15, Palette::Text, 1040, 24, true);
+            const bool pt=I18n::CurrentUiLanguage().tag.starts_with(L"pt");
+            const auto hint=pad_editor&&(pad_editor->await_neutral||pad_editor->release_gate)?
+                std::wstring{pt?L"Solte os botões":L"Release the inputs"}:std::wstring{Tr(waiting)};
+            Text(hint,120,654,15,Palette::Text,700,24,true);
+            if(guided)Text(pt?L"Menu + View · Cancelar":L"Menu + View · Cancel",850,654,14,Palette::TextSecondary,300,24);
         } else if (prompt_family == PromptFamily::Keyboard) {
             Text(Tr(T::KeyboardHelp), 120, 654, 14, Palette::TextSecondary, 1040, 24);
         } else {
@@ -1489,6 +1529,47 @@ private:
     /// Pin and Rescan are the library's Y and X (Refresh and AddFolder elsewhere).
     enum class Navigation : unsigned { Play, Explore, Settings, Options, Back, AddFolder, Space, Refresh, Tabs, Pin, Rescan,
                                        Triggers }; ///< Triggers: LT/RT (PgUp/PgDn), a page's own views.
+    void DrawFirstUse(const LibraryView& view){
+        const auto& w=view.configuration.first_use;
+        const auto tag=I18n::CurrentUiLanguage().tag;
+        const bool pt=tag.starts_with(L"pt"),es=tag.starts_with(L"es");
+        const auto tr=[&](const wchar_t* br,const wchar_t* en,const wchar_t* sp){return pt?br:es?sp:en;};
+        Type(L"ARARA",TypeRole::Caps,88,60,900,Palette::Accent);
+        const std::wstring progress=std::to_wstring(w.step+1)+L" / 4";
+        Type(progress,TypeRole::LabelLarge,1030,60,162,Palette::TextSecondary,1,TextAlign::Trailing);
+        for(unsigned i=0;i<4;++i)Round(88+i*279.f,100,266,5,2,i<=w.step?Palette::Accent:Palette::Surface);
+        const wchar_t* titles[]{tr(L"Bem-vindo ao Arara",L"Welcome to Arara",L"Bienvenido a Arara"),L"PlayStation 2",L"Nintendo Switch",tr(L"Sua biblioteca está esperando",L"Your library is waiting",L"Tu biblioteca te espera")};
+        const wchar_t* body[]{
+            tr(L"Uma biblioteca para todos os seus jogos. Use o Portal Arara pelo celular ou computador para importar arquivos. As configurações de cada plataforma ficam em Emuladores.",L"One library for all your games. Use Arara Portal on your phone or computer to import files. Each platform has its own emulator settings.",L"Una biblioteca para tus juegos. Usa el Portal Arara para importar archivos. Cada plataforma tiene sus propios ajustes."),
+            tr(L"Importe a BIOS extraída do seu próprio PlayStation 2 pelo Portal. O Arara usa os padrões do console e permite configurar imagem, controles e memory cards separadamente.",L"Import the BIOS dumped from your own PlayStation 2 through the Portal. Arara uses console defaults and provides individual display, control and memory card settings.",L"Importa la BIOS de tu propia PlayStation 2 mediante el Portal. Ajusta imagen, mandos y tarjetas por separado."),
+            tr(L"Importe as chaves e o firmware do seu próprio Nintendo Switch pelo Portal. Você pode importar jogos na mesma sessão ou fazer isso mais tarde.",L"Import the keys and firmware from your own Nintendo Switch through the Portal. Import games in the same session or later.",L"Importa las claves y el firmware de tu propia Nintendo Switch mediante el Portal. Puedes importar juegos ahora o después."),
+            tr(L"Abra a Biblioteca para jogar ou adicionar jogos. Volte a este assistente em Configurações quando quiser.",L"Open Library to play or add games. Return to this assistant from Settings any time.",L"Abre Biblioteca para jugar o añadir juegos. Vuelve al asistente desde Ajustes cuando quieras.")};
+        const unsigned step=std::min(w.step,3u);
+        Type(titles[step],TypeRole::HeadlineLarge,88,148,1104,Palette::Text);
+        Type(body[step],TypeRole::BodyLarge,88,218,1104,Palette::TextSecondary,1,TextAlign::Leading,4);
+        if(step==1||step==2){
+            const auto status=step==1?(w.bios_present?tr(L"BIOS encontrada",L"BIOS found",L"BIOS encontrada"):tr(L"BIOS não encontrada",L"BIOS not found",L"BIOS no encontrada")):
+                (view.configuration.status.keys_ready&&view.configuration.status.firmware_files?tr(L"Chaves e arquivos de firmware encontrados",L"Keys and firmware files found",L"Claves y firmware encontrados"):tr(L"Chaves ou firmware pendentes",L"Keys or firmware missing",L"Claves o firmware pendientes"));
+            Chip(w.checking?tr(L"Verificando arquivos…",L"Checking files…",L"Comprobando archivos…"):status,88,326,Palette::Text);
+        }
+        for(unsigned i=0;i<w.Count();++i){
+            const wchar_t* label=i==w.Count()-1?(step==0?tr(L"Configurar depois",L"Set up later",L"Configurar después"):step==3?tr(L"Concluir",L"Finish",L"Finalizar"):tr(L"Pular esta plataforma",L"Skip this platform",L"Omitir esta plataforma")):
+                step==0?tr(L"Começar",L"Get started",L"Comenzar"):
+                step==3?tr(L"Ir para a biblioteca",L"Go to library",L"Ir a biblioteca"):
+                i==0?tr(L"Abrir Portal Arara",L"Open Arara Portal",L"Abrir Portal Arara"):tr(L"Continuar",L"Continue",L"Continuar");
+            if(w.persist_failed&&i==w.Count()-1)label=tr(L"Sair sem salvar",L"Exit without saving",L"Salir sin guardar");
+            const float y=382+i*74.f;const bool focus=i==w.choice;
+            Round(88,y,1104,64,14,focus?Palette::RowActive:Palette::Surface);
+            if(focus)FocusGlow(88,y,1104,64,14,1);
+            Type(label,TypeRole::LabelLarge,110,y+20,1050,Palette::Text);
+            AddHit(88,y,1104,64,LibraryHit::FirstUseChoice,i);
+        }
+        if(w.persist_failed)Type(tr(L"Não foi possível salvar a conclusão.",L"Could not save completion.",L"No se pudo guardar."),TypeRole::Label,88,616,1104,Palette::Warning);
+        else if(!view.configuration.notice.empty())Type(view.configuration.notice,TypeRole::Label,88,616,1104,Palette::Warning);
+        float footer=88;
+        footer+=ControlPrompt(Navigation::Play,Tr(T::Select),footer,670);
+        ControlPrompt(Navigation::Back,Tr(T::Back),footer,670);
+    }
     using ConfigurationIcon = UiIcon;
     /// One row of a settings category, as the right side of the Settings tab shows it.
     struct SettingsRow {
@@ -1521,8 +1602,8 @@ private:
                 rows.push_back(std::move(item));
             }
         } else if (category == HomeSystem) {
-            for (std::size_t i = 0; i < SystemPage::RowCount; ++i) {
-                const auto row = static_cast<SystemPage::Row>(i);
+            const auto scope=view.system.open?view.system.scope:SystemScope::General;
+            for(const auto row:SystemRows(scope)){
                 const auto& settings = view.system.settings;
                 SettingsRow item{Kind::Choice, std::wstring{Tr(SystemRowTitle(row))},
                                  std::wstring{Tr(SystemRowHint(row))}, SystemRowValue(view.system, row)};
@@ -1546,14 +1627,10 @@ private:
             const auto tag=I18n::CurrentUiLanguage().tag;
             const bool pt=tag.starts_with(L"pt"),es=tag.starts_with(L"es");
             if(e.pane==EngineSettingsPane::Switch){
-                const auto& status=view.configuration.status;
-                rows.push_back({Kind::Open,pt?L"Gráficos":es?L"Gráficos":L"Graphics",{}, {}});
-                SettingsRow keys{Kind::Open,std::wstring{Tr(T::ImportKeys)}, {},KeysValue(status)};
-                keys.warning=!status.keys_ready||status.versions.KeysOlderThanFirmware();
-                rows.push_back(std::move(keys));
-                rows.push_back({Kind::Open,std::wstring{Tr(T::ImportFirmware)}, {},FirmwareValue(status)});
-                rows.push_back({Kind::Open,std::wstring{Tr(T::ContentUpdates)}});
-                rows.push_back({Kind::Open,std::wstring{Tr(T::ContentDlc)}});
+                rows.push_back({Kind::Open,pt?L"Gráficos":es?L"Gráficos":L"Graphics"});
+                rows.push_back({Kind::Open,pt?L"Controles":es?L"Mandos":L"Controls"});
+                rows.push_back({Kind::Open,pt?L"Arquivos do sistema":es?L"Archivos del sistema":L"System files",{},KeysValue(view.configuration.status)+L" · "+FirmwareValue(view.configuration.status)});
+                rows.push_back({Kind::Open,pt?L"Sistema":es?L"Sistema":L"System"});
             }else if(e.pane==EngineSettingsPane::Ps2ManageCards){
                 for(const auto& card:e.manage_cards){
                     std::wstring name;try{name=winrt::to_hstring(card).c_str();}catch(...){name=L"—";}
@@ -1578,12 +1655,20 @@ private:
                     pt?L"Sistema":es?L"Sistema":L"System",pt?L"Salvamentos":es?L"Guardados":L"Saves"};
                 for(auto name:names)rows.push_back({Kind::Open,std::wstring{name}, {},{}});
             }else if(IsPs2Settings(e.pane)){
+                if(e.pane==EngineSettingsPane::Ps2Controls){
+                    rows.push_back({Kind::Open,pt?L"Mapear controle 1":es?L"Asignar mando 1":L"Map controller 1",{},L""});
+                    rows.push_back({Kind::Open,pt?L"Mapear controle 2":es?L"Asignar mando 2":L"Map controller 2",{},L""});
+                }
                 const auto defs=EnginePs2Rows(e.pane);
+                if(e.pane==EngineSettingsPane::Ps2Graphics){
+                    rows.push_back({Kind::Choice,pt?L"Perfil de imagem":es?L"Perfil de imagen":L"Image profile",{},
+                        e.loaded?std::wstring{Ps2ImageProfileLabel(DetectPs2ImageProfile(e.ps2),pt,es)}:L"—"});
+                }
                 for(std::size_t k=0;k<defs.size();++k){
                     const auto index=EnginePs2Index(e.pane,k);
                     const auto& def=Ps2Rows[index];
                     std::wstring value=e.loaded?Ps2SettingLabel(index,e.ps2.values[index],pt):L"—";
-                    if(es&&e.loaded&&e.ps2.values[index]==-1)value=L"Mantener actual";
+                    if(es&&e.loaded&&e.ps2.values[index]==-1)value=L"Predeterminado del motor";
                     else if(es&&e.loaded&&def.type==Ps2Value::Toggle)value=e.ps2.values[index]?L"Activado":L"Desactivado";
                     std::wstring name{pt?std::wstring_view{def.pt}:es?defs[k].es:std::wstring_view{def.en}};
                     if(e.pane==EngineSettingsPane::Ps2Controls && !es && k<8){
@@ -1672,6 +1757,9 @@ private:
                 if (row == GraphicsRow::FixedCoreMap) { item.kind = Kind::Toggle; item.on = settings.fixed_core_map; }
                 rows.push_back(std::move(item));
             }
+        } else if (category == HomeControllers && !view.controller_panel) {
+            const auto tag=I18n::CurrentUiLanguage().tag;
+            rows.push_back({Kind::Open,tag.starts_with(L"pt")?L"Iniciar assistente":tag.starts_with(L"es")?L"Iniciar asistente":L"Start setup assistant"});
         } else if (category == HomeControllers) {
             if (view.controller_section == 0) {
                 // As the controller panel: device, type, A/B/X/Y, dead zone, keyboard, controller mapping,
@@ -1803,6 +1891,14 @@ private:
         } else {
             const auto& status = view.configuration.status;
             rows.push_back({Kind::Open, std::wstring{Tr(T::AddGamesFolder)}});
+            if(SwitchFiles(view.configuration)){
+                SettingsRow keys{Kind::Open, std::wstring{Tr(T::ImportKeys)}, {}, KeysValue(status)};
+                keys.warning = !status.keys_ready;
+                rows.push_back(std::move(keys));
+                rows.push_back({Kind::Open, std::wstring{Tr(T::ImportFirmware)}, {}, FirmwareValue(status)});
+                rows.push_back({Kind::Open, std::wstring{Tr(T::ContentUpdates)}});
+                rows.push_back({Kind::Open, std::wstring{Tr(T::ContentDlc)}});
+            }
             const auto& network = view.configuration.network;
             rows.push_back({Kind::Open, std::wstring{Tr(T::NetworkConnection)},
                 network.running ? std::wstring{winrt::to_hstring(network.url)} : std::wstring{Tr(T::NetworkStopped)},
@@ -2961,7 +3057,7 @@ private:
         for (std::size_t i = 0; i < HomeRowCount; ++i) {
             const float x = SettingsListX, y = SettingsListTop + i * SettingsListStride;
             const float w = SettingsListWidth, h = SettingsListHeight;
-            const bool chosen = i == category;
+            const bool chosen = i == ((view.controller_panel||configuration.files||view.system.open)&&configuration.engines.pane==EngineSettingsPane::Switch?HomeGraphics:category);
             if (chosen && !in_pane) FocusGlow(x, y, w, h, 14, 1);
             Round(x, y, w, h, 14, chosen ? Palette::RowActive : Palette::Surface,
                   chosen ? 0.95f : 0.44f);
@@ -2975,20 +3071,31 @@ private:
             } else if (i == HomeGraphics) {
                 summary = L"Switch · PS2 · Xbox 360 · GoW III";
             } else if (i == HomeControllers) {
-                const auto label = ControllerLabel(view.panel.devices, view.options.controller_id);
-                summary = view.options.controller_id.empty() ? I18n::Format(T::AutomaticValue, {label}) : label;
+                const auto tag=I18n::CurrentUiLanguage().tag;
+                summary=tag.starts_with(L"pt")?L"Configuração inicial":tag.starts_with(L"es")?L"Configuración inicial":L"Initial setup";
             } else {
-                summary = std::to_wstring(status.sources.size()) + L" · " + std::wstring{Tr(T::SettingsGameFolders)};
+                summary = L"Portal Arara";
             }
             const unsigned color = chosen ? Palette::Text : Palette::TextSecondary;
             Round(x + 12, y + (h - 36) / 2, 36, 36, 10, Palette::Graphite, 0.85f);
             Icon(icons[i], x + 19, y + (h - 22) / 2, color, 22);
             // Focus only brightens the entry: its text keeps its size and place.
-            Type(Tr(titles[i]), TypeRole::LabelLarge, x + 56, y + 10, w - 92, chosen ? Palette::Text : Palette::TextHint);
+            const auto ui=I18n::CurrentUiLanguage().tag;
+            const std::wstring_view title=i==HomeControllers?(ui.starts_with(L"pt")?L"Assistente":ui.starts_with(L"es")?L"Asistente":L"Setup assistant"):std::wstring_view{Tr(titles[i])};
+            Type(title, TypeRole::LabelLarge, x + 56, y + 10, w - 92, chosen ? Palette::Text : Palette::TextHint);
             Type(summary, TypeRole::Label, x + 56, y + 31, w - 92, chosen ? Palette::TextHint : Palette::TextSecondary,
                  chosen ? 0.85f : 0.7f);
             Chevron(x + w - 22, y + h / 2, color);
             AddHit(x, y, w, h, LibraryHit::Category, i);
+        }
+        // Platform-neutral library status; firmware information belongs to Switch.
+        {
+            const float x=SettingsListX,w=SettingsListWidth,y=SettingsListTop+HomeRowCount*SettingsListStride+18;
+            Round(x,y,w,128,18,Palette::Surface,0.82f);
+            Type(Tr(T::SettingsLibraryGames),TypeRole::LabelLarge,x+20,y+18,w-40,Palette::TextSecondary);
+            Type(view.loading?L"…":std::to_wstring(view.scan.entries.size()),TypeRole::HeadlineLarge,x+20,y+48,w-40,Palette::Text);
+            Type(Tr(T::SettingsGameFolders),TypeRole::Label,x+138,y+52,w-158,Palette::TextSecondary);
+            Type(std::to_wstring(status.sources.size()),TypeRole::HeadlineSmall,x+138,y+77,w-158,Palette::Text);
         }
         // The category's page.
         static constexpr std::array<T, HomeRowCount> pages{T::SettingsGeneral, T::SettingsEmulators, T::ControllersAndKeyboard,
@@ -3024,6 +3131,13 @@ private:
             category==HomeGraphics && !view.graphics.open && engine==EngineSettingsPane::Xenia?std::wstring_view{L"Xbox 360"}:
             category==HomeGraphics && !view.graphics.open && engine==EngineSettingsPane::Gow3?std::wstring_view{L"God of War III"}:std::wstring_view{Tr(page_title)};
         std::wstring page_name{title};
+        const auto ui=I18n::CurrentUiLanguage().tag;
+        if(category==HomeControllers&&!view.controller_panel)page_name=ui.starts_with(L"pt")?L"Assistente de primeiro uso":ui.starts_with(L"es")?L"Asistente de inicio":L"First-use assistant";
+        if(engine==EngineSettingsPane::Switch&&!view.graphics.open&&!view.controller_panel&&!configuration.files&&!view.system.open)page_name=L"Nintendo Switch";
+        if(view.system.open&&view.system.scope==SystemScope::Switch)
+            page_name=ui.starts_with(L"es")||ui.starts_with(L"pt")?L"Nintendo Switch · Sistema":L"Nintendo Switch · System";
+        if(engine==EngineSettingsPane::Switch&&view.controller_panel)page_name=L"Nintendo Switch · "+page_name;
+        if(engine==EngineSettingsPane::Switch&&configuration.files)page_name=L"Nintendo Switch · "+page_name;
         if(category==HomeGraphics && !view.graphics.open && IsPs2Settings(engine)){
             const auto tag=I18n::CurrentUiLanguage().tag;
             const bool pt=tag.starts_with(L"pt"),es=tag.starts_with(L"es");
@@ -3045,6 +3159,7 @@ private:
         Type(page_name, TypeRole::HeadlineLarge, px, 122, pw, Palette::Text);
         const auto locale=I18n::CurrentUiLanguage().tag;
         const std::wstring_view busy_text=locale.starts_with(L"pt")?L"Salvando memory card…":locale.starts_with(L"es")?L"Guardando memory card…":L"Saving memory card…";
+        const std::wstring_view page_hint=view.system.open&&view.system.scope==SystemScope::Switch?(ui.starts_with(L"pt")?L"Preferências do sistema emulado.":ui.starts_with(L"es")?L"Preferencias del sistema emulado.":L"Emulated system preferences."):category==HomeControllers&&!view.controller_panel?(ui.starts_with(L"pt")?L"Configure as plataformas no seu ritmo.":ui.starts_with(L"es")?L"Configura las plataformas a tu ritmo.":L"Set up platforms at your own pace."):std::wstring_view{Tr(page_about)};
         std::wstring manager_hint;
         if(IsPs2ManagerPane(engine)){
             const bool pt=locale.starts_with(L"pt"),es=locale.starts_with(L"es");
@@ -3052,13 +3167,13 @@ private:
             else if(engine==EngineSettingsPane::Ps2ConfirmDelete)manager_hint=pt?L"Um backup será criado automaticamente.":es?L"Se creará una copia automáticamente.":L"A backup will be created automatically.";
             else try{manager_hint=winrt::to_hstring(configuration.engines.manage_card).c_str();}catch(...){}
         }
-        Type(configuration.engines.card_busy?busy_text:manager_hint.empty()?std::wstring_view{Tr(page_about)}:std::wstring_view{manager_hint}, TypeRole::Body, px, 176, pw, Palette::TextSecondary);
+        Type(configuration.engines.card_busy?busy_text:manager_hint.empty()?page_hint:std::wstring_view{manager_hint}, TypeRole::Body, px, 176, pw, Palette::TextSecondary);
         const auto rows = SettingsRows(view, category);
         if (rows.empty()) return;
         std::size_t selected = !in_pane ? SIZE_MAX :
-            category == HomeSystem ? (view.system.stats_open ? view.system.stats_selected : view.system.selected) :
+            category == HomeSystem ? (view.system.stats_open ? view.system.stats_selected : SystemVisibleRow(view.system.scope,view.system.selected)) :
             category == HomeGraphics ? (view.graphics.open?view.graphics.cursor.selected:configuration.engines.row) :
-            category == HomeFiles ? configuration.selected : view.controller_row;
+            category == HomeFiles ? VisibleFileRow(configuration,configuration.selected) : view.controller_row;
         // A live list (the DSU page's) can shrink between the session's step and this draw.
         if (selected != SIZE_MAX && selected >= rows.size()) selected = rows.size() - 1;
         const std::size_t visible = std::min(rows.size(), SettingsVisibleRows);
@@ -3278,13 +3393,13 @@ private:
         return tween.Value(now);
     }
     /// The game's options, and the option page open over them.
-    void DrawPs2BindingDiagram(const Ps2Row* selected, std::wstring_view assigned, bool pt) {
+    void DrawPs2BindingDiagram(const Ps2Row* selected, std::wstring_view assigned, bool pt, bool highlight=true) {
         Round(80,300,500,274,16,Palette::Row);
         std::string_view key=selected ? selected->key : "";
         const auto prefix=key.find("Bind_");
         key=selected && selected->type==Ps2Value::Binding && prefix!=std::string_view::npos ?
             key.substr(prefix+5) : std::string_view{};
-        const auto active=[&](std::string_view part){return key==part;};
+        const auto active=[&](std::string_view part){return highlight&&key==part;};
         if (!ps2_pad_outline) {
             ComPtr<ID2D1Factory> factory;
             target->GetFactory(&factory);
@@ -3401,8 +3516,85 @@ private:
             Type(assigned,TypeRole::LabelLarge,342,530,210,Palette::Accent,1,TextAlign::Trailing);
         }
     }
+    void DrawPs2Wizard(const Ps2BindingWizard& wizard) {
+        using Phase=Ps2BindingWizard::Phase;
+        const bool pt=I18n::CurrentUiLanguage().tag.starts_with(L"pt");
+        hits.clear();
+        Round(0,0,1280,720,0,Palette::Canvas,.97f);
+        Type(L"PlayStation 2",TypeRole::LabelLarge,80,100,1120,Palette::TextSecondary);
+        Type(pt?L"Mapear controle":L"Map controller",TypeRole::HeadlineLarge,80,130,1120,Palette::Text);
+        const auto progress=std::to_wstring(std::min(wizard.step+1,Ps2BindingCount))+L" / "+std::to_wstring(Ps2BindingCount);
+        Type(progress,TypeRole::HeadlineMedium,850,140,350,Palette::Accent,1,TextAlign::Trailing);
+        Round(80,196,1120,8,4,Palette::Row);
+        Round(80,196,1120*static_cast<float>(wizard.step)/Ps2BindingCount,8,4,Palette::Accent);
+        const auto rows=Ps2BindingRows(wizard.port);
+        if(wizard.phase==Phase::Review||wizard.phase==Phase::ReviewRelease){
+            Type(pt?L"Revise os comandos antes de salvar":L"Review bindings before saving",TypeRole::BodyLarge,80,216,1120,Palette::TextSecondary);
+            for(std::size_t i=0;i<rows.size();++i){
+                const auto index=rows[i];if(index>=Ps2Rows.size())continue;
+                const float x=80+static_cast<float>(i/8)*376,y=260+static_cast<float>(i%8)*42;
+                Round(x,y,360,36,8,Palette::Surface);
+                Type(pt?Ps2Rows[index].pt:Ps2Rows[index].en,TypeRole::LabelLarge,x+10,y+8,220,Palette::Text);
+                Type(Ps2SettingLabel(index,wizard.inputs[i],pt),TypeRole::LabelLarge,x+214,y+8,136,Palette::Accent,1,TextAlign::Trailing);
+            }
+            Type(wizard.phase==Phase::ReviewRelease?(pt?L"Solte o botão para continuar":L"Release the button to continue"):(pt?L"A · Salvar     X · Refazer último     B · Descartar":L"A · Save     X · Redo last     B · Discard"),TypeRole::BodyLarge,80,644,1120,Palette::TextSecondary);
+            return;
+        }
+        const auto idx=rows[std::min(wizard.step,Ps2BindingCount-1)];
+        if(idx>=Ps2Rows.size())return;
+        const auto& def=Ps2Rows[idx];
+        const auto label=wizard.candidate>=0?Ps2SettingLabel(idx,wizard.candidate,pt):std::wstring{L"—"};
+        DrawPs2BindingDiagram(&def,label,pt,wizard.blink||wizard.phase==Phase::Release);
+        const bool release=wizard.phase==Phase::Neutral||wizard.phase==Phase::Release||wizard.phase==Phase::CancelRelease;
+        Type(std::wstring{pt?L"Controle ":L"Controller "}+std::to_wstring(wizard.port),TypeRole::LabelLarge,630,315,550,Palette::TextHint);
+        Type(pt?def.pt:def.en,TypeRole::HeadlineMedium,630,356,550,Palette::Text);
+        Type(wizard.ambiguous?(pt?L"Use uma entrada por vez.":L"Use one input at a time."):
+             wizard.duplicate?(pt?L"Botão já usado. Tente outro.":L"Input already used. Try another."):
+             release?(pt?L"Solte os botões":L"Release the inputs"):
+             (pt?L"Pressione o botão correspondente":L"Press the matching input"),
+             TypeRole::BodyLarge,630,405,550,Palette::Accent,1,TextAlign::Leading,2);
+        const auto next_label=wizard.candidate>=0?(pt?L"Registrado · solte para continuar":L"Recorded · release to continue"):(pt?L"Menu + View  ·  Cancelar":L"Menu + View  ·  Cancel");
+        Type(next_label,TypeRole::LabelLarge,80,644,1120,Palette::TextSecondary);
+    }
+    void DrawGameOptionsOverview(const GameOptionsView& view) {
+        hits.clear();
+        const auto& game=*view.game;
+        const bool pt=I18n::CurrentUiLanguage().tag.starts_with(L"pt");
+        Round(0,94,1280,626,0,Palette::Canvas,.96f);
+        Round(56,124,272,492,20,Palette::Surface,.85f);
+        Cover(game,80,148,224);
+        Type(game.name,TypeRole::HeadlineSmall,80,390,224,Palette::Text,1,TextAlign::Leading,3);
+        const std::wstring_view platform=game.platform==GamePlatform::PS2?L"PlayStation 2":
+            game.platform==GamePlatform::Xbox360?L"Xbox 360":game.platform==GamePlatform::NativePort?L"God of War III":L"Nintendo Switch";
+        Type(platform,TypeRole::LabelLarge,80,510,224,Palette::TextSecondary);
+        Type(pt?L"Opções do jogo":L"Game options",TypeRole::HeadlineLarge,360,128,864,Palette::Text);
+        const auto options=GameOptions(view.page.foreign,view.page.ps2,view.page.gow3);
+        for(std::size_t i=0;i<options.size();++i){
+            const float x=360+static_cast<float>(i%2)*432,y=192+static_cast<float>(i/2)*104;
+            constexpr float w=416,h=88;
+            const bool focused=i==view.page.selected;
+            if(focused)FocusGlow(x,y,w,h,16,1);
+            Round(x,y,w,h,16,focused?Palette::RowActive:Palette::Surface,.94f);
+            Outline(x+.5f,y+.5f,w-1,h-1,15.5f,focused?Palette::Accent:0xffffff,focused?.95f:.06f,focused?2.f:1.f);
+            Round(x+16,y+16,56,56,14,Palette::Canvas);
+            Icon(GameOptionIcon(options[i]),x+28,y+28,focused?Palette::Accent:Palette::TextSecondary);
+            auto label=Tr(GameOptionTitle(options[i]));
+            if(const auto ps2=Ps2OptionPage(options[i])){
+                constexpr std::array br{L"Gráficos",L"Áudio",L"Controles",L"Sistema",L"Salvamentos"};
+                constexpr std::array en{L"Graphics",L"Audio",L"Controls",L"System",L"Saves"};
+                label=(pt?br:en)[static_cast<std::size_t>(*ps2)];
+            }else if(options[i]==GameOption::Favorite)label=Tr(game.pinned?T::Unpin:T::Pin);
+            Type(label,TypeRole::BodyLarge,x+88,y+30,w-112,Palette::Text,1,TextAlign::Leading,2);
+            AddHit(x,y,w,h,LibraryHit::GameOptionSelect,i);
+        }
+        Round(56,644,1168,1,0,Palette::Graphite);
+        ControlPrompt(Navigation::Play,Tr(T::Open),56,660);
+        const auto back=Tr(T::Back);
+        ControlPrompt(Navigation::Back,back,1224-PromptWidth(Navigation::Back,back)+28,660);
+    }
     void DrawGameOptions(const GameOptionsView& view) {
         hits.clear();
+        if(view.page.overview&&view.game){DrawGameOptionsOverview(view);return;}
         manager_targets = (view.page.page == GameOption::Cheats && view.cheats) ||
             (view.page.page == GameOption::Mods && view.mods && view.mods_page &&
             view.mods_page->screen == Mods::ModsScreen::List && !view.mods->Busy());
@@ -3549,7 +3741,7 @@ private:
             } else if (const auto page = Ps2OptionPage(option)) {
                 const bool pt = I18n::CurrentUiLanguage().tag.starts_with(L"pt");
                 const auto& settings = view.page.ps2_graphics;
-                Card(56, 214, 1168, 392, 24);
+                Round(56,214,1168,414,18,Palette::Surface,.72f);
                 Icon(GameOptionIcon(option), 80, 234, Palette::Text);
                 constexpr std::array en_titles{L"Graphics", L"Audio", L"Controls", L"System", L"Saves"};
                 constexpr std::array pt_titles{L"Gráficos", L"Áudio", L"Controles", L"Sistema", L"Saves"};
@@ -3592,13 +3784,15 @@ private:
                         const auto k=Ps2RowIndex(*page,view.page.ps2_graphics_row,view.page.ps2_pad_port,view.page.ps2_macro_bank,view.page.ps2_system_bank,&view.page.ps2_usb_bindings,view.page.ps2_graphics_bank);
                         if(k<Ps2Rows.size()) {
                             selected=&Ps2Rows[k];
-                            const int v=settings.values[k];
-                            binding=!view.page.ps2_settings_loaded?L"—":v<0?
-                                (view.page.ps2_per_game?(pt?L"Seguir global":L"Follow global"):(pt?L"Seguir padrão":L"Follow default")):
-                                Ps2SettingLabel(k,v,pt);
+                            const int v=settings.values[k]>=0?settings.values[k]:view.page.ps2_global_graphics.values[k];
+                            binding=!view.page.ps2_settings_loaded?L"—":Ps2SettingLabel(k,v,pt);
+                            if(view.page.ps2_settings_loaded&&view.page.ps2_per_game&&settings.values[k]<0&&v>=0)binding+=L" · global";
                         }
                     }
                     DrawPs2BindingDiagram(selected,binding,pt);
+                    Round(94,580,472,36,10,Palette::RowActive);
+                    Type(pt?L"X  ·  Mapear todos os botões":L"X  ·  Map all inputs",TypeRole::LabelLarge,104,587,452,Palette::Text,1,TextAlign::Center);
+                    AddHit(94,580,472,36,LibraryHit::ManagerRow,SIZE_MAX);
                 }
                 const float rx=diagram?600.0f:80.0f, rw=diagram?600.0f:1120.0f;
                 const float label_width=diagram?330.0f:720.0f, value_x=diagram?958.0f:840.0f, value_width=diagram?220.0f:336.0f;
@@ -3627,20 +3821,23 @@ private:
                     if(row.type==Ps2Value::UsbBinding)
                         Type(view.page.ps2_usb_bindings.at(k).label,TypeRole::BodyLarge,rx+20,y+10,label_width,Palette::Text);
                     else Type(pt ? row.pt : row.en,TypeRole::BodyLarge,rx+20,y+10,label_width,Palette::Text);
-                    auto value = Ps2SettingLabel(k, settings.values[k], pt);
-                    if (view.page.ps2_per_game && settings.values[k] == -1 && row.type != Ps2Value::File)
-                        value = pt ? L"Seguir global" : L"Follow global";
+                    const auto effective=settings.values[k]>=0?settings.values[k]:view.page.ps2_global_graphics.values[k];
+                    auto value = Ps2SettingLabel(k,effective,pt);
+                    if (view.page.ps2_per_game && settings.values[k] == -1 && row.type != Ps2Value::File && effective>=0)
+                        value += L" · global";
                     if (row.type == Ps2Value::File) {
                         const std::string_view section = row.section;
                         const auto& files = section == "Network" ? view.page.ps2_hdd_files :
                             section == "USB" ? view.page.ps2_usb_files :
                             *page == Ps2Page::System ? view.page.ps2_bios_files : view.page.ps2_card_files;
-                        if (!settings.files[k].empty()) {
-                            try { value = winrt::to_hstring(settings.files[k]).c_str(); } catch (...) {}
+                        const auto& actual=settings.files[k].empty()&&view.page.ps2_per_game?view.page.ps2_global_graphics.files[k]:settings.files[k];
+                        if (!actual.empty()) {
+                            try { value = winrt::to_hstring(actual).c_str(); } catch (...) {}
+                            if(view.page.ps2_per_game&&settings.files[k].empty())value+=L" · global";
                         } else value = files.empty() ? (section == "Network" ? (pt ? L"Sem imagem .raw" : L"No .raw image") :
                             section == "USB" ? (pt ? L"Sem imagem USB" : L"No USB image") :
                             (pt ? L"Importar pelo Portal" : L"Import via Portal")) :
-                            view.page.ps2_per_game ? (pt ? L"Seguir global" : L"Follow global") : (pt ? L"Manter atual" : L"Keep current");
+                            view.page.ps2_per_game ? (pt ? L"Seguir global" : L"Follow global") : (pt ? L"Automático" : L"Automatic");
                     }
                     if(row.type==Ps2Value::AudioEndpoint)
                         value=Ps2AudioEndpointLabel(settings,view.page.ps2_global_graphics,view.page.ps2_per_game,view.page.ps2_audio_catalogue,k,pt);
@@ -3757,12 +3954,6 @@ private:
                 about += part;
             };
             add(game.display_version);
-            if (std::any_of(game.build_id.begin(), game.build_id.end(), [](auto byte) { return byte != 0; })) {
-                std::wstring build = L"Build ";
-                constexpr wchar_t hex[] = L"0123456789ABCDEF";
-                for (auto byte : game.build_id) { build += hex[byte >> 4]; build += hex[byte & 15]; }
-                add(build);
-            }
             Type(about, TypeRole::Label, title_left, top + 28, title_width, Palette::TextHint);
             target->PopAxisAlignedClip();
         }
@@ -3778,8 +3969,10 @@ private:
         for (std::size_t i = 0; i < options.size(); ++i) {
             const float left = 100 + static_cast<float>(i) * tab_width;
             const bool active = i == view.page.selected;
-            if (active) Round(left, sections + 4, tab_width - 4, 36, 18,
-                (view.page.focus == GameOptionsFocus::Sections) ? Palette::Accent : Palette::RowActive);
+            if (active) {
+                Round(left,sections+4,tab_width-4,36,10,Palette::RowActive);
+                Round(left+12,sections+37,tab_width-28,3,1.5f,Palette::Accent);
+            }
             auto tab_label = Tr(GameOptionTitle(options[i]));
             if (const auto page = Ps2OptionPage(options[i])) {
                 constexpr std::array en{L"Graphics", L"Audio", L"Controls", L"System", L"Saves"};
@@ -3787,8 +3980,7 @@ private:
                 tab_label = I18n::CurrentUiLanguage().tag.starts_with(L"pt") ? pt[static_cast<std::size_t>(*page)] : en[static_cast<std::size_t>(*page)];
             }
             Type(tab_label, TypeRole::LabelLarge, left + 6, sections + 12,
-                tab_width - 16, active && (view.page.focus == GameOptionsFocus::Sections) ? Palette::OnAccent :
-                active ? Palette::Text : Palette::TextHint, 1, TextAlign::Center);
+                tab_width - 16, active ? Palette::Text : Palette::TextSecondary, 1, TextAlign::Center);
             AddHit(left, sections + 4, tab_width - 4, 36, LibraryHit::GameOptionSelect, i);
         }
         // A confirmation names the key that confirms on this controller ("{0}").
@@ -3842,8 +4034,10 @@ private:
                 if(active) FocusGlow(x,y,cell_w,cell_h,12,1);
                 Round(x,y,cell_w,cell_h,12,active?Palette::RowActive:Palette::Row);
                 if(active) Outline(x+.5f,y+.5f,cell_w-1,cell_h-1,11.5f,Palette::Accent,1,2);
+                const auto inherited=view.page.ps2_global_graphics.values[index];
                 const auto name=value<0?
-                    std::wstring(view.page.ps2_per_game?(pt?L"Seguir global":L"Follow global"):(pt?L"Padrão":L"Default")):
+                    (view.page.ps2_per_game&&inherited>=0?Ps2SettingLabel(index,inherited,pt)+L" · global":
+                    std::wstring(view.page.ps2_per_game?(pt?L"Padrão global":L"Global default"):(pt?L"Padrão do motor":L"Engine default"))):
                     Ps2SettingLabel(index,value,pt);
                 Type(name,TypeRole::LabelLarge,x+6,y+12,cell_w-12,active?Palette::Text:Palette::TextSecondary,1,TextAlign::Center);
                 if(saved) Round(x+cell_w/2-12,y+cell_h-8,24,3,1.5f,Palette::Accent);
@@ -3858,7 +4052,7 @@ private:
         }
     }
     /// A picture file in memory (PNG, JPEG...) decoded to side x side; null when it is not one.
-    ComPtr<ID2D1Bitmap1> DecodeSquare(const void* data, std::size_t size, UINT side) {
+    ComPtr<ID2D1Bitmap1> DecodeSquare(const void* data, std::size_t size, UINT side, bool preserve_aspect=false) {
         ComPtr<ID2D1Bitmap1> bitmap;
         if (size == 0 || size > 0xffffffffu) return bitmap;
         try {
@@ -3877,7 +4071,10 @@ private:
                 winrt::throw_hresult(E_INVALIDARG);
             ComPtr<IWICBitmapScaler> scaler;
             winrt::check_hresult(wic->CreateBitmapScaler(&scaler));
-            winrt::check_hresult(scaler->Initialize(frame.Get(), side, side, WICBitmapInterpolationModeFant));
+            const auto extent=preserve_aspect?FitCover(float(w),float(h),float(side),float(side)):CoverExtent{float(side),float(side)};
+            const auto decode_width=std::max(1u,static_cast<UINT>(extent.width+0.5f));
+            const auto decode_height=std::max(1u,static_cast<UINT>(extent.height+0.5f));
+            winrt::check_hresult(scaler->Initialize(frame.Get(),decode_width,decode_height,WICBitmapInterpolationModeFant));
             ComPtr<IWICFormatConverter> converter;
             winrt::check_hresult(wic->CreateFormatConverter(&converter));
             winrt::check_hresult(converter->Initialize(scaler.Get(), GUID_WICPixelFormat32bppPBGRA,
@@ -3894,7 +4091,8 @@ private:
         auto found = covers.find(entry.launch_path);
         if (found == covers.end()) {
             if (entry.icon.empty()) return nullptr;
-            auto bitmap = DecodeSquare(entry.icon.data(), entry.icon.size(), 256);
+            const bool portrait=entry.platform==GamePlatform::PS2;
+            auto bitmap = DecodeSquare(entry.icon.data(),entry.icon.size(),portrait?384u:256u,portrait);
             // The rail and four rows of the collection: 256x256 BGRA, 256 KiB each.
             if (covers.size() >= MaxCovers) covers.clear();
             found = covers.emplace(entry.launch_path, std::move(bitmap)).first;
@@ -3927,8 +4125,20 @@ private:
         target->DrawBitmap(bitmap, D2D1::RectF(x, y, x + size, y + size), 1, D2D1_INTERPOLATION_MODE_HIGH_QUALITY_CUBIC);
         target->PopLayer();
     }
+    CoverExtent CoverExtentFor(const LibraryEntry& entry,float size) {
+        if(entry.platform!=GamePlatform::PS2)return {size,size};
+        if(auto* bitmap=CoverBitmap(entry)){
+            const auto original=bitmap->GetPixelSize();
+            return FitCover(float(original.width),float(original.height),size,size);
+        }
+        return FitCover(2,3,size,size);
+    }
     void Cover(const LibraryEntry& entry, float x, float y, float size, float alpha = 1) {
-        Round(x, y, size, size, 12, Palette::Graphite, alpha);
+        const auto extent=CoverExtentFor(entry,size);
+        x+=(size-extent.width)/2;
+        y+=(size-extent.height)/2;
+        const float w=extent.width,h=extent.height;
+        Round(x,y,w,h,12,Palette::Graphite,alpha);
         if (auto* bitmap = CoverBitmap(entry)) {
             // One unit mask for every size: the layer's transform places and scales it, so a
             // cover growing into focus allocates nothing.
@@ -3939,19 +4149,19 @@ private:
                     D2D1::RoundedRect(D2D1::RectF(0, 0, 1, 1), 1 / 12.0f, 1 / 12.0f), &cover_mask));
             }
             D2D1_LAYER_PARAMETERS1 layer{};
-            layer.contentBounds = D2D1::RectF(x, y, x + size, y + size);
+            layer.contentBounds = D2D1::RectF(x,y,x+w,y+h);
             layer.geometricMask = cover_mask.Get();
             layer.maskAntialiasMode = D2D1_ANTIALIAS_MODE_PER_PRIMITIVE;
-            layer.maskTransform = D2D1::Matrix3x2F::Scale(size, size) * D2D1::Matrix3x2F::Translation(x, y);
+            layer.maskTransform = D2D1::Matrix3x2F::Scale(w,h) * D2D1::Matrix3x2F::Translation(x, y);
             layer.opacity = alpha;
             target->PushLayer(&layer, nullptr);
-            target->DrawBitmap(bitmap, D2D1::RectF(x, y, x + size, y + size), 1, D2D1_INTERPOLATION_MODE_LINEAR);
+            target->DrawBitmap(bitmap, D2D1::RectF(x,y,x+w,y+h), 1, D2D1_INTERPOLATION_MODE_LINEAR);
             target->PopLayer();
         } else {
-            Outline(x + 0.5f, y + 0.5f, size - 1, size - 1, 11.5f, 0xffffff, 0.08f * alpha);
+            Outline(x + 0.5f, y + 0.5f, w - 1, h - 1, 11.5f, 0xffffff, 0.08f * alpha);
             const auto extension = entry.relative_path.extension().wstring();
             if (extension.size() > 1)
-                Type(Upper(std::wstring_view{extension}.substr(1)), TypeRole::Caps, x, y + size / 2 - 8, size,
+                Type(Upper(std::wstring_view{extension}.substr(1)), TypeRole::Caps, x, y + h / 2 - 8, w,
                      Palette::TextSecondary, alpha, TextAlign::Center);
         }
     }
@@ -4219,6 +4429,8 @@ private:
     std::optional<Tween::Clock::time_point> startup_intro;
     ComPtr<ID2D1Bitmap1> intro_logo;
     bool intro_logo_tried{};
+    bool intro_chime_tried{};
+    Startup::ChimePlayer intro_chime;
     bool animating{};
     bool ambient{}; ///< The backdrop shows, so it drifts.
     Tween::Clock::time_point ambient_epoch{Tween::Clock::now()}, last_frame{};

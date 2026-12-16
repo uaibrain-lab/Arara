@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: Copyright 2026 Jadyx Project
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
+#include "jadyx/app/ps2_pause_navigation.h"
 #include <algorithm>
 #include <chrono>
 #include <filesystem>
@@ -25,6 +26,7 @@
 #include "jadyx/i18n/localization.h"
 #include "jadyx/library/game_library.h"
 #include "jadyx/library/ps2_profile_storage.h"
+#include "jadyx/library/ps2_live_graphics.h"
 #include "jadyx/library/play_history.h"
 #include "jadyx/storage/storage_path.h"
 #include "jadyx/storage/uwp_rom_storage.h"
@@ -102,7 +104,7 @@ inline int RunNativePs2(const winrt::Windows::UI::Core::CoreWindow& window,
     const auto menu_disc = reinterpret_cast<MenuDisc>(GetProcAddress(module, "uaibrain_ps2_core_menu_disc_v2"));
     using MenuExitSave = int (*)(int);
     const auto menu_exit_save = reinterpret_cast<MenuExitSave>(GetProcAddress(module, "uaibrain_ps2_core_menu_exit_save_v2"));
-    const bool menu_available = menu_submit && menu_result && menu_paused && menu_overlay && menu_disc && menu_exit_save;
+    const bool menu_available = menu_submit && menu_result && menu_adjusted_value && menu_paused && menu_overlay && menu_disc && menu_exit_save;
     if (!menu_available) {
         WriteDiag("PS2: required native in-game menu exports missing");
         return NativePs2Unavailable;
@@ -231,10 +233,10 @@ inline int RunNativePs2(const winrt::Windows::UI::Core::CoreWindow& window,
             bool menu_open = false;
             bool quick_settings = false;
             unsigned quick_bank=0;
-            std::map<std::string,int> graphics_edits;
+            Ps2LiveGraphicsChanges live_graphics;
             // The command IDs remain stable across the ABI. Only their presentation changes.
-            constexpr int pause_groups[6][6]={{0,1,11,13,3,5},{1,2,10,9},{11,1,2,7,8},{13},{3,4,12},{5,6}};
-            constexpr int pause_lengths[6]={6,4,5,1,3,2};
+            constexpr auto& pause_groups=Ps2Pause::Categories;
+            constexpr auto& pause_lengths=Ps2Pause::Lengths;
             unsigned pause_category=0;
             unsigned detail_page=0, detail_offset=0, rank_offset=0;
             bool rank_entries=false, rank_top=false;
@@ -349,10 +351,8 @@ inline int RunNativePs2(const winrt::Windows::UI::Core::CoreWindow& window,
                         pending = 0;
                         const bool success = outcome == UAIBRAIN_PS2_MENU_SUCCEEDED;
                         notice = success ? 2 : 3;
-                        if (finished == UAIBRAIN_PS2_MENU_ADJUST_SETTING && menu_adjusted_value) {
-                            const int value = menu_adjusted_value();
-                            if (success) CollectPs2QuickGraphics(graphics_edits,value);
-                        }
+                        if(success&&finished==UAIBRAIN_PS2_MENU_ADJUST_SETTING)
+                            live_graphics.Record(menu_adjusted_value());
                         if (finished == UAIBRAIN_PS2_MENU_PAUSE) {
                             if (success && menu_paused() == 1) notice = 0;
                             else if (menu_paused() != 1) menu_open = false;
@@ -474,7 +474,7 @@ inline int RunNativePs2(const winrt::Windows::UI::Core::CoreWindow& window,
                             continue;
                         }
                         if (quick_settings && !chord_edge && pressed(GamepadButtons::B)) {
-                            quick_settings = false; selected = quick_bank==0?1:quick_bank==1?11:2; notice = 0; refresh_menu();
+                            quick_settings = false; selected = Ps2Pause::SettingsRow(quick_bank); notice = 0; refresh_menu();
                             continue;
                         }
                         if (!quick_settings && !detail_page && pause_category && !confirm && !chord_edge && pressed(GamepadButtons::B)) {
@@ -492,19 +492,28 @@ inline int RunNativePs2(const winrt::Windows::UI::Core::CoreWindow& window,
                             }
                             continue;
                         }
-                        if (quick_settings && quick_bank==1 && pressed(GamepadButtons::Y)) {
-                            if (graphics_edits.empty()) { notice=0; refresh_menu(); continue; }
-                            bool saved=false;
-                            try { saved=PersistPs2QuickGraphics(path,graphics_edits); } catch (...) {}
-                            if (saved) { graphics_edits.clear(); notice=2; }
-                            else { notice=3; WriteDiag("PS2: could not persist confirmed graphics settings"); }
-                            refresh_menu(); continue;
+                        if(quick_settings&&quick_bank==1&&pressed(GamepadButtons::Y)){
+                            try{
+                                const auto profile=Ps2GameSettingsPath(path);
+                                const auto bytes=ReadWholeFile(profile);
+                                std::error_code ec;
+                                const bool exists=std::filesystem::exists(profile,ec);
+                                if(ec||(exists&&!bytes)||(bytes&&bytes->size()>2u*1024u*1024u))notice=7;
+                                else if(live_graphics.Empty())notice=0;
+                                else{
+                                    const auto updated=live_graphics.Update(bytes.value_or(""));
+                                    if(updated&&WriteFileAtomically(profile,*updated)){
+                                        live_graphics.Clear();notice=6;
+                                    }else notice=7;
+                                }
+                            }catch(...){notice=7;}
+                            refresh_menu();continue;
                         }
                         if (quick_settings && (pressed(GamepadButtons::LeftShoulder) || pressed(GamepadButtons::RightShoulder))) {
                             quick_bank=(quick_bank+(pressed(GamepadButtons::LeftShoulder)?2u:1u))%3u;
                             selected=0;confirm=false;notice=0;refresh_menu();
                         } else if (pressed(GamepadButtons::DPadUp) || pressed(GamepadButtons::DPadDown)) {
-                            const int count = quick_settings ? (quick_bank==1?16:12) : pause_lengths[pause_category];
+                            const int count = quick_settings ? Ps2Pause::BankLength(quick_bank) : pause_lengths[pause_category];
                             const int delta=pressed(GamepadButtons::DPadUp)?count-1:1;
                             if(quick_settings) selected=(selected+delta)%count;
                             else {
@@ -515,7 +524,7 @@ inline int RunNativePs2(const winrt::Windows::UI::Core::CoreWindow& window,
                             confirm = false; notice = 0; refresh_menu();
                         } else if (quick_settings && (pressed(GamepadButtons::A) || pressed(GamepadButtons::DPadLeft) || pressed(GamepadButtons::DPadRight))) {
                             if (selected == 0) {
-                                if (pressed(GamepadButtons::A)) { quick_settings = false; selected = quick_bank==0?1:quick_bank==1?11:2; notice = 0; refresh_menu(); }
+                                if (pressed(GamepadButtons::A)) { quick_settings = false; selected = Ps2Pause::SettingsRow(quick_bank); notice = 0; refresh_menu(); }
                             } else submit(UAIBRAIN_PS2_MENU_ADJUST_SETTING, (static_cast<int>(quick_bank)*16+selected)*2 + (pressed(GamepadButtons::DPadLeft) ? 0 : 1));
                         } else if (!quick_settings && pause_category==1 && (selected == 1 || selected == 2 || selected == 10) &&
                                    (pressed(GamepadButtons::DPadLeft) || pressed(GamepadButtons::DPadRight))) {
@@ -529,11 +538,10 @@ inline int RunNativePs2(const winrt::Windows::UI::Core::CoreWindow& window,
                                 }
                                 confirm=false;notice=0;refresh_menu();continue;
                             }
-                            if (selected == 0) request_resume();
-                            else if (pause_category == 2 && (selected == 11 || selected == 1 || selected == 2)) {
-                                quick_bank = selected==11?1u:selected==1?0u:2u;
-                                quick_settings = true; selected = 0; notice = 0; refresh_menu();
+                            if(pause_category==2&&Ps2Pause::SettingsBank(selected)>=0){
+                                quick_settings=true;quick_bank=static_cast<unsigned>(Ps2Pause::SettingsBank(selected));selected=1;notice=0;refresh_menu();continue;
                             }
+                            if (selected == 0) request_resume();
                             else if (selected >= 13 && selected <= 15) { detail_page=static_cast<unsigned>(selected-12); detail_offset=0; notice=0; refresh_menu(); }
                             else if (selected == 7) submit(UAIBRAIN_PS2_MENU_TOGGLE_LIMITER);
                             else if (selected == 8) submit(UAIBRAIN_PS2_MENU_TOGGLE_RENDERER);
@@ -611,7 +619,25 @@ inline int RunNativePs2(const winrt::Windows::UI::Core::CoreWindow& window,
     // Do not start Eden or rebuild its library swapchain while PCSX2 still
     // owns GPU/CPU resources. A failed release terminates this host session.
     post_achievement(Ps2AchievementPhase::stopping);
-    if (!release()) {
+    WriteDiag("PS2: waiting for engine release, state " + std::to_string(state()));
+    // A busy provider can reject release transiently (e.g. its lifecycle lock).
+    // Keep the same owner and dispatcher alive until release is acknowledged.
+    // A faulted provider is never treated as a successful return to the library.
+    bool released = release() != 0;
+    const auto release_deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+    while (!released && !window_closed && state() != 3 &&
+           std::chrono::steady_clock::now() < release_deadline) {
+        try {
+            window.Dispatcher().ProcessEvents(CoreProcessEventsOption::ProcessAllIfPresent);
+            api->poll_ui();
+        } catch (...) {
+            WriteDiag("PS2: dispatcher failed while waiting for release");
+            break;
+        }
+        ::Sleep(16);
+        released = release() != 0;
+    }
+    if (!released) {
         post_achievement(Ps2AchievementPhase::faulted);
         ps2_faulted_achievement_lease=std::move(achievement_lease);
         WriteDiag("PS2: release failed; refusing another engine in this process");

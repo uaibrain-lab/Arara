@@ -20,7 +20,17 @@ struct FileSetupStatus {
     InstalledSystemVersions versions;
     std::vector<GameFolderSource> sources;
 };
+// Onboarding is independent of any emulator and never gates the library.
+struct FirstUsePage {
+    bool open{};
+    unsigned step{}, choice{};
+    bool bios_present{};
+    bool checking{};
+    bool persist_failed{};
+    unsigned Count() const { return step==1||step==2?3:2; }
+};
 struct ConfigurationPanel {
+    FirstUsePage first_use;
     bool open{};
     bool files{};
     EngineSettingsPage engines;
@@ -50,6 +60,20 @@ static_assert(GeneralFilesAction(0)==0 && GeneralFilesAction(1)==FilesNetwork &&
 static_assert(EngineSettingsCount(EngineSettingsPane::Switch)==5);
 inline size_t ConfigurationRowCount(const ConfigurationPanel& panel) {
     return panel.files ? FilesSources - 4 + panel.status.sources.size() : HomeRowCount;
+}
+// The underlying file actions retain their established indices. Only the Switch
+// submenu shows Switch keys, firmware, updates and DLC.
+inline bool SwitchFiles(const ConfigurationPanel& panel){
+    return panel.engines.pane==EngineSettingsPane::Switch;
+}
+inline size_t VisibleFileRow(const ConfigurationPanel& panel,size_t actual){
+    return SwitchFiles(panel)||actual==0?actual:actual<FilesNetwork?0:actual-4;
+}
+inline size_t ActualFileRow(const ConfigurationPanel& panel,size_t visible){
+    return SwitchFiles(panel)||visible==0?visible:visible+4;
+}
+inline size_t VisibleFileCount(const ConfigurationPanel& panel){
+    return FilesSources+panel.status.sources.size()-(SwitchFiles(panel)?0:4);
 }
 inline size_t ConfigurationFirstRow(const ConfigurationPanel& panel) {
     return (panel.selected / 5) * 5;

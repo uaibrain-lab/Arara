@@ -113,6 +113,7 @@ void LibrarySession::SwitchTab(LibraryTab to) {
     }
     if (tab == LibraryTab::Settings) {
         system_page.open = graphics_page.open = false;
+        system_page.scope=SystemScope::General;
         configuration.open = configuration.files = false;
         configuration.engines = {};
         settings = return_to_configuration = false;
@@ -189,7 +190,7 @@ bool LibrarySession::HandleHeaderNavigation(TimePoint now){
             SwitchTab(LibraryTab::Settings);
             configuration.open=true;configuration.files=false;configuration.selected=HomeSystem;
             configuration.engines={};graphics_page.open=false;
-            system_page.open=true;system_page.stats_open=false;system_page.selected=SystemPage::UserName;
+            system_page.open=true;system_page.scope=SystemScope::General;system_page.stats_open=false;system_page.selected=SystemPage::UserName;
             system_page.notice.clear();
             ApplySystemEffect(HandleSystemInput(system_page,SystemInput::Confirm),now);
         }
@@ -272,7 +273,11 @@ bool LibrarySession::HandleSystemPage(TimePoint now) {
 #endif
             send(Play, SystemInput::Confirm);
             send(Quit, SystemInput::Back);
-            if (!system_page.open) configuration.selected = HomeSystem;
+            if(!system_page.open){
+                configuration.selected=system_page.scope==SystemScope::Switch?HomeGraphics:HomeSystem;
+                system_page.scope=SystemScope::General;
+                system_page.selected=SystemPage::UserName;
+            }
         }
         actions = 0;
         if (open_mii_editor) {
@@ -324,7 +329,9 @@ bool LibrarySession::HandleQuit() {
         }
         else if (settings) { settings = false; configuration.open = return_to_configuration; return_to_configuration = false; dirty = true; actions &= ~Quit; }
         else if (configuration.open) {
-            if (configuration.engines.pane != EngineSettingsPane::Closed) {
+            if(configuration.files&&configuration.engines.pane==EngineSettingsPane::Switch){
+                configuration.files=false;configuration.selected=HomeGraphics;configuration.engines.row=2;
+            }else if (configuration.engines.pane != EngineSettingsPane::Closed) {
                 auto& e=configuration.engines;
                 if(e.pane==EngineSettingsPane::List)e={};
                 else if(e.pane==EngineSettingsPane::Ps2ConfirmDelete||e.pane==EngineSettingsPane::Ps2CopyDestination){
@@ -405,7 +412,29 @@ void LibrarySession::HandlePageShortcuts() {
 void LibrarySession::HandleConfigurationPage() {
     if (configuration.open && !settings && !picker && !configuration.busy) {
         auto& e=configuration.engines;
-        if(e.pane!=EngineSettingsPane::Closed && !graphics_page.open){
+        auto& wizard=e.ps2_wizard;
+        if(wizard.Active()){
+            using Phase=Ps2BindingWizard::Phase;
+            if(wizard.phase==Phase::Complete){
+                bool saved=false;
+                try{
+                    if(network_portal.BlockForLocalOperation()){
+                        const auto path=Ps2GlobalSettingsPath();
+                        const auto original=ReadWholeFile(path);
+                        if(original||!std::filesystem::exists(path)){
+                            auto updated=original.value_or("");
+                            const auto rows=Ps2BindingRows(wizard.port);
+                            for(std::size_t i=0;i<rows.size();++i)updated=UpdateGlobalPs2Scalar(updated,rows[i],wizard.inputs[i]);
+                            saved=WriteFileAtomically(path,updated);
+                            if(saved)e.ps2=ReadGlobalPs2EffectiveSettings();
+                        }
+                    }
+                }catch(...){}
+                configuration.notice=Tr(saved?T::SettingsSaved:T::SystemSaveFailed);wizard={};dirty=true;
+            }else if(wizard.phase==Phase::Cancelled){wizard={};dirty=true;}
+            actions=0;return;
+        }
+        if(e.pane!=EngineSettingsPane::Closed && !graphics_page.open && !configuration.files){
             const auto count=EngineSettingsCount(e);
             e.row=std::min(e.row,count-1);
             if(e.pane==EngineSettingsPane::Ps2ManageSaves){
@@ -470,24 +499,37 @@ void LibrarySession::HandleConfigurationPage() {
                     e.pane=e.row==1?EngineSettingsPane::Ps2:e.row==2?EngineSettingsPane::Xenia:EngineSettingsPane::Gow3;
                     e.row=0;e.loaded=false;
                     try{
-                        if(e.pane==EngineSettingsPane::Ps2)e.ps2=ReadPs2Settings(Ps2GlobalSettingsPath());
+                        if(e.pane==EngineSettingsPane::Ps2)e.ps2=ReadGlobalPs2EffectiveSettings();
                         else if(e.pane==EngineSettingsPane::Xenia)e.xenia=ReadGlobalXeniaDisplay();
                         else e.gow3=ReadGlobalGow3Settings();
                         e.loaded=true;
                     }catch(...){configuration.notice=Tr(T::SystemSaveFailed);}
                 }
-            }else if(e.pane==EngineSettingsPane::Switch && (actions&(Play|Right))){
-                if(e.row==0){
-                    graphics_page.open=true;graphics_page.cursor={};system_page.notice.clear();
-                }else ActivateFilesAction(e.row);
             }else if(e.pane==EngineSettingsPane::Switch){
-                // No other engine's settings handler may consume a Switch row.
+                if(actions&(Play|Right)){
+                    if(e.row==0){graphics_page.open=true;graphics_page.cursor={};system_page.notice.clear();}
+                    else if(e.row==1){settings=true;return_to_configuration=true;setting_row=0;controller_section=0;}
+                    else if(e.row==2){configuration.files=true;configuration.selected=1;}
+                    else {
+                        system_page.scope=SystemScope::Switch;
+                        system_page.open=true;system_page.stats_open=false;
+                        system_page.selected=SystemPage::GameLanguage;
+                        system_page.locale=DetectSystemLocale();system_page.notice.clear();
+                    }
+                    dirty=true;
+                }
             }else if(e.pane==EngineSettingsPane::Ps2 && (actions&(Play|Right))){
                 e.pane=Ps2Panes[e.row];e.row=0;
                 configuration.notice.clear();
                 if(e.pane==EngineSettingsPane::Ps2Saves){
                     try{e.card_files=Ps2LocalFiles(false);e.backup_card=0;}
                     catch(...){e.card_files.clear();configuration.notice=Tr(T::SystemSaveFailed);}
+                }
+            }else if(e.pane==EngineSettingsPane::Ps2Controls && e.row<2){
+                if(actions&(Play|Right)){
+                    if(e.loaded&&pad)wizard.Start(static_cast<unsigned>(e.row+1),pad->id,std::chrono::steady_clock::now());
+                    else configuration.notice=Tr(T::SystemSaveFailed);
+                    dirty=true;
                 }
             }else if(HasPs2ImportRow(e.pane)&&e.row==EnginePs2Rows(e.pane).size()){
                 if(actions&(Play|Right)){
@@ -546,11 +588,11 @@ void LibrarySession::HandleConfigurationPage() {
                         configuration.notice=Tr(T::NetworkBusy);dirty=true;actions=0;return;
                     }
                     if(e.loaded)saved=IsPs2Settings(e.pane)?
-                        ChangeGlobalPs2Setting(e.ps2,e.pane,e.row,(actions&Left)!=0):
+                        ChangeGlobalPs2Setting(e.ps2,e.pane,e.row-(e.pane==EngineSettingsPane::Ps2Controls?2:0),(actions&Left)!=0):
                         e.pane==EngineSettingsPane::Xenia?ChangeGlobalXeniaDisplay(e.xenia,e.row,(actions&Left)!=0):
                         ChangeGlobalGow3Setting(e.gow3,e.row,(actions&Left)!=0);
                     else {
-                        if(IsPs2Settings(e.pane))e.ps2=ReadPs2Settings(Ps2GlobalSettingsPath());
+                        if(IsPs2Settings(e.pane))e.ps2=ReadGlobalPs2EffectiveSettings();
                         else if(e.pane==EngineSettingsPane::Xenia)e.xenia=ReadGlobalXeniaDisplay();
                         else e.gow3=ReadGlobalGow3Settings();
                         e.loaded=true;
@@ -561,12 +603,20 @@ void LibrarySession::HandleConfigurationPage() {
             }
             dirty|=actions!=0;actions=0;return;
         }
-        const auto count = ConfigurationRowCount(configuration);
-        if (actions & Up) configuration.selected = (configuration.selected + count - 1) % count;
-        if (actions & Down) configuration.selected = (configuration.selected + 1) % count;
+        if(configuration.files){
+            const auto count=VisibleFileCount(configuration);
+            auto visible_row=std::min(VisibleFileRow(configuration,configuration.selected),count-1);
+            if(actions&Up)visible_row=(visible_row+count-1)%count;
+            if(actions&Down)visible_row=(visible_row+1)%count;
+            configuration.selected=ActualFileRow(configuration,visible_row);
+        }else{
+            const auto count=ConfigurationRowCount(configuration);
+            if(actions&Up)configuration.selected=(configuration.selected+count-1)%count;
+            if(actions&Down)configuration.selected=(configuration.selected+1)%count;
+        }
         if (actions & (Up | Down)) dirty = true;
         if (configuration.files && actions & Left) {
-            configuration.files = false; configuration.selected = HomeFiles; dirty = true;
+            configuration.files = false; configuration.selected = configuration.engines.pane==EngineSettingsPane::Switch?HomeGraphics:HomeFiles; dirty = true;
         } else if (actions & Play || (!configuration.files && actions & Right)) {
             if (!configuration.files) OpenHomeCategory();
             else ActivateFilesRow();
@@ -576,10 +626,69 @@ void LibrarySession::HandleConfigurationPage() {
     }
 }
 
+void LibrarySession::OpenFirstUse(){
+    configuration.first_use={};
+    configuration.first_use.open=true;
+    configuration.notice.clear();
+    RefreshSetup();
+    dirty=true;
+}
+
+void LibrarySession::FinishFirstUse(){
+    const auto marker=Common::FS::GetEdenPath(Common::FS::EdenPath::EdenDir)/L"arara-first-use-v1";
+    bool saved=false;
+    try{saved=WriteFileAtomically(marker,"completed\n");}catch(...){}
+    if(!saved){configuration.first_use.persist_failed=true;dirty=true;return;}
+    configuration.first_use={};
+    configuration.notice.clear();
+    configuration.open=configuration.files=false;
+    configuration.engines={};
+    tab=LibraryTab::Home;
+    actions=0;dirty=true;
+}
+
+void LibrarySession::HandleFirstUse(){
+    auto& w=configuration.first_use;
+    const bool checking=setup_future.valid()||loading;
+    if(w.checking!=checking){w.checking=checking;dirty=true;}
+    // Avoid scanning a directory at controller polling frequency.
+    static auto next_bios_check=std::chrono::steady_clock::time_point{};
+    const auto now=std::chrono::steady_clock::now();
+    if(w.step==1&&now>=next_bios_check){
+        next_bios_check=now+std::chrono::milliseconds{500};
+        bool present=false;
+        try{present=!Ps2LocalFiles(true).empty();}catch(...){}
+        if(present!=w.bios_present){w.bios_present=present;dirty=true;}
+    }
+    if(actions&Up)w.choice=(w.choice+w.Count()-1)%w.Count();
+    if(actions&Down)w.choice=(w.choice+1)%w.Count();
+    if(actions&Quit){
+        if(w.step>0){--w.step;w.choice=0;configuration.notice.clear();}
+        else FinishFirstUse();
+    }else if(actions&Play){
+        if(w.persist_failed&&w.choice==w.Count()-1){
+            // Explicit exit even on a read-only installation; next launch may offer setup again.
+            w={};configuration.open=configuration.files=false;configuration.engines={};tab=LibraryTab::Home;
+        }else if(w.step==3||(w.step==0&&w.choice==1)){
+            FinishFirstUse();
+        }else if(w.step==0||w.choice!=0){
+            ++w.step;w.choice=0;configuration.notice.clear();
+        }else if(!checking&&!picker&&!validation.valid()){
+            configuration.notice.clear();
+            configuration.network_update=false;
+            configuration.network_screen=network_portal.Status().running||StartPortal();
+            configuration.network=network_portal.Status();
+            configuration.network_action=1;
+        }
+    }
+    if(actions)dirty=true;
+    actions=0;
+}
+
 void LibrarySession::OpenHomeCategory() {
     switch (configuration.selected) {
     case HomeFiles: configuration.files = true; configuration.selected = 0; break;
-    case HomeControllers: settings = true; return_to_configuration = true; setting_row = 0; controller_section = 0; break;
+    case HomeControllers: OpenFirstUse(); break;
     case HomeGraphics:
         configuration.engines = {};
         configuration.engines.pane = EngineSettingsPane::List;
@@ -587,6 +696,7 @@ void LibrarySession::OpenHomeCategory() {
         break;
     default:
         system_page.open = true;
+        system_page.scope=SystemScope::General;
         system_page.selected = SystemPage::UserName;
         system_page.stats_open = false;
         system_page.notice.clear();

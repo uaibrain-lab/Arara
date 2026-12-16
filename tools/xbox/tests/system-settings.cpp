@@ -74,6 +74,31 @@ int main() {
 
     // The page: values, changes and the name editor.
     I18n::SetUiLanguage(*I18n::FindUiLanguage(L"es"));
+    // The hub and Switch each expose exactly their own settings, with stable row IDs.
+    {
+        SystemPage general; general.scope=SystemScope::General;
+        SystemPage sw; sw.scope=SystemScope::Switch;
+        std::set<std::size_t> seen;
+        for(auto scope:{SystemScope::General,SystemScope::Switch}){
+            const auto rows=SystemRows(scope);
+            auto& scoped=scope==SystemScope::General?general:sw;
+            check(SelectSystemVisibleRow(scoped,0));
+            for(std::size_t i=0;i<rows.size();++i){
+                check(scoped.selected==rows[i]);
+                check(SystemVisibleRow(scope,scoped.selected)==i);
+                check(seen.insert(scoped.selected).second);
+                check(HandleSystemInput(scoped,SystemInput::Down)==SystemPageEffect::None);
+            }
+            check(scoped.selected==rows.front());
+            check(HandleSystemInput(scoped,SystemInput::Up)==SystemPageEffect::None);
+            check(scoped.selected==rows.back());
+            check(!SelectSystemVisibleRow(scoped,rows.size()));
+        }
+        check(seen.size()==SystemPage::RowCount);
+        check(SelectSystemVisibleRow(general,1)&&general.selected==SystemPage::InterfaceLanguage);
+        check(SelectSystemVisibleRow(sw,8)&&sw.selected==SystemPage::MiiEditor);
+        check(HandleSystemInput(sw,SystemInput::Confirm)==SystemPageEffect::OpenMiiEditor);
+    }
     SystemPage page;
     page.open = true;
     page.locale = locale(L"es-CO", L"CO");

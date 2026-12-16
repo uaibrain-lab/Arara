@@ -39,3 +39,17 @@ Responsabilidades: Integração central possui cabeçalho, navegação, bibliote
 ## Identidade Eden — apresentação por sessão
 - ACC Get/GetBase e LoadImage/GetImageSize consultam a apresentação temporária do System para UUID exato, sem reescrever o perfil ou avatar nativos. Nome UTF-8 limitado a 31 bytes sem cortar caracteres; imagem JPEG 256x256 limitada a 128 KiB. O serviço ACC cria outro ProfileManager, portanto a consulta usa explicitamente o System. Não confundir foto com Mii.
 - Boot usa snapshot do Store e verifica o UUID nativo selecionado; sem associação exata, não renomeia conta e desativa Pulse para essa sessão (com Store habilitado); mantém o lançamento legado e não altera saves. Pulse usa UUID selecionado em vez de índice zero. Adoção explícita, provisionamento de outras contas, seleção nativa efetiva e isolamento de saves continuam pendentes; não declarar identidade universal concluída.
+
+## P1 — Revisão de controles e opções por jogo (14/12)
+- [x] Código: mapeamento sequencial geral, Menu inicia, entrada atual e progresso, avanço após soltar a entrada, cancelamento por Menu+View restaura rascunho e salvamento final sem sair do editor. Captura consome ações de navegação; falha de gravação não fecha o editor.
+- [x] Código: mapeamento nativo PS2 de 24 entradas por porta, global nos controles 1/2 e por jogo (portas 1–8). DualShock 2 separado do diagrama Switch, posições físicas Xbox sem swap do launcher. Rejeitar duplicatas, cancelar sem alterar o perfil e gravar atomicamente. Não confundir com suporte a qualquer HID/porta no motor.
+- [x] Código: opções da biblioteca abrem cards por jogo/plataforma antes dos submenus; B volta à visão de opções no nível raiz. Retirar ID técnico da faixa de título.
+- [ ] Gate: teste do assistente, validação UWP/Xbox Series S, B e X durante captura, cancelamento/tempo limite, persistência após reinício, herança de perfil por jogo, duas portas, foco das opções/gerenciadores e estética em TV. Não declarar conclusão visual ou de execução antes desse teste.
+
+### First-use and platform parity
+- First-use flow: welcome, PS2 BIOS via Portal, Switch keys/firmware via Portal, library. Every step can be skipped; successful completion persists independently of emulator files. Reopen from Settings > Setup assistant.
+- Switch now has its own engine submenu (graphics, controls, system files); global settings summary shows library counts, not Switch firmware/key status. Legacy general system rows and global file manager still need deeper separation of platform-specific operations.
+
+- Global files now show only game folders and portal/network actions; Switch keys, firmware, updates and DLC remain available under Nintendo Switch > System files. Back navigation retains platform context and setup may skip PS2 and Switch independently.
+
+- General settings now contain only hub-level preferences; Switch System owns game language, region, emulated date, surround audio, mod filtering and Mii editor. Stable persisted settings keys retained; navigation and pointer mapping use one scoped row projection. Regression coverage checks complete disjoint row sets and wraparound.

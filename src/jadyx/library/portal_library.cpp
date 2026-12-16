@@ -16,7 +16,6 @@
 #include "jadyx/content/content_service.h"
 #include "jadyx/library/foreign_game_files.h"
 #include "jadyx/library/save_transfer.h"
-#include "jadyx/pulse/pulse_sessions.h"
 #include "jadyx/storage/storage_location.h"
 #include "jadyx/storage/storage_path.h"
 #include "jadyx/storage/utf8.h"
@@ -248,8 +247,8 @@ std::string PortalLibrarySource::Remove(const PortalRemoval& removal, std::stop_
                                        root.parent_path() / L"jadyx" / L"transfers" / L"removed";
         EmptyDumpTrash(trash);
         const auto error = game->info.native ? RemoveDumpFolder(base, relative, trash) : RemoveDiscImage(base, relative);
-        if (error.empty()) PulseSessions::Discard(game->launch_path);
-        else LOG_WARNING(Frontend, "Portal: {} not deleted: {}", game->info.name, error);
+        // Its Pulse sessions stay with the saves: sending the same game again finds them.
+        if (!error.empty()) LOG_WARNING(Frontend, "Portal: {} not deleted: {}", game->info.name, error);
         return error;
     }
     if (removal.content.empty()) return RemoveGame(root, game->files);

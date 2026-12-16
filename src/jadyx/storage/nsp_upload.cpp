@@ -77,7 +77,7 @@ bool ValidName(const std::string& name, bool system_files = false, const std::st
     std::transform(lower.begin(), lower.end(), lower.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
     const bool allowed = system_files ? lower.ends_with(".zip") || lower.ends_with(".nca") || lower=="prod.keys" || lower=="title.keys"
                          : tag == "ps2bios" ? lower.ends_with(".bin") || lower.ends_with(".rom")
-                         : tag == "ps2card" ? lower.ends_with(".ps2") || lower.ends_with(".zip") || lower.ends_with(".mcr") || lower.ends_with(".mcd") || lower.ends_with(".mc2") || lower.ends_with(".bin")
+                         : (tag == "ps2card" || tag.starts_with("ps2edit:")) ? lower.ends_with(".ps2") || lower.ends_with(".zip") || lower.ends_with(".mcr") || lower.ends_with(".mcd") || lower.ends_with(".mc2") || lower.ends_with(".bin")
                          : tag == "ps2hdd" ? lower.ends_with(".raw")
                          : tag == "ps2usb" ? lower.ends_with(".raw") || lower.ends_with(".img") || lower.ends_with(".bin")
                          : SaveTag(tag) ? lower.ends_with(".zip") || lower.ends_with(".7z") || lower.ends_with(".rar")
@@ -94,6 +94,7 @@ bool ValidName(const std::string& name, bool system_files = false, const std::st
 }
 
 bool ValidTag(const std::string& tag) {
+    if(tag.starts_with("ps2edit:"))return tag.size()==72&&tag.substr(8).find_first_not_of("0123456789abcdef")==std::string::npos;
     return tag.size() <= 64 && tag.find_first_not_of("0123456789abcdefghijklmnopqrstuvwxyz:") == std::string::npos;
 }
 
@@ -412,6 +413,7 @@ UploadResult NspUpload::Rename(const std::string& id, std::string name) {
     if (!operation.owns_lock()) return {409, "busy"};
     std::lock_guard lock{impl->mutex};
     if (id.empty() || id != impl->info.id) return {404, "upload"};
+    if (impl->info.tag.starts_with("ps2edit:")&&name!=impl->info.name) return {409,"file"};
     if (!ValidName(name,impl->system_files,impl->info.tag)) return {400, "file"};
     if (impl->info.error == "recovery") return {409,"recovery"};
     if (impl->info.phase == "validating" || impl->info.phase == "ready" || impl->info.phase == "complete") return {409, "busy"};

@@ -26,8 +26,8 @@ for(const card of [{name:'Mcd001.ps2',folder:false},{name:'Mcd002.ps2',folder:tr
 }
 assert.throws(()=>editTarget({name:'Mcd001.ps2'},'bad'),/ps2_card_changed/);
 assert.ok(!script.includes('Card created. Select it in the game profile:'));
-assert.ok(script.includes('/api/v1/ps2/cards/delete-card?name='));
-assert.ok(header.includes('id="ps2-tab-cards"')&&header.includes('id="ps2-tab-system"'));
+assert.ok(script.includes('/api/v1/ps2/cards/archive?name='));
+assert.ok(header.includes('id="cat-ps2"')&&header.includes('id="ps2-wizard-import"')&&header.includes('id="dump-box"')&&header.includes('id="save-batch"'));
 const formatDuration=vm.runInNewContext('('+script.match(/function formatDuration\(value\)\{[\s\S]*?\n\}/)[0]+')');
 for(const [seconds,expected] of [[0,'0 s'],[59.1,'1 min 0 s'],[890,'14 min 50 s'],[3661,'1 h 1 min 1 s'],[90061,'25 h 1 min 1 s'],[Infinity,'—']]){
  assert.equal(formatDuration(seconds),expected);
@@ -99,6 +99,9 @@ async function saveFolderRegression(){
  console.log('PASS: browser save tab: structure guide, file checks before upload, console refusals shown with their detail and discarded, save metadata, zip download (mock HTTP)');
  for(const language of ['es','en','pt-BR']){await amiiboScenario(language);await amiiboScenario(language,true);}
  console.log('PASS: browser amiibo: separate list, add and key panes, search and sort, per-file results, explicit replace, two-press deletion, key upload and removal (mock HTTP)');
+ const verifiedDeleteApi=vm.runInNewContext(script.slice(script.indexOf('function ps2ParseSaveEntries('),script.indexOf('let ps2ExportBusy=false;'))+'\n({ps2CardEditor,ps2DeleteVerified})',{TextEncoder,TextDecoder});
+ assert.equal(await testVerifiedDelete(verifiedDeleteApi),5);
+ assert.equal(await testLibraryRefresh(script),4);
  for(const language of ['es','en','pt-BR'])await navigationScenario(language);
  console.log('PASS: browser navigation: library first, import from it, upload controls only with an upload, unfinished upload reopened, system panes, logs without system imports (mock HTTP)');
 })().catch(error=>{console.error(error);process.exitCode=1;});
@@ -231,6 +234,7 @@ async function browserScenario(options){
    assert.equal(Number(this.headers['Upload-Offset']),job.offset);
    assert.ok(blob.size>0&&blob.size<=(options.chunk||16)*1048576);
    job.offset+=blob.size;job.received=job.offset;writes++;
+   assert.equal(element('ps2-import-note').textContent,'','BIOS success does not reappear during game upload');
    queueMicrotask(()=>{
     if(options.lostAck&&!lost){lost=true;this.onerror();return;}
     this.status=204;this.onload();
@@ -249,10 +253,14 @@ async function browserScenario(options){
   job={...job,id,name,fingerprint:options.different?'b'.repeat(64):signature,length,offset,received:offset,phase:'paused'};
  }
  element('code').value='1234';await callbacks.get('pair:submit')({preventDefault(){}});
- if(options.ps2){callbacks.get('ps2-add-games:click')();assert.equal(element('files').accept,'.chd,.iso');assert.match(element('uploadtitle').textContent,/PS2/);}
+ 
  element('files').files=options.queue?[selected,{...selected,name:'second.nsp'}]:[selected];callbacks.get('files:change')();
- if(options.ps2){assert.equal(element('iso-platform').value,'ps2');assert.equal(element('iso-platform-field').hidden,true);}
- await callbacks.get('send:click')();
+ if(options.ps2){assert.equal(element('iso-platform-field').hidden,false);element('iso-platform').value='ps2';}
+ element('ps2-import-note').textContent='BIOS imported';
+ const sending=callbacks.get('send:click')();
+ assert.equal(element('ps2-import-note').textContent,'','previous BIOS status cleared on new game');
+ assert.equal(element('progress').value,0,'new transfer starts at zero before fingerprint');
+ await sending;
  if(controlPromise)await controlPromise;
  if(options.different){assert.equal(writes,0);assert.match(element('message').textContent,/distinto/);}
  else if(options.collision){
@@ -576,19 +584,24 @@ async function amiiboScenario(language,empty=false){
  click(element('tab-games'));assert.equal(element('view-amiibo').hidden,true);assert.equal(element('upload').hidden,false);
 }
 async function navigationScenario(language){
+ let wizard;
  const open=async status=>{
   const elements=new Map();
+  wizard={cards:{'Mcd001.ps2':new Uint8Array(8192*1024).fill(255),'Mcd002.ps2':new Uint8Array(8192*1024).fill(255)},uploads:[],downloads:[],archived:[]};
   const make=tag=>{const n={...dom(),tag,value:'',textContent:'',files:[],hidden:false,disabled:false,style:{},dataset:{},children:[],listeners:{},
    addEventListener:(event,callback)=>{n.listeners[event]=callback;},
-   append:(...c)=>n.children.push(...c),replaceChildren:(...c)=>{n.children=c;}};return n;};
+   append:(...c)=>n.children.push(...c),replaceChildren:(...c)=>{n.children=c;},remove(){},
+   querySelectorAll:selector=>n.children.flatMap(c=>[...(selector.startsWith('.')&&c.className===selector.slice(1)?[c]:[]),...c.querySelectorAll(selector)])};return n;};
   const element=id=>{if(!elements.has(id))elements.set(id,make('#'+id));return elements.get(id);};
   const response=data=>({status:200,ok:true,json:async()=>JSON.parse(JSON.stringify(data)),headers:{get:()=>null}});
-  const fetch=async url=>url==='/api/v1/pair'?response({session:'test-session'}):url==='/api/v1/status'?response(status):
-   url==='/api/v1/library'?response({revision:1,games:[{id:'0100000000010000',name:'Game',removable:true}]}):response({contents:[]});
-  const context=vm.createContext({document:{getElementById:element,createElement:make,documentElement:{},body:{classList:{toggle(){},add(){},remove(){}},append(){}}},navigator:{language},location:{hash:'',search:''},URLSearchParams,TextEncoder,Uint8Array,Uint32Array,DataView,
-   performance,fetch,URL:{createObjectURL:()=>'blob:x',revokeObjectURL(){}},btoa:v=>Buffer.from(v,'binary').toString('base64'),
+  const fetch=async (url,options)=>url.startsWith('/api/v1/ps2/cards/archive?')?(()=>{const name=decodeURIComponent(url.split('name=')[1].split('&')[0]);assert.equal(options.method,'POST');assert.match(url,/revision=[a-f0-9]{64}$/);wizard.archived.push(name);delete wizard.cards[name];return response({backup:'.arara-backups/removed-test/'+name});})():url==='/api/v1/pair'?response({session:'test-session'}):url==='/api/v1/status'?response(status):
+   url==='/api/v1/ps2/cards'?response({cards:Object.entries(wizard.cards).map(([name,bytes])=>({name,bytes:bytes.length,folder:false}))}):url.startsWith('/api/v1/ps2/cards/file?name=')?{...response({}),arrayBuffer:async()=>wizard.cards[decodeURIComponent(url.split('=')[1])].slice().buffer}:
+   url==='/api/v1/library'?response({revision:1,games:[{id:'0100000000010000',name:'Game',removable:true},{id:'ff00000000000001',name:'PS2 CHD',developer:'PlayStation 2',platform:'ps2',removable:false},{id:'ff00000000000002',name:'PS2 ISO',developer:'PlayStation 2',platform:'ps2',removable:false}]}):response({contents:[]});
+  const context=vm.createContext({document:{getElementById:element,createElement:make,documentElement:{},body:{classList:{toggle(){},add(){},remove(){}},append(){},appendChild(){}}},navigator:{language},location:{hash:'',search:''},URLSearchParams,TextEncoder,Uint8Array,Uint32Array,DataView,
+   performance,fetch,wizard,Blob,File:class{constructor(parts,name){this.bytes=parts[0];this.name=name;}},URL:{createObjectURL:blob=>{wizard.downloads.push(blob);return 'blob:x';},revokeObjectURL(){}},btoa:v=>Buffer.from(v,'binary').toString('base64'),
    setTimeout:(cb,ms)=>{if(!(ms>=6000))queueMicrotask(cb);return 1;},clearTimeout:()=>{},setInterval:()=>1,clearInterval:()=>{}});
   vm.runInContext(script,context);
+  vm.runInContext(`sendFile=async(file,name,target)=>{wizard.uploads.push({name,target});wizard.cards[name]=file.bytes.slice();}`,context);
   element('code').value='1234';await element('pair').listeners.submit({preventDefault(){}});await delay();
   return element;
  };
@@ -596,11 +609,10 @@ async function navigationScenario(language){
  // Nothing uploading: the library comes first and importing is one press away, without its controls.
  let page=await open({uploads:true,transfer:{},library:true,ps2_card_export:true,system_supported:true,system:{phase:'idle',available:true},logs:{supported:true}});
  assert.equal(page('library').hidden,false);assert.equal(page('upload').hidden,true);assert.equal(page('library-add').hidden,false);
- assert.equal(page('ps2-import').hidden,true);assert.equal(page('library-ps2').hidden,false);
- click(page('library-ps2'));assert.equal(page('library').hidden,true);assert.equal(page('ps2-import').hidden,false);assert.equal(page('upload').hidden,true);
- click(page('ps2-add-games'));assert.equal(page('ps2-import').hidden,true);assert.equal(page('upload').hidden,false);assert.equal(page('files').accept,'.chd,.iso');
- click(page('upload-back'));assert.equal(page('ps2-import').hidden,false);assert.equal(page('upload').hidden,true);
- click(page('ps2-back'));assert.equal(page('ps2-import').hidden,true);assert.equal(page('library').hidden,false);
+ assert.equal(page('ps2-import').hidden,true);assert.equal(page('cat-ps2').hidden,false);
+ click(page('tab-system'));click(page('cat-ps2'));assert.equal(page('view-content').hidden,true);assert.equal(page('ps2-import').hidden,false);assert.equal(page('system-upload').hidden,true);
+ click(page('cat-keys'));assert.equal(page('ps2-import').hidden,true);assert.equal(page('system-upload').hidden,false);
+ click(page('tab-games'));assert.equal(page('view-content').hidden,false);
  click(page('library-add'));assert.match(page('files').accept,/\.nsp/);assert.equal(page('upload').hidden,false);assert.equal(page('library').hidden,true);assert.equal(page('upload-back').hidden,false);
  for(const id of ['pause','discard','rename','upload-panel','name-field'])assert.equal(page(id).hidden,true,id+' waits for an upload');
  page('files').files=[{name:'a.nsp',size:1}];page('files').listeners.change();assert.equal(page('name-field').hidden,false,'one file can be named');
@@ -610,8 +622,55 @@ async function navigationScenario(language){
  click(page('games').children[0]);await delay();assert.equal(page('game').hidden,false);
  for(const id of ['content-pause','content-discard','content-panel'])assert.equal(page(id).hidden,true,id+' waits for an upload');
  click(page('tab-games'));await delay();assert.equal(page('game').hidden,true);assert.equal(page('library-list').hidden,false);
+ // PS2 discs appear beside Switch titles; no Switch-specific actions leak into PS2 details.
+ assert.equal(page('games').children.length,3);
+ for(const index of [1,2]){
+  click(page('games').children[index]);await delay();
+  assert.equal(page('game').hidden,false);
+  assert.match(page('game-name').textContent,/PS2 (CHD|ISO)/);
+  assert.equal(page('switch-game-tools').hidden,true);
+  assert.equal(page('ps2-game-tools').hidden,false);
+  assert.equal(page('game-remove').hidden,true);
+  click(page('ps2-game-cards'));assert.equal(page('view-system').hidden,false);assert.equal(page('ps2-import').hidden,false);
+  await delay();assert.equal(page('ps2-card-export').hidden,false,'game shortcut opens save assistant');
+  click(page('tab-games'));click(page('tab-games'));await delay();
+ }
+ click(page('games').children[0]);await delay();assert.equal(page('switch-game-tools').hidden,false);assert.equal(page('ps2-game-tools').hidden,true);
+ click(page('game-back'));
  // System: one pane at a time, the job only with a job.
  click(page('tab-system'));assert.equal(page('view-system').hidden,false);assert.equal(page('view-content').hidden,true);
+ assert.equal(page('ps2-import').hidden,false,'last system category stays selected');
+ // Guided import: explicit target, local preview, cancel, then confirm.
+ await click(page('ps2-wizard-import'));assert.equal(page('ps2-card-items').children.length,2);
+ const target=page('ps2-card-items').children[1],actions=target.children[1],detail=target.children[2];
+ assert.equal(actions.children.length,1,'import does not expose card export');
+ await click(actions.children[0]);
+ const drop=detail.children.find(c=>c.className==='drop'),input=drop.children[0],review=detail.children.find(c=>c.className==='ps2-save-review'),buttons=detail.children.find(c=>c.className==='actions');
+ const save=new Uint8Array(3072),v=new DataView(save.buffer);
+ for(const [i,name,mode,len] of [[0,'BASLUS-99999',0x8427,3],[1,'.',0x8427,0],[2,'..',0x8427,0],[3,'DATA',0x8497,4]]){v.setUint16(i*512,mode,true);v.setUint32(i*512+4,len,true);save.set(Array.from(name,c=>c.charCodeAt(0)),i*512+64);}
+ save.set([1,2,3,4],2048);input.files=[{name:'test.psu',size:save.length,arrayBuffer:async()=>save.buffer}];input.listeners.change();
+ await click(buttons.children[1]);assert.equal(review.hidden,false);assert.match(review.textContent,/Mcd002\.ps2/);assert.match(review.textContent,/BASLUS-99999/);assert.equal(wizard.uploads.length,0,'preview does not write');
+ click(buttons.children[0]);assert.equal(review.hidden,true);assert.equal(wizard.uploads.length,0,'cancel does not write');
+ await click(buttons.children[1]);assert.equal(review.hidden,false);
+ // Another client or the console changes the card after review. Even a
+ // change outside allocated save data invalidates the reviewed revision.
+ const unchanged=wizard.cards['Mcd002.ps2'].slice();
+ wizard.cards['Mcd002.ps2'][4096]=0;
+ await click(buttons.children[1]);assert.equal(wizard.uploads.length,0,'stale review must not send bytes');assert.equal(review.hidden,true);
+ wizard.cards['Mcd002.ps2']=unchanged;
+ await click(buttons.children[1]);assert.equal(review.hidden,false);await click(buttons.children[1]);
+ assert.equal(wizard.uploads.length,1);assert.equal(wizard.uploads[0].name,'Mcd002.ps2');assert.match(wizard.uploads[0].target.tag,/^ps2edit:[a-f0-9]{64}$/);
+ assert.ok(wizard.cards['Mcd001.ps2'].every(x=>x===255),'other card unchanged');assert.equal(detail.hidden,true);
+ await click(page('ps2-wizard-export'));const exported=page('ps2-card-items').children[1];await click(exported.children[1].children[1]);
+ const exportedDetail=exported.children[2];assert.equal(exportedDetail.children.some(c=>c.className==='drop'),false,'export has no import form');
+ const row=exportedDetail.children.find(c=>c.className==='items ps2-save-grid').children[0];assert.equal(row.children[1].children.length,1,'export has no delete action');
+ await click(row.children[1].children[0]);assert.equal(wizard.downloads.length,1);assert.equal(wizard.uploads.length,1,'export is read-only');
+ wizard.cards['Unused.ps2']=new Uint8Array(8192*1024).fill(255);
+ await click(page('ps2-cards-list'));const archiveActions=page('ps2-card-items').children[2].children[1];
+ await click(archiveActions.children[2]);assert.equal(wizard.archived.length,0,'preview must not remove card');assert.equal(archiveActions.children[3].hidden,false);
+ click(archiveActions.children[3]);assert.equal(wizard.archived.length,0,'cancel must not remove card');
+ await click(archiveActions.children[2]);await click(archiveActions.children[2]);assert.deepEqual(wizard.archived,['Unused.ps2']);assert.equal(page('ps2-card-items').children.length,2);assert.ok(wizard.cards['Mcd002.ps2']);
+ click(page('cat-keys'));assert.equal(page('ps2-import').hidden,true);
  assert.equal(page('keys-pane').hidden,false);assert.equal(page('firmware-pane').hidden,true);assert.equal(page('log-export').hidden,true);
  assert.equal(page('system-panel').hidden,true);assert.equal(page('system-cancel').hidden,true);
  click(page('cat-firmware'));assert.equal(page('keys-pane').hidden,true);assert.equal(page('firmware-pane').hidden,false);
@@ -620,11 +679,11 @@ async function navigationScenario(language){
  page=await open({uploads:true,library:true,transfer:{id:'a'.repeat(32),name:'a.nsp',phase:'paused',length:100,received:40,offset:40}});
  assert.equal(page('upload').hidden,false);assert.equal(page('library').hidden,true);
  for(const id of ['pause','discard','rename','upload-panel','name-field'])assert.equal(page(id).hidden,false,id+' with an upload');
- assert.match(page('library-add').textContent,/40 %/);assert.equal(page('library-ps2').hidden,true);
+ assert.match(page('library-add').textContent,/40 %/);assert.equal(page('cat-ps2').hidden,true);
  page=await open({uploads:true,library:true,ps2_card_export:true,transfer:{id:'b'.repeat(32),name:'a.ps2.iso',phase:'paused',length:100,received:40,offset:40}});
  assert.equal(page('upload').hidden,false);assert.equal(page('files').accept,'.chd,.iso');assert.equal(page('name').value,'a.ps2.iso');
  page=await open({uploads:true,library:true,ps2_card_export:true,transfer:{},content:{id:'c'.repeat(32),tag:'ps2card',phase:'paused'}});
- assert.equal(page('ps2-import').hidden,false);assert.equal(page('ps2-import-kind').value,'ps2card');assert.equal(page('library').hidden,true);
+ assert.equal(page('ps2-import').hidden,false);assert.equal(page('ps2-import-kind').value,'ps2card');assert.equal(page('view-content').hidden,true);
  // No system imports: the logs stay reachable. Neither: no tab.
  page=await open({uploads:true,transfer:{},logs:{supported:true}});
  assert.equal(page('tab-system').hidden,false);assert.equal(page('cat-keys').hidden,true);assert.equal(page('cat-logs').hidden,false);assert.equal(page('upload').hidden,false);
@@ -644,12 +703,93 @@ assert.ok(header.includes("link.download=card.folder?card.name+'.zip':card.name"
 assert.ok(header.includes("ps2card:'.ps2,.mcr,.mcd,.mc2,.bin,.zip'"));
 
 // Synthetic card filesystem regression: no real save data or native build required.
+async function testVerifiedDelete(api){
+ const {ps2CardEditor,ps2DeleteVerified}=api;
+ const check=(v,msg)=>{if(!v)throw Error(msg);};
+ const save=(name,value)=>{
+  const b=new Uint8Array(3072),v=new DataView(b.buffer);
+  for(const [i,n,mode,len] of [[0,name,0x8427,3],[1,'.',0x8427,0],[2,'..',0x8427,0],[3,'DATA',0x8497,1]]){
+   v.setUint16(i*512,mode,true);v.setUint32(i*512+4,len,true);b.set(Array.from(n,c=>c.charCodeAt(0)),i*512+64);
+  }
+  b[2048]=value;return b;
+ };
+ const id='BASLUS-12345',other='BASLUS-12346';
+ const blank=new Uint8Array(8192*1024).fill(255);
+ const initial=ps2CardEditor(blank).importPsu(save(other,42)).bytes;
+ const imported=ps2CardEditor(initial).importPsu(save(id,7)).bytes;
+ const catalog=[{name:'Mcd001.ps2',folder:false},{name:'Mcd002.ps2',folder:false}];
+ const preserved=ps2CardEditor(imported).exportSave(other).bytes;
+ const expectError=async(fn,code)=>{let actual;try{await fn();}catch(e){actual=e.message;}check(actual===code,'expected '+code+', got '+actual);};
+ for(const scenario of ['success','unchanged','lost-other','stale','read-failed']){
+  const cards=new Map([[catalog[0].name,initial.slice()],[catalog[1].name,imported.slice()]]);
+  let calls=0,reads=0;
+  const read=async card=>{
+   check(card===catalog[1],'wrong card selected');reads++;
+   if(scenario==='read-failed'&&reads===2)throw Error('disk');
+   const e=ps2CardEditor(cards.get(card.name));e.revision=scenario==='stale'?'new':'old';return e;
+  };
+  const remove=async()=>{
+   calls++;
+   if(scenario!=='unchanged'){
+    let e=ps2CardEditor(cards.get(catalog[1].name)),out=e.deleteSave(id).bytes;
+    if(scenario==='lost-other')out=ps2CardEditor(out).deleteSave(other).bytes;
+    cards.set(catalog[1].name,out);
+   }
+   return {backup:'backup'};
+  };
+  const run=()=>ps2DeleteVerified(catalog[1],id,'old',read,remove);
+  if(scenario==='success'){
+   check((await run()).backup==='backup','backup missing');
+   const final=ps2CardEditor(cards.get(catalog[1].name));
+   check(final.list().join()===other,'wrong save deleted');
+   check(final.exportSave(other).bytes.every((v,i)=>v===preserved[i]),'other save changed');
+  }else await expectError(run,scenario==='stale'?'ps2_card_changed':'ps2_delete_verify_failed');
+  check(calls===(scenario==='stale'?0:1),'unexpected deletion count');
+  check(reads===(scenario==='stale'?1:2),'unexpected read count');
+  check(cards.size===2&&cards.get(catalog[0].name).every((v,i)=>v===initial[i]),'other card changed or new card created');
+ }
+ return 5;
+}
+
+async function testLibraryRefresh(script){
+ const source=script.slice(script.indexOf('let games=[],revision='),script.indexOf('function renderGames(){'));
+ const follow=script.slice(script.indexOf('function followLibrary(){'),script.indexOf('function choosePane('));
+ const factory=new Function('api','URL','$',source+follow+
+ "\nlet session='paired',state={library:true},pane='games';let renders=0;function renderGames(){renders++;}function openGame(){}function libraryReason(e){return e.message;}return {loadLibrary,showCover,followLibrary,setState:s=>state=s,get:()=>({games,revision,renders,covers}),setSession:s=>session=s};");
+ const pending=[],elements={games:{children:[]},message:{textContent:''}};
+ const api=path=>new Promise((resolve,reject)=>pending.push({path,resolve,reject}));
+ const client=factory(api,{createObjectURL:b=>b,revokeObjectURL(){}},id=>elements[id]);
+ const check=(ok,msg)=>{if(!ok)throw Error(msg);};
+ const flush=async()=>{for(let i=0;i<12;i++)await Promise.resolve();};
+ const data=(revision,games)=>({json:async()=>({revision,games})});
+ const ps2={id:'ff00000000000001',name:'PS2 CHD',platform:'ps2'},sw={id:'0100000000000000',name:'Switch',platform:'switch'};
+ const first=client.loadLibrary(),second=client.loadLibrary();
+ pending[1].resolve(data(2,[sw,ps2]));await second;
+ pending[0].resolve(data(1,[sw]));await first;
+ check(client.get().revision===2&&client.get().games.length===2,'late response erased PS2');
+ const art={dataset:{},style:{},textContent:''};elements.games.children=[{children:[art]}];
+ client.showCover(art,ps2.id);pending[2].reject(Error('cover'));await flush();
+ check(!client.get().covers.has(ps2.id),'failed cover permanently cached');
+ const same=client.loadLibrary();pending[3].resolve(data(2,[sw,ps2]));await same;
+ check(pending[4].path.endsWith('/'+ps2.id+'/cover'),'missing cover not retried');
+ pending[4].resolve({blob:async()=>'blob:retry'});await flush();
+ check(art.style.backgroundImage==='url("blob:retry")','retried cover not visible');
+ check(client.get().renders===1,'same revision replaced tiles');
+ const before=pending.length;client.setState({library:true,transfer:{id:'upload',phase:'complete'}});client.followLibrary();client.followLibrary();
+ check(pending.length===before+1&&pending[before].path==='/api/v1/library','completion did not refresh exactly once');
+ pending[before].resolve(data(3,[sw,ps2]));await flush();
+ const disconnected=client.loadLibrary();client.setSession('');pending[pending.length-1].resolve(data(4,[]));await disconnected;
+ check(client.get().revision===3,'old session overwrote catalog');
+ return 4;
+}
+
 function testPs2CardEditor(editor){
  let count=0;const ok=(v,msg)=>{if(!v)throw Error(msg);count++;};const reject=(fn,code)=>{let error;try{fn();}catch(e){error=e.message;}ok(error===code,'expected '+code+', got '+error);};
  function card(stride=512,full=false){
   const b=new Uint8Array(8192*stride*2),v=new DataView(b.buffer),put16=(o,n)=>v.setUint16(o,n,true),put32=(o,n)=>v.setUint32(o,n,true);
   b.set(Array.from('Sony PS2 Memory Card Format ',c=>c.charCodeAt(0)));put16(40,512);put16(42,2);put16(44,16);put32(48,8192);put32(52,41);put32(56,8135);put32(60,0);put32(64,1023);put32(68,1022);put32(80,8);
   for(let i=0;i<32;i++)put32(208+i*4,0xffffffff);
+  b.fill(255,1022*16*stride,1023*16*stride);
   const pos=(c,o)=>c*stride*2+Math.floor(o/512)*stride+o%512;
   for(let i=0;i<32;i++){put32(pos(8,i*4),9+i);for(let j=0;j<256;j++)put32(pos(9+i,j*4),full||i===0&&j===0?0xffffffff:0x7fffffff);}
   for(let i=0;i<2;i++){const at=pos(41,i*512);put16(at,0x8427);put32(at+4,i===0?2:0);b.set(i===0?[46]:[46,46],at+64);}
@@ -705,6 +845,45 @@ assert.throws(()=>routing.gameDestination('game.iso','game.x360.iso','ps2',true)
 assert.throws(()=>routing.gameDestination('game.iso','game.iso','',false),/iso_platform/);
 const ps2EditorSource=script.slice(script.indexOf('function ps2ParseSaveEntries('),script.indexOf('let ps2ExportBusy=false;'));
 const ps2Editor=vm.runInNewContext(ps2EditorSource+'\nps2CardEditor');
+{
+ const {ps2RenderSaveIcon,ps2IconFilename,ps2IconLoopSeconds}=vm.runInNewContext(ps2EditorSource+'\n({ps2RenderSaveIcon,ps2IconFilename,ps2IconLoopSeconds})');
+ const pos=20+3*24+20,model=new Uint8Array(pos+32768),v=new DataView(model.buffer);
+ v.setUint32(0,0x10000,true);v.setUint32(4,1,true);v.setUint32(8,7,true);v.setUint32(16,3,true);
+ for(const [i,x,y] of [[0,-4096,-4096],[1,4096,-4096],[2,0,4096]]){v.setInt16(20+i*24,x,true);v.setInt16(22+i*24,y,true);v.setInt16(32+i*24,4096,true);}
+ for(let i=pos;i<model.length;i+=2)v.setUint16(i,31,true);
+ const rgba=ps2RenderSaveIcon(model);assert.equal(rgba.length,96*96*4);assert.ok(rgba.some((x,i)=>i%4===3&&x===255));assert.ok(rgba.some((x,i)=>i%4===0&&x>0));
+ const rle=model.slice(0,pos+8),rv=new DataView(rle.buffer);rv.setUint32(8,15,true);rv.setUint32(pos,4,true);rv.setUint16(pos+4,16384,true);rv.setUint16(pos+6,31,true);
+ assert.deepEqual(ps2RenderSaveIcon(rle),rgba);assert.equal(ps2RenderSaveIcon(rle.slice(0,-1)),null);
+ const sys=new Uint8Array(324);sys.set([80,83,50,68]);sys.set(Array.from('view.ico',c=>c.charCodeAt(0)),260);
+ assert.equal(ps2IconFilename(sys),'view.ico');
+ const api=vm.runInNewContext(ps2EditorSource+'\n({ps2CardEditor,ps2FolderEditor,ps2BuildStoredZip,ps2PartsToPsu})',{TextEncoder,TextDecoder});
+ const ascii=s=>Uint8Array.from(s,c=>c.charCodeAt(0));
+ const psu=api.ps2PartsToPsu({name:ascii('BASLUS-ICON'),mode:0x8427,files:[{name:ascii('icon.sys'),mode:0x8497,data:sys},{name:ascii('view.ico'),mode:0x8497,data:model}]});
+ for(const stride of [1024,1056]){
+  const blank=new Uint8Array(8192*stride).fill(255),card=api.ps2CardEditor(api.ps2CardEditor(blank).importPsu(psu).bytes);
+  assert.deepEqual(Array.from(card.details(true)[0].preview),Array.from(rgba),'real icon from raw card');
+  assert.equal(card.details()[0].preview,undefined,'metadata only avoids rasterization');
+ }
+ const zip=api.ps2BuildStoredZip(new Map([['_pcsx2_superblock',{data:new Uint8Array()}]]));
+ const folder=api.ps2FolderEditor(api.ps2FolderEditor(zip).importPsu(psu).bytes);
+ assert.deepEqual(Array.from(folder.details(true)[0].preview),Array.from(rgba),'real icon from folder card');
+ const anim=20+32*3,tex=anim+68,morph=new Uint8Array(tex+32768),mv=new DataView(morph.buffer);
+ mv.setUint32(0,0x10000,true);mv.setUint32(4,2,true);mv.setUint32(8,7,true);mv.setUint32(16,3,true);
+ for(const [i,x,y] of [[0,-4096,-4096],[1,4096,-4096],[2,0,4096]]){
+  const at=20+i*32;mv.setInt16(at,x,true);mv.setInt16(at+2,y,true);mv.setInt16(at+8,x+2048,true);mv.setInt16(at+10,y,true);mv.setInt16(at+20,4096,true);
+ }
+ mv.setUint32(anim,1,true);mv.setUint32(anim+4,60,true);mv.setFloat32(anim+8,1,true);mv.setUint32(anim+16,2,true);
+ for(let shape=0;shape<2;shape++){const at=anim+20+shape*24;mv.setUint32(at,shape,true);mv.setUint32(at+4,2,true);mv.setFloat32(at+8,0,true);mv.setFloat32(at+12,shape?0:1,true);mv.setFloat32(at+16,60,true);mv.setFloat32(at+20,shape?1:0,true);}
+ for(let i=tex;i<morph.length;i+=2)mv.setUint16(i,31,true);
+ assert.equal(ps2IconLoopSeconds(morph),1);assert.equal(ps2IconLoopSeconds(model),0);
+ const first=ps2RenderSaveIcon(morph,0),middle=ps2RenderSaveIcon(morph,.5),last=ps2RenderSaveIcon(morph,1);
+ assert.ok(first&&middle&&last);assert.notDeepEqual(first,middle);assert.notDeepEqual(middle,last);
+ const malformed=morph.slice();new DataView(malformed.buffer).setFloat32(anim+32,NaN,true);assert.equal(ps2RenderSaveIcon(malformed,.5),null);
+ const animPsu=api.ps2PartsToPsu({name:ascii('BASLUS-ANIM'),mode:0x8427,files:[{name:ascii('icon.sys'),mode:0x8497,data:sys},{name:ascii('view.ico'),mode:0x8497,data:morph}]});
+ const animCard=api.ps2CardEditor(api.ps2CardEditor(new Uint8Array(8192*1024).fill(255)).importPsu(animPsu).bytes);
+ assert.equal(ps2IconLoopSeconds(animCard.details(true)[0].animationModel),1);
+ sys.set([46,46,47],260);assert.equal(ps2IconFilename(sys),'');
+}
 assert.equal(testPs2CardEditor(ps2Editor),22);
 
 /* MAX and CodeBreaker fixture checks: independent arithmetic encoder and Node zlib. */
@@ -757,12 +936,24 @@ function testBlankCards(editor){
   const next=ed.importPsu(save);assert(next.bytes.length===blank.length,"size preserved");
   assert(editor(next.bytes).exportPsu("BASLUS-99999").slice(2048,2052).join()==="9,8,7,6","roundtrip");
   assert(blank.every(x=>x===255),"original unchanged");
+  const rawStride=stride/2,header=new DataView(next.bytes.buffer);
+  const journal=header.getUint32(68,true)*header.getUint16(44,true)*rawStride;
+  // Independent MCMAN marker check: FF, not the zeroes of the old formatter.
+  assert(next.bytes.subarray(journal,journal+16*rawStride).every(x=>x===255),"erased recovery block");
+ }
+ for(const stride of [1024,1056]){
+  const blank=new Uint8Array(8192*stride);blank.fill(255);
+  const raw=editor(blank).importPsu(save).bytes,header=new DataView(raw.buffer);
+  const start=header.getUint32(68,true)*header.getUint16(44,true)*(stride/2);
+  raw.fill(0,start,start+16*(stride/2));
+  let error;try{editor(raw).importPsu(save)}catch(e){error=e.message;}
+  assert(error==="ps2_card_journal","old dirty journal must block import");
  }
  const damaged=new Uint8Array(8192*1024);damaged.fill(255);damaged[4096]=0;
  let rejected=false;try{editor(damaged)}catch(e){rejected=e.message==="ps2_card_format"}assert(rejected,"partially erased card rejected");
  return count;
 }
-assert.equal(testBlankCards(ps2Editor),33);
+assert.equal(testBlankCards(ps2Editor),43);
 
 function testCardDetails(editor){
  let count=0;const ok=(value,what)=>{if(!value)throw Error(what);count++;};
@@ -802,8 +993,21 @@ async function testPs2Batch(editor,batch){
  return count;
 }
 const ps2Batch=vm.runInNewContext(ps2EditorSource+'\nps2ImportBatch');
+const verifyPublished=vm.runInNewContext(ps2EditorSource+'\nps2VerifyPublishedCard');
+{
+ const make=(bytes)=>({list:()=>['A'],exportSave:()=>({bytes:Uint8Array.from(bytes)})});
+ assert.equal(verifyPublished(make([1,2]),make([1,2])),true);
+ assert.equal(verifyPublished(make([1,2]),make([1,3])),false);
+ const entry=name=>{const e=new Uint8Array(512);e.set(Array.from(name,c=>c.charCodeAt(0)),64);return e;};
+ const a={e:entry('A'),data:Uint8Array.from([1])},b={e:entry('B'),data:Uint8Array.from([2])};
+ const folder=children=>({list:()=>['SAVE'],readTree:()=>({e:entry('SAVE'),children})});
+ assert.equal(verifyPublished(folder([a,b]),folder([b,a]),true),true);
+ assert.equal(verifyPublished(folder([a,b]),folder([b,{...a,data:Uint8Array.from([9])}]),true),false);
+}
 testPs2Batch(ps2Editor,ps2Batch).then(n=>assert.equal(n,9)).catch(error=>{console.error(error);process.exitCode=1;});
 
+assert.ok(script.includes("if(mode!=='import')actions.append(button)"));
+assert.ok(script.includes('if(card.folder||card.bytes!==131072)actions.append(manage)'));
 assert.ok(script.includes("blob.type.includes('zip')"));
 
 async function testFolderCards(api){
