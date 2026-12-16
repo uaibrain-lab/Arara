@@ -42,3 +42,12 @@ Branch `feature/xenia-on-hub-20261216`, created from `feature/universal-hub` (cb
 - The Xenia workflows only trigger on `handoff/xenia-20261213` or manually.
 
 Verified here (Linux): Xenia staging tests (9), PE export tests, pause-policy test, Xenia display preferences test (eight rows, old files, cycling, round trip), GoW3 HUD test, portal page test (including Xbox 360 handling). Host build: CI run 49811405445 on commit a47a6a7e (UWP x64 compile and link, updater and portal HTTP tests; no APPX made) passed. Not verified: engine ABI build against `xenia-canarytest@2196f14`, anything on the console. `tools/xbox/tests/game-menu.cpp` needs Windows (`localtime_s`).
+
+## On the central branch — 2026-12-16
+
+Merged into `feature/universal-hub` at the player's request. Where this section differs from the ones above, it is the current state.
+
+- Engine pin: `tools/xbox/xenia-source-revision.txt` = 2196f141f88001c61e5cb7d54d4831f87f855731. It was already built with the full ABI in run 49590808810 (the note above says otherwise). `gow3-integration.yml` now builds that pin, or restores it from the cache, and stages it with the host and the God of War III engine: run 49844276619 on b844c1db, green, and the run named in the roadmap for the final commit.
+- A broken engine restarts the app into the library (`app/engine_recovery.*`) for Xenia and PS2 as well as God of War III: unhandled faults, `abort`, `exit` (Xenia's `FatalError`), a refused release. A Xenia release still running after 45 s counts as one. The engine's release keeps its own rule: it refuses rather than free a running guest.
+- A bare `.iso` is not guessed. The library says to name it `.ps2.iso` or `.x360.iso`, or to send it through the portal.
+- Open: everything on the console (first frame, speed, sound, saves, exit, second launch); packages (GOD/STFS), title updates and DLC; saves through the portal and on the drive; achievements; Pulse; per-game settings.

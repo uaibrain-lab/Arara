@@ -71,4 +71,5 @@ Responsabilidades: Integração central possui cabeçalho, navegação, bibliote
   - Chaves, firmware e BIOS não vão para o pendrive.
   - A pasta de jogos precisa ser autorizada com escrita; sem isso, dizer que a cópia está desligada em vez de falhar calado.
 - [x] Código (falta provar no Xbox): uma falha do God of War III reinicia o Arara na biblioteca, com aviso, em vez de fechar o app (`app/engine_recovery.*`). Se o console recusar o reinício, o app fecha e a próxima abertura explica. CI: run 49817778363, commit 5e0e4805. Detalhes em `docs/xbox/xbox_gow3_pulse_roadmap.md`.
+- [x] Código (falta provar no Xbox): Xenia (Xbox 360) na central, com o motor fixado em `tools/xbox/xenia-source-revision.txt` e montado junto do app na CI. Aceita `.xex` e `.x360.iso`, do console ou do pendrive. A volta à biblioteca depois de uma falha vale para Xbox 360, PS2 e God of War III. CI: run 49849510180, commit c374ecfb. Pendências em `docs/xenia-integration-handoff.md`.
 - [ ] Abrir um pendrive já preparado em outro Xbox: uma autorização da pasta basta para ver jogos e saves.
