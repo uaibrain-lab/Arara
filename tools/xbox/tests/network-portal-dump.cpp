@@ -11,11 +11,22 @@
 #include <nlohmann/json.hpp>
 #include "common/httplib.h"
 #include "jadyx/library/foreign_game_files.h"
+#include "jadyx/mods/mod_archive.h"
 #include "jadyx/storage/network_portal.h"
 using Json = nlohmann::json;
 namespace fs = std::filesystem;
-// Only the PS2 card routes zip a folder; they are not exercised here.
+// Only the PS2 card routes use archives; they are not exercised here.
 namespace Jadyx { std::string ExportSaveFolder(const fs::path&, std::string&, bool) { return "disk"; } }
+namespace Jadyx::Mods {
+std::unique_ptr<ArchiveSource> OpenFileSource(const std::filesystem::path& path) { return {}; }
+ArchiveListing ListArchive(std::vector<std::unique_ptr<ArchiveSource>>& volumes,
+                           std::stop_token stop) { return {}; }
+ArchiveError ExtractArchive(std::vector<std::unique_ptr<ArchiveSource>>& volumes,
+                            const std::vector<LayoutFile>& files,
+                            const std::filesystem::path& destination, std::uint64_t max_bytes,
+                            std::stop_token stop, const ArchiveProgress& progress,
+                            std::string* detail) { return {}; }
+}
 #define CHECK(x) do { if (!(x)) { std::fprintf(stderr, "FAIL line %d: %s\n", __LINE__, #x); std::fflush(stderr); ExitProcess(1); } } while (0)
 static int Status(const httplib::Result& r) { return r ? r->status : 0; }
 
