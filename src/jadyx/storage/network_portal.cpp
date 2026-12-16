@@ -1133,7 +1133,7 @@ struct NetworkPortal::Impl {
                 for (const auto& game : games)
                     list.push_back({{"id", Hex16(game.program_id)}, {"name", game.name},
                         {"developer", game.developer}, {"version", game.version}, {"removable", game.removable},
-                        {"platform", game.ps2 ? "ps2" : game.native ? "native" : "switch"}});
+                        {"platform", game.ps2 ? "ps2" : game.native ? "native" : game.x360 ? "xbox360" : "switch"}});
                 Reply(response, 200, {{"revision", revision}, {"games", std::move(list)}});
             } catch (...) { Reply(response, 500, {{"error", "library"}}); }
         });
@@ -1163,11 +1163,11 @@ struct NetworkPortal::Impl {
         server->Get("/api/v1/library/([0-9a-f]{16})/save", [this](const auto& request, auto& response) {
             std::uint64_t id{};
             const auto game = request.matches[1].str();
-            if (!library.save_export || !ParseHex16(game, id) || !KnownGame(id)) { Reply(response, 404, {{"error", "game"}}); return; }
+            if (!library.save_export || !ParseHex16(game, id) || !(KnownGame(id) || KnownXbox360(id))) { Reply(response, 404, {{"error", "game"}}); return; }
             {
                 std::lock_guard admission_lock{admission};
                 const auto loading = content ? content->Snapshot() : UploadSnapshot{};
-                if (RemovalActive() || (loading.phase == "validating" && loading.tag == "save:" + game)) {
+                if (RemovalActive() || (loading.phase == "validating" && (loading.tag == "save:" + game || loading.tag == "x360save:" + game))) {
                     Reply(response, 409, {{"error", "busy"}}); return;
                 }
             }
@@ -1292,7 +1292,9 @@ struct NetworkPortal::Impl {
                         std::string destination = {}) {
         std::uint64_t application{};
         // PS2 and native games only delete whole: they have no updates or DLC to remove or move.
-        if (!ParseHex16(game, application) || !KnownGame(application, id.empty() && destination.empty())) { Reply(response, 404, {{"error", "game"}}); return; }
+        // An Xbox 360 game's packages stay in internal storage, where Xenia reads them.
+        const bool whole = id.empty() && destination.empty();
+        if (!ParseHex16(game, application) || !(KnownGame(application, whole) || (!id.empty() && destination.empty() && KnownXbox360(application)))) { Reply(response, 404, {{"error", "game"}}); return; }
         if (destination == "developer" && !DeveloperStorageAvailable()) {
             Reply(response, 409, {{"error", "destination"}}); return;
         }
@@ -1307,12 +1309,20 @@ struct NetworkPortal::Impl {
         Reply(response, 202, {{"removal", RemovalJson(status.removal)}});
     }
 
+    bool KnownXbox360(std::uint64_t id) const {
+        if (!library.games) return false;
+        try {
+            const auto games = library.games().second;
+            return std::any_of(games.begin(), games.end(), [&](const auto& game) { return game.program_id == id && game.x360; });
+        } catch (...) { return false; }
+    }
+
     bool KnownGame(std::uint64_t id, bool any_platform = false) const {
         if (!library.games) return false;
         try {
             const auto games = library.games().second;
             return std::any_of(games.begin(), games.end(), [&](const auto& game) {
-                return game.program_id == id && (game.ps2 || game.native ? any_platform && game.removable : true);
+                return game.program_id == id && (game.ps2 || game.native || game.x360 ? any_platform && game.removable : true);
             });
         } catch (...) { return false; }
     }
@@ -1384,6 +1394,12 @@ struct NetworkPortal::Impl {
                     length > Ps2ImportLimit(kind))
                     valid = false;
                 tag = kind;
+            } else if (valid && tagged && (kind == "x360" || kind == "x360save")) {
+                std::uint64_t id{};
+                if (!ParseHex16(application, id) || destination == "developer") valid = false;
+                else if (!KnownXbox360(id)) { Reply(response, 404, {{"error", "game"}}); return; }
+                else if (kind == "x360save" && length > SaveUploadLimit) { Reply(response, 413, {{"error", "save_limit"}}); return; }
+                tag = kind + ":" + application;
             } else if (valid && tagged) {
                 std::uint64_t id{};
                 if ((kind != "update" && kind != "dlc" && kind != "save") || !ParseHex16(application,id)) valid=false;

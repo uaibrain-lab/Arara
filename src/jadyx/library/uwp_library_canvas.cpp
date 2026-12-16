@@ -3846,6 +3846,8 @@ private:
                 next += action == Navigation::Tabs ? internal_prompt(label, next) :
                     ControlPrompt(action, label, next, footer);
             }
+        } else if (view.x360) {
+            X360::DrawContentPage(*this, *view.x360, LibraryDisplayTitle(game), ContentKeys());
         } else if (view.content) {
             Content::DrawContentPanel(*this, *view.content, game.name, ContentKeys());
         } else {

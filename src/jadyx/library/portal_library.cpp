@@ -16,6 +16,8 @@
 #include "jadyx/content/content_service.h"
 #include "jadyx/library/foreign_game_files.h"
 #include "jadyx/library/save_transfer.h"
+#include "jadyx/library/x360_player.h"
+#include "jadyx/storage/uwp_rom_storage.h"
 #include "jadyx/storage/storage_location.h"
 #include "jadyx/storage/storage_path.h"
 #include "jadyx/storage/utf8.h"
@@ -83,7 +85,7 @@ std::uint64_t ContentTagApplication(const std::string& tag) {
     const auto colon = tag.find(':');
     const auto kind = tag.substr(0, colon);
     std::uint64_t application{};
-    if (colon == std::string::npos || (kind != "update" && kind != "dlc" && kind != "save") ||
+    if (colon == std::string::npos || (kind != "update" && kind != "dlc" && kind != "save" && kind != "x360" && kind != "x360save") ||
         std::from_chars(tag.data() + colon + 1, tag.data() + tag.size(), application, 16).ec != std::errc{})
         return 0;
     return application;
@@ -127,11 +129,11 @@ void PortalLibrarySource::Publish(const std::vector<LibraryEntry>& entries, std:
     // PS2 discs and God of War III have no Switch title ID. Keep one portal card per actual launch path,
     // using a portal-only ID in a separate range; never pass that ID to Eden.
     for (const auto& entry : entries) {
-        if (entry.launch_path.empty() || (ClassifyMediaPath(entry.launch_path) != MediaKind::PS2Disc &&
-                                          ClassifyMediaPath(entry.launch_path) != MediaKind::NativePortExecutable)) continue;
-        const bool native = ClassifyMediaPath(entry.launch_path) == MediaKind::NativePortExecutable;
+        const auto media = ClassifyMediaPath(entry.launch_path);
+        const bool native = media == MediaKind::NativePortExecutable, x360 = IsXbox360Media(media);
+        if (entry.launch_path.empty() || (media != MediaKind::PS2Disc && !native && !x360)) continue;
         if (std::any_of(next.begin(), next.end(), [&](const auto& g) {
-                return (g.info.ps2 || g.info.native) && g.launch_path == entry.launch_path;
+                return (g.info.ps2 || g.info.native || g.info.x360) && g.launch_path == entry.launch_path;
             })) continue;
         std::uint64_t hash = 14695981039346656037ull;
         for (unsigned char byte : entry.launch_path) { hash ^= byte; hash *= 1099511628211ull; }
@@ -141,12 +143,13 @@ void PortalLibrarySource::Publish(const std::vector<LibraryEntry>& entries, std:
         const auto known = std::find_if(previous.begin(), previous.end(), [&](const auto& g) {
             return g.info.ps2 && g.launch_path == entry.launch_path;
         });
+        const bool removable = !IsStoragePath(entry.launch_path) && (!x360 || X360::WholeGameFile(root / entry.relative_path));
         const bool cover_ready = !entry.icon.empty() || (known != previous.end() && known->ps2_cover_ready);
         next.push_back({.info = {.program_id = id, .name = Utf16ToUtf8(LibraryDisplayTitle(entry)),
-                                 .developer = native ? Utf16ToUtf8(entry.developer) : "PlayStation 2", .version = {},
-                                 .removable = !IsStoragePath(entry.launch_path), .ps2 = !native, .native = native},
+                                 .developer = native ? Utf16ToUtf8(entry.developer) : x360 ? "Xbox 360" : "PlayStation 2", .version = {},
+                                 .removable = removable, .ps2 = !native && !x360, .native = native, .x360 = x360},
                         .launch_path = entry.launch_path, .relative_path = entry.relative_path, .files = {},
-                        .ps2_cover_ready = cover_ready});
+                        .x360_title = x360 ? X360::ParseTitleHex(entry.disc_serial).value_or(0) : 0, .ps2_cover_ready = cover_ready});
     }
     std::lock_guard lock{mutex};
     if (next == games && language_ == language) return;
@@ -168,6 +171,18 @@ PortalLibrary PortalLibrarySource::View() {
         .contents = [this](std::uint64_t application) {
             const auto game = Find(application);
             if (!game || game->info.ps2 || game->info.native) return std::vector<PortalContent>{};
+            if (game->info.x360) {
+                std::vector<PortalContent> list;
+                if (const auto title = Xbox360Title(*game))
+                    for (const auto& item : X360::Store().List(title->id, X360::ContentLanguage())) {
+                        const bool update = item.package.kind == X360::Kind::Update;
+                        const auto number = update ? X360::UpdateNumber(item.package.title) : 0;
+                        list.push_back({.id = item.id, .kind = update ? "update" : "dlc", .name = item.package.name,
+                                        .version = number ? std::to_string(number) : "", .title = title->id,
+                                        .bytes = item.package.bytes, .enabled = true, .internal = true});
+                    }
+                return list;
+            }
             Content::Catalog catalog;
             if (Content::DefaultStore().Load(catalog) != Content::Error::None) throw std::runtime_error{"catalog"};
             std::vector<PortalContent> list;
@@ -184,6 +199,10 @@ PortalLibrary PortalLibrarySource::View() {
         .save_export = [this](std::uint64_t application, std::string& zip) -> std::string {
             const auto game = Find(application);
             if (!game || game->info.ps2 || game->info.native) return "game";
+            if (game->info.x360) {
+                const auto title = Xbox360Title(*game);
+                return title ? ExportSaveFolder(X360::Store().SaveFolder(X360::CurrentPlayer().id, title->id), zip) : "x360_title";
+            }
             return ExportSave(application, zip);
         },
         .native_saves = [this](std::uint64_t application) {
@@ -213,6 +232,14 @@ std::optional<PortalLibrarySource::Game> PortalLibrarySource::Find(std::uint64_t
     return *found;
 }
 
+std::optional<X360::Title> PortalLibrarySource::Xbox360Title(const Game& game) const {
+    const auto file = IsStoragePath(game.launch_path) ? std::filesystem::path{ResolveDirectExternalGame(game.launch_path)} :
+                                                        root / game.relative_path;
+    if (auto title = file.empty() ? std::nullopt : X360::ReadTitle(file)) return title;
+    // Its drive may be out: what the library read before still names it.
+    return game.x360_title ? std::optional{X360::Title{game.x360_title}} : std::nullopt;
+}
+
 std::string PortalLibrarySource::Install(const std::filesystem::path& package, const std::string& tag,
                                          bool developer, std::stop_token stop, const Content::Progress& progress) {
     // The portal validated the tag when the upload was created; parse it again, never trust it.
@@ -220,10 +247,27 @@ std::string PortalLibrarySource::Install(const std::filesystem::path& package, c
     if (!application) return "file";
     const auto game = Find(application);
     if (!game || game->info.ps2 || game->info.native) return "game";
+    const bool for_x360 = tag.starts_with("x360");
+    if (for_x360 != game->info.x360) return "game";
     const auto report = [&](std::uint64_t done, std::uint64_t total) {
         Progress(done, total);
         if (progress) progress(done, total);
     };
+    if (for_x360) {
+        const auto title = Xbox360Title(*game);
+        if (!title) return "x360_title";
+        auto store = X360::Store();
+        if (tag.starts_with("x360:")) return store.Install(package, {}, *title, stop, report);
+        const auto incoming = X360::EngineFolder() / L"staging" / L"save";
+        std::error_code ec;
+        std::filesystem::remove_all(incoming, ec);
+        const auto backups = X360::EngineFolder() / L"save-backups";
+        auto error = ImportSaveArchive(package, application, incoming, backups, stop, report);
+        const auto player = X360::CurrentPlayer().id;
+        if (error.empty()) error = X360::AdoptSaves(incoming, store.SaveFolder(player, title->id), title->id, player, backups);
+        std::filesystem::remove_all(incoming, ec);
+        return error;
+    }
     if (tag.starts_with("save:")) return ImportSave(package, application, stop, report);
     return Content::ImportUploadedContent(package, tag.starts_with("update:") ? Content::Kind::Update : Content::Kind::Dlc,
         application, game->launch_path, developer, stop, report);
@@ -233,7 +277,11 @@ std::string PortalLibrarySource::Remove(const PortalRemoval& removal, std::stop_
                                         const Content::Progress& progress) {
     const auto game = Find(removal.application);
     if (!game) return "game";
-    if (game->info.ps2 || game->info.native) {
+    if (game->info.x360 && !removal.content.empty()) {
+        const auto title = removal.destination.empty() ? Xbox360Title(*game) : std::nullopt;
+        return title ? X360::Store().Remove(title->id, removal.content) : "game";
+    }
+    if (game->info.ps2 || game->info.native || game->info.x360) {
         if (!game->info.removable || !removal.content.empty()) return "game";
         // Dumps in Dev Mode's storage are named by their absolute path.
         const bool developer = game->relative_path.is_absolute();
@@ -244,7 +292,8 @@ std::string PortalLibrarySource::Remove(const PortalRemoval& removal, std::stop_
         const auto trash = developer ? DeveloperFiles() / L"Jadyx" / L"transfers" / L"removed" :
                                        root.parent_path() / L"jadyx" / L"transfers" / L"removed";
         EmptyDumpTrash(trash);
-        const auto error = game->info.native ? RemoveDumpFolder(base, relative, trash) : RemoveDiscImage(base, relative);
+        const auto error = game->info.native ? RemoveDumpFolder(base, relative, trash) :
+                           game->info.x360 ? X360::RemoveGameFile(base, relative) : RemoveDiscImage(base, relative);
         // Its Pulse sessions stay with the saves: sending the same game again finds them.
         if (!error.empty()) LOG_WARNING(Frontend, "Portal: {} not deleted: {}", game->info.name, error);
         return error;
@@ -271,6 +320,7 @@ std::optional<std::string> PortalLibrarySource::Cover(std::uint64_t application)
     // The cover belongs to the dump: an update/DLC of the game does not invalidate it.
     const auto stamp = IsStoragePath(game.launch_path) ? 0 : LibraryCache::StampFor(root / game.relative_path);
     auto record = game.info.ps2 ? cache.Load("ps2-cover:" + game.launch_path, stamp, 0, true)
+                : game.info.x360 ? cache.Load("x360:" + game.launch_path, stamp, game_language, true)
                                 : cache.Load(game.launch_path, stamp, game_language, true);
     if (!record || record->icon.empty()) return std::nullopt;
     return std::string{record->icon.begin(), record->icon.end()};

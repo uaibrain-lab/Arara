@@ -43,6 +43,8 @@ struct Runtime {
     std::mutex ps2_mutex;
     std::map<std::string,TrustedPs2Rules,std::less<>> ps2_rules;
     std::shared_ptr<arara::achievements::Ps2SessionWorker> ps2_worker;
+    std::mutex xenia_mutex;
+    std::weak_ptr<PlayListener> xenia; ///< The Xbox 360 game being played (xenia_play.h).
     void SetTrustedPs2Rules(std::string logical_path,TrustedPs2Rules rules){
         if(logical_path.empty())throw std::invalid_argument("PS2 logical path is empty");
         std::lock_guard lock(ps2_mutex);
@@ -104,7 +106,7 @@ inline arara::achievements::Game PlayedGameFor(std::string_view launch_path,std:
     if(media==MediaKind::NativePortExecutable)
         return PlayedGame(PlayPlatform::Gow3,0,{},name,title.empty()?std::string_view{"God of War III Remastered"}:title);
     const auto platform=media==MediaKind::PS2Disc?PlayPlatform::Ps2:
-        media==MediaKind::Xbox360Disc||media==MediaKind::Xbox360Executable?PlayPlatform::Xbox360:PlayPlatform::Switch;
+        IsXbox360Media(media)?PlayPlatform::Xbox360:PlayPlatform::Switch;
     if(platform==PlayPlatform::Ps2&&serial.empty())serial=Ps2Cover::SerialFromText(name);
     LibraryEntry entry;
     entry.platform=PlatformForMedia(media);
@@ -127,6 +129,15 @@ public:
 private:
     PlayRecorder recorder_;
 };
+// A session somebody else keeps: the engine can still call it after the play clock is gone.
+class SharedPlay final : public PlayListener {
+public:
+    explicit SharedPlay(std::shared_ptr<PlayListener> play):play_(std::move(play)){}
+    void Played(std::uint64_t seconds)override{play_->Played(seconds);}
+    bool Earned(std::int32_t id,std::int32_t platinum)override{return play_->Earned(id,platinum);}
+private:
+    std::shared_ptr<PlayListener> play_;
+};
 // Sole process-wide service: repeated library construction does not recover
 // a live guest session or duplicate a profile. The shared host must reuse it.
 inline Runtime& GetRuntime(){
@@ -137,6 +148,10 @@ inline Runtime& GetRuntime(){
         SetPlayListenerFactory([](PlayLaunch launch)->std::unique_ptr<PlayListener>{
             // With its own rules a PS2 game already has a session that counts its time.
             {std::lock_guard lock(runtime.ps2_mutex);if(runtime.ps2_worker&&!runtime.ps2_worker->finished())return {};}
+            if(IsXbox360Media(ClassifyMediaPath(launch.launch_path))){
+                std::lock_guard lock(runtime.xenia_mutex);
+                if(auto play=runtime.xenia.lock())return std::make_unique<SharedPlay>(std::move(play));
+            }
             return std::make_unique<RecordedPlay>(runtime,std::move(launch));
         });});
     return runtime;

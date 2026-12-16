@@ -23,7 +23,7 @@ namespace Jadyx {
 /// Pulse's pane shows the kept session and Remove's what deleting the game takes with it. Both
 /// act in place and only on a second confirmation. Graphics' pane holds the game's own graphics
 /// settings (graphics_page.h), changed in place like Settings > Graphics.
-enum class GameOption : std::uint8_t { Cheats, Mods, Updates, Dlc, Pulse, Remove, Graphics, Favorite, Ps2Graphics, Ps2Audio, Ps2Controls, Ps2System, Ps2Saves, Gow3Graphics };
+enum class GameOption : std::uint8_t { Cheats, Mods, Updates, Dlc, Pulse, Remove, Graphics, Favorite, Ps2Graphics, Ps2Audio, Ps2Controls, Ps2System, Ps2Saves, Gow3Graphics, X360Content };
 
 inline std::optional<Ps2Page> Ps2OptionPage(GameOption option) {
     switch (option) {
@@ -43,7 +43,7 @@ inline std::span<const GameOption> GameOptions(bool foreign = false, bool ps2 = 
     static constexpr std::array ps2_options{GameOption::Ps2Graphics, GameOption::Ps2Audio, GameOption::Ps2Controls,
         GameOption::Ps2System, GameOption::Ps2Saves, GameOption::Favorite};
     if (ps2) return ps2_options;
-    static constexpr std::array native_options{GameOption::Favorite};
+    static constexpr std::array native_options{GameOption::X360Content, GameOption::Favorite}; // Xbox 360: the only one left.
     if (foreign) return native_options;
     static constexpr std::array options{GameOption::Mods, GameOption::Cheats, GameOption::Updates,
                                         GameOption::Dlc, GameOption::Graphics, GameOption::Pulse,
@@ -59,6 +59,7 @@ inline bool GameOptionHasManager(GameOption option) {
 
 inline I18n::Text GameOptionTitle(GameOption option) {
     switch (option) {
+    case GameOption::X360Content: return I18n::Text::UpdatesAndDlc;
     case GameOption::Updates: return I18n::Text::ContentUpdates;
     case GameOption::Dlc: return I18n::Text::ContentDlc;
     case GameOption::Cheats: return I18n::Text::CheatsTitle;
@@ -79,6 +80,7 @@ inline I18n::Text GameOptionTitle(GameOption option) {
 
 inline I18n::Text GameOptionHint(GameOption option) {
     switch (option) {
+    case GameOption::X360Content: return I18n::Text::UpdatesAndDlcHint;
     case GameOption::Updates:
     case GameOption::Dlc: return I18n::Text::ContentCategoryHint;
     case GameOption::Cheats: return I18n::Text::CheatsHint;
@@ -99,6 +101,7 @@ inline I18n::Text GameOptionHint(GameOption option) {
 
 inline UiIcon GameOptionIcon(GameOption option) {
     switch (option) {
+    case GameOption::X360Content:
     case GameOption::Updates:
     case GameOption::Dlc: return UiIcon::Folder;
     case GameOption::Cheats: return UiIcon::Cheats;

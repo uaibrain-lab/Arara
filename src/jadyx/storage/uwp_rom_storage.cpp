@@ -369,12 +369,13 @@ void ScanFolder(StorageFolder folder, const std::string& token, const std::wstri
             const auto child = relative.empty() ? name : relative + "/" + name;
             if (!ValidStorageRelative(child)) continue;
             if (item.IsOfType(StorageItemTypes::Folder)) {
+                if (name.ends_with(".data")) continue; // An Xbox 360 package's, listed with its file.
                 if (depth < 4) {
                     try { ScanFolder(item.as<StorageFolder>(), token, source, child, depth + 1, visited, scan, stop); }
                     catch (const winrt::hresult_error& e) { AddError(scan, ErrorText(e)); }
                 }
             } else {
-                const auto kind = ClassifyMediaPath(name);
+                const auto kind = ClassifyMediaPath(child);
                 // A game folder was already taken whole above; another eboot.bin is not one of ours.
                 if (kind == MediaKind::NativePortExecutable || !IsCatalogMedia(kind)) continue;
                 add(child, kind, item);
@@ -502,7 +503,12 @@ FileSys::VirtualFilesystem MakeUwpFilesystem() { return std::make_shared<UwpFile
 
 std::wstring ResolveDirectExternalGame(std::string_view path) {
     const auto parsed = ParseStoragePath(path);
-    if (!parsed || !IsGameToken(parsed->token) || parsed->relative.empty()) return {};
+    return parsed && IsGameToken(parsed->token) ? ResolveAuthorizedFile(path) : std::wstring{};
+}
+
+std::wstring ResolveAuthorizedFile(std::string_view path) {
+    const auto parsed = ParseStoragePath(path);
+    if (!parsed || parsed->relative.empty()) return {};
     try {
         EnsureStorageApartment();
         const auto slash = parsed->relative.rfind('/');

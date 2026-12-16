@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "jadyx/library/uwp_library_metadata.h"
 #include "jadyx/library/ps2_cover_lookup.h"
+#include "jadyx/library/x360_player.h"
 #include "jadyx/network/http.h"
 #include "jadyx/storage/utf8.h"
 #include <windows.h>
@@ -117,6 +118,39 @@ void ReadLibraryMetadata(const std::filesystem::path& root, std::vector<LibraryE
             }catch(...){ /* Missing cover is nonfatal and never cached as success. */ }
             continue;
         }
+        if (IsXbox360Media(media)) {
+            entry.developer = L"Xbox 360";
+            const auto stamp = IsStoragePath(entry.launch_path) ? 0 : LibraryCache::StampFor(root / entry.relative_path);
+            const auto key = "x360:" + entry.launch_path;
+            // A package says its own name and picture. Of a disc or a .xex only the title id is readable.
+            auto record = cache.Load(key, stamp, language, options.icons);
+            if (!record && !options.cache_only) {
+                try {
+                    const auto file = IsStoragePath(entry.launch_path) ?
+                        std::filesystem::path{ResolveDirectExternalGame(entry.launch_path)} : root / entry.relative_path;
+                    LibraryCacheRecord fresh;
+                    if (const auto package = file.empty() ? std::nullopt : X360::ReadPackage(file, X360::ContentLanguage())) {
+                        fresh.name = Utf8ToUtf16(package->name.empty() ? package->game : package->name);
+                        fresh.icon.assign(package->icon.begin(), package->icon.end());
+                        fresh.display_version = Utf8ToUtf16(X360::TitleHex(package->title.id));
+                    } else if (const auto title = file.empty() ? std::nullopt : X360::ReadTitle(file)) {
+                        fresh.display_version = Utf8ToUtf16(X360::TitleHex(title->id));
+                    }
+                    if (!fresh.display_version.empty()) {
+                        cache.Store(key, stamp, language, fresh);
+                        record = std::move(fresh);
+                    }
+                } catch (...) { /* The file name stays; asked again next time. */ }
+                entry.title_loaded = true;
+            }
+            if (record) {
+                if (!record->name.empty()) entry.name = std::move(record->name);
+                entry.disc_serial = Utf16ToUtf8(record->display_version);
+                if (options.icons) entry.icon = std::move(record->icon);
+                entry.title_loaded = true;
+            }
+            continue;
+        }
         if (IsForeignMedia(media)) {
             entry.program_id = 0;
             entry.build_id = {};
@@ -126,8 +160,7 @@ void ReadLibraryMetadata(const std::filesystem::path& root, std::vector<LibraryE
                 SetCatalogPlatform(entry, media);
                 continue;
             }
-            entry.developer = media == MediaKind::PS2Disc ? L"PlayStation 2" :
-                              (media == MediaKind::Xbox360Executable || media == MediaKind::Xbox360Disc) ? L"Xbox 360" : L"";
+            entry.developer.clear();
             entry.title_loaded = true;
             continue; // Never open a foreign image in the Eden loader or its metadata cache.
         }

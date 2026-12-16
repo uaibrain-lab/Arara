@@ -404,17 +404,18 @@ void LibrarySession::HandleGameOptions(TimePoint now) {
     const bool mods_active = game_options.page == GameOption::Mods && mod_session;
     const bool cheats_active = game_options.page == GameOption::Cheats && cheat_session;
     const bool graphics_nested=GameOptions(game_options.foreign,game_options.ps2,game_options.gow3)[game_options.selected]==GameOption::Graphics&&game_graphics_cursor.section.has_value();
-    if((actions&Quit)&&!configuration.open&&!content_session&&!mods_active&&!cheats_active&&!graphics_nested){
+    if((actions&Quit)&&!configuration.open&&!content_session&&!x360_content&&!mods_active&&!cheats_active&&!graphics_nested){
         if(game_options.confirm_discard){game_options.confirm_discard=false;dirty=true;}
         else ReturnToGameOptionsOverview();
         actions=0;return;
     }
     const bool can_switch = !configuration.open && !picker && (!content_session || !content_session->Busy()) &&
+        (!x360_content || !x360_content->Busy()) &&
         (!mods_active || (!mod_session->Busy() && mod_session->Downloads().empty()));
     const bool has_manager_tabs = mods_active ||
         (cheats_active && Cheats::CheatTabCount(cheat_session->Catalog()) > 0);
     const bool manager_busy = (mods_active && mod_session->Busy()) ||
-        (content_session && content_session->Busy());
+        (content_session && content_session->Busy()) || (x360_content && x360_content->Busy());
     const bool manager_modal = mods_active && mods_page.screen != Mods::ModsScreen::List;
     if (actions & (PreviousTab | NextTab)) {
         if (can_switch && !manager_modal) {
@@ -462,7 +463,7 @@ void LibrarySession::HandleGameOptions(TimePoint now) {
     if (requested_game_option && can_switch) {
         const auto changed = content_session && content_session->Changed() ?
             std::optional{content_session->Application()} : std::nullopt;
-        content_session.reset(); requested_manager_tab.reset();
+        content_session.reset(); x360_content.reset(); requested_manager_tab.reset();
         SelectGameOption(game_options, *requested_game_option);
         requested_game_option.reset();
         if (!game_options.ps2 || game_options.ps2_settings_loaded) options_notice.clear();
@@ -487,7 +488,8 @@ void LibrarySession::HandleGameOptions(TimePoint now) {
     }
     if (game_options.activate && !configuration.open && scan.entries[game_options.game].title_loaded)
         ActivateGameOption(now);
-    if (content_session) HandleContentPane();
+    if (x360_content) HandleX360ContentPane();
+    else if (content_session) HandleContentPane();
     else if (game_options.page == GameOption::Mods && mod_session) HandleModsPane(now);
     else if (game_options.page == GameOption::Cheats && cheat_session && (actions || requested_manager_tab))
         HandleCheatsPane(now);
@@ -508,6 +510,8 @@ void LibrarySession::ActivateGameOption(TimePoint now) {
         game_graphics_cursor = {};
         if (!game.program_id) Notify(now, T::CheatsUnavailable);
     }
+    if (game_options.page == GameOption::X360Content)
+        x360_content = std::make_unique<X360::ContentPage>(scan.entries[game_options.game].launch_path);
     if (game_options.page == GameOption::Updates || game_options.page == GameOption::Dlc) {
         const auto& game = scan.entries[game_options.game];
         if (!game.title_loaded || !game.program_id) {
@@ -587,6 +591,31 @@ void LibrarySession::HandleContentPane() {
             winrt::Windows::Storage::Pickers::FolderPicker folder_picker;
             folder_picker.SuggestedStartLocation(winrt::Windows::Storage::Pickers::PickerLocationId::ComputerFolder);
             folder_picker.FileTypeFilter().Append(L"*"); picker_kind = 3;
+            picker = folder_picker.PickSingleFolderAsync();
+        } catch (...) { options_notice = Tr(T::PickerOpenFailed); }
+    }
+    dirty |= actions != 0;
+}
+
+void LibrarySession::HandleX360ContentPane() {
+    dirty |= x360_content->Poll();
+    if (x360_content->Busy()) dirty = true;
+    const auto send = [&](unsigned bits, Content::Input input) {
+        if ((actions & bits) && x360_content && x360_content->Handle(input)) {
+            x360_content.reset();
+            ReturnToGameOptionsOverview();
+        }
+    };
+    send(Up, Content::Input::Up);
+    send(Down, Content::Input::Down);
+    send(Play, Content::Input::Confirm);
+    send(Quit, Content::Input::Back);
+    if (x360_content && x360_content->TakeAuthorizeRequest() && !picker) {
+        try {
+            winrt::Windows::Storage::Pickers::FolderPicker folder_picker;
+            folder_picker.SuggestedStartLocation(winrt::Windows::Storage::Pickers::PickerLocationId::ComputerFolder);
+            folder_picker.FileTypeFilter().Append(L"*");
+            picker_kind = PickContent;
             picker = folder_picker.PickSingleFolderAsync();
         } catch (...) { options_notice = Tr(T::PickerOpenFailed); }
     }

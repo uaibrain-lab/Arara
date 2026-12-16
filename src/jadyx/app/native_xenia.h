@@ -24,6 +24,11 @@
 #include "jadyx/game/game_menu_surface.h"
 #include "jadyx/library/game_library.h"
 #include "jadyx/library/play_history.h"
+#include "jadyx/library/x360_player.h"
+#include "jadyx/storage/utf8.h"
+#ifdef ARARA_ACHIEVEMENTS_ENABLED
+#include "jadyx/achievements/xenia_play.h"
+#endif
 #include "jadyx/storage/storage_path.h"
 #include "jadyx/storage/atomic_file.h"
 #include "jadyx/library/xenia_display_settings.h"
@@ -37,7 +42,7 @@ inline constexpr int NativeXeniaReleaseFailed = 10003;
 
 inline bool NativeXeniaCandidate(std::string_view path) {
     const auto kind = ClassifyMediaPath(path);
-    return kind == MediaKind::Xbox360Executable || kind == MediaKind::Xbox360Disc;
+    return IsXbox360Media(kind);
 }
 
 inline bool NativeXeniaStaged() {
@@ -61,6 +66,9 @@ inline int RunNativeXenia(const winrt::Windows::UI::Core::CoreWindow& window,
     bool focused = true;
     bool input_focus_lost = false;
     std::wstring native_game;
+    std::uint32_t title = 0; // 0: the file does not say; it plays without achievements.
+    std::string game_name;
+    X360::Player player;
     // Keep the close subscription alive across media resolution, boot and release.
     CoreWindow::Closed_revoker close;
     CoreWindow::Activated_revoker activation;
@@ -71,8 +79,23 @@ inline int RunNativeXenia(const winrt::Windows::UI::Core::CoreWindow& window,
             // Remember even a deactivate/reactivate pair delivered in one event pump.
             if (!focused) input_focus_lost = true;
         });
-        if (IsStoragePath(path)) {
-            auto task = std::async(std::launch::async, [path] { return ResolveDirectExternalGame(path); });
+        {
+            // Off this thread: the drive, the game's header and the profile's database are all slow.
+            auto task = std::async(std::launch::async, [&, path]() -> std::wstring {
+                winrt::init_apartment(winrt::apartment_type::multi_threaded);
+                struct Apartment { ~Apartment() { winrt::uninit_apartment(); } } apartment;
+                const std::wstring file{IsStoragePath(path) ? ResolveDirectExternalGame(path)
+                                                            : std::wstring{winrt::to_hstring(path)}};
+                if (file.empty()) return file;
+                if (const auto known = X360::ReadTitle(file)) title = known->id;
+                if (const auto package = X360::ReadPackage(file, X360::ContentLanguage())) game_name = package->name;
+                if (game_name.empty()) {
+                    game_name = Utf16ToUtf8(std::filesystem::path{file}.stem().wstring());
+                    if (game_name.ends_with(".x360")) game_name.resize(game_name.size() - 5);
+                }
+                player = X360::CurrentPlayer();
+                return file;
+            });
             while (task.wait_for(std::chrono::milliseconds(0)) != std::future_status::ready) {
                 // Once Closed is delivered, stop dispatching against the closing window.
                 // The async resolver still owns its work; wait for it before leaving.
@@ -82,8 +105,6 @@ inline int RunNativeXenia(const winrt::Windows::UI::Core::CoreWindow& window,
             }
             if (closed) return 0;
             native_game = task.get();
-        } else {
-            native_game = winrt::to_hstring(path).c_str();
         }
         window.Dispatcher().ProcessEvents(CoreProcessEventsOption::ProcessAllIfPresent);
         if (closed) return 0;
@@ -110,6 +131,13 @@ inline int RunNativeXenia(const winrt::Windows::UI::Core::CoreWindow& window,
     using SetMenuImage = int (*)(void*, const uint8_t*, uint32_t, uint32_t);
     using CaptureBackdrop = int (*)(void*, uint8_t*, size_t, uint32_t*, uint32_t*);
     using Release = int (*)(void*);
+    // Optional extensions of the same ABI.
+    using SetProfile = int (*)(void*, uint64_t, const char*);
+    using ProfileReady = int (*)(void*);
+    using AchievementSink = int (*)(void*, uint32_t, uint64_t, uint32_t, uint32_t, uint32_t, uint32_t, const char*,
+                                    const char*, const char*, const uint8_t*, uint32_t);
+    using SetAchievementSink = int (*)(void*, AchievementSink, void*);
+    using SetNotice = int (*)(void*, const uint8_t*, uint32_t, uint32_t, float, float, float, float);
     const auto version = reinterpret_cast<Version>(GetProcAddress(module, "uaibrain_xenia_core_abi_v1"));
     const auto create = reinterpret_cast<Create>(GetProcAddress(module, "uaibrain_xenia_core_create_v1"));
     const auto boot = reinterpret_cast<Boot>(GetProcAddress(module, "uaibrain_xenia_core_boot_v1"));
@@ -121,6 +149,10 @@ inline int RunNativeXenia(const winrt::Windows::UI::Core::CoreWindow& window,
     const auto set_boot_graphics = reinterpret_cast<SetBootGraphics>(GetProcAddress(module, "uaibrain_xenia_core_set_boot_graphics_v1"));
     const auto set_menu_image = reinterpret_cast<SetMenuImage>(GetProcAddress(module, "uaibrain_xenia_core_set_menu_image_v1"));
     const auto capture_backdrop = reinterpret_cast<CaptureBackdrop>(GetProcAddress(module, "uaibrain_xenia_core_capture_menu_backdrop_v1"));
+    const auto set_profile = reinterpret_cast<SetProfile>(GetProcAddress(module, "uaibrain_xenia_core_set_profile_v1"));
+    const auto profile_ready = reinterpret_cast<ProfileReady>(GetProcAddress(module, "uaibrain_xenia_core_profile_ready_v1"));
+    [[maybe_unused]] const auto set_sink = reinterpret_cast<SetAchievementSink>(GetProcAddress(module, "uaibrain_xenia_core_set_achievement_sink_v1"));
+    [[maybe_unused]] const auto set_notice = reinterpret_cast<SetNotice>(GetProcAddress(module, "uaibrain_xenia_core_set_notice_image_v1"));
     const auto release = reinterpret_cast<Release>(GetProcAddress(module, "uaibrain_xenia_core_release_v1"));
     if (!version || !create || !boot || !tick || !release || !set_paused || !set_menu_image || !capture_backdrop || !set_controls || !set_display || !set_boot_graphics || !set_frame_limit) {
         WriteDiag("Xenia: required ABI export missing");
@@ -133,6 +165,9 @@ inline int RunNativeXenia(const winrt::Windows::UI::Core::CoreWindow& window,
 
     void* handle = nullptr;
     int result = 2;
+#ifdef ARARA_ACHIEVEMENTS_ENABLED
+    std::shared_ptr<AchievementView::XeniaPlay> achievements; // Outlives the engine's calls.
+#endif
     std::optional<PlaySession> history;
     try {
         const std::filesystem::path local{
@@ -269,6 +304,25 @@ inline int RunNativeXenia(const winrt::Windows::UI::Core::CoreWindow& window,
         const bool configured = handle && apply_controls(controls, false) && apply_display(controls, false) &&
             set_boot_graphics(handle, controls.xenia_boot_flags, controls.xenia_anisotropy) == 1 &&
             set_frame_limit(handle, frame_limit) == 1;
+        // Without an account signed in, games neither save nor give achievements.
+        if (configured && (!set_profile || set_profile(handle, player.id, player.gamertag.c_str()) != 1))
+            WriteDiag("Xenia: the engine did not take the profile; games may not save");
+#ifdef ARARA_ACHIEVEMENTS_ENABLED
+        if (configured && set_sink && title) {
+            auto begin = std::async(std::launch::async, [&] {
+                winrt::init_apartment(winrt::apartment_type::multi_threaded);
+                struct Apartment { ~Apartment() { winrt::uninit_apartment(); } } apartment;
+                return AchievementView::XeniaPlay::Begin(title, player.id, game_name);
+            });
+            while (begin.wait_for(std::chrono::milliseconds(0)) != std::future_status::ready) {
+                if (!closed) window.Dispatcher().ProcessEvents(CoreProcessEventsOption::ProcessAllIfPresent);
+                ::Sleep(5);
+            }
+            achievements = begin.get();
+            if (achievements && set_sink(handle, &AchievementView::XeniaPlay::Receive, achievements.get()) != 1)
+                WriteDiag("Xenia: the engine did not take the achievement sink");
+        }
+#endif
         if (handle && !configured) WriteDiag("Xenia: engine rejected initial preferences; boot refused");
         // Closing during synchronous creation/configuration must not start a guest.
         window.Dispatcher().ProcessEvents(CoreProcessEventsOption::ProcessAllIfPresent);
@@ -279,13 +333,49 @@ inline int RunNativeXenia(const winrt::Windows::UI::Core::CoreWindow& window,
             if (boot_result != 1) WriteDiag("Xenia: boot rejected, code " + std::to_string(boot_result));
         }
         if (boot_result == 1) {
+            if (profile_ready && profile_ready(handle) != 1) WriteDiag("Xenia: no profile signed in; this game cannot save");
             bool saw_running = false;
             bool guest_paused = false;
             std::optional<GameMenu> menu;
             std::optional<GameMenuSurface> menu_surface;
             std::pair<uint32_t, uint32_t> last_menu_size{};
-            auto menu_title = std::filesystem::path(native_game).stem().wstring();
-            if (menu_title.size() > 5 && menu_title.ends_with(L".x360")) menu_title.resize(menu_title.size() - 5);
+            const std::wstring menu_title = Utf8ToUtf16(game_name);
+#ifdef ARARA_ACHIEVEMENTS_ENABLED
+            std::optional<GameMenuSurface> notice_surface;
+            std::chrono::steady_clock::time_point notice_until{};
+            // One achievement at a time, at the top right, for five seconds; none over the menu.
+            const auto show_awards = [&](uint32_t width, uint32_t height, bool hidden) {
+                if (!achievements || !set_notice) return;
+                const auto now = std::chrono::steady_clock::now();
+                if (notice_surface && (hidden || now >= notice_until)) {
+                    (void)set_notice(handle, nullptr, 0, 0, 0, 0, 0, 0);
+                    notice_surface.reset();
+                }
+                if (hidden || notice_surface || !width || !height) return;
+                const auto award = achievements->TakeAward();
+                if (!award) return;
+                try {
+                    notice_surface.emplace();
+                    notice_until = now + std::chrono::seconds(5);
+                    const auto text = Utf8ToUtf16(award->title);
+                    AwardNoticeView view{.title = text, .points = award->points};
+                    if (award->icon) {
+                        view.icon_width = static_cast<uint32_t>(award->icon->width);
+                        view.icon_height = static_cast<uint32_t>(award->icon->height);
+                        view.icon = award->icon->rgba;
+                    }
+                    // The engine takes at most 1024 pixels a side: on a larger screen it stretches.
+                    const uint32_t drawn_height = std::min(height, 1440u);
+                    const uint32_t drawn_width = std::max(1u, static_cast<uint32_t>(uint64_t{width} * drawn_height / height));
+                    const auto image = notice_surface->DrawAward(view, {drawn_width, drawn_height});
+                    const float w = static_cast<float>(image.width) / static_cast<float>(drawn_width);
+                    const float h = static_cast<float>(image.height) / static_cast<float>(drawn_height);
+                    const float top = 24.0f / 720.0f, side = top * static_cast<float>(drawn_height) / static_cast<float>(drawn_width);
+                    if (set_notice(handle, image.pixels.data(), image.width, image.height, 1 - side - w, top, 1 - side, top + h) != 1)
+                        WriteDiag("Xenia: the achievement notice was not drawn");
+                } catch (...) {}
+            };
+#endif
             std::vector<Gamepad> released_pads;
             Gamepad chord_pad{nullptr}, menu_pad{nullptr};
             auto chord_since = std::chrono::steady_clock::now();
@@ -349,8 +439,11 @@ inline int RunNativeXenia(const winrt::Windows::UI::Core::CoreWindow& window,
                 if (state == 1 && !saw_running) {
                     saw_running = true;
                     WriteDiag("Xenia: guest running (not first-frame proof)");
-                    try { history.emplace(path, 0); } catch (...) {}
+                    try { history.emplace(PlayLaunch{path, 0, game_name, title ? X360::TitleHex(title) : std::string{}}); } catch (...) {}
                 }
+#ifdef ARARA_ACHIEVEMENTS_ENABLED
+                show_awards(width, height, menu.has_value() || state != 1);
+#endif
                 if (input_focus_lost || !focused) {
                     // Require neutral input before resuming after reactivation.
                     if (!menu) resume_gate = true;
@@ -532,6 +625,11 @@ inline int RunNativeXenia(const winrt::Windows::UI::Core::CoreWindow& window,
         if (ended) CloseHandle(ended);
         if (!released) {
             WriteDiag("Xenia: release failed; refusing to restore host presenter");
+#ifdef ARARA_ACHIEVEMENTS_ENABLED
+            // The engine may still call it: kept for as long as this process lasts.
+            static std::shared_ptr<AchievementView::XeniaPlay> kept;
+            kept = std::move(achievements);
+#endif
             return NativeXeniaReleaseFailed;
         }
     }

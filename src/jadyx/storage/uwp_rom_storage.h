@@ -31,6 +31,8 @@ bool ConsumeStorageReadFailure();
 std::string CheckExternalGame(std::string_view path);
 // MTA worker only. Resolve a game-folder token to a native path only if
 // the same AppContainer can open it read-only via FromApp. Empty on failure.
+/// The same for any authorized folder, not only those with games.
+std::wstring ResolveAuthorizedFile(std::string_view path);
 std::wstring ResolveDirectExternalGame(std::string_view path);
 // MTA worker only; validates the selected GoW III dump and resolves its native
 // directory for the existing loader. Empty for invalid or broker-only paths.

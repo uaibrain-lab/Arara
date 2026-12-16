@@ -71,6 +71,7 @@ void LibrarySession::HandlePicker() {
             try {
                 auto folder = picker.GetResults();
                 if (folder && picker_kind == 0) StartScan(folder);
+                else if (folder && picker_kind == PickContent && x360_content) x360_content->AuthorizeFolder(folder);
                 else if (folder && picker_kind == 3 && content_session) content_session->AuthorizeFolder(folder);
                 else if (folder && picker_kind == 4 && mod_session) mod_session->AddFolder(folder);
                 else if (picker_kind == PickContent || picker_kind == PickMods) {} // A page's folder whose page closed meanwhile.
@@ -221,11 +222,12 @@ bool LibrarySession::HandleHeaderNavigation(TimePoint now){
 void LibrarySession::HandlePressedTab(bool top_level) {
     if (pressed_tab) {
         // A primary tab pops idle management pages. Never interrupt an import/install.
-        if (game_options.open && (!content_session || !content_session->Busy()) &&
+        if (game_options.open && (!content_session || !content_session->Busy()) && (!x360_content || !x360_content->Busy()) &&
             (!mod_session || (!mod_session->Busy() && mod_session->Downloads().empty()))) {
             const auto changed = content_session && content_session->Changed() ?
                 std::optional{content_session->Application()} : std::nullopt;
             content_session.reset();
+            x360_content.reset();
             mod_session.reset();
             cheat_session.reset();
             game_options = {};
@@ -1014,7 +1016,7 @@ void LibrarySession::SaveControllerChoices(TimePoint now) {
 void LibrarySession::Draw() {
     const GameOptionsView options_view{
         game_options, game_options.open && !configuration.open && game_options.game < scan.entries.size() ? &scan.entries[game_options.game] : nullptr,
-        cheat_session ? &*cheat_session : nullptr, cheats_page, options_notice, content_session.get(),
+        cheat_session ? &*cheat_session : nullptr, cheats_page, options_notice, content_session.get(), x360_content.get(),
         mod_session.get(), &mods_page,
         game_options.open && game_options.game < scan.entries.size() &&
             FindDumpFiles(scan.entries, scan.entries[game_options.game].launch_path).kept,

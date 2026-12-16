@@ -52,6 +52,14 @@ struct ChatNoticeView {
     std::wstring_view hint;
 };
 
+/// An achievement just earned, over the running game.
+struct AwardNoticeView {
+    std::wstring_view title;
+    std::uint32_t points{};
+    std::uint32_t icon_width{}, icon_height{};
+    std::span<const std::uint8_t> icon; ///< RGBA; empty draws a trophy.
+};
+
 /// What the screen says about the paused game, beside the menu.
 struct GameMenuScene {
     std::wstring_view title;
@@ -99,6 +107,7 @@ public:
     D3D12::MenuImage DrawChat(const ChatMenuView& view, const GameMenuScene& scene, std::pair<u32, u32> screen);
     /// A small card for the screen's top right corner with the newest messages; placed.
     D3D12::MenuImage DrawChatNotice(const ChatNoticeView& view, std::pair<u32, u32> screen);
+    D3D12::MenuImage DrawAward(const AwardNoticeView& view, std::pair<u32, u32> screen);
     /// The keyboard a game opened (game_keyboard.h); B's prompt only when the game lets it cancel.
     D3D12::MenuImage DrawKeyboard(const TextEntryPanelView& view, bool can_cancel, std::pair<u32, u32> screen);
 

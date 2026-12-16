@@ -21,8 +21,7 @@ inline std::string ResolveConfiguredGamePath(std::string_view local, std::string
 // Only these adapters are currently callable on the CoreWindow thread.
 inline bool HasNativeWindowAdapter(std::string_view path) {
     const auto media = ClassifyMediaPath(path);
-    return media == MediaKind::PS2Disc || media == MediaKind::Xbox360Executable ||
-           media == MediaKind::Xbox360Disc || media == MediaKind::NativePortExecutable;
+    return media == MediaKind::PS2Disc || IsXbox360Media(media) || media == MediaKind::NativePortExecutable;
 }
 
 } // namespace Jadyx

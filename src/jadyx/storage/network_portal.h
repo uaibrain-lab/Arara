@@ -81,6 +81,7 @@ struct PortalGame {
     bool removable{}; ///< Every dump is in internal storage, so the console can delete it.
     bool ps2{}; ///< Portal-only identity; no Switch content/save operations are valid.
     bool native{}; ///< God of War III: portal-only identity too, with the engine's own saves.
+    bool x360{}; ///< Xbox 360: portal-only identity, with packages and saves of its own.
     bool operator==(const PortalGame&) const = default;
 };
 

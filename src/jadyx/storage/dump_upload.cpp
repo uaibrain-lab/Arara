@@ -11,6 +11,7 @@
 #include <nlohmann/json.hpp>
 #include <openssl/rand.h>
 #include "jadyx/library/gow3_dump.h"
+#include "jadyx/library/x360_content.h"
 #include "jadyx/storage/storage_location.h"
 #ifdef _WIN32
 #include <windows.h>
@@ -172,6 +173,19 @@ constexpr std::array<std::string_view, 4> Required{"sce_sys/param.sfo", "eboot.b
                                                    "sce_module/libSceFios2.prx"};
 } // namespace
 
+bool IsPackageDump(const std::vector<DumpFile>& files) {
+    const DumpFile* package{};
+    for (const auto& file : files)
+        if (file.path.find('/') == std::string::npos) {
+            if (package || !file.length) return false;
+            package = &file;
+        }
+    return package && files.size() > 1 && std::all_of(files.begin(), files.end(), [&](const DumpFile& file) {
+        return &file == package || (file.path.starts_with(package->path + ".data/Data") && file.length &&
+                                    file.path.find('/', package->path.size() + 6) == std::string::npos);
+    });
+}
+
 std::string PlanDump(std::vector<DumpFile>& files) {
     if (files.empty()) return "dump_files";
     if (files.size() > DumpUpload::MaxFiles) return "dump_limit";
@@ -192,6 +206,10 @@ std::string PlanDump(std::vector<DumpFile>& files) {
     }
     // "data" cannot be a file and a folder.
     for (const auto& folder : folders) if (names.contains(folder)) return "dump_path";
+    if (IsPackageDump(files)) { // The package first: it says what the game is and how much data it has.
+        std::sort(files.begin(), files.end(), [](const auto& a, const auto& b) { return a.path < b.path; });
+        return {};
+    }
     const auto rank = [](const DumpFile& file) {
         const auto lower = Lower(file.path);
         for (std::size_t i = 0; i < Required.size(); ++i) if (lower == Lower(std::string{Required[i]})) return i;
@@ -223,6 +241,14 @@ struct DumpUpload::Impl {
     fs::path Games() const { return developer ? DeveloperGames() : games; }
     fs::path Data() const {
         return (developer ? DeveloperFiles() / L"Jadyx" / L"transfers" / L"dump" : folder) / L"data";
+    }
+    bool Package() const { return IsPackageDump(files); }
+    /// Where the console keeps such a game: "<title>/<type>" under the games.
+    fs::path PackageFolder(const X360::Package& package) const {
+        constexpr char hex[] = "0123456789ABCDEF";
+        std::string type(8, '0');
+        for (int i = 7, value = static_cast<int>(package.type); i >= 0; --i, value >>= 4) type[static_cast<std::size_t>(i)] = hex[value & 15];
+        return Games() / X360::TitleHex(package.title.id) / type;
     }
     bool Pending() const { return !id.empty() && phase != "complete"; }
     bool Active() const {
@@ -358,7 +384,7 @@ UploadResult DumpUpload::Create(std::vector<DumpFile> files, bool developer) {
         impl->developer = developer;
         const auto games = impl->Games();
         fs::create_directories(games);
-        if (fs::exists(games / FolderName)) return {409, "exists"};
+        if (!IsPackageDump(files) && fs::exists(games / FolderName)) return {409, "exists"};
         impl->Forget(); // Nothing of an older upload may end up in this one.
         impl->Adopt(std::move(files));
         if (Free(games) < impl->total + StorageReserveFor(games)) { impl->Clear(); return {507, "space"}; }
@@ -411,7 +437,13 @@ UploadResult DumpUpload::Append(const std::string& id, std::uint64_t index, std:
     } catch (...) { error = "disk"; }
     // The two files that decide everything are read as soon as they are whole.
     if (error.empty() && offset + length == size) {
-        if (index == 0) {
+        if (index == 0 && impl->Package()) {
+            const auto package = X360::ReadPackage(path);
+            std::error_code ec;
+            if (!package || package->kind != X360::Kind::Game || !package->split || package->data_files != impl->files.size() - 1) error = "dump_package";
+            else if (fs::exists(impl->PackageFolder(*package) / Native(impl->files[0].path), ec)) error = "dump_exists";
+        } else if (impl->Package()) {
+        } else if (index == 0) {
             std::ifstream in{path, std::ios::binary};
             std::vector<unsigned char> sfo(static_cast<std::size_t>(size));
             if (!in.read(reinterpret_cast<char*>(sfo.data()), static_cast<std::streamsize>(size)) || !IsGow3TitleSfo(sfo)) error = "dump_title";
@@ -478,8 +510,31 @@ std::string DumpUpload::Finalize() {
             std::error_code ec;
             if (fs::file_size(data / Native(file.path), ec) != file.length || ec) { error = "dump_damaged"; break; }
         }
-        if (error.empty() && !IsGow3Dump(data / "eboot.bin")) error = "dump_files";
         std::error_code ec;
+        if (impl->Package()) {
+            const auto name = Native(impl->files[0].path);
+            const auto package = X360::ReadPackage(data / name);
+            if (error.empty() && (!package || !package->complete)) error = "dump_damaged";
+            if (error.empty()) {
+                // The data first: the library lists the game once its file is there.
+                target = impl->PackageFolder(*package);
+                auto extra = name;
+                extra += ".data";
+                fs::create_directories(target, ec);
+                if (fs::exists(target / name, ec)) error = "exists";
+                else if (!MoveFolder(data / extra, target / extra)) error = "disk";
+                else if (!MoveFolder(data / name, target / name)) {
+                    MoveFolder(target / extra, data / extra);
+                    error = "disk";
+                }
+            }
+            std::lock_guard lock{impl->mutex};
+            impl->error = error;
+            impl->phase = error.empty() ? "complete" : "paused";
+            if (error.empty()) impl->Forget();
+            return error;
+        }
+        if (error.empty() && !IsGow3Dump(data / "eboot.bin")) error = "dump_files";
         if (error.empty() && fs::exists(target, ec)) error = "exists";
         if (error.empty() && !MoveFolder(data, target)) error = "disk";
     } catch (...) { error = "disk"; }

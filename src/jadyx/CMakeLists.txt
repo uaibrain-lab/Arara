@@ -45,6 +45,12 @@ add_executable(jadyx WIN32
     library/portal_library.h
     library/save_transfer.cpp
     library/save_transfer.h
+    library/x360_content.cpp
+    library/x360_content.h
+    library/x360_content_page.cpp
+    library/x360_content_page.h
+    library/x360_player.cpp
+    library/x360_player.h
     pulse/pulse_screen.cpp
     pulse/pulse_screen.h
     pulse/pulse_store_gate.cpp
@@ -337,6 +343,7 @@ if (ARARA_ACHIEVEMENTS_SOURCE_DIR)
     target_compile_definitions(jadyx PRIVATE ARARA_ACHIEVEMENTS_ENABLED=1)
     target_sources(jadyx PRIVATE achievements/achievement_runtime.h achievements/profile_portal.h
         achievements/play_recorder.h achievements/trophy_package.h achievements/gow3_trophies.h achievements/gow3_trophies.cpp
+        achievements/xenia_play.h achievements/xenia_play.cpp
         achievements/achievement_portal_review.cpp achievements/profile_library.cpp achievements/profile_navigation.cpp achievements/profile_navigation.h)
 endif()
 

@@ -102,6 +102,9 @@ const Catalog EnglishCatalog = MakeCatalog({
     {Text::UniversalDiscUnassigned, L"This ISO does not say which console it is for. Rename it to end in .ps2.iso or .x360.iso, or send it through the portal."},
     {Text::GameLoadFailed, L"The game couldn't be loaded. Check the USB drive, permissions and game data."},
     {Text::GameStoppedGpu, L"The game stopped because of a graphics failure or lack of memory."},
+    {Text::UpdatesAndDlc, L"Updates and DLC"},
+    {Text::UpdatesAndDlcHint, L"Install, see and remove"},
+    {Text::AchievementUnlocked, L"Achievement unlocked"},
     {Text::GameStoppedRestarted, L"The game stopped because of an error, and Arara came back to the library. Your last save is still on the console."},
     {Text::LibraryScanFailed, L"Some game folders couldn't be read. Check the USB drive and its permissions."},
 

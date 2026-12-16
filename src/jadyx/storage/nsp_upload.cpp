@@ -65,17 +65,19 @@ fs::path Filename(const std::string& name) {
 
 /// A content upload tagged "save:<application>" is a save archive, not a package.
 bool SaveTag(const std::string& tag) {
-    return tag.starts_with("save:");
+    return tag.starts_with("save:") || tag.starts_with("x360save:");
 }
 
 bool ValidName(const std::string& name, bool system_files = false, const std::string& tag = {}) {
-    if (name.size() < 5 || name.size() > 200 || name.back() == ' ' || name.back() == '.') return false;
+    // An Xbox 360 package has any name: its header is what says what it is.
+    const bool package = tag.starts_with("x360:");
+    if (name.size() < (package ? 1u : 5u) || name.size() > 200 || name.back() == ' ' || name.back() == '.') return false;
     for (const unsigned char c : name)
         if (c < 32 || std::string_view{"/\\:<>\"|?*"}.find(static_cast<char>(c)) != std::string_view::npos) return false;
     if (name.find("..") != std::string::npos) return false;
     auto lower = name;
     std::transform(lower.begin(), lower.end(), lower.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-    const bool allowed = system_files ? lower.ends_with(".zip") || lower.ends_with(".nca") || lower=="prod.keys" || lower=="title.keys"
+    const bool allowed = package ? true : system_files ? lower.ends_with(".zip") || lower.ends_with(".nca") || lower=="prod.keys" || lower=="title.keys"
                          : tag == "ps2bios" ? lower.ends_with(".bin") || lower.ends_with(".rom")
                          : (tag == "ps2card" || tag.starts_with("ps2edit:")) ? lower.ends_with(".ps2") || lower.ends_with(".zip") || lower.ends_with(".mcr") || lower.ends_with(".mcd") || lower.ends_with(".mc2") || lower.ends_with(".bin")
                          : tag == "ps2hdd" ? lower.ends_with(".raw")
@@ -83,7 +85,7 @@ bool ValidName(const std::string& name, bool system_files = false, const std::st
                          : SaveTag(tag) ? lower.ends_with(".zip") || lower.ends_with(".7z") || lower.ends_with(".rar")
                                         : lower.ends_with(".nsp") || lower.ends_with(".xci") || lower.ends_with(".nro") ||
                                           lower.ends_with(".nsz") || lower.ends_with(".xcz") || lower.ends_with(".nca") ||
-                                          (tag.empty() && (lower.ends_with(".chd") || lower.ends_with(".xex") ||
+                                          (tag.empty() && (lower.ends_with(".chd") || lower.ends_with(".xex") || lower.ends_with(".x360") ||
                                               (lower.size() > 8 && lower.ends_with(".ps2.iso")) ||
                                               (lower.size() > 9 && lower.ends_with(".x360.iso"))));
     if (!allowed) return false;

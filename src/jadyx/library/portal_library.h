@@ -20,12 +20,13 @@
 #include "jadyx/library/game_library.h"
 #include "jadyx/library/game_removal.h"
 #include "jadyx/library/library_cache.h"
+#include "jadyx/library/x360_content.h"
 #include "jadyx/storage/network_portal.h"
 
 namespace Jadyx {
 
 /// The application of a content upload's "<kind>:<application hex>" tag (kind "update", "dlc"
-/// or "save"); 0 when malformed.
+/// "save", "x360" or "x360save"); 0 when malformed.
 std::uint64_t ContentTagApplication(const std::string& tag);
 
 /// The current user's save folder for `application`, the one the game opens; empty when there
@@ -61,11 +62,14 @@ private:
         std::string launch_path; ///< The first dump: the base for its updates/DLC and its cover.
         std::filesystem::path relative_path;
         GameFiles files;
+        std::uint32_t x360_title{}; ///< 0 until the library has read it.
         bool ps2_cover_ready{};
         bool operator==(const Game&) const = default;
     };
     std::optional<Game> Find(std::uint64_t application) const;
     std::optional<std::string> Cover(std::uint64_t application);
+    /// The title of an Xbox 360 game, read from its file when the library has not yet.
+    std::optional<X360::Title> Xbox360Title(const Game& game) const;
 
     std::filesystem::path root;
     const LibraryCache cache;

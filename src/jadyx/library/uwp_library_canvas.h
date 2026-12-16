@@ -5,6 +5,7 @@
 #include <optional>
 #include <vector>
 #include "jadyx/content/content_session.h"
+#include "jadyx/library/x360_content_page.h"
 #include <string_view>
 #include "jadyx/cheats/cheat_session.h"
 #include "jadyx/cheats/cheats_page.h"
@@ -32,6 +33,7 @@ struct GameOptionsView {
     const Cheats::CheatsPage& cheats_page;
     std::wstring_view notice;
     const Content::ContentSession* content{};
+    const X360::ContentPage* x360{};     ///< The open Xbox 360 content page's.
     const Mods::ModSession* mods{};      ///< The open mods page's.
     const Mods::ModsPage* mods_page{};
     bool other_copies{};                 ///< Another dump of the game stays if this one is deleted.

@@ -23,7 +23,7 @@ inline constexpr std::string_view MiiEditorLaunch = "jadyx:mii-editor";
 // Stable platform tags for catalog and storage routing, independent of guest title IDs.
 enum class GamePlatform : std::uint8_t { Switch = 0, PS2 = 1, Xbox360 = 2, NativePort = 3 };
 
-enum class MediaKind : std::uint8_t { Unknown, SwitchPackage, PS2Disc, Xbox360Executable, AmbiguousDisc, Xbox360Disc, NativePortExecutable };
+enum class MediaKind : std::uint8_t { Unknown, SwitchPackage, PS2Disc, Xbox360Executable, AmbiguousDisc, Xbox360Disc, NativePortExecutable, Xbox360Package };
 
 // Extension-only recognition is a candidate, never a claim that a file is valid or playable.
 constexpr MediaKind ClassifyMediaExtension(std::string_view ext) {
@@ -31,8 +31,24 @@ constexpr MediaKind ClassifyMediaExtension(std::string_view ext) {
         ext == ".xcz" || ext == ".nca") return MediaKind::SwitchPackage;
     if (ext == ".chd") return MediaKind::PS2Disc;
     if (ext == ".xex") return MediaKind::Xbox360Executable;
+    if (ext == ".x360") return MediaKind::Xbox360Package; // One package, named by the player or the portal.
     if (ext == ".iso") return MediaKind::AmbiguousDisc;
     return MediaKind::Unknown;
+}
+
+/// "<title>/<type>/<package>": where a console keeps its games (on demand, installed, Arcade, demos).
+/// The package itself has no extension, so its folders are what tell it from any other file.
+inline bool InGamePackageFolder(std::string_view path) {
+    const auto step = [&path] {
+        const auto at = path.find_last_of("/\\");
+        const auto name = path.substr(at == std::string_view::npos ? 0 : at + 1);
+        path = at == std::string_view::npos ? std::string_view{} : path.substr(0, at);
+        return name;
+    };
+    const auto name = step(), type = step(), title = step();
+    return !name.empty() && name.find('.') == std::string_view::npos &&
+           (type == "00007000" || type == "00004000" || type == "000D0000" || type == "000d0000" || type == "00080000") &&
+           title.size() == 8 && std::all_of(title.begin(), title.end(), [](unsigned char c) { return std::isxdigit(c) != 0; });
 }
 
 // Classify the filename only, including token-scoped USB paths. Do not guess ISO platform.
@@ -45,7 +61,8 @@ inline MediaKind ClassifyMediaPath(std::string_view path) {
     if (filename == "eboot.bin") return MediaKind::NativePortExecutable;
     const auto dot = path.find_last_of('.');
     if (dot == std::string_view::npos ||
-        (separator != std::string_view::npos && dot < separator)) return MediaKind::Unknown;
+        (separator != std::string_view::npos && dot < separator))
+        return InGamePackageFolder(path) ? MediaKind::Xbox360Package : MediaKind::Unknown;
     std::string ext{path.substr(dot)};
     std::transform(ext.begin(), ext.end(), ext.begin(),
                    [](unsigned char ch) { return static_cast<char>(std::tolower(ch)); });
@@ -66,6 +83,7 @@ inline GamePlatform PlatformForMedia(MediaKind kind) {
     case MediaKind::NativePortExecutable: return GamePlatform::NativePort;
     case MediaKind::PS2Disc: return GamePlatform::PS2;
     case MediaKind::Xbox360Disc:
+    case MediaKind::Xbox360Package:
     case MediaKind::Xbox360Executable: return GamePlatform::Xbox360;
     default: return GamePlatform::Switch;
     }
@@ -74,8 +92,10 @@ inline GamePlatform PlatformForMedia(MediaKind kind) {
 inline bool IsForeignMedia(MediaKind kind) {
     return kind == MediaKind::PS2Disc || kind == MediaKind::Xbox360Executable ||
            kind == MediaKind::Xbox360Disc || kind == MediaKind::AmbiguousDisc ||
-           kind == MediaKind::NativePortExecutable;
+           kind == MediaKind::NativePortExecutable || kind == MediaKind::Xbox360Package;
 }
+
+inline bool IsXbox360Media(MediaKind kind) { return PlatformForMedia(kind) == GamePlatform::Xbox360; }
 
 struct LibraryEntry {
     std::filesystem::path relative_path;
@@ -89,7 +109,7 @@ struct LibraryEntry {
     std::uint64_t program_id{};              ///< Known with the title; 0 for homebrew.
     std::array<std::uint8_t, 8> build_id{}; ///< The main module's, as cheat files are named.
     std::wstring display_version; ///< Effective NACP version, e.g. 2.0.0.
-    std::string disc_serial;      ///< PS2: the disc's serial, once read.
+    std::string disc_serial;      ///< PS2: the disc's serial; Xbox 360: the title id. Once read.
     std::wstring pulse_saved; ///< When the kept Pulse session was saved; empty without one.
     bool pulse_current{};     ///< That session is of a Pulse version this build reads.
     std::uint64_t play_seconds{}; ///< Time played (play_history.h); counted only with play time on.
@@ -172,7 +192,7 @@ inline bool IsCatalogExtension(std::string_view ext) {
 
 inline bool IsCatalogMedia(MediaKind kind) {
     return kind == MediaKind::SwitchPackage || kind == MediaKind::PS2Disc ||
-           kind == MediaKind::Xbox360Executable || kind == MediaKind::Xbox360Disc;
+           IsXbox360Media(kind);
 }
 
 inline void SetCatalogPlatform(LibraryEntry& entry, MediaKind kind) {
@@ -183,10 +203,10 @@ inline void SetCatalogPlatform(LibraryEntry& entry, MediaKind kind) {
         entry.title_loaded = true;
         return;
     }
-    if (kind == MediaKind::PS2Disc || kind == MediaKind::Xbox360Executable ||
-        kind == MediaKind::Xbox360Disc) {
+    if (kind == MediaKind::PS2Disc || IsXbox360Media(kind)) {
         entry.developer = kind == MediaKind::PS2Disc ? L"PlayStation 2" : L"Xbox 360";
-        entry.title_loaded = true; // Filename fallback until a real metadata reader is linked.
+        // The file's name until its own is read: an Xbox 360 game has an identity to read first.
+        entry.title_loaded = kind == MediaKind::PS2Disc;
     }
 }
 
@@ -242,6 +262,11 @@ inline LibraryScan ScanGameLibrary(const std::filesystem::path& root,
             continue;
         }
         if (it.depth() >= 4) it.disable_recursion_pending();
+        // The data of an Xbox 360 package is its file's, which is listed beside it.
+        if (std::filesystem::is_directory(status) && it->path().extension() == L".data") {
+            it.disable_recursion_pending();
+            continue;
+        }
         // A folder that is a whole game is one entry: its thousands of files are not looked at, or
         // they would use up the traversal and hide the games that come after it.
         if (std::filesystem::is_directory(status)) {
@@ -256,7 +281,7 @@ inline LibraryScan ScanGameLibrary(const std::filesystem::path& root,
             continue;
         }
         if (!std::filesystem::is_regular_file(status)) continue;
-        const auto encoded = it->path().filename().u8string();
+        const auto encoded = it->path().lexically_relative(root).generic_u8string();
         const auto kind = ClassifyMediaPath(std::string{encoded.begin(), encoded.end()});
         // USB/token paths need a separate broker-backed validator; do not list generic eboot.bin there.
         if (kind == MediaKind::NativePortExecutable) {

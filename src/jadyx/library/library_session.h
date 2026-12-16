@@ -12,6 +12,7 @@
 #include "jadyx/library/favorites.h"
 #include "jadyx/library/game_removal.h"
 #include "jadyx/library/library_layout.h"
+#include "jadyx/library/x360_content_page.h"
 #include "jadyx/library/uwp_library_canvas.h"
 #ifdef ARARA_ACHIEVEMENTS_ENABLED
 #include "jadyx/achievements/achievement_audio.h"
@@ -254,6 +255,7 @@ private:
     void HandleGameOptions(TimePoint now);
     void ActivateGameOption(TimePoint now);
     void HandleContentPane();
+    void HandleX360ContentPane();
     void HandleModsPane(TimePoint now);
     void HandleCheatsPane(TimePoint now);
     void HandleGameGraphicsPane(TimePoint now);
@@ -330,6 +332,7 @@ private:
     std::optional<std::size_t> requested_game_option;
     std::optional<std::size_t> requested_manager_tab;
     std::unique_ptr<Content::ContentSession> content_session;
+    std::unique_ptr<X360::ContentPage> x360_content;
     bool missing_content = false;
     std::optional<Cheats::CheatSession> cheat_session;
     Cheats::CheatsPage cheats_page;

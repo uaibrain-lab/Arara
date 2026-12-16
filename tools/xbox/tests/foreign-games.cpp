@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The GoW III folder upload, the deletion of PS2 and GoW III games and the engine's saves.
-// g++ -std=c++20 -Isrc tools/xbox/tests/foreign-games.cpp src/jadyx/storage/dump_upload.cpp -lcrypto
+// g++ -std=c++20 -Isrc tools/xbox/tests/foreign-games.cpp src/jadyx/storage/dump_upload.cpp src/jadyx/library/x360_content.cpp -lcrypto
 #include <cstdio>
 #include <cstdlib>
 #include <functional>
@@ -157,6 +157,39 @@ static void Uploads(const fs::path& root) {
 
 /// A complete dump: about 1200 voice files for each of eleven languages. It must fit, survive a
 /// restart half way, and not push the other games out of the library.
+/// A made-up Xbox 360 game on demand: the header names the title and how many data files it has.
+static void PackageGame(const fs::path& root) {
+    const auto games = root / "package" / "games";
+    std::string header(0xB000, '\0');
+    header.replace(0, 4, "LIVE");
+    const auto be = [&](std::size_t at, std::uint32_t v) { for (int i = 0; i < 4; ++i) header[at + static_cast<std::size_t>(i)] = static_cast<char>(v >> (24 - 8 * i)); };
+    be(0x340, 0xAD0E); be(0x344, 0x7000); be(0x360, 0x4D5307E6); be(0x39D, 2); be(0x3A9, 1);
+    const Content content{{"AB12", header}, {"AB12.data/Data0000", "first part"}, {"AB12.data/Data0001", "second"}};
+    auto files = List(content);
+    CHECK(IsPackageDump(files) && PlanDump(files).empty() && files[0].path == "AB12");
+    auto odd = files;
+    odd.push_back({"readme.txt", 3});
+    CHECK(!IsPackageDump(odd) && PlanDump(odd) == "dump_files");
+    const auto place = games / "4D5307E6" / "00007000";
+    {
+        DumpUpload upload{games};
+        upload.SetAvailable(true);
+        CHECK(upload.Create(files, false).status == 201);
+        SendAll(upload, content, 4096);
+        CHECK(upload.Snapshot().phase == "ready" && !fs::exists(place / "AB12"));
+        CHECK(upload.Finalize().empty() && Read(place / "AB12") == header && Read(place / "AB12.data" / "Data0001") == "second");
+    }
+    DumpUpload upload{games};
+    upload.SetAvailable(true);
+    files = List(content);
+    CHECK(upload.Create(files, false).status == 201);
+    CHECK(Step(upload, content, 1 << 20).error == "dump_exists"); // Told before its data is sent.
+    CHECK(upload.Discard(upload.Snapshot().id).status == 204);
+    be(0x344, 2); // A DLC is not a game.
+    const Content wrong{{"AB12", header}, {"AB12.data/Data0000", "a"}, {"AB12.data/Data0001", "b"}};
+    files = List(wrong);
+    CHECK(upload.Create(files, false).status == 201 && Step(upload, wrong, 1 << 20).error == "dump_package");
+}
 static void WholeDump(const fs::path& root) {
     const auto games = root / "whole/games";
     auto content = Dump();
@@ -246,6 +279,7 @@ int main() {
     Plans();
     Uploads(root);
     WholeDump(root);
+    PackageGame(root);
     Removals(root);
     Saves(root);
     fs::remove_all(root);

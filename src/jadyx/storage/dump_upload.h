@@ -2,7 +2,7 @@
 #pragma once
 
 // A game that is a folder, sent by Jadyx Portal: the God of War III dump (eboot.bin, sce_sys,
-// sce_module and the data). One file at a time, resumable, staged outside the games folder so the
+// sce_module and the data), or an Xbox 360 game on demand ("<package>" and "<package>.data/Data0000"...). One file at a time, resumable, staged outside the games folder so the
 // library never lists half a game, and moved into it whole once every file is there. What decides
 // whether the dump can run at all (its title and its executable) is asked for and checked first.
 
@@ -36,6 +36,8 @@ struct DumpUploadStatus {
 /// four files every GoW III dump has is missing), "dump_path" (a name the console cannot hold) or
 /// "dump_limit". Pure, so it is tested without a disk.
 std::string PlanDump(std::vector<DumpFile>& files);
+/// Those files are an Xbox 360 package with its data: one file, and the rest right inside "<file>.data".
+bool IsPackageDump(const std::vector<DumpFile>& files);
 
 class DumpUpload {
 public:

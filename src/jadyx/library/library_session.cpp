@@ -285,6 +285,7 @@ std::optional<std::string> LibrarySession::Run() {
                     }
                 }
                 game_options = {};
+                x360_content.reset();
                 cheat_session.reset();
                 mod_session.reset();
                 actions = 0; dirty = true;
@@ -292,6 +293,7 @@ std::optional<std::string> LibrarySession::Run() {
             }
             HandleGameOptions(now);
         }
+        if (!game_options.open) x360_content.reset();
         if (!game_options.open && !content_session) {
             mod_session.reset(); cheat_session.reset(); requested_manager_tab.reset();
         }

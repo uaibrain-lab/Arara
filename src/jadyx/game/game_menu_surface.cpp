@@ -949,6 +949,36 @@ struct GameMenuSurface::Impl : UiPainter {
             ChatNotice(view.lines, view.more, view.title, view.hint, 0, 0);
     }
 
+    static constexpr float AwardWidth = 434, AwardHeight = 96;
+    void DrawAward(const AwardNoticeView& view) {
+        Outline(0.5f, 0.5f, AwardWidth - 1, AwardHeight - 1, 0, Palette::Text, 0.14f);
+        bool drawn = false;
+        if (view.icon_width && view.icon.size() == std::size_t{view.icon_width} * view.icon_height * 4) {
+            std::vector<u8> bgra(view.icon.begin(), view.icon.end());
+            for (std::size_t i = 0; i + 3 < bgra.size(); i += 4) {
+                const unsigned a = bgra[i + 3];
+                const u8 r = static_cast<u8>(bgra[i] * a / 255), b = static_cast<u8>(bgra[i + 2] * a / 255);
+                bgra[i] = b;
+                bgra[i + 1] = static_cast<u8>(bgra[i + 1] * a / 255);
+                bgra[i + 2] = r;
+            }
+            ComPtr<ID2D1Bitmap> picture;
+            if (SUCCEEDED(target->CreateBitmap(D2D1::SizeU(view.icon_width, view.icon_height), bgra.data(), view.icon_width * 4,
+                    D2D1::BitmapProperties(D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED)), &picture))) {
+                target->DrawBitmap(picture.Get(), D2D1::RectF(16, 16, 80, 80), 1.0f, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR);
+                drawn = true;
+            }
+        }
+        if (!drawn) {
+            Round(16, 16, 64, 64, 12, Palette::Graphite);
+            Icon(UiIcon::Pin, 32, 32, Palette::Text);
+        }
+        auto heading = std::wstring{I18n::Tr(Text::AchievementUnlocked)};
+        if (view.points) heading += L"  ·  " + std::to_wstring(view.points) + L"G";
+        Type(heading, TypeRole::LabelLarge, 96, 18, AwardWidth - 112, Palette::TextHint);
+        Type(view.title, TypeRole::BodyLarge, 96, 42, AwardWidth - 112, Palette::Text, 1, TextAlign::Leading, 2);
+    }
+
     void DrawKeyboard(const TextEntryPanelView& view, bool can_cancel) {
         using K = TextEntryPanelLayout;
         DrawTextEntryPanel(*this, view, 0, 0);
@@ -1021,6 +1051,10 @@ D3D12::MenuImage GameMenuSurface::DrawChat(const ChatMenuView& view, const GameM
                                           std::pair<u32, u32> screen) {
     if (scene.live) return impl->RenderSide(screen, [&] { impl->DrawChat(view, scene); });
     return impl->RenderScreen(screen, Impl::Shade::Soft, [&] { impl->DrawChat(view, scene); });
+}
+
+D3D12::MenuImage GameMenuSurface::DrawAward(const AwardNoticeView& view, std::pair<u32, u32> screen) {
+    return impl->Render(Impl::AwardWidth, Impl::AwardHeight, screen, [&] { impl->DrawAward(view); });
 }
 
 D3D12::MenuImage GameMenuSurface::DrawChatNotice(const ChatNoticeView& view, std::pair<u32, u32> screen) {

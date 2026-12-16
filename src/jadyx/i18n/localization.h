@@ -46,6 +46,9 @@ enum class Text : std::uint16_t {
     UniversalEngineUnavailable,
     UniversalDiscUnassigned,
     GameStoppedGpu,
+    AchievementUnlocked,
+    UpdatesAndDlc,     ///< An Xbox 360 game's installed packages.
+    UpdatesAndDlcHint,
     GameStoppedRestarted, ///< A native engine broke and the app started again (engine_recovery.h).
     LibraryScanFailed,
 

@@ -102,6 +102,9 @@ const Catalog SpanishCatalog = MakeCatalog({
     {Text::UniversalDiscUnassigned, L"Falta indicar de qué consola es esta ISO. Renómbrala para que termine en .ps2.iso o .x360.iso, o envíala por el portal."},
     {Text::GameLoadFailed, L"No se pudo cargar el juego. Comprueba el USB, los permisos y los datos del juego."},
     {Text::GameStoppedGpu, L"El juego se detuvo por un fallo de gráficos o falta de memoria."},
+    {Text::UpdatesAndDlc, L"Actualizaciones y DLC"},
+    {Text::UpdatesAndDlcHint, L"Instala, consulta y quita"},
+    {Text::AchievementUnlocked, L"Logro desbloqueado"},
     {Text::GameStoppedRestarted, L"El juego se detuvo por un error y Arara volvió a la biblioteca. La última partida guardada sigue en la consola."},
     {Text::LibraryScanFailed, L"No se pudieron leer algunas carpetas de juegos. Comprueba el USB y sus permisos."},
 

@@ -1,5 +1,6 @@
 // SPDX-FileCopyrightText: Copyright 2026 Jadyx Project
 // SPDX-License-Identifier: GPL-3.0-or-later
+#include "jadyx/library/x360_content.h"
 #include "jadyx/storage/nsp_import.h"
 #include <algorithm>
 #include <cctype>
@@ -185,6 +186,13 @@ std::string ValidateUploadedGame(const std::filesystem::path& path, const std::s
     if (stop.stop_requested()) return "interrupted";
     // Foreign media is catalogued, not declared playable. Validate bounded headers
     // before publication; the engine performs full media validation at launch.
+    if (lower.ends_with(".x360")) {
+        const auto package = X360::ReadPackage(path);
+        if (!package) return "x360_package";
+        if (package->kind != X360::Kind::Game) return package->kind == X360::Kind::Other ? "x360_kind" : "x360_is_content";
+        if (package->split) return "x360_folder"; // Only the header of a game whose data is beside it.
+        return package->complete ? std::string{} : "incomplete";
+    }
     if (lower.ends_with(".iso")) {
         const auto size = file->GetSize();
         // A DVD ISO9660 primary volume descriptor: reject truncated/misaligned
