@@ -114,7 +114,21 @@ button.tile:hover:not(:disabled){background:none}.tile:hover .art{transform:tran
 #library-empty{padding:40px 0;text-align:center}#library-note{margin:-8px 0 20px;color:var(--cyan);font-weight:500}#library-note:empty{display:none}
 button.back{height:34px;padding:0 14px;margin-bottom:20px;font-size:13px;color:var(--hint)}
 .hero{display:grid;grid-template-columns:96px minmax(0,1fr) auto;gap:20px;align-items:center;margin-bottom:8px}.hero .art{width:96px;margin:0}
-.hero p{margin-top:4px}#game-warning{margin-bottom:24px;font-size:13px}
+.hero{margin-bottom:24px}.hero p{margin-top:4px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.seg{max-width:100%;overflow-x:auto;scrollbar-width:none}.seg::-webkit-scrollbar{display:none}.seg button{flex:none;white-space:nowrap}
+.seg.minor{display:flex;width:max-content;padding:0;gap:6px;background:none;border:0;border-radius:0}.seg.minor button{padding:0 16px;border:1px solid var(--line)}
+.seg.minor button[aria-selected=true],.seg.minor button[aria-selected=true]:hover{background:var(--active);color:var(--text);border-color:rgba(255,255,255,.28)}
+.card>.seg.minor{margin-bottom:24px}
+.titled{display:flex;align-items:center;flex-wrap:wrap;gap:8px 14px}.state{display:inline-flex;align-items:center;gap:7px;height:26px;padding:0 11px;border-radius:999px;font-size:12px;font-weight:600;color:var(--hint);background:rgba(255,255,255,.05);border:1px solid var(--line)}
+.state::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--muted)}.state.ok{color:#8fe0b0;border-color:rgba(98,208,145,.3);background:rgba(98,208,145,.08)}.state.ok::before{background:#62d091}.state.missing{color:var(--warn);border-color:rgba(240,194,122,.3);background:rgba(240,194,122,.08)}.state.missing::before{background:var(--warn)}
+.link{grid-column:-2/-1;justify-self:end}.drop+.folder,.drop+label,.drop+.row{margin-top:12px}
+.stack{display:flex;flex-direction:column;gap:16px}.stack>.head{margin:0 0 8px}.stack .card .head{margin-bottom:18px}.stack[hidden]{display:none}
+.avatar-editor{display:flex;flex-wrap:wrap;align-items:center;gap:28px;margin-top:20px}.avatar-editor canvas{width:160px;height:160px;border-radius:50%;background:var(--graphite)}
+.sliders{flex:1;min-width:200px;display:grid;gap:6px}.sliders label{font-size:13px;font-weight:500;color:var(--hint)}input[type=range]{width:100%;height:24px;margin:0 0 8px;accent-color:var(--text);cursor:pointer}
+.drop.small{margin-top:16px;padding:22px 16px}#profile-note:not(:empty),#avatar-note:not(:empty){margin-top:14px;color:var(--cyan)}#profile-progress{margin-top:16px}
+.remove-zone{display:flex;align-items:center;justify-content:space-between;gap:20px;margin-top:32px;padding-top:24px;border-top:1px solid var(--line)}.remove-zone p{font-size:13px;max-width:52em}.remove-zone button{flex:none}
+#save-batch{margin-top:28px}#save-batch summary{cursor:pointer;font-weight:600;color:var(--hint)}#save-batch[open] summary{margin-bottom:14px;color:var(--text)}
 .seg{display:inline-flex;padding:4px;margin-bottom:16px;border-radius:999px;background:var(--row);border:1px solid var(--line)}
 .seg button{height:34px;border:0;background:none;color:var(--muted)}.seg button:hover:not(:disabled){background:none;color:var(--text)}
 .seg button[aria-selected=true],.seg button[aria-selected=true]:hover{background:var(--text);color:var(--canvas)}
@@ -162,11 +176,11 @@ a.pill#nx-open{color:var(--canvas);background:var(--text);border-color:transpare
 .spin{width:48px;height:48px;margin:0 auto 22px;border-radius:50%;border:3px solid var(--graphite);border-top-color:var(--cyan);animation:spin 1s linear infinite}
 @keyframes spin{to{transform:rotate(360deg)}}
 #update-banner{max-width:960px;margin:0 auto 24px}#update-banner .panel-top{align-items:center;margin:0}#update-banner p{margin-top:4px}
-@media(max-width:860px){.bar{grid-template-columns:minmax(0,1fr) auto;padding:12px 16px;row-gap:12px}.tabs{grid-column:1/-1}.tabs button{flex:1}
+@media(max-width:860px){.bar{grid-template-columns:minmax(0,1fr) auto;padding:12px 16px;row-gap:12px}.link{grid-area:1/2}.tabs{grid-area:2/1/auto/-1}.tabs button{flex:1;padding:0 8px}.seg button{padding:0 16px}.card>.seg.minor{width:auto;gap:4px}.card>.seg.minor button{flex:1 0 auto;padding:0 10px}.remove-zone{flex-direction:column;align-items:stretch}
  .shell{padding:20px 16px 32px}
  #message,#amiibo-note{top:132px}.head-row{flex-direction:column}.head-actions{width:100%;justify-content:flex-start}
  .items li:has(.row-actions),.items li:has(.moving){flex-wrap:wrap}.row-actions{width:100%}.row-actions button{flex:1}.moving{width:100%;align-items:stretch}
- .grid{grid-template-columns:repeat(auto-fill,minmax(120px,1fr))}.hero{grid-template-columns:72px minmax(0,1fr)}.hero .art{width:72px}.hero .danger{grid-column:1/-1}
+ .grid{grid-template-columns:repeat(auto-fill,minmax(120px,1fr))}.hero{grid-template-columns:72px minmax(0,1fr)}.hero .art{width:72px}
  .card{padding:22px}h1{font-size:28px;line-height:34px}.actions button{flex:1 1 calc(50% - 10px);height:auto;min-height:44px;padding:10px 16px;line-height:1.25}#code{font-size:28px;letter-spacing:.28em;text-indent:.28em}}
 @media(max-width:600px){.update-top{flex-direction:column}.steps li{gap:14px}.steps .actions>*{flex:1 1 100%;justify-content:center}}
 @media(max-width:420px){.brand img{width:36px;height:36px}.word{font-size:16px;letter-spacing:.3em}.caps,.link span{display:none}.link{padding:0 11px}}
@@ -195,7 +209,7 @@ a.pill#nx-open{color:var(--canvas);background:var(--text);border-color:transpare
 @media(max-width:600px){.ps2-card-manager>.items>li>span{flex-basis:100%}.ps2-card-manager .row-actions{width:100%;flex-wrap:wrap}.ps2-card-manager .row-actions button{flex:1}}
 </style>
 <body><header class="bar"><div class="brand"><img src="/logo.png" alt="Arara" width="44" height="44"><span class="word">ARARA</span><span class="caps">Portal</span></div>
-<nav class="tabs" role="tablist"><button id="tab-games" role="tab" aria-selected="true">Games</button><button id="tab-amiibo" role="tab" aria-selected="false" hidden>Amiibo</button><button id="tab-nextendo" role="tab" aria-selected="false" hidden>Nextendo</button><button id="tab-profiles" role="tab" aria-selected="false" hidden>Profiles</button><button id="tab-system" role="tab" aria-selected="false">System</button></nav>
+<nav class="tabs" role="tablist"><button id="tab-games" role="tab" aria-selected="true">Games</button><button id="tab-nextendo" role="tab" aria-selected="false" hidden>Nextendo</button><button id="tab-profiles" role="tab" aria-selected="false" hidden>Profiles</button><button id="tab-system" role="tab" aria-selected="false">System</button></nav>
 <span class="link" role="status"><i></i><span class="status-off" id="status-off">Not connected</span><span class="status-on" id="status-on">Connected</span></span></header>
 <div class="shell"><p id="message" role="alert"></p>
 <main class="gate"><img src="/logo.png" alt="" width="132" height="132"><p class="kicker" id="kicker">Local network portal</p><h1 id="title">Connect to your console</h1>
@@ -227,14 +241,13 @@ a.pill#nx-open{color:var(--canvas);background:var(--text);border-color:transpare
 <li id="guide-ps2"><span class="n" id="guide-ps2-n">3</span><div><h3 id="guide-ps2-h"></h3><p id="guide-ps2-p"></p><div class="actions"><button type="button" id="guide-ps2-go"></button></div></div></li>
 <li id="guide-gow3"><span class="n" id="guide-gow3-n">4</span><div><h3 id="guide-gow3-h"></h3><p id="guide-gow3-p"></p><div class="actions"><button type="button" id="guide-gow3-go"></button></div></div></li>
 </ol></section>
-<section id="upload" class="card" hidden><button class="back" id="upload-back">← Library</button><div class="head"><h2 id="uploadtitle">Import games</h2><p id="uploadintro">Base games only. Choose where your console keeps them.</p></div>
+<section id="upload" class="card" hidden><button class="back" id="upload-back">← Library</button><div class="head"><h2 id="uploadtitle">Add games</h2><p id="uploadintro">The base game only. Updates and DLC go on each game's own page.</p></div>
 <nav class="seg" id="where" role="tablist" hidden><button id="where-internal" role="tab" aria-selected="true">Internal storage</button><button id="where-developer" role="tab" aria-selected="false">Dev storage (D:)</button></nav>
 <label class="drop" id="files-zone"><input id="files" type="file" accept=".nsp,.xci,.nro,.nsz,.xcz,.nca,.chd,.xex,.iso" multiple><svg class="ico" viewBox="0 0 24 24"><path d="M12 15V4m0 0L8 8m4-4 4 4"/><path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg>
-<strong id="fileslabel">Choose games</strong><span id="files-drop">or drop them here</span><span class="picked" id="files-picked"></span></label>
-<p id="game-formats" class="keep">Switch: NSP, NSZ, XCI, XCZ, NCA, NRO · PS2: CHD or ISO · Xbox 360: XEX or ISO</p>
+<strong id="fileslabel">Choose games</strong><span id="files-drop">or drop them here</span><span id="game-formats">Switch: NSP, NSZ, XCI, XCZ, NCA, NRO · PS2: CHD, ISO</span><span class="picked" id="files-picked"></span></label>
 <div class="field" id="iso-platform-field" hidden><label for="iso-platform" id="iso-platform-label">ISO platform</label><select id="iso-platform"><option value="" id="iso-platform-empty">Choose platform</option><option value="ps2">PlayStation 2</option><option value="x360">Xbox 360</option></select></div>
 <div class="field" id="name-field" hidden><label id="namelabel" for="name">Destination name (one file)</label><input id="name" maxlength="100" autocomplete="off"></div>
-<div class="actions"><button id="send" class="primary">Upload / resume</button><button id="pause">Pause</button><button id="rename">Rename pending file</button>
+<div class="actions"><button id="send" class="primary">Send to console</button><button id="pause">Pause</button><button id="rename">Rename pending file</button>
 <button class="danger" id="discard">Discard partial file</button></div>
 <div class="panel" id="upload-panel" hidden><div class="panel-top"><p id="job" role="status" aria-live="polite"></p><span class="pct" id="percent"></span></div>
 <progress id="progress" max="1" value="0"></progress><div class="stats"><p id="confirmed"></p><p id="rate"></p><p id="eta"></p><p id="queue"></p></div></div>
@@ -246,17 +259,16 @@ a.pill#nx-open{color:var(--canvas);background:var(--text);border-color:transpare
 <p id="dump-note" role="status" aria-live="polite"></p></div></section>
 <section id="library" class="card" hidden><p id="library-note" role="status" aria-live="polite"></p>
 <div id="library-list"><div class="head-row"><div class="head"><h2 id="library-title">Your library</h2><p id="library-intro">Open a game to manage its updates, DLC and save, or to delete it.</p></div><div class="head-actions"><button id="guide-open" type="button" hidden></button><button class="primary" id="library-add" hidden></button></div></div>
+<div class="grid" id="games"></div><p id="library-empty" hidden>No games yet.</p>
 <details class="panel" id="save-batch"><summary id="save-batch-title"></summary>
 <p id="save-batch-hint"></p><label class="folder"><input id="save-batch-folder" type="file" webkitdirectory multiple><span id="save-batch-pick"></span></label>
 <div id="save-batch-review" hidden><ul class="items" id="save-batch-list"></ul><p id="save-batch-summary"></p>
 <label><input id="save-batch-confirm" type="checkbox"> <span id="save-batch-confirm-label"></span></label>
 <div class="actions"><button class="primary" id="save-batch-send"></button><button id="save-batch-stop" hidden></button></div></div>
 <p id="save-batch-note" role="status" aria-live="polite"></p><progress id="save-batch-progress" max="1" value="0" hidden></progress>
-<p id="save-batch-rate"></p><p id="save-batch-eta"></p></details>
-<div class="grid" id="games"></div><p id="library-empty" hidden>No games yet.</p></div>
+<p id="save-batch-rate"></p><p id="save-batch-eta"></p></details></div>
 <div id="game" hidden><button class="back" id="game-back">← Library</button>
-<div class="hero"><div class="art" id="game-art"></div><div><h2 id="game-name"></h2><p id="game-meta"></p></div><button class="danger" id="game-remove">Delete game</button></div>
-<p id="game-warning"></p>
+<div class="hero"><div class="art" id="game-art"></div><div><h2 id="game-name"></h2><p id="game-meta"></p></div></div>
 <div id="ps2-game-tools" hidden><div class="actions"><button id="ps2-game-cards" class="primary" type="button">Memory cards</button></div><p id="ps2-game-note"></p></div>
 <div id="native-game-tools" hidden><div class="head"><h3 id="native-saves-title"></h3><p id="native-saves-note"></p></div><ul class="items" id="native-saves"></ul></div>
 <div id="switch-game-tools"><nav class="seg" role="tablist"><button id="kind-update" role="tab" aria-selected="true">Updates</button><button id="kind-dlc" role="tab" aria-selected="false">DLC</button><button id="kind-save" role="tab" aria-selected="false">Save</button></nav>
@@ -275,10 +287,50 @@ a.pill#nx-open{color:var(--canvas);background:var(--text);border-color:transpare
 <div id="save-help" hidden><pre id="save-tree"></pre><p id="save-pc"></p><p id="save-rules"></p></div></div>
 <div class="actions"><button id="content-send" class="primary">Upload and install</button><button id="content-pause">Pause</button><button class="danger" id="content-discard">Discard partial file</button></div>
 <div class="panel" id="content-panel" hidden><div class="panel-top"><p id="content-job" role="status" aria-live="polite"></p><span class="pct" id="content-percent"></span></div>
-<progress id="content-progress" max="1" value="0"></progress><div class="stats"><p id="content-rate"></p><p id="content-eta"></p></div></div></div></div></section>
+<progress id="content-progress" max="1" value="0"></progress><div class="stats"><p id="content-rate"></p><p id="content-eta"></p></div></div></div>
+<div class="remove-zone"><p id="game-warning"></p><button class="danger" id="game-remove">Delete game</button></div></div></section>
 <div class="store"><svg class="ico" viewBox="0 0 24 24"><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M5 13 7.5 5h9L19 13M7 16.5h.01"/></svg><span id="space"></span></div></div>
-<div class="view" id="view-amiibo" hidden><nav class="seg" role="tablist"><button id="amiibo-tab-list" role="tab" aria-selected="true"></button><button id="amiibo-tab-add" role="tab" aria-selected="false"></button><button id="amiibo-tab-key" role="tab" aria-selected="false"></button></nav>
-<section id="amiibo" class="card"><p id="amiibo-note" role="status" aria-live="polite"></p>
+<div class="view" id="view-nextendo" hidden><section class="card" id="nextendo"><p class="kicker">Nextendo</p><h1 id="nx-title"></h1><p id="nx-intro"></p>
+<ol class="steps" id="nx-steps">
+<li id="nx-step-1"><span class="n">1</span><div><h3 id="nx-s1"></h3><p id="nx-s1b"></p>
+<div class="actions"><a class="pill" id="nx-open" target="_blank" rel="noopener noreferrer" hidden><svg class="ico" viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9"/><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg><span id="nx-open-label"></span></a></div></div></li>
+<li id="nx-step-2"><span class="n">2</span><div><h3 id="nx-s2"></h3><p id="nx-s2b"></p></div></li>
+<li id="nx-step-3"><span class="n">3</span><div><h3 id="nx-s3"></h3>
+<div class="field"><label id="nx-label" for="nx-url"></label><input id="nx-url" maxlength="2048" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" inputmode="url" placeholder="http://127.0.0.1/callback?code=…"></div>
+<div class="actions"><button class="primary" id="nx-send"></button></div></div></li>
+</ol><p id="nx-note" role="status" aria-live="polite"></p></section></div>
+<div class="view stack" id="view-profiles" hidden><div class="head"><h2 id="profile-title">Profile</h2><p id="profile-intro"></p></div>
+<section class="card" id="profile-avatar-pane" hidden><div class="head"><h3 id="avatar-title">Profile photo</h3><p id="avatar-intro"></p></div>
+<label class="drop"><input type="file" id="avatar-file" accept="image/jpeg,image/png,image/webp"><svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="9" r="4"/><path d="M4 20c1.5-4 4.5-6 8-6s6.500 2 8 6"/></svg><strong id="avatar-pick">Choose photo</strong><span>JPG, PNG, WebP · 10 MB</span></label>
+<div class="avatar-editor" id="avatar-editor" hidden><canvas id="avatar-preview" width="256" height="256"></canvas>
+<div class="sliders"><label for="avatar-zoom" id="avatar-zoom-label">Zoom</label><input id="avatar-zoom" type="range" min="1" max="3" step="0.05" value="1">
+<label for="avatar-x" id="avatar-x-label">Horizontal</label><input id="avatar-x" type="range" min="0" max="100" value="50">
+<label for="avatar-y" id="avatar-y-label">Vertical</label><input id="avatar-y" type="range" min="0" max="100" value="50"></div></div>
+<div class="actions"><button class="primary" id="avatar-send" disabled>Send photo</button><button id="avatar-cancel" disabled>Cancel</button></div>
+<p id="avatar-note" role="status" aria-live="polite"></p></section>
+<section class="card" id="recap-card" hidden><div class="head"><h3 id="recap-title"></h3><p id="recap-intro"></p></div><button id="profile-recap" class="primary">Download image</button></section>
+<section class="card"><div class="head"><h3 id="backup-title"></h3><p id="backup-intro"></p></div>
+<button id="profile-export">Export active profile</button>
+<label class="drop small"><input type="file" accept=".araraprofile" id="profile-file"><strong id="profile-pick">Choose profile backup</strong><span class="picked" id="profile-picked"></span></label>
+<div class="actions"><button class="primary" id="profile-import">Send backup</button><button id="profile-cancel">Cancel</button></div>
+<progress id="profile-progress" max="1" value="0" hidden></progress><p id="profile-note" role="status" aria-live="polite"></p></section></div>
+<div class="view" id="view-system" hidden><nav class="seg" role="tablist"><button id="cat-switch" role="tab" aria-selected="true">Nintendo Switch</button><button id="cat-ps2" role="tab" aria-selected="false" hidden>PlayStation 2</button><button id="cat-logs" role="tab" aria-selected="false">Support</button></nav>
+<nav class="seg minor" id="switch-nav" role="tablist"><button id="cat-keys" role="tab" aria-selected="true">Keys</button><button id="cat-firmware" role="tab" aria-selected="false">Firmware</button><button id="cat-amiibo" role="tab" aria-selected="false" hidden>Amiibo</button></nav>
+<section id="system-upload" class="card" hidden><div class="head"><div class="titled"><h2 id="system-title">Keys</h2><span id="system-state" class="state" hidden></span></div><p id="system-intro">Everything is checked before installing. Your current files stay until you confirm.</p></div>
+<article class="sub" id="keys-pane"><h3 id="keys-title" class="sr">Import keys</h3><p id="keys-help">ZIP or prod.keys / title.keys.</p>
+<label class="drop"><input id="keys-files" type="file" accept=".keys,.zip" multiple><svg class="ico" viewBox="0 0 24 24"><path d="M12 15V4m0 0L8 8m4-4 4 4"/><path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg>
+<strong id="keys-pick">Choose files</strong><span id="keys-drop">or drop them here</span><span class="picked" id="keys-picked"></span></label>
+<button id="keys-send" class="primary">Upload and review</button></article>
+<article class="sub" id="firmware-pane" hidden><h3 id="firmware-title" class="sr">Import firmware</h3><p id="firmware-help">ZIP or multiple NCA files.</p>
+<label class="drop"><input id="firmware-files" type="file" accept=".zip,.nca" multiple><svg class="ico" viewBox="0 0 24 24"><path d="M12 15V4m0 0L8 8m4-4 4 4"/><path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg>
+<strong id="firmware-pick">Choose files</strong><span id="firmware-drop">or drop them here</span><span class="picked" id="firmware-picked"></span></label>
+<label class="folder"><input id="firmware-folder" type="file" webkitdirectory multiple><svg class="ico" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg><span id="firmware-folder-label">Or choose an extracted folder</span></label>
+<button id="firmware-send" class="primary">Upload and review</button></article>
+<div class="panel" id="system-panel" hidden><div class="panel-top"><p id="system-job" role="status" aria-live="polite"></p><span class="pct" id="system-percent"></span></div><progress id="system-progress" max="1" value="0"></progress>
+<div id="system-review" class="review" hidden><p id="system-versions"></p><p id="system-warnings"></p>
+<label id="system-warning-row"><input id="system-warning-accept" type="checkbox"><span id="system-warning-label">I understand and accept these warnings.</span></label>
+<button id="system-confirm" class="primary">Confirm installation</button></div></div><button id="system-cancel" class="danger">Cancel and discard system import</button></section>
+<div id="view-amiibo" hidden><section id="amiibo" class="card"><nav class="seg minor" role="tablist"><button id="amiibo-tab-list" role="tab" aria-selected="true"></button><button id="amiibo-tab-add" role="tab" aria-selected="false"></button><button id="amiibo-tab-key" role="tab" aria-selected="false"></button></nav><p id="amiibo-note" role="status" aria-live="polite"></p>
 <div id="amiibo-pane-list"><div class="head"><h2 id="amiibo-list-title"></h2><p id="amiibo-intro"></p></div>
 <div class="amiibo-tools" id="amiibo-tools"><input id="amiibo-search" type="search" autocomplete="off"><button id="amiibo-sort"></button></div>
 <p id="amiibo-count"></p><ul class="items" id="amiibo-items"></ul></div>
@@ -290,45 +342,6 @@ a.pill#nx-open{color:var(--canvas);background:var(--text);border-color:transpare
 <label class="drop"><input id="amiibo-key-file" type="file" accept=".bin"><svg class="ico" viewBox="0 0 24 24"><circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M17 6l3 3M14 9l2 2"/></svg>
 <strong id="amiibo-key-pick"></strong><span class="picked" id="amiibo-key-picked"></span></label>
 <div class="actions"><button id="amiibo-key-send" class="primary"></button><button class="danger" id="amiibo-key-remove"></button></div></div></section></div>
-<div class="view" id="view-nextendo" hidden><section class="card" id="nextendo"><p class="kicker">Nextendo</p><h1 id="nx-title"></h1><p id="nx-intro"></p>
-<ol class="steps" id="nx-steps">
-<li id="nx-step-1"><span class="n">1</span><div><h3 id="nx-s1"></h3><p id="nx-s1b"></p>
-<div class="actions"><a class="pill" id="nx-open" target="_blank" rel="noopener noreferrer" hidden><svg class="ico" viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9"/><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg><span id="nx-open-label"></span></a></div></div></li>
-<li id="nx-step-2"><span class="n">2</span><div><h3 id="nx-s2"></h3><p id="nx-s2b"></p></div></li>
-<li id="nx-step-3"><span class="n">3</span><div><h3 id="nx-s3"></h3>
-<div class="field"><label id="nx-label" for="nx-url"></label><input id="nx-url" maxlength="2048" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" inputmode="url" placeholder="http://127.0.0.1/callback?code=…"></div>
-<div class="actions"><button class="primary" id="nx-send"></button></div></div></li>
-</ol><p id="nx-note" role="status" aria-live="polite"></p></section></div>
-<div class="view" id="view-profiles" hidden><section class="card"><h1 id="profile-title">Profiles</h1><p id="profile-intro"></p>
-<article class="sub" id="profile-avatar-pane" hidden>
-<h2 id="avatar-title">Profile photo</h2><p id="avatar-intro"></p>
-<div style="display:flex;gap:24px;flex-wrap:wrap;align-items:center">
-<canvas id="avatar-preview" width="256" height="256" style="width:160px;height:160px;border-radius:50%;background:#25282c;max-width:100%"></canvas>
-<div style="flex:1;min-width:180px"><label class="drop"><input type="file" id="avatar-file" accept="image/jpeg,image/png,image/webp"><strong id="avatar-pick">Choose photo</strong></label>
-<label for="avatar-zoom" id="avatar-zoom-label">Zoom</label><input id="avatar-zoom" type="range" min="1" max="3" step="0.05" value="1" style="width:100%">
-<label for="avatar-x" id="avatar-x-label">Horizontal</label><input id="avatar-x" type="range" min="0" max="100" value="50" style="width:100%">
-<label for="avatar-y" id="avatar-y-label">Vertical</label><input id="avatar-y" type="range" min="0" max="100" value="50" style="width:100%"></div></div>
-<div class="actions"><button class="primary" id="avatar-send" disabled>Send photo</button><button id="avatar-cancel" disabled>Cancel</button></div>
-<p id="avatar-note" role="status" aria-live="polite"></p></article>
-<div class="actions"><button class="primary" id="profile-export">Export active profile</button><button id="profile-recap" hidden>Download recap (image)</button></div>
-<label class="drop"><input type="file" accept=".araraprofile" id="profile-file"><strong id="profile-pick">Choose profile backup</strong></label>
-<div class="actions"><button class="primary" id="profile-import">Send backup</button><button id="profile-cancel">Cancel</button></div>
-<progress id="profile-progress" max="1" value="0"></progress><p id="profile-note" role="status" aria-live="polite"></p></section></div>
-<div class="view" id="view-system" hidden><nav class="seg" role="tablist"><button id="cat-keys" role="tab" aria-selected="true">Switch · Keys</button><button id="cat-firmware" role="tab" aria-selected="false">Switch · Firmware</button><button id="cat-ps2" role="tab" aria-selected="false" hidden>PlayStation 2</button><button id="cat-logs" role="tab" aria-selected="false" hidden>Logs</button></nav>
-<section id="system-upload" class="card" hidden><div class="head"><h2 id="system-title">Keys and firmware</h2><p id="system-intro">Everything is checked before installing. Your current files stay until you confirm.</p></div>
-<article class="sub" id="keys-pane"><h3 id="keys-title">Import keys</h3><p id="keys-help">ZIP or prod.keys / title.keys.</p>
-<label class="drop"><input id="keys-files" type="file" accept=".keys,.zip" multiple><svg class="ico" viewBox="0 0 24 24"><path d="M12 15V4m0 0L8 8m4-4 4 4"/><path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg>
-<strong id="keys-pick">Choose files</strong><span id="keys-drop">or drop them here</span><span class="picked" id="keys-picked"></span></label>
-<button id="keys-send" class="primary">Upload and review</button></article>
-<article class="sub" id="firmware-pane" hidden><h3 id="firmware-title">Import firmware</h3><p id="firmware-help">ZIP or multiple NCA files.</p>
-<label class="drop"><input id="firmware-files" type="file" accept=".zip,.nca" multiple><svg class="ico" viewBox="0 0 24 24"><path d="M12 15V4m0 0L8 8m4-4 4 4"/><path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg>
-<strong id="firmware-pick">Choose files</strong><span id="firmware-drop">or drop them here</span><span class="picked" id="firmware-picked"></span></label>
-<label class="folder"><input id="firmware-folder" type="file" webkitdirectory multiple><svg class="ico" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg><span id="firmware-folder-label">Or choose an extracted folder</span></label>
-<button id="firmware-send" class="primary">Upload and review</button></article>
-<div class="panel" id="system-panel" hidden><div class="panel-top"><p id="system-job" role="status" aria-live="polite"></p><span class="pct" id="system-percent"></span></div><progress id="system-progress" max="1" value="0"></progress>
-<div id="system-review" class="review" hidden><p id="system-versions"></p><p id="system-warnings"></p>
-<label id="system-warning-row"><input id="system-warning-accept" type="checkbox"><span id="system-warning-label">I understand and accept these warnings.</span></label>
-<button id="system-confirm" class="primary">Confirm installation</button></div></div><button id="system-cancel" class="danger">Cancel and discard system import</button></section>
 <section class="card" id="ps2-import" hidden><div class="head"><h2 id="ps2-import-title">PlayStation 2</h2><p id="ps2-import-hint">BIOS and memory cards</p></div>
 <div class="panel ps2-status"><p id="ps2-bios-status" role="status"></p><p id="ps2-cards-status" role="status"></p></div><div class="field"><label for="ps2-import-kind" id="ps2-kind-label">Type</label><select id="ps2-import-kind"><option value="ps2bios">BIOS</option><option value="ps2card">Memory card</option><option value="ps2hdd">HDD image (.raw)</option><option value="ps2usb">USB image</option></select></div>
 <label class="drop"><input id="ps2-import-file" type="file" accept=".bin,.rom"><strong id="ps2-import-pick">Choose file</strong><span class="picked" id="ps2-picked"></span></label><div class="actions"><button class="primary" id="ps2-import-send">Import</button><button id="ps2-import-pause">Pause</button><button class="danger" id="ps2-import-discard">Discard partial</button></div><p id="ps2-import-note" role="status" aria-live="polite"></p><p id="ps2-import-rate"></p><p id="ps2-import-eta"></p>
@@ -341,16 +354,16 @@ a.pill#nx-open{color:var(--canvas);background:var(--text);border-color:transpare
 </section></div>
 </div>
 </div>
-<footer><svg class="ico" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 7.5-2"/></svg><span id="privacy">Local network · HTTP connection without encryption.</span></footer>
+<footer><svg class="ico" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 7.5-2"/></svg><span id="privacy">A direct link to your Xbox, only on your network. Not encrypted: use a network you trust.</span></footer>
 <script>
 'use strict';
 const $=id=>document.getElementById(id),lang=navigator.language.toLowerCase(),es=lang.startsWith('es'),pt=lang.startsWith('pt');
 const words=pt?{
  title:'Conecte-se ao seu console',intro:'Digite o código temporário que o Arara mostra. Mantenha o app aberto na biblioteca.',label:'Código de conexão',connect:'Conectar',
- uploadtitle:'Importar jogos',uploadintro:'Somente jogos base. Escolha onde o console os guarda.','where-internal':'Armazenamento interno','where-developer':'Armazenamento dev (D:)',fileslabel:'Selecionar arquivos NSP, NSZ, XCI, XCZ, NCA, NRO, CHD, XEX ou ISO',
- namelabel:'Nome de destino (um único arquivo)',send:'Enviar / retomar',rename:'Renomear arquivo pendente',pause:'Pausar',discard:'Apagar arquivo parcial',
+ uploadtitle:'Adicionar jogos',uploadintro:'Só o jogo base. Atualizações e DLC você envia na página de cada jogo.','where-internal':'Armazenamento interno','where-developer':'Armazenamento dev (D:)',fileslabel:'Selecionar arquivos NSP, NSZ, XCI, XCZ, NCA, NRO, CHD, XEX ou ISO',
+ namelabel:'Nome de destino (um único arquivo)',send:'Enviar para o console',resume:'Retomar envio',rename:'Renomear arquivo pendente',pause:'Pausar',discard:'Apagar arquivo parcial',
  kicker:'Portal da rede local','status-off':'Desconectado','status-on':'Conectado','code-hint':'4 dígitos · muda cada vez que você abre o portal','files-drop':'ou arraste-os para cá',files:'arquivos',
- privacy:'Rede local · Conexão HTTP sem criptografia.',ok:'Conexão estabelecida.',bad:'Código incorreto ou expirado. Gere outro no Arara.',
+ privacy:'Ligação direta com o seu Xbox, só na sua rede. Sem criptografia: use em uma rede de confiança.',ok:'Conexão estabelecida.',bad:'Código incorreto ou expirado. Gere outro no Arara.',
  lost:'A conexão foi encerrada. Conecte-se de novo pelo Arara; o progresso confirmado é mantido.',free:'Espaço livre',confirmed:'Confirmado',
  speed:'Velocidade',eta:'Tempo restante',queue:'Na fila',choose:'Selecione um ou mais arquivos NSP, NSZ, XCI, XCZ, NCA, NRO, CHD, XEX ou ISO.',same:'Há outro arquivo pendente. Selecione o mesmo arquivo para retomá-lo ou apague a transferência parcial.',
  receiving:'Recebendo',paused:'Pausado. Selecione o mesmo arquivo para continuar.',ready:'Aguardando validação',validating:'Validando arquivo',publishing:'Adicionando à biblioteca',complete:'Instalado na biblioteca',
@@ -362,10 +375,10 @@ const words=pt?{
  attempts:'Tentativas demais. Aguarde um minuto.',version:'Versão de transferência incompatível. Recarregue a página.',idle:'Pronto para importar.'
 }:es?{
  title:'Conecta con tu consola',intro:'Introduce el código temporal que muestra Arara. Mantén la app abierta en la biblioteca.',label:'Código de conexión',connect:'Conectar',
- uploadtitle:'Importar juegos',uploadintro:'Solo juegos base. Elige dónde los guarda la consola.','where-internal':'Almacenamiento interno','where-developer':'Almacenamiento dev (D:)',fileslabel:'Seleccionar archivos NSP, NSZ, XCI, XCZ, NCA, NRO, CHD, XEX o ISO',
- namelabel:'Nombre de destino (un solo archivo)',send:'Subir / reanudar',rename:'Renombrar archivo pendiente',pause:'Pausar',discard:'Eliminar archivo parcial',
+ uploadtitle:'Añadir juegos',uploadintro:'Solo el juego base. Las actualizaciones y DLC se envían en la página de cada juego.','where-internal':'Almacenamiento interno','where-developer':'Almacenamiento dev (D:)',fileslabel:'Seleccionar archivos NSP, NSZ, XCI, XCZ, NCA, NRO, CHD, XEX o ISO',
+ namelabel:'Nombre de destino (un solo archivo)',send:'Enviar a la consola',resume:'Reanudar envío',rename:'Renombrar archivo pendiente',pause:'Pausar',discard:'Eliminar archivo parcial',
  kicker:'Portal de red local','status-off':'Sin conectar','status-on':'Conectado','code-hint':'4 dígitos · cambia cada vez que abres el portal','files-drop':'o arrástralos aquí',files:'archivos',
- privacy:'Red local · Conexión HTTP sin cifrado.',ok:'Conexión establecida.',bad:'Código incorrecto o caducado. Genera otro en Arara.',
+ privacy:'Conexión directa con tu Xbox, solo en tu red. Sin cifrado: úsala en una red de confianza.',ok:'Conexión establecida.',bad:'Código incorrecto o caducado. Genera otro en Arara.',
  lost:'La conexión se ha cerrado. Vuelve a conectarte desde Arara; el progreso confirmado se conserva.',free:'Espacio libre',confirmed:'Confirmado',
  speed:'Velocidad',eta:'Tiempo restante',queue:'En cola',choose:'Selecciona uno o varios archivos NSP, NSZ, XCI, XCZ, NCA, NRO, CHD, XEX o ISO.',same:'Hay un archivo pendiente distinto. Selecciona el mismo archivo para reanudarlo o elimina la transferencia parcial.',
  receiving:'Recibiendo',paused:'En pausa. Selecciona el mismo archivo para continuar.',ready:'Esperando a validar',validating:'Validando archivo',publishing:'Añadiendo a la biblioteca',complete:'Instalado en la biblioteca',
@@ -376,7 +389,7 @@ const words=pt?{
  partial:'Hay una transferencia pendiente. Reanúdala o elimínala.',recovery:'No se pudo recuperar el parcial. Elimínalo antes de iniciar otro.',unavailable:'La importación no está disponible en este momento.',destination:'El almacenamiento dev (D:) no está disponible. Elige el almacenamiento interno.',
  attempts:'Demasiados intentos. Espera un minuto.',version:'Versión de transferencia incompatible. Recarga la página.',idle:'Listo para importar.'
 }:{ok:'Connected.',bad:'Incorrect or expired code. Generate another in Arara.',lost:'Connection closed. Reconnect in Arara; confirmed progress is retained.',
- free:'Free space','where-internal':'Internal storage','where-developer':'Dev storage (D:)',confirmed:'Confirmed',speed:'Speed',eta:'Time left',queue:'Queued',choose:'Choose one or more NSP, NSZ, XCI, XCZ, NCA, NRO, CHD, XEX or ISO files.',files:'files',
+ send:'Send to console',resume:'Resume upload',free:'Free space','where-internal':'Internal storage','where-developer':'Dev storage (D:)',confirmed:'Confirmed',speed:'Speed',eta:'Time left',queue:'Queued',choose:'Choose one or more NSP, NSZ, XCI, XCZ, NCA, NRO, CHD, XEX or ISO files.',files:'files',
  same:'A different file is pending. Select the same file to resume, or discard the partial upload.',receiving:'Receiving',paused:'Paused. Select the same file to continue.',
  ready:'Waiting for validation',validating:'Validating file',publishing:'Adding to library',complete:'Installed in your library',busy:'Wait for the operation in Arara to finish.',
  exists:'This destination already exists. Change its name and try again.',space:'Not enough free space.',file:'Invalid filename or file. Choose an NSP, NSZ, XCI, XCZ, NCA, NRO, CHD, XEX or ISO file.',
@@ -387,30 +400,36 @@ const words=pt?{
  attempts:'Too many attempts. Wait one minute.',version:'Incompatible upload version. Reload this page.',idle:'Ready to import.'};
 if(es||pt){document.documentElement.lang=pt?'pt-BR':'es';for(const id of ['title','intro','label','connect','uploadtitle','uploadintro','fileslabel','namelabel','send','rename','pause','discard','privacy',
  'kicker','status-off','status-on','code-hint','files-drop','where-internal','where-developer'])$(id).textContent=words[id];}
-const labels=pt?{'tab-games':'Jogos','tab-system':'Sistema','cat-keys':'Switch · Chaves'}
-:es?{'tab-games':'Juegos','tab-system':'Sistema','cat-keys':'Switch · Claves'}:{};
+const labels=pt?{'tab-games':'Jogos','tab-system':'Sistema','cat-keys':'Chaves','cat-logs':'Suporte'}
+:es?{'tab-games':'Juegos','tab-system':'Sistema','cat-keys':'Claves','cat-logs':'Soporte'}:{};
 const nav=pt?{add:'Adicionar jogos',uploading:'Envio em andamento'}:es?{add:'Añadir juegos',uploading:'Subida en curso'}:{add:'Add games',uploading:'Upload in progress'};
 for(const [id,text]of Object.entries(labels))$(id).textContent=text;
 if(es||pt)document.title='Portal Arara';
 // The header's tabs, one view each; one is shown.
-const tabs=[['tab-games','view-content'],['tab-amiibo','view-amiibo'],['tab-nextendo','view-nextendo'],['tab-system','view-system'],['tab-profiles','view-profiles']];
+const tabs=[['tab-games','view-content'],['tab-nextendo','view-nextendo'],['tab-system','view-system'],['tab-profiles','view-profiles']];
 function choose(group,chosen){for(const [button,view]of group){$(button).ariaSelected=String(button===chosen);$(view).hidden=button!==chosen;}}
+const needsFiles=[['send',['files']],['content-send',['content-files']],['save-send',['save-file','save-folder']],['keys-send',['keys-files']],['firmware-send',['firmware-files','firmware-folder']],
+ ['ps2-import-send',['ps2-import-file']],['amiibo-send',['amiibo-files']],['amiibo-key-send',['amiibo-key-file']]];
+for(const [,inputs]of needsFiles)for(const id of inputs)$(id).addEventListener('change',()=>setTimeout(render));
 for(const [button]of tabs)$(button).addEventListener('click',()=>{
  const again=$(button).ariaSelected==='true';choose(tabs,button);$('message').textContent='';
- if(button==='tab-amiibo')loadAmiibo();
  if(button==='tab-profiles')refreshProfiles();
  // A finished sign-in's answer stays until the player moves on.
  if(button!=='tab-nextendo'&&nxDone){nxDone=false;renderNextendo();}
  // Games pressed again, from a game or from importing, is the way back to the library.
+ if(button==='tab-system'&&systemPane==='amiibo')loadAmiibo();
  if(button==='tab-games'&&again&&state.library){gameId='';armed='';choosePane('library');}
 });
 choose(tabs,'tab-games');
-for(const kind of ['keys','firmware','ps2','logs'])$('cat-'+kind).addEventListener('click',()=>{systemPane=kind;render();});
+const switchPanes=['keys','firmware','amiibo'];
+function openSystem(kind){systemPane=kind;if(switchPanes.includes(kind))switchPane=kind;$('message').textContent='';render();if(kind==='amiibo')loadAmiibo();}
+for(const kind of [...switchPanes,'ps2','logs'])$('cat-'+kind).addEventListener('click',()=>openSystem(kind));
+$('cat-switch').addEventListener('click',()=>{if(!switchPanes.includes(systemPane))openSystem(switchPane);});
 const selectedChunk=Number(new URLSearchParams(location.search).get('chunk'));
 const chunk=(selectedChunk===4||selectedChunk===16||selectedChunk===64?selectedChunk:16)*1048576;
 let session='',timer,state={},running=false,stopped=false,currentXHR=null,currentId='',rates=[],pane='library',contentRunning=false,where='internal';
 let dumpRunning=false,dumpStopped=false,dumpPlan=null,nativeSaves=null;
-let systemPane='keys',systemRunning=false,systemReviewId='',saveDownloading=false;
+let systemPane='keys',switchPane='keys',systemRunning=false,systemReviewId='',saveDownloading=false;
 let gameProgress=null;
 function clearPs2Notice(){for(const id of ['ps2-import-note','ps2-import-rate','ps2-import-eta'])$(id).textContent='';}
 const delay=ms=>new Promise(r=>setTimeout(r,ms)),mib=n=>(n/1048576).toFixed(1),reason=e=>words[e.message]||words.interrupted;
@@ -432,10 +451,10 @@ async function api(path,options={}){
  if(!response.ok){let error='interrupted';try{error=(await response.json()).error||error;}catch{}throw Error(error);}
  return response;
 }
-const profileWords=pt?{title:'Perfis',intro:'Exporte conquistas, imagens e histórico. Saves e Pulse são separados.',download:'Exportar perfil ativo',pick:'Selecionar backup',send:'Enviar backup',cancel:'Cancelar',review:'Confirme a restauração no console.',complete:'Perfil restaurado.',failed:'Backup recusado. Confira o arquivo.',receiving:'Enviando…',applying:'Restaurando…',idle:'',choose:'Selecione um backup de até 64 MiB.',recap:'Baixar retrospectiva (imagem)',recap_none:'A retrospectiva ainda está vazia. Jogue um pouco e tente de novo.'}:
-es?{title:'Perfiles',intro:'Exporta logros, imágenes e historial. Las partidas y Pulse son independientes.',download:'Exportar perfil activo',pick:'Seleccionar copia',send:'Enviar copia',cancel:'Cancelar',review:'Confirma la restauración en la consola.',complete:'Perfil restaurado.',failed:'Copia rechazada. Comprueba el archivo.',receiving:'Enviando…',applying:'Restaurando…',idle:'',choose:'Selecciona una copia de hasta 64 MiB.',recap:'Descargar retrospectiva (imagen)',recap_none:'La retrospectiva aún está vacía. Juega un poco y vuelve a intentarlo.'}:
-{title:'Profiles',intro:'Export achievements, images and history. Saves and Pulse are separate.',download:'Export active profile',pick:'Choose backup',send:'Send backup',cancel:'Cancel',review:'Confirm the restore on your console.',complete:'Profile restored.',failed:'Backup refused. Check the file.',receiving:'Sending…',applying:'Restoring…',idle:'',choose:'Choose a backup up to 64 MiB.',recap:'Download recap (image)',recap_none:'The recap is still empty. Play a little and try again.'};
-for(const [id,key] of [['tab-profiles','title'],['profile-title','title'],['profile-intro','intro'],['profile-export','download'],['profile-recap','recap'],['profile-pick','pick'],['profile-import','send'],['profile-cancel','cancel']])$(id).textContent=profileWords[key];
+const profileWords=pt?{tab:'Perfil',title:'Seu perfil',intro:'As mudanças valem para o perfil em uso no Arara.',recap_title:'Retrospectiva',recap_intro:'Uma imagem com seu tempo de jogo e os mais jogados, sem o seu nome, pronta para compartilhar.',backup_title:'Cópia de segurança',backup_intro:'Guarda conquistas, imagens e histórico em um arquivo. Os saves dos jogos não entram.',download:'Exportar perfil ativo',pick:'Selecionar backup',send:'Enviar backup',cancel:'Cancelar',review:'Confirme a restauração no console.',complete:'Perfil restaurado.',failed:'Backup recusado. Confira o arquivo.',receiving:'Enviando…',applying:'Restaurando…',idle:'',choose:'Selecione um backup de até 64 MiB.',recap:'Baixar imagem',recap_none:'A retrospectiva ainda está vazia. Jogue um pouco e tente de novo.'}:
+es?{tab:'Perfil',title:'Tu perfil',intro:'Los cambios valen para el perfil en uso en Arara.',recap_title:'Retrospectiva',recap_intro:'Una imagen con tu tiempo de juego y los más jugados, sin tu nombre, lista para compartir.',backup_title:'Copia de seguridad',backup_intro:'Guarda logros, imágenes e historial en un archivo. Las partidas de los juegos no se incluyen.',download:'Exportar perfil activo',pick:'Seleccionar copia',send:'Enviar copia',cancel:'Cancelar',review:'Confirma la restauración en la consola.',complete:'Perfil restaurado.',failed:'Copia rechazada. Comprueba el archivo.',receiving:'Enviando…',applying:'Restaurando…',idle:'',choose:'Selecciona una copia de hasta 64 MiB.',recap:'Descargar imagen',recap_none:'La retrospectiva aún está vacía. Juega un poco y vuelve a intentarlo.'}:
+{tab:'Profile',title:'Your profile',intro:'Changes apply to the profile in use in Arara.',recap_title:'Recap',recap_intro:'An image of your play time and most played games, without your name, ready to share.',backup_title:'Backup',backup_intro:'Keeps achievements, images and history in one file. Game saves are not included.',download:'Export active profile',pick:'Choose backup',send:'Send backup',cancel:'Cancel',review:'Confirm the restore on your console.',complete:'Profile restored.',failed:'Backup refused. Check the file.',receiving:'Sending…',applying:'Restoring…',idle:'',choose:'Choose a backup up to 64 MiB.',recap:'Download image',recap_none:'The recap is still empty. Play a little and try again.'};
+for(const [id,key] of [['tab-profiles','tab'],['recap-title','recap_title'],['recap-intro','recap_intro'],['backup-title','backup_title'],['backup-intro','backup_intro'],['profile-title','title'],['profile-intro','intro'],['profile-export','download'],['profile-recap','recap'],['profile-pick','pick'],['profile-import','send'],['profile-cancel','cancel']])$(id).textContent=profileWords[key];
 const avatarWords=pt?{title:'Foto de perfil',intro:'Escolha e ajuste a foto. Confirme no Arara para aplicar ao perfil ativo.',pick:'Escolher foto',zoom:'Zoom',x:'Horizontal',y:'Vertical',send:'Enviar foto',cancel:'Cancelar',review:'Confirme a foto no console.',complete:'Foto atualizada.',failed:'Não foi possível enviar a foto.',invalid:'Escolha JPG, PNG ou WebP de até 10 MB.'}:es?{title:'Foto de perfil',intro:'Ajusta la foto y confirma en Arara para aplicarla al perfil activo.',pick:'Elegir foto',zoom:'Zoom',x:'Horizontal',y:'Vertical',send:'Enviar foto',cancel:'Cancelar',review:'Confirma la foto en la consola.',complete:'Foto actualizada.',failed:'No se pudo enviar la foto.',invalid:'Elige JPG, PNG o WebP de hasta 10 MB.'}:{title:'Profile photo',intro:'Choose and crop a photo. Confirm on Arara to apply to the active profile.',pick:'Choose photo',zoom:'Zoom',x:'Horizontal',y:'Vertical',send:'Send photo',cancel:'Cancel',review:'Confirm the photo on your console.',complete:'Photo updated.',failed:'Could not send photo.',invalid:'Choose a JPG, PNG or WebP up to 10 MB.'};
 for(const [id,key] of [['avatar-title','title'],['avatar-intro','intro'],['avatar-pick','pick'],['avatar-zoom-label','zoom'],['avatar-x-label','x'],['avatar-y-label','y'],['avatar-send','send'],['avatar-cancel','cancel']])$(id).textContent=avatarWords[key];
 let avatarBitmap=null,avatarBusy=false,avatarPhase='idle',avatarGeneration=0;
@@ -451,7 +470,8 @@ function drawAvatar(){
 function renderAvatar(){
  $('profile-avatar-pane').hidden=!state.profile_avatar||!session;
  $('avatar-send').disabled=avatarBusy||!avatarBitmap||avatarPhase==='review';
- $('avatar-cancel').disabled=avatarBusy||avatarPhase!=='review';
+ $('avatar-cancel').disabled=avatarBusy||avatarPhase!=='review';$('avatar-cancel').hidden=$('avatar-cancel').disabled;
+ $('avatar-editor').hidden=!avatarBitmap;$('avatar-send').hidden=!avatarBitmap;
 }
 $('avatar-file').addEventListener('change',async()=>{
  const gen=++avatarGeneration;const file=$('avatar-file').files[0];
@@ -497,10 +517,11 @@ function renderProfiles(){
  $('tab-profiles').hidden=!session||!state.profiles;
  if($('tab-profiles').hidden&&!$('view-profiles').hidden)choose(tabs,'tab-games');
  const pending=['receiving','review','applying'].includes(profileState.phase);
- $('profile-import').disabled=profileBusy||pending;
+ $('profile-import').disabled=profileBusy||pending||!$('profile-file').files?.length;
  $('profile-export').disabled=profileBusy||pending;
- $('profile-recap').hidden=!state.profile_recap;$('profile-recap').disabled=profileBusy||pending;
+ $('recap-card').hidden=!state.profile_recap;$('profile-recap').disabled=profileBusy||pending;
  $('profile-cancel').disabled=profileBusy||!['receiving','review','failed'].includes(profileState.phase);
+ $('profile-cancel').hidden=$('profile-cancel').disabled;$('profile-progress').hidden=!pending;
  $('profile-progress').value=profileState.total?Math.min(1,profileState.received/profileState.total):0;
  $('profile-note').textContent=profileWords[profileState.phase]||'';
  renderAvatar();
@@ -543,6 +564,7 @@ $('profile-import').addEventListener('click',async()=>{
  }catch{ $('message').textContent=profileWords.failed; }
  finally{profileBusy=false;await refreshProfiles();renderProfiles();}
 });
+$('profile-file').addEventListener('change',()=>{$('profile-picked').textContent=$('profile-file').files[0]?.name||'';renderProfiles();});
 $('profile-cancel').addEventListener('click',async()=>{
  if(profileBusy)return;
  try{await api('/api/v1/profiles/import',{method:'DELETE'});}catch{ $('message').textContent=profileWords.failed; }
@@ -565,7 +587,9 @@ function render(){
  $('ps2-import-pause').disabled=$('ps2-import-discard').disabled=!ps2Pending||['validating','publishing'].includes(ps2Transfer.phase);
  $('ps2-import-rate').hidden=$('ps2-import-eta').hidden=!contentRunning;
  if(session&&!state.library&&pane==='library')pane='games';
- if(session&&((['keys','firmware'].includes(systemPane)&&!state.system_supported)||(systemPane==='ps2'&&!ps2Available)))systemPane=ps2Available?'ps2':'logs';
+ if(session&&((['keys','firmware'].includes(systemPane)&&!state.system_supported)||(systemPane==='amiibo'&&!state.amiibo)||(systemPane==='ps2'&&!ps2Available)))
+  systemPane=state.system_supported?'keys':state.amiibo?'amiibo':ps2Available?'ps2':'logs';
+ if(session&&switchPane!=='amiibo'&&!state.system_supported)switchPane='amiibo';
  $('ps2-import').hidden=!ps2Available||systemPane!=='ps2';
  renderLogs();
  renderUpdate();
@@ -576,7 +600,7 @@ function render(){
  $('where').hidden=!s.developer_available&&where!=='developer';
  for(const id of ['internal','developer']){const b=$('where-'+id);b.setAttribute('aria-selected',String(where===id));b.disabled=running||pending;}
  // Both volumes: the internal one and, when present, Dev Mode's storage on D:.
- const gib=bytes=>((bytes||0)/1073741824).toFixed(2)+' GiB';
+ const gib=bytes=>{const gb=(bytes||0)/1e9;return (gb>=100?Math.floor(gb):gb.toFixed(1))+' GB';};
  $('space').textContent=words.free+': '+(s.developer_available?'\n'+words['where-internal']+' · '+gib(s.free_bytes)+'\n'+words['where-developer']+' · '+gib(s.developer_free_bytes):gib(s.free_bytes));
  const transfer=running&&gameProgress?gameProgress:s.phase==='complete'?{}:s;
  $('job').textContent=(transfer.name?transfer.name+'\n':'')+(words[transfer.phase]||words.idle);
@@ -601,6 +625,10 @@ function render(){
  renderAmiibo();
  renderNextendo();
  renderGuide();
+ // A lit button always has something to send.
+ for(const [button,inputs]of needsFiles)if(!inputs.some(id=>$(id).files?.length))$(button).disabled=true;
+ $('send').textContent=pending?words.resume:words.send;
+ $('dump-send').textContent=d.id&&d.phase!=='complete'?dumpWords.resume:dumpWords.send;
 }
 // This page's version, filled in by the console when it serves it. A tab left open across a
 // Arara update keeps running the old page; the console names the page it serves now in the
@@ -746,11 +774,11 @@ $('iso-platform-empty').textContent=pt?'Selecione a plataforma':es?'Selecciona l
 const isPs2GameName=name=>/(?:\.chd|\.ps2\.iso)$/i.test(name);
 let ps2GameMode=false;
 const allGameTypes='.nsp,.xci,.nro,.nsz,.xcz,.nca,.chd,.xex,.iso';
-const allFormats=pt?'Switch: NSP, NSZ, XCI, XCZ, NCA, NRO · PS2: CHD ou ISO · Xbox 360: XEX ou ISO':es?'Switch: NSP, NSZ, XCI, XCZ, NCA, NRO · PS2: CHD o ISO · Xbox 360: XEX o ISO':'Switch: NSP, NSZ, XCI, XCZ, NCA, NRO · PS2: CHD or ISO · Xbox 360: XEX or ISO';
+const allFormats=pt?'Switch: NSP, NSZ, XCI, XCZ, NCA, NRO · PS2: CHD ou ISO':es?'Switch: NSP, NSZ, XCI, XCZ, NCA, NRO · PS2: CHD o ISO':'Switch: NSP, NSZ, XCI, XCZ, NCA, NRO · PS2: CHD or ISO';
 function setGameImportMode(ps2){
  ps2GameMode=ps2;
  $('files').accept=ps2?'.chd,.iso':allGameTypes;
- $('uploadtitle').textContent=ps2?(pt?'Importar jogos de PS2':es?'Importar juegos de PS2':'Import PS2 games'):words.uploadtitle||'Import games';
+ $('uploadtitle').textContent=ps2?(pt?'Adicionar jogos de PS2':es?'Añadir juegos de PS2':'Add PS2 games'):words.uploadtitle||'Add games';
  $('fileslabel').textContent=ps2?(pt?'Selecionar jogos CHD ou ISO':es?'Seleccionar juegos CHD o ISO':'Choose CHD or ISO games'):(pt?'Selecionar jogos':es?'Seleccionar juegos':'Choose games');
  $('game-formats').textContent=ps2?'PlayStation 2 · CHD / ISO':allFormats;
  isoPlatform.value=ps2?'ps2':'';isoField.hidden=true;
@@ -812,7 +840,7 @@ $('rename').addEventListener('click',async()=>{try{await api('/api/v1/uploads/'+
 // God of War III is a folder. The console names the file and the offset it wants next, so a page
 // opened again with the same folder continues where the last one stopped.
 const dumpWords=pt?{
- hint:'Selecione a pasta do jogo extraído e descriptografado: a que contém eboot.bin, sce_sys e sce_module. Arquivos PKG não são aceitos.',pick:'Selecionar pasta do jogo',send:'Enviar / retomar',pause:'Pausar',discard:'Descartar envio',
+ hint:'Selecione a pasta do jogo extraído e descriptografado: a que contém eboot.bin, sce_sys e sce_module. Arquivos PKG não são aceitos.',pick:'Selecionar pasta do jogo',send:'Enviar pasta',resume:'Retomar envio',pause:'Pausar',discard:'Descartar envio',
  receiving:'Enviando',paused:'Pausado. Selecione a mesma pasta para continuar.',ready:'Aguardando o console',validating:'Conferindo os arquivos',files:'arquivos',done:'God of War III está na biblioteca do Arara.',
  dump_files:'Essa pasta não é um jogo completo: faltam eboot.bin, sce_sys/param.sfo ou os módulos de sce_module.',dump_multiple:'Há mais de um jogo nessa pasta. Selecione só a do God of War III.',dump_path:'Há um arquivo com nome que o console não aceita.',dump_limit:'A pasta tem arquivos demais.',
  dump_title:'Esse não é o God of War III Remastered (CUSA01623, CUSA01715 ou CUSA01720).',dump_encrypted:'O eboot.bin está criptografado. É preciso um dump descriptografado do seu jogo.',dump_damaged:'Um arquivo chegou incompleto ao disco. Descarte e envie de novo.',dump_other:'Há um envio pendente de outra pasta. Continue com ela ou descarte.',
@@ -821,7 +849,7 @@ const dumpWords=pt?{
  saves:'Saves',none:'Nenhum save gravado ainda.',loading:'Lendo os saves…',failed:'Não foi possível ler os saves.',note:'Só aparecem saves concluídos. Baixe uma cópia em ZIP para guardar.',download:'Baixar',
  dump_root:'O jogo está solto na pasta de jogos; mova-o para uma subpasta para poder apagá-lo.',dump_shared:'Há outros jogos dentro da pasta do God of War III; nada foi apagado.',refused:'O console recusou o envio.'
 }:es?{
- hint:'Selecciona la carpeta del juego extraído y descifrado: la que contiene eboot.bin, sce_sys y sce_module. No se aceptan archivos PKG.',pick:'Seleccionar carpeta del juego',send:'Subir / reanudar',pause:'Pausar',discard:'Descartar subida',
+ hint:'Selecciona la carpeta del juego extraído y descifrado: la que contiene eboot.bin, sce_sys y sce_module. No se aceptan archivos PKG.',pick:'Seleccionar carpeta del juego',send:'Enviar carpeta',resume:'Reanudar envío',pause:'Pausar',discard:'Descartar subida',
  receiving:'Subiendo',paused:'En pausa. Selecciona la misma carpeta para continuar.',ready:'Esperando a la consola',validating:'Comprobando los archivos',files:'archivos',done:'God of War III está en la biblioteca de Arara.',
  dump_files:'Esa carpeta no es un juego completo: faltan eboot.bin, sce_sys/param.sfo o los módulos de sce_module.',dump_multiple:'Hay más de un juego en esa carpeta. Selecciona solo la de God of War III.',dump_path:'Hay un archivo con un nombre que la consola no admite.',dump_limit:'La carpeta tiene demasiados archivos.',
  dump_title:'Ese no es God of War III Remastered (CUSA01623, CUSA01715 o CUSA01720).',dump_encrypted:'El eboot.bin está cifrado. Hace falta un volcado descifrado de tu juego.',dump_damaged:'Un archivo llegó incompleto al disco. Descártalo y súbelo de nuevo.',dump_other:'Hay una subida pendiente de otra carpeta. Continúa con ella o descártala.',
@@ -830,7 +858,7 @@ const dumpWords=pt?{
  saves:'Partidas',none:'Todavía no hay partidas guardadas.',loading:'Leyendo las partidas…',failed:'No se pudieron leer las partidas.',note:'Solo aparecen partidas completas. Descarga una copia en ZIP para guardarla.',download:'Descargar',
  dump_root:'El juego está suelto en la carpeta de juegos; muévelo a una subcarpeta para poder borrarlo.',dump_shared:'Hay otros juegos dentro de la carpeta de God of War III; no se borró nada.',refused:'La consola rechazó el envío.'
 }:{
- hint:'Choose the extracted, decrypted game folder: the one with eboot.bin, sce_sys and sce_module. PKG files are not accepted.',pick:'Choose game folder',send:'Upload / resume',pause:'Pause',discard:'Discard upload',
+ hint:'Choose the extracted, decrypted game folder: the one with eboot.bin, sce_sys and sce_module. PKG files are not accepted.',pick:'Choose game folder',send:'Send folder',resume:'Resume upload',pause:'Pause',discard:'Discard upload',
  receiving:'Uploading',paused:'Paused. Choose the same folder to continue.',ready:'Waiting for the console',validating:'Checking the files',files:'files',done:'God of War III is in the Arara library.',
  dump_files:'That folder is not a whole game: eboot.bin, sce_sys/param.sfo or the sce_module files are missing.',dump_multiple:'There is more than one game in that folder. Choose only the God of War III one.',dump_path:'A file has a name the console cannot hold.',dump_limit:'The folder has too many files.',
  dump_title:'That is not God of War III Remastered (CUSA01623, CUSA01715 or CUSA01720).',dump_encrypted:'eboot.bin is encrypted. A decrypted dump of your game is needed.',dump_damaged:'A file reached the disk incomplete. Discard it and upload again.',dump_other:'An upload of another folder is pending. Continue with that one or discard it.',
@@ -1240,11 +1268,12 @@ async function loadLibrary(){
   }
  }catch(error){if(session===token&&request>=libraryApplied)$('message').textContent=libraryReason(error);}
 }
+const platformName=game=>({ps2:'PlayStation 2',native:'PlayStation 4',xbox360:'Xbox 360'})[game.platform]||'Nintendo Switch';
 function renderGames(){
  const shown=games.filter(g=>!gone.has(g.id));
  $('games').replaceChildren(...shown.map(game=>{
   const tile=node('button','tile'),art=node('div','art');tile.type='button';showCover(art,game.id);
-  tile.append(art,node('b','',game.name),node('small','',[game.developer,game.version].filter(Boolean).join(' · ')));
+  tile.append(art,node('b','',game.name),node('small','',[platformName(game),game.version].filter(Boolean).join(' · ')));
   tile.addEventListener('click',()=>{if(!batchRunning)openGame(game.id,true);});return tile;
  }));
  $('library-empty').hidden=shown.length>0;
@@ -1260,7 +1289,7 @@ function openGame(id,fresh){
  if(!game||gone.has(id)){gameId='';render();return;}
  if(fresh){gameId=id;contents=null;armed='';if(game.platform!=='ps2'&&game.platform!=='native')chooseKind('update');nativeSaves=null;$('library-note').textContent='';$('content-files').value='';$('content-picked').textContent='';
   $('save-file').value='';$('save-picked').textContent='';resetSaveFolder();clearSaveError();showSaveHelp(false);}
- $('game-name').textContent=game.name;$('game-meta').textContent=[game.developer,game.version].filter(Boolean).join(' · ');
+ $('game-name').textContent=game.name;$('game-meta').textContent=[platformName(game),game.developer===platformName(game)?'':game.developer,game.version].filter(Boolean).join(' · ');
  showCover($('game-art'),id);loadContents();render();
 }
 // First steps, the portal's side of the console's assistant: what each platform needs, what is
@@ -1404,7 +1433,7 @@ function renderMove(){
  const label=$('move-label');label.textContent=libraryWords[(label.dataset.verb||'moving_to_')+r.destination]+(install.total?' · '+percent(install.done||0,install.total):'');
 }
 let lastBusy=false,lastMove='',lastRoom='';
-const batchWords=pt?{title:'Recuperar saves',hint:'Selecione a pasta do backup e escolha quais jogos recuperar.',pick:'Selecionar pasta de backup',confirm:'Restaurar os jogos escolhidos e preservar uma cópia dos saves atuais.',send:'Restaurar selecionados',stop:'Parar após este jogo',none:'Nenhum save compatível com os jogos da biblioteca foi encontrado.',ready:'Pronto',done:'Restaurado',working:'Restaurando',skipped:'Não importado',complete:'Recuperação concluída.',stopped:'Recuperação interrompida. Os jogos já restaurados foram mantidos.',pending:'Conclua ou descarte a transferência pendente antes de iniciar.',selected:'selecionados',failed:'A recuperação parou. Os jogos anteriores foram mantidos.'}:es?{title:'Recuperar partidas',hint:'Selecciona la carpeta de copia y elige los juegos.',pick:'Seleccionar carpeta de copia',confirm:'Restaurar los juegos elegidos y conservar las partidas actuales.',send:'Restaurar seleccionados',stop:'Parar después de este juego',none:'No se encontraron partidas compatibles.',ready:'Listo',done:'Restaurado',working:'Restaurando',skipped:'No importado',complete:'Recuperación completada.',stopped:'Recuperación interrumpida. Se conservan los juegos restaurados.',pending:'Finaliza o descarta la transferencia pendiente.',selected:'seleccionados',failed:'La recuperación se detuvo. Se conservan los juegos anteriores.'}:{title:'Recover saves',hint:'Choose a backup folder and select the games to restore.',pick:'Choose backup folder',confirm:'Restore selected games and keep a copy of current saves.',send:'Restore selected',stop:'Stop after this game',none:'No compatible saves for library games were found.',ready:'Ready',done:'Restored',working:'Restoring',skipped:'Not imported',complete:'Recovery completed.',stopped:'Recovery stopped. Previously restored games were kept.',pending:'Finish or discard the pending transfer first.',selected:'selected',failed:'Recovery stopped. Previously restored games were kept.'};
+const batchWords=pt?{title:'Recuperar saves de um backup',hint:'Para jogos de Switch. Selecione a pasta do backup e escolha quais jogos recuperar.',pick:'Selecionar pasta de backup',confirm:'Restaurar os jogos escolhidos e preservar uma cópia dos saves atuais.',send:'Restaurar selecionados',stop:'Parar após este jogo',none:'Nenhum save compatível com os jogos da biblioteca foi encontrado.',ready:'Pronto',done:'Restaurado',working:'Restaurando',skipped:'Não importado',complete:'Recuperação concluída.',stopped:'Recuperação interrompida. Os jogos já restaurados foram mantidos.',pending:'Conclua ou descarte a transferência pendente antes de iniciar.',selected:'selecionados',failed:'A recuperação parou. Os jogos anteriores foram mantidos.'}:es?{title:'Recuperar partidas de una copia',hint:'Selecciona la carpeta de copia y elige los juegos.',pick:'Seleccionar carpeta de copia',confirm:'Restaurar los juegos elegidos y conservar las partidas actuales.',send:'Restaurar seleccionados',stop:'Parar después de este juego',none:'No se encontraron partidas compatibles.',ready:'Listo',done:'Restaurado',working:'Restaurando',skipped:'No importado',complete:'Recuperación completada.',stopped:'Recuperación interrumpida. Se conservan los juegos restaurados.',pending:'Finaliza o descarta la transferencia pendiente.',selected:'seleccionados',failed:'La recuperación se detuvo. Se conservan los juegos anteriores.'}:{title:'Recover saves from a backup',hint:'Choose a backup folder and select the games to restore.',pick:'Choose backup folder',confirm:'Restore selected games and keep a copy of current saves.',send:'Restore selected',stop:'Stop after this game',none:'No compatible saves for library games were found.',ready:'Ready',done:'Restored',working:'Restoring',skipped:'Not imported',complete:'Recovery completed.',stopped:'Recovery stopped. Previously restored games were kept.',pending:'Finish or discard the pending transfer first.',selected:'selected',failed:'Recovery stopped. Previously restored games were kept.'};
 let batchRows=[],batchRunning=false,batchStop=false;
 for(const [id,key] of [['title','title'],['hint','hint'],['pick','pick'],['confirm-label','confirm'],['send','send'],['stop','stop']])$('save-batch-'+id).textContent=batchWords[key];
 function batchPending(){
@@ -1623,7 +1652,6 @@ function renderAmiiboResults(){
 }
 function renderAmiibo(){
  const on=!!session&&!!state.amiibo;
- $('tab-amiibo').hidden=!on;if(!on&&!$('view-amiibo').hidden)choose(tabs,'tab-games');
  if(!on||$('view-amiibo').hidden)return;
  $('amiibo-send').disabled=amiiboSending;$('amiibo-key-send').disabled=amiiboSending;
  $('amiibo-key-status').textContent=amiiboWords[amiiboKey?'key_on':'key_off'];
@@ -2947,7 +2975,7 @@ for(const action of ['pause','discard'])$('ps2-import-'+action).addEventListener
 const systemWords=pt?{
  keysTitle:'Importar chaves',firmware:'Importar firmware',keysHelp:'ZIP ou prod.keys / title.keys. Máximo de 4 MiB por arquivo de chaves.',
  firmwareHelp:'ZIP ou arquivos NCA extraídos. A versão será verificada antes de instalar.',folder:'Ou escolha uma pasta extraída',send:'Enviar e revisar',confirm:'Confirmar instalação',cancel:'Cancelar e apagar importação',accept:'Entendo e aceito os avisos.',
- systemTitle:'Chaves e firmware',systemIntro:'Tudo é verificado antes de instalar. Os arquivos atuais ficam até você confirmar.',pick:'Selecionar arquivos',drop:'ou arraste-os para cá',
+ keysName:'Chaves do Nintendo Switch',firmwareName:'Firmware do Nintendo Switch',have:'Instalado',lack:'Falta enviar',systemIntro:'Tudo é verificado antes de instalar. Os arquivos atuais ficam até você confirmar.',pick:'Selecionar arquivos',drop:'ou arraste-os para cá',
  installed:'Instalado',selected:'Selecionado',generation:'Geração das chaves (índice)',required:'Geração exigida pelo firmware',ready:'Arquivos validados. Revise as versões e confirme.',review:'Revise as versões e confirme.',
  firmware_downgrade:'O firmware selecionado é anterior ao instalado.',keys_downgrade:'As novas chaves perdem gerações disponíveis nas chaves instaladas.',keys_firmware_old:'As chaves podem não abrir o firmware instalado. Continuar pode deixá-lo inutilizável.',keys_unknown:'Não foi possível verificar a geração das chaves.',installed_unknown:'Não foi possível verificar o firmware instalado.',firmware_games_removed:'Arquivos de jogo encontrados no pacote de firmware foram deixados de fora. Só o firmware será instalado.',firmware_keys_older:'Este firmware é mais novo que suas chaves. Ele será instalado e os jogos vão rodar, mas parte do firmware não poderá ser lida até você importar chaves mais novas.',
  receiving:'Recebendo arquivos',extracting:'Extraindo ZIP',validating:'Validando arquivos',prepare_pending:'Aguardando validação',commit_pending:'Aguardando instalação',publishing:'Instalando',complete:'Instalação concluída',failed:'A importação falhou; os dados anteriores foram preservados.',idle:'Escolha arquivos para importar.',
@@ -2955,28 +2983,35 @@ const systemWords=pt?{
 }:es?{
  keysTitle:'Importar claves',firmware:'Importar firmware',keysHelp:'ZIP o prod.keys / title.keys. Máximo de 4 MiB por archivo de claves.',
  firmwareHelp:'ZIP o archivos NCA extraídos. La versión se comprobará antes de instalar.',folder:'O elige una carpeta extraída',send:'Subir y revisar',confirm:'Confirmar instalación',cancel:'Cancelar y eliminar importación',accept:'Entiendo y acepto las advertencias.',
- systemTitle:'Claves y firmware',systemIntro:'Todo se comprueba antes de instalar. Tus archivos actuales se conservan hasta que confirmes.',pick:'Seleccionar archivos',drop:'o arrástralos aquí',
+ keysName:'Claves de Nintendo Switch',firmwareName:'Firmware de Nintendo Switch',have:'Instalado',lack:'Falta enviar',systemIntro:'Todo se comprueba antes de instalar. Tus archivos actuales se conservan hasta que confirmes.',pick:'Seleccionar archivos',drop:'o arrástralos aquí',
  installed:'Instalado',selected:'Seleccionado',generation:'Generación de claves (índice)',required:'Generación requerida por el firmware',ready:'Archivos validados. Revisa las versiones y confirma.',review:'Revisa las versiones y confirma.',
  firmware_downgrade:'El firmware seleccionado es anterior al instalado.',keys_downgrade:'Las nuevas claves pierden generaciones disponibles en las instaladas.',keys_firmware_old:'Las claves podrían no abrir el firmware instalado. Continuar puede dejarlo inutilizable.',keys_unknown:'No se pudo verificar la generación de las claves.',installed_unknown:'No se pudo verificar el firmware instalado.',firmware_games_removed:'Se quitaron archivos de juego que venían en el paquete de firmware. Solo se instalará el firmware.',firmware_keys_older:'Este firmware es más nuevo que tus claves. Se instalará y los juegos funcionarán, pero parte del firmware no se podrá leer hasta que importes claves más nuevas.',
  receiving:'Recibiendo archivos',extracting:'Extrayendo ZIP',validating:'Validando archivos',prepare_pending:'Esperando validación',commit_pending:'Esperando instalación',publishing:'Instalando',complete:'Instalación completada',failed:'La importación falló; se conservaron los datos anteriores.',idle:'Selecciona archivos para importar.',
  archive:'El ZIP está dañado o no es compatible.',archive_unsafe:'El ZIP contiene rutas peligrosas, enlaces o archivos cifrados.',archive_limit:'El archivo supera los límites de tamaño o cantidad.',file_limit:'Cantidad de archivos no válida.',file:'Usa solo ZIP o los archivos correspondientes, sin mezclarlos.',keys:'Archivo de claves no válido.',keys_header:'Falta una header_key válida en prod.keys.',keys_limit:'Cada archivo de claves debe ocupar como máximo 4 MiB.',firmware_keys:'Las claves instaladas no pueden leer el firmware. Importa antes claves compatibles.',firmware_keys_newer:'Este firmware es más nuevo que las claves instaladas. Importa antes un prod.keys de una consola con este firmware o uno más reciente.',firmware_incomplete:'Firmware incompleto: falta SystemVersion o MiiEdit.',firmware_game:'El paquete contiene archivos de juego.',firmware_duplicate:'El paquete contiene nombres o versiones duplicados.',firmware_version:'No se pudo verificar una versión de firmware NX válida.',confirm_warnings:'Acepta las advertencias antes de instalar.',recovery:'No se pudo recuperar la importación interrumpida. Elimínala y vuelve a seleccionar los archivos.'
 }:{
  keysTitle:'Import keys',firmware:'Import firmware',keysHelp:'ZIP or prod.keys / title.keys. Maximum 4 MiB per key file.',firmwareHelp:'ZIP or extracted NCA files. The version is checked before installation.',folder:'Or choose an extracted folder',send:'Upload and review',confirm:'Confirm installation',cancel:'Cancel and discard import',accept:'I understand and accept these warnings.',
- systemTitle:'Keys and firmware',systemIntro:'Everything is checked before installing. Your current files stay until you confirm.',pick:'Choose files',drop:'or drop them here',
+ keysName:'Nintendo Switch keys',firmwareName:'Nintendo Switch firmware',have:'Installed',lack:'Missing',systemIntro:'Everything is checked before installing. Your current files stay until you confirm.',pick:'Choose files',drop:'or drop them here',
  installed:'Installed',selected:'Selected',generation:'Key generation (index)',required:'Firmware required generation',ready:'Files validated. Review versions and confirm.',review:'Review versions and confirm.',firmware_downgrade:'The selected firmware is older than the installed firmware.',keys_downgrade:'The new keys lose generations present in the installed keys.',keys_firmware_old:'These keys may not open the installed firmware. Continuing may make it unusable.',keys_unknown:'The key generation could not be verified.',installed_unknown:'The installed firmware could not be verified.',firmware_games_removed:'Game files found in the firmware package were left out. Only the firmware will be installed.',firmware_keys_older:'This firmware is newer than your keys. It will install and games will run, but part of the firmware stays unreadable until you import newer keys.',
  receiving:'Receiving files',extracting:'Extracting ZIP',validating:'Validating files',prepare_pending:'Waiting for validation',commit_pending:'Waiting for installation',publishing:'Installing',complete:'Installation complete',failed:'Import failed; previous data was preserved.',idle:'Choose files to import.',archive:'The ZIP is damaged or unsupported.',archive_unsafe:'The ZIP contains unsafe paths, links or encrypted entries.',archive_limit:'The size or file count limit was exceeded.',file_limit:'Invalid file count.',file:'Use only a ZIP or the appropriate loose files, without mixing formats.',keys:'Invalid key file.',keys_header:'A valid header_key is required in prod.keys.',keys_limit:'Each key file must be at most 4 MiB.',firmware_keys:'Installed keys cannot read this firmware. Import compatible keys first.',firmware_keys_newer:'This firmware is newer than the installed keys. Import a prod.keys from a console on this firmware or a later one first.',firmware_incomplete:'Incomplete firmware: SystemVersion or MiiEdit is missing.',firmware_game:'The package contains game files.',firmware_duplicate:'The package contains duplicate names or versions.',firmware_version:'A valid NX firmware version could not be verified.',confirm_warnings:'Accept warnings before installing.',recovery:'The interrupted import could not be recovered. Discard it and select the files again.'};
 for(const [id,text]of Object.entries({'keys-title':systemWords.keysTitle,'firmware-title':systemWords.firmware,'keys-help':systemWords.keysHelp,'firmware-help':systemWords.firmwareHelp,
  'firmware-folder-label':systemWords.folder,'keys-send':systemWords.send,'firmware-send':systemWords.send,'system-confirm':systemWords.confirm,'system-cancel':systemWords.cancel,'system-warning-label':systemWords.accept,
- 'system-title':systemWords.systemTitle,'system-intro':systemWords.systemIntro,'keys-pick':systemWords.pick,'firmware-pick':systemWords.pick,'keys-drop':systemWords.drop,'firmware-drop':systemWords.drop}))$(id).textContent=text;
+ 'system-intro':systemWords.systemIntro,'keys-pick':systemWords.pick,'firmware-pick':systemWords.pick,'keys-drop':systemWords.drop,'firmware-drop':systemWords.drop}))$(id).textContent=text;
 function systemReason(error){return systemWords[error.message]||words[error.message]||systemWords.failed;}
 function renderSystem(){
  const s=state.system||{},r=s.review||{},warnings=r.warnings||[];
  const supported=!!state.system_supported,logs=!!state.logs?.supported;
- for(const kind of ['keys','firmware','ps2','logs'])$('cat-'+kind).ariaSelected=String(kind===systemPane);
- $('cat-keys').hidden=$('cat-firmware').hidden=!supported;$('cat-logs').hidden=!logs;
+ const onSwitch=switchPanes.includes(systemPane);
+ for(const kind of [...switchPanes,'ps2','logs'])$('cat-'+kind).ariaSelected=String(kind===systemPane);
+ $('cat-switch').ariaSelected=String(onSwitch);$('cat-switch').hidden=!supported&&!state.amiibo;$('switch-nav').hidden=!onSwitch||$('cat-switch').hidden;
+ $('cat-keys').hidden=$('cat-firmware').hidden=!supported;$('cat-amiibo').hidden=!state.amiibo;$('cat-logs').hidden=!logs;
+ $('view-amiibo').hidden=!session||!state.amiibo||systemPane!=='amiibo';
+ const setup=state.switch_setup||{},have=systemPane==='firmware'?setup.firmware:setup.keys;
+ $('system-title').textContent=systemPane==='firmware'?systemWords.firmwareName:systemWords.keysName;
+ $('system-state').hidden=!setup.known;$('system-state').className='state '+(have?'ok':'missing');
+ $('system-state').textContent=have?systemWords.have:systemWords.lack;
  $('keys-pane').hidden=systemPane!=='keys';$('firmware-pane').hidden=systemPane!=='firmware';
  $('system-upload').hidden=!session||!supported||!['keys','firmware'].includes(systemPane);
- $('tab-system').hidden=!supported&&!logs&&!state.ps2_card_export;
+ $('tab-system').hidden=!supported&&!logs&&!state.ps2_card_export&&!state.amiibo;
  if(!supported){if($('tab-system').hidden&&!$('view-system').hidden)choose(tabs,'tab-games');return;}
  for(const kind of ['keys','firmware'])$(kind+'-send').disabled=running||systemRunning||state.transfer?.busy||!s.available||(s.busy&&s.kind!==kind)||!['idle','receiving','complete'].includes(s.phase);
  const job=s.phase==='complete'&&!systemRunning?{}:s;

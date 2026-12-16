@@ -517,11 +517,13 @@ async function amiiboScenario(language,empty=false){
   performance,fetch,URL:{createObjectURL:()=>'blob:x',revokeObjectURL(){}},btoa:v=>Buffer.from(v,'binary').toString('base64'),
   setTimeout:(cb,ms)=>{if(!(ms>=6000))queueMicrotask(cb);return 1;},clearTimeout:()=>{},setInterval:()=>1,clearInterval:()=>{}});
  vm.runInContext(script,context);
- assert.ok(/id="tab-amiibo"[^>]* hidden/.test(header)&&/id="view-amiibo"[^>]* hidden/.test(header),'not offered before pairing');
+ assert.ok(!header.includes('id="tab-amiibo"'),'amiibo is part of the Switch section, not a tab of its own');
+ assert.ok(/id="cat-amiibo"[^>]* hidden/.test(header)&&/id="view-amiibo"[^>]* hidden/.test(header),'not offered before pairing');
  assert.notEqual(element('amiibo-intro').textContent,'');
  element('code').value='1234';await element('pair').listeners.submit({preventDefault(){}});
- assert.equal(element('tab-amiibo').hidden,false);assert.equal(element('view-amiibo').hidden,true);
- click(element('tab-amiibo'));await delay();
+ assert.equal(element('cat-amiibo').hidden,false);assert.equal(element('view-system').hidden,true);
+ click(element('tab-system'));click(element('cat-amiibo'));await delay();
+ assert.equal(element('cat-switch').ariaSelected,'true');assert.equal(element('switch-nav').hidden,false);assert.equal(element('system-upload').hidden,true);
  assert.equal(element('view-amiibo').hidden,false);assert.equal(element('view-content').hidden,true);
  // With nothing to manage it opens on adding; with something, on the list.
  assert.equal(element('amiibo-pane-add').hidden,!empty);assert.equal(element('amiibo-pane-list').hidden,empty);assert.equal(element('amiibo-pane-key').hidden,true);
@@ -554,7 +556,7 @@ async function amiiboScenario(language,empty=false){
  assert.ok(!stored.has('dos.bin'));assert.equal(row('dos.bin'),undefined);
  // Managing a long list: A-Z by default, numbers in order, search ignoring case and accents.
  for(const name of ['Zeta.bin','Figura 10.bin','Figura 2.bin','Piñón.bin'])stored.set(name,new Uint8Array(540));
- click(element('tab-amiibo'));await delay();
+ click(element('cat-amiibo'));await delay();
  const names=()=>element('amiibo-items').children.map(r=>r.children[0].children[0].textContent);
  const search=async text=>{element('amiibo-search').value=text;await element('amiibo-search').listeners.input();};
  assert.deepEqual(Array.from(names()),['Figura 2.bin','Figura 10.bin','old.bin','Piñón.bin','uno á.bin','Zeta.bin']);
@@ -566,7 +568,7 @@ async function amiiboScenario(language,empty=false){
  assert.ok(!stored.has('Figura 2.bin'));assert.deepEqual(Array.from(names()),['Figura 10.bin']);
  await search('nada');assert.equal(element('amiibo-items').children[0].children.length,0,'no match: a message, no rows');assert.notEqual(element('amiibo-items').children[0].textContent,'');
  await search('');assert.equal(names().length,5);
- for(const name of ['Zeta.bin','Figura 10.bin','Piñón.bin'])stored.delete(name);click(element('tab-amiibo'));await delay();
+ for(const name of ['Zeta.bin','Figura 10.bin','Piñón.bin'])stored.delete(name);click(element('cat-amiibo'));await delay();
  // Each part is on its own: the list, the upload and the key are never shown together.
  const shown=()=>['list','add','key'].filter(pane=>!element('amiibo-pane-'+pane).hidden);
  assert.deepEqual(Array.from(shown()),['list']);
@@ -582,7 +584,7 @@ async function amiiboScenario(language,empty=false){
  await click(element('amiibo-key-remove'));await delay();
  assert.equal(key,false);assert.equal(element('amiibo-key-status').textContent,noKey);assert.equal(element('amiibo-key-remove').hidden,true);
  // Back to another tab: the section hides.
- click(element('tab-games'));assert.equal(element('view-amiibo').hidden,true);assert.equal(element('upload').hidden,false);
+ click(element('cat-logs'));assert.equal(element('view-amiibo').hidden,true);click(element('tab-games'));assert.equal(element('view-system').hidden,true);assert.equal(element('upload').hidden,false);
 }
 async function navigationScenario(language){
  let wizard;
@@ -675,6 +677,11 @@ async function navigationScenario(language){
  assert.equal(page('keys-pane').hidden,false);assert.equal(page('firmware-pane').hidden,true);assert.equal(page('log-export').hidden,true);
  assert.equal(page('system-panel').hidden,true);assert.equal(page('system-cancel').hidden,true);
  click(page('cat-firmware'));assert.equal(page('keys-pane').hidden,true);assert.equal(page('firmware-pane').hidden,false);
+ // Leaving the Switch section and coming back returns to where it was.
+ click(page('cat-ps2'));assert.equal(page('switch-nav').hidden,true);click(page('cat-switch'));assert.equal(page('firmware-pane').hidden,false);assert.equal(page('switch-nav').hidden,false);
+ // Nothing chosen, nothing to send.
+ for(const id of ['keys-send','firmware-send','ps2-import-send'])assert.equal(page(id).disabled,true,id+' waits for a file');
+ page('firmware-files').files=[{name:'a.nca',size:1}];click(page('cat-firmware'));assert.equal(page('firmware-send').disabled,false);page('firmware-files').files=[];
  click(page('cat-logs'));assert.equal(page('system-upload').hidden,true);assert.equal(page('log-export').hidden,false);
  // An unfinished upload is reopened with its controls, and the library would say so.
  page=await open({uploads:true,library:true,transfer:{id:'a'.repeat(32),name:'a.nsp',phase:'paused',length:100,received:40,offset:40}});
@@ -689,7 +696,7 @@ async function navigationScenario(language){
  page=await open({uploads:true,transfer:{},logs:{supported:true}});
  assert.equal(page('tab-system').hidden,false);assert.equal(page('cat-keys').hidden,true);assert.equal(page('cat-logs').hidden,false);assert.equal(page('upload').hidden,false);
  click(page('tab-system'));assert.equal(page('log-export').hidden,false);assert.equal(page('upload-back').hidden,true);
- page=await open({uploads:true,transfer:{}});assert.equal(page('tab-system').hidden,true);assert.equal(page('tab-amiibo').hidden,true);
+ page=await open({uploads:true,transfer:{}});assert.equal(page('tab-system').hidden,true);assert.equal(page('cat-amiibo').hidden,true);
 }
 function delay(){return new Promise(resolve=>setImmediate(resolve));}
 // What the page touches on any element beyond its own fields.
