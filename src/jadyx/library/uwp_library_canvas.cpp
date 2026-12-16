@@ -113,9 +113,9 @@ public:
         desc.SwapEffect = DXGI_SWAP_EFFECT_FLIP_SEQUENTIAL;
         // The window may still be bound to the launch splash's swapchain: when a game fails to
         // load at once, the splash is released just before this and DXGI lets the window go on
-        // this (the UI) thread's event pump. Pump and retry for up to a second.
+        // this (the UI) thread's event pump. A foreign engine's is the same. Pump and retry for 5 s.
         HRESULT created = E_FAIL;
-        for (int attempt = 0; attempt < 40; ++attempt) {
+        for (int attempt = 0; attempt < 200; ++attempt) {
             created = factory->CreateSwapChainForCoreWindow(device.Get(),
                 static_cast<IUnknown*>(window), &desc, nullptr, &swapchain);
             if (SUCCEEDED(created)) {
