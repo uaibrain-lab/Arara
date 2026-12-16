@@ -20,9 +20,11 @@
 #include "jadyx/library/game_library.h"
 #include "jadyx/library/portal_library.h"
 #include "jadyx/library/ps2_profile_storage.h"
+#include "jadyx/library/x360_player.h"
 #include "jadyx/pulse/pulse_sessions.h"
 #include "jadyx/storage/atomic_file.h"
 #include "jadyx/storage/storage_path.h"
+#include "jadyx/storage/uwp_rom_storage.h"
 #include "jadyx/storage/utf8.h"
 
 namespace Jadyx::DriveSaves {
@@ -40,6 +42,9 @@ std::int64_t Now() {
     return std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count();
 }
 
+/// "xbox360/<title>/<player>": each profile has saves of its own there.
+constexpr std::string_view Xbox360 = "xbox360/";
+
 /// A place's folder under the authorized folder of the game, through Windows' broker: the same access
 /// the player gave when choosing the folder, which is for reading and writing.
 class AuthorizedDrive final : public Drive {
@@ -51,7 +56,8 @@ public:
             steps.emplace_back(winrt::to_hstring(place.substr(at, slash - at)));
             at = slash + 1;
         }
-        steps.emplace_back(L"todos"); // Every profile shares its saves today; one folder each later.
+        // Every profile shares these engines' saves today. An Xbox 360 place ends in its own player.
+        if (!place.starts_with(Xbox360)) steps.emplace_back(L"todos");
     }
     std::vector<std::string> List() override {
         return Guard([&] {
@@ -117,6 +123,17 @@ public:
         });
     }
 
+    /// The saves of another player, when they are the only ones of this game on the drive: what a drive
+    /// brings to a console whose profile has another name.
+    static std::string OnlyOther(StorageFolder root, const std::string& place) {
+        AuthorizedDrive all{std::move(root), place.substr(0, place.rfind('/'))};
+        return all.Guard([&]() -> std::string {
+            if (!all.Open(false)) return {};
+            const auto players = all.folder.GetFoldersAsync().get();
+            return players.Size() == 1 ? winrt::to_string(players.GetAt(0).Name()) : std::string{};
+        });
+    }
+
 private:
     static constexpr std::size_t Chunk = 1u << 20;
     /// False when the folder is not there and `create` was not asked.
@@ -173,6 +190,17 @@ std::optional<Unit> UnitOf(const Launch& launch) {
         unit = Unit{fmt::format("switch/{:016X}", application), std::move(folder), launch.title};
         break;
     }
+    case MediaKind::Xbox360Disc:
+    case MediaKind::Xbox360Executable:
+    case MediaKind::Xbox360Package: {
+        const auto file = ResolveDirectExternalGame(launch.path);
+        const auto title = file.empty() ? std::nullopt : X360::ReadTitle(file);
+        if (!title) return std::nullopt;
+        const auto player = X360::CurrentPlayer();
+        unit = Unit{std::string{Xbox360} + X360::TitleHex(title->id) + "/" + player.gamertag,
+                    X360::Store().SaveFolder(player.id, title->id), launch.title};
+        break;
+    }
     default:
         return std::nullopt;
     }
@@ -185,8 +213,13 @@ std::unique_ptr<Drive> DriveOf(const Launch& launch, const Unit& unit) {
     const auto parsed = ParseStoragePath(launch.path);
     if (!parsed || !IsGameToken(parsed->token)) return nullptr;
     try {
-        return std::make_unique<AuthorizedDrive>(
-            StorageApplicationPermissions::FutureAccessList().GetFolderAsync(winrt::to_hstring(parsed->token)).get(), unit.place);
+        const auto root = StorageApplicationPermissions::FutureAccessList().GetFolderAsync(winrt::to_hstring(parsed->token)).get();
+        auto place = unit.place;
+        std::error_code ec;
+        if (place.starts_with(Xbox360) && !std::filesystem::exists(unit.folder, ec) && AuthorizedDrive{root, place}.List().empty())
+            if (const auto other = AuthorizedDrive::OnlyOther(root, place); !other.empty())
+                place.replace(place.rfind('/') + 1, std::string::npos, other);
+        return std::make_unique<AuthorizedDrive>(root, place);
     } catch (const winrt::hresult_error&) {
         return nullptr;
     }
@@ -277,6 +310,9 @@ bool Choose(const Launch& launch, const Question& question) {
                 LOG_WARNING(Frontend, "Drive saves: {} not brought over: {}", unit->place, error);
                 return false;
             }
+            // It may come from another console's account, which Xenia would not list.
+            if (unit->place.starts_with(Xbox360) && !X360::OwnSaves(unit->folder, X360::CurrentPlayer().id))
+                LOG_WARNING(Frontend, "Drive saves: {} was not made this player's", unit->place);
             // Resumed, it would write the replaced save's progress over this one. The question said so.
             if (question.pulse && !PulseSessions::Discard(launch.path))
                 LOG_WARNING(Frontend, "Drive saves: the Pulse session of {} was not discarded", unit->place);
@@ -305,6 +341,11 @@ Report CopyOwed() {
     for (const auto& launch : owed) {
         bool settled = false;
         try {
+            // Its title is read from the game itself: without the drive there is nothing to settle yet.
+            if (IsXbox360Media(ClassifyMediaPath(launch.path)) && !DriveOf(launch, {})) {
+                ++report.missing;
+                continue;
+            }
             const auto unit = UnitOf(launch);
             const auto drive = unit ? DriveOf(launch, *unit) : nullptr;
             if (!unit) settled = true;

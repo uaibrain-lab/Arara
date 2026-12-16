@@ -27,9 +27,9 @@ for(const card of [{name:'Mcd001.ps2',folder:false},{name:'Mcd002.ps2',folder:tr
 assert.throws(()=>editTarget({name:'Mcd001.ps2'},'bad'),/ps2_card_changed/);
 assert.ok(!script.includes('Card created. Select it in the game profile:'));
 assert.ok(script.includes('/api/v1/ps2/cards/archive?name='));
-// Xbox 360 games must not be offered Switch updates, DLC or saves, in any of the three languages.
-assert.equal((script.match(/remove_x360:/g)||[]).length,3);
-assert.ok(script.includes("x360=game.platform==='xbox360'")&&script.includes("platform===\"ps2\"||platform==='xbox360'"));
+// Xbox 360: every refusal of the console has its words, in the three languages.
+for(const word of ['remove_x360','x360_package','x360_is_game','x360_kind','x360_other','x360_incomplete','x360_split','x360_title','x360_save','x360_save_other','x360_is_content','x360_folder','dump_package','dump_exists'])
+ assert.equal((script.match(new RegExp('[ ,{]'+word+":'",'g'))||[]).length,3,word);
 assert.ok(header.includes('id="cat-ps2"')&&header.includes('id="ps2-wizard-import"')&&header.includes('id="dump-box"')&&header.includes('id="save-batch"'));
 const formatDuration=vm.runInNewContext('('+script.match(/function formatDuration\(value\)\{[\s\S]*?\n\}/)[0]+')');
 for(const [seconds,expected] of [[0,'0 s'],[59.1,'1 min 0 s'],[890,'14 min 50 s'],[3661,'1 h 1 min 1 s'],[90061,'25 h 1 min 1 s'],[Infinity,'—']]){
@@ -98,6 +98,8 @@ async function saveFolderRegression(){
  console.log('PASS: browser keys/firmware, ZIP/loose, review warning checkbox and explicit confirmation (mock HTTP)');
  for(const language of ['es','en','pt-BR'])await libraryScenario(language);
  console.log('PASS: browser library, update upload with kind/game metadata, two-press content and game deletion (mock HTTP)');
+ for(const language of ['es','en','pt-BR'])await xbox360Scenario(language);
+ console.log('PASS: browser Xbox 360: one list of updates and DLC, packages and saves with their own kind, refusals dropped, packages named from their header, game folders (mock HTTP)');
  for(const language of ['es','en','pt-BR'])await saveScenario(language);
  console.log('PASS: browser save tab: structure guide, file checks before upload, console refusals shown with their detail and discarded, save metadata, zip download (mock HTTP)');
  for(const language of ['es','en','pt-BR']){await amiiboScenario(language);await amiiboScenario(language,true);}
@@ -619,7 +621,7 @@ async function navigationScenario(language){
  click(page('tab-system'));click(page('cat-ps2'));assert.equal(page('view-content').hidden,true);assert.equal(page('ps2-import').hidden,false);assert.equal(page('system-upload').hidden,true);
  click(page('cat-keys'));assert.equal(page('ps2-import').hidden,true);assert.equal(page('system-upload').hidden,false);
  click(page('tab-games'));assert.equal(page('view-content').hidden,false);
- click(page('library-add'));assert.match(page('files').accept,/\.nsp/);assert.equal(page('upload').hidden,false);assert.equal(page('library').hidden,true);assert.equal(page('upload-back').hidden,false);
+ click(page('library-add'));assert.equal(page('files').accept,'');assert.equal(page('upload').hidden,false);assert.equal(page('library').hidden,true);assert.equal(page('upload-back').hidden,false);
  for(const id of ['pause','discard','rename','upload-panel','name-field'])assert.equal(page(id).hidden,true,id+' waits for an upload');
  page('files').files=[{name:'a.nsp',size:1}];page('files').listeners.change();assert.equal(page('name-field').hidden,false,'one file can be named');
  page('files').files=[{name:'a.nsp',size:1},{name:'b.nsp',size:1}];page('files').listeners.change();assert.equal(page('name-field').hidden,true,'several keep their names');
@@ -1145,3 +1147,89 @@ function testPs2Delete(api){
 }
 const ps2DeleteApi=vm.runInNewContext(ps2EditorSource+'\n({ps2CardEditor,ps2FolderEditor,ps2PrepareBlankCard,ps2PartsToPsu,ps2BuildStoredZip,ps2DeleteOne})',{TextEncoder,TextDecoder});
 assert.equal(testPs2Delete(ps2DeleteApi),18);
+
+async function xbox360Scenario(language){
+ const elements=new Map(),requests=[];
+ const make=()=>{const n={...dom(),value:'',textContent:'',files:[],hidden:false,disabled:false,style:{},dataset:{},children:[],listeners:{},attributes:{},
+  setAttribute:(k,v)=>{n.attributes[k]=v;},addEventListener:(event,callback)=>{n.listeners[event]=callback;},
+  append:(...c)=>n.children.push(...c),replaceChildren:(...c)=>{n.children=c;},click:()=>n.listeners.click?.()};return n;};
+ const element=id=>{if(!elements.has(id))elements.set(id,make());return elements.get(id);};
+ const text=n=>n.textContent+n.children.map(text).join('|');
+ const game='ff00000000000003',job='d'.repeat(32);
+ const header=(type,name,dataFiles=0)=>{const b=Buffer.alloc(0x2000);b.write('LIVE',0,'latin1');b.writeUInt32BE(type,0x344);b.writeUInt32BE(dataFiles,0x39D);
+  for(let i=0;i<name.length;i++)b.writeUInt16BE(name.charCodeAt(i),0x411+2*i);return b;};
+ const file=(name,bytes,path)=>({name,size:bytes.length,lastModified:1,webkitRelativePath:path||'',slice:(a,b=bytes.length)=>{const part=bytes.subarray(a,b);return {size:part.length,arrayBuffer:async()=>Uint8Array.from(part).buffer};}});
+ let removal={serial:0,game:'',content:'',phase:'',error:''},uploads={transfer:{},content:{}},refuse='',discarded=0,drafts=[],created=[];
+ let contents=[{id:'tu1',kind:'update',name:'Title Update',version:'3',bytes:1048576,internal:true,enabled:true},{id:'map',kind:'dlc',name:'Maps',version:'',bytes:2097152,internal:true,enabled:true}];
+ const response=(status,data={},headers={})=>({status,ok:status<300,json:async()=>JSON.parse(JSON.stringify(data)),blob:async()=>({}),headers:{get:k=>headers[k]??null}});
+ const fetch=async(url,request={})=>{
+  if(url==='/api/v1/pair')return response(200,{session:'s'});
+  requests.push((request.method||'GET')+' '+url);
+  if(url==='/api/v1/status'){
+   if(removal.phase==='pending'){contents=contents.filter(c=>c.id!==removal.content);removal={...removal,phase:'complete'};}
+   return response(200,{uploads:true,transfer:{free_bytes:9e9,...uploads.transfer},library:true,content:{available:true,developer_available:true,free_bytes:9e9,developer_free_bytes:9e9,...uploads.content},dump:{supported:true,phase:'idle',available:true},install:{done:0,total:0},removal});
+  }
+  if(url==='/api/v1/library')return response(200,{revision:1,games:[{id:game,name:'Halo 3',developer:'Xbox 360',version:'',removable:true,platform:'xbox360'}]});
+  if(url.endsWith('/cover'))return response(404,{error:'cover'});
+  if(url==='/api/v1/library/'+game+'/content')return response(200,{contents});
+  if(url==='/api/v1/library/'+game+'/save')return response(200);
+  if(url==='/api/v1/dumps'){drafts.push(JSON.parse(request.body).files);return response(409,{error:'dump_exists'});}
+  for(const [key,base]of [['transfer','/api/v1/uploads'],['content','/api/v1/content/uploads']]){
+   if(url===base){
+    const m=Object.fromEntries(request.headers['Upload-Metadata'].split(',').map(p=>{const [k,v]=p.split(' ');return[k,Buffer.from(v,'base64').toString('utf8')];}));
+    created.push(m);uploads[key]={id:job,name:m.filename,fingerprint:m.fingerprint,tag:m.kind?m.kind+':'+m.application:'',length:Number(request.headers['Upload-Length']),offset:0,received:0,phase:'receiving'};
+    return response(201,{},{Location:base+'/'+job});
+   }
+   if(!url.startsWith(base+'/'+job))continue;
+   const u=uploads[key];
+   if(request.method==='HEAD')return response(200,{},{'Upload-Offset':String(u.offset)});
+   if(request.method==='DELETE'){discarded++;uploads[key]={};return response(204);}
+   if(url.endsWith('/finish')){if(refuse){u.phase='paused';u.error=refuse;}else u.phase='complete';return response(204);}
+  }
+  if(request.method==='DELETE'){removal={serial:removal.serial+1,game,content:url.split('/').pop(),phase:'pending',error:''};return response(202,{removal});}
+  throw Error('unexpected request '+url);
+ };
+ class XHR{
+  open(method,url){this.key=url.includes('/content/')?'content':'transfer';}
+  setRequestHeader(){}
+  getResponseHeader(){return String(uploads[this.key].offset);}
+  send(blob){uploads[this.key].offset+=blob.size;queueMicrotask(()=>{this.status=204;this.onload();});}
+ }
+ const context=vm.createContext({document:{getElementById:element,createElement:make,documentElement:{},body:{classList:{toggle(){},add(){},remove(){}},append(){}}},navigator:{language},
+  location:{hash:'',search:'?chunk=16'},URLSearchParams,URL:{createObjectURL:()=>'blob:x',revokeObjectURL(){}},TextEncoder,Uint8Array,Uint32Array,DataView,performance,XMLHttpRequest:XHR,fetch,
+  btoa:value=>Buffer.from(value,'binary').toString('base64'),setTimeout:(callback,ms)=>{if(ms<6000)queueMicrotask(callback);return 1;},clearTimeout(){},setInterval:()=>1,clearInterval(){}});
+ vm.runInContext(script,context);
+ const settle=async()=>{for(let i=0;i<60;i++)await null;};
+ element('code').value='1234';await element('pair').listeners.submit({preventDefault(){}});await settle();
+ element('games').children[0].click();await settle();
+ assert.equal(element('switch-game-tools').hidden,false);assert.equal(element('kind-dlc').hidden,true);assert.equal(element('content-where').hidden,true);assert.equal(element('content-files').accept,'');
+ assert.equal(element('items').children.length,2);
+ assert.match(text(element('items').children[0]),language==='en'?/Update 3/:language==='es'?/Actualización 3/:/Atualização 3/);assert.match(text(element('items').children[1]),/Maps.*DLC/);
+ assert.equal(element('items').children[1].children[1].children.length,1); // Only a removal: nothing moves to D:.
+ const remove=()=>element('items').children[1].children[1].children[0].click();
+ remove();await settle();assert.ok(!requests.some(r=>r.startsWith('DELETE')));
+ remove();await settle();await vm.runInContext('refresh()',context);await settle();
+ assert.ok(requests.includes('DELETE /api/v1/library/'+game+'/content/map'));assert.equal(element('items').children.length,1);
+ // A package of another game: the player is told whose it is and the next one can go at once.
+ element('content-files').files=[file('TU_ABC',header(0xB0000,'Update'))];refuse='x360_other:Fable II';
+ await element('content-send').listeners.click();await settle();
+ assert.match(element('message').textContent,/Fable II$/);assert.equal(discarded,1);refuse='';
+ await element('content-send').listeners.click();await settle();
+ assert.deepEqual({...created.at(-1),fingerprint:''},{filename:'TU_ABC',fingerprint:'',kind:'x360',application:game});
+ // Its saves go and come as one file.
+ element('kind-save').click();assert.equal(element('save-folder-zone').hidden,true);assert.match(element('save-tree').textContent,/Headers/);
+ await element('save-download').listeners.click();assert.ok(requests.includes('GET /api/v1/library/'+game+'/save'));
+ element('save-file').files=[file('save.zip',Buffer.from('PK\x03\x04rest'))];refuse='x360_save_other';
+ await element('save-send').listeners.click();await settle();assert.equal(element('save-error').hidden,false);assert.equal(discarded,2);refuse='';
+ await element('save-send').listeners.click();await settle();assert.equal(created.at(-1).kind,'x360save');assert.equal(created.at(-1).application,game);
+ // Games in packages take the name they carry; an update sent there is refused before it leaves.
+ const send=async(f)=>{element('files').files=[f];element('files').listeners.change();await element('send').listeners.click();await settle();};
+ let count=created.length;await send(file('5841085A',header(0xD0000,'Braid: Deluxe')));assert.equal(created.at(-1).filename,'Braid Deluxe.x360');assert.equal(created.length,count+1);
+ count=created.length;await send(file('TU_ABC',header(0xB0000,'Update')));assert.equal(created.length,count);assert.ok(element('message').textContent.length>20);
+ await send(file('ABCD',header(0x7000,'Halo 3',2)));assert.equal(created.length,count);assert.match(element('message').textContent,/\.data/);
+ // The folder of a game on demand, wherever it is in what was chosen.
+ element('dump-folder').files=[file('ABCD',header(0x7000,'Halo 3',2),'GOD/4D5307E6/00007000/ABCD'),file('Data0000',Buffer.alloc(5),'GOD/4D5307E6/00007000/ABCD.data/Data0000'),file('Data0001',Buffer.alloc(6),'GOD/4D5307E6/00007000/ABCD.data/Data0001'),file('readme.txt',Buffer.alloc(3),'GOD/readme.txt')];
+ element('dump-folder').listeners.change();assert.match(element('dump-picked').textContent,/^3 /);
+ await element('dump-send').listeners.click();await settle();
+ assert.deepEqual(drafts[0],[['ABCD',0x2000],['ABCD.data/Data0000',5],['ABCD.data/Data0001',6]]);assert.ok(element('dump-note').textContent.length>20);
+}

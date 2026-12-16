@@ -132,6 +132,11 @@ void PlanCases() {
     ExpectLike({"save/slot2.dat"}, own, {"save/slot2.dat"}, "a game's own folder stays");
     ExpectLike({"save/slot1.dat"}, own, {"save/slot1.dat"}, "a game's own folder stays, same files");
     ExpectLike({"copia/save/slot1.dat"}, own, {"save/slot1.dat"}, "a wrapper around a game's own folder");
+    const std::vector<std::string> x360{"00000001/", "Headers/"}; // How an Xbox 360 save folder starts.
+    ExpectLike({"E03000001234ABCD/4D5307E6/00000001/slot/data", "E03000001234ABCD/4D5307E6/Headers/00000001/slot.header"}, x360,
+               {"00000001/slot/data", "Headers/00000001/slot.header"}, "an Xbox 360 save inside its profile");
+    ExpectLike({"00000001/slot/data", "Headers/00000001/slot.header"}, x360,
+               {"00000001/slot/data", "Headers/00000001/slot.header"}, "an Xbox 360 save as the portal gives it");
     const std::vector<std::string> plain{"main.dat"};
     ExpectLike({"0/main.dat", "1/main.dat"}, plain, {"main.dat"}, "Ryujinx's 0 and 1 against the save");
     ExpectLike({"0100FFFF00000000/main.dat"}, plain, {"!wrong_game:0100FFFF00000000"},

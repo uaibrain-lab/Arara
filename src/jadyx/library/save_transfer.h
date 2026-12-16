@@ -48,10 +48,11 @@ std::string ExportSaveFolder(const std::filesystem::path& folder, std::string& z
 
 /// Replaces `target` with the save in `archive`; the previous one is moved under `backups`.
 /// Returns an error word, with ":detail" when there is one; `target` is unchanged on failure.
+/// `like`, when given, says which names to look for at the top of the save instead of what `target` has.
 /// `log`, when given, hears what happened in words for the log (the library's reason, the backup).
 std::string ImportSaveArchive(const std::filesystem::path& archive, std::uint64_t application,
                               const std::filesystem::path& target, const std::filesystem::path& backups,
                               std::stop_token stop, const Mods::ArchiveProgress& progress = {},
-                              std::string* log = nullptr);
+                              std::string* log = nullptr, const std::vector<std::string>& like = {});
 
 } // namespace Jadyx

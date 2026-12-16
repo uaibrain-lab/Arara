@@ -521,7 +521,7 @@ std::string DumpUpload::Finalize() {
                 auto extra = name;
                 extra += ".data";
                 fs::create_directories(target, ec);
-                if (fs::exists(target / name, ec)) error = "exists";
+                if (fs::exists(target / name, ec)) error = "dump_exists";
                 else if (!MoveFolder(data / extra, target / extra)) error = "disk";
                 else if (!MoveFolder(data / name, target / name)) {
                     MoveFolder(target / extra, data / extra);

@@ -484,7 +484,7 @@ std::string ExportSaveFolder(const fs::path& folder, std::string& zip, bool stab
 
 std::string ImportSaveArchive(const fs::path& archive, std::uint64_t application, const fs::path& target,
                               const fs::path& backups, std::stop_token stop, const Mods::ArchiveProgress& progress,
-                              std::string* log) {
+                              std::string* log, const std::vector<std::string>& like) {
     const auto fail = [&](const std::string& word, const std::string& detail, const std::string& why) {
         if (log) *log = why;
         return detail.empty() ? word : word + ":" + detail;
@@ -495,7 +495,7 @@ std::string ImportSaveArchive(const fs::path& archive, std::uint64_t application
     const auto listing = Mods::ListArchive(volumes, stop);
     if (listing.error != Mods::ArchiveError::None)
         return fail(ArchiveWord(listing.error), {}, listing.detail);
-    const auto plan = PlanSaveImport(listing.items, application, SaveFiles(target));
+    const auto plan = PlanSaveImport(listing.items, application, like.empty() ? SaveFiles(target) : like);
     if (!plan.error.empty()) return fail(plan.error, plan.detail, plan.detail);
     if (stop.stop_requested()) return fail("interrupted", {}, "cancelled");
 

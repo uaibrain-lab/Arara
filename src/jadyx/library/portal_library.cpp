@@ -262,7 +262,8 @@ std::string PortalLibrarySource::Install(const std::filesystem::path& package, c
         std::error_code ec;
         std::filesystem::remove_all(incoming, ec);
         const auto backups = X360::EngineFolder() / L"save-backups";
-        auto error = ImportSaveArchive(package, application, incoming, backups, stop, report);
+        auto error = ImportSaveArchive(package, application, incoming, backups, stop, report, nullptr,
+                                       {"00000001/", "Headers/"}); // At any depth: alone or inside the title's folder.
         const auto player = X360::CurrentPlayer().id;
         if (error.empty()) error = X360::AdoptSaves(incoming, store.SaveFolder(player, title->id), title->id, player, backups);
         std::filesystem::remove_all(incoming, ec);
