@@ -140,6 +140,7 @@ std::optional<std::string> LibrarySession::Run() {
         ReadPad(now);
         ReadBattery(now);
         if (window_closed || QuitRequested()) return std::nullopt;
+        if (actions && canvas->DismissIntro()) { actions = 0; pressed_tab.reset(); }
         // Capture is modal: nothing from the header, library or portal can consume it.
         if(game_options.ps2_wizard.Active()||configuration.engines.ps2_wizard.Active()){
             actions=0;pressed_tab.reset();requested_game_option.reset();requested_manager_tab.reset();

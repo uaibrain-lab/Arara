@@ -110,6 +110,8 @@ public:
     void Draw(const LibraryView& view);
     /// A transition is under way: draw again next frame even if nothing changed.
     bool Animating() const;
+    /// True when the opening was still covering the screen: the press that asked only ends it.
+    bool DismissIntro();
     /// What is under (x, y) in layout units, as the last frame drew it.
     LibraryTarget HitAt(float x, float y) const;
 private:

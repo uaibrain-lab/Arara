@@ -31,6 +31,7 @@ jobs:
       - run: node tools/xbox/tests/network-portal-page.cjs
       - run: g++ -std=c++20 -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all -Isrc tools/xbox/tests/foreign-games.cpp src/jadyx/storage/dump_upload.cpp -lcrypto -o /tmp/foreign-games && /tmp/foreign-games
       - run: g++ -std=c++20 -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all -Isrc tools/xbox/tests/trophy-package.cpp -o /tmp/trophy-package && /tmp/trophy-package
+      - run: g++ -std=c++20 -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all -Isrc tools/xbox/tests/arara-intro.cpp -o /tmp/arara-intro && /tmp/arara-intro dist/uwp/Assets/AraraLockup.svg
       - run: g++ -std=c++20 -Isrc -fsyntax-only tools/xbox/tests/profile-route-request.cpp
       - name: Play history against the pinned achievement core
         run: |

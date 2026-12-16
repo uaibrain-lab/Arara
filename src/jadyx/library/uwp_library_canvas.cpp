@@ -43,6 +43,7 @@
 #include "jadyx/ui/qr_code.h"
 #include "jadyx/ui/ui_painter.h"
 #include "jadyx/ui/text_entry_panel.h"
+#include "jadyx/ui/arara_intro.h"
 #include "jadyx/ui/tween.h"
 #include "jadyx/ui/uwp_startup_chime.h"
 #include "jadyx/ui/ui_text.h"
@@ -190,13 +191,13 @@ public:
         if (const auto active = SelectController(panel.devices, options.controller_id))
             swap_prompt_faces = SwapControllerFaceButtons(panel.devices[*active], options.swap_face_buttons);
         if(configuration.first_use.open&&!configuration.network_screen&&!configuration.confirm_import&&!view.app_mode){
-            intro_chime.Stop();startup_intro.reset();
             hits.clear();ambient=false;target->BeginDraw();target->Clear(D2D1::ColorF(Palette::Canvas));
             DrawFirstUse(view);
-            winrt::check_hresult(target->EndDraw());winrt::check_hresult(swapchain->Present(1,0));animating=false;return;
+            DrawIntro(now);
+            winrt::check_hresult(target->EndDraw());winrt::check_hresult(swapchain->Present(1,0));animating=IntroActive();return;
         }
         if (view.app_mode) {
-            intro_chime.Stop();
+            EndIntro();
             DrawAppMode(view.app_memory_mib);
             return;
         }
@@ -204,7 +205,7 @@ public:
         if(view.profile_navigation&&view.profile_navigation->route!=AchievementView::ProfileRoute::closed&&
            !view.configuration.confirm_import){
             if(view.profile_navigation->route!=AchievementView::ProfileRoute::menu){
-                intro_chime.Stop();startup_intro.reset();
+                EndIntro();
                 hits.clear();ambient=false;target->BeginDraw();target->Clear(D2D1::ColorF(Palette::Canvas));
                 const auto& n=*view.profile_navigation;
                 AchievementView::DrawProfileRoute(*this,n,I18n::CurrentUiLanguage().tag,
@@ -231,15 +232,6 @@ public:
             }
         }
 #endif
-        // Once per app process, not on every return from a game or window resize.
-        static bool intro_seen = false;
-        if (!intro_seen) {
-            intro_seen = true;
-            startup_intro = now;
-        }
-        const float intro_time = startup_intro ?
-            std::chrono::duration<float>(now - *startup_intro).count() : 2.0f;
-        const bool intro_active = intro_time < 1.85f;
         using LibraryLayout::LibraryTab;
         const bool library = !view.loading && view.selected < scan.entries.size();
         const LibraryEntry* game = library ? &scan.entries[view.selected] : nullptr;
@@ -381,38 +373,12 @@ public:
         if(view.profile_navigation)DrawAchievementToast(*view.profile_navigation);
 #endif
         if (view.missing_content) Content::DrawMissingContent(*this);
-        // Animate once even when the library finishes scanning immediately.
-        if (intro_active && view.tab == LibraryTab::Home &&
-            !management && !configuration.open && !configuration.network_screen &&
+        // Over the Home as it loads; any page opened meanwhile ends it.
+        if (view.tab == LibraryTab::Home && !management && !configuration.open && !configuration.network_screen &&
             !configuration.confirm_import && !view.system.updates_open && !view.controller_panel &&
-            !view.missing_content && !panel.BindingEditorOpen() && !view.system.name_editor) {
-            if (!intro_logo_tried) {
-                intro_logo_tried = true;
-                intro_logo = LoadAssetBitmap(L"LaunchLogo.png");
-            }
-            if (intro_logo) {
-                if (!intro_chime_tried) {
-                    intro_chime_tried=true;
-                    // An unavailable audio endpoint must never prevent opening the library.
-                    (void)intro_chime.Start();
-                }
-                const float p = std::clamp(intro_time / 0.85f, 0.0f, 1.0f);
-                const float ease = 1 - (1 - p) * (1 - p) * (1 - p);
-                const float fade = std::clamp((1.85f - intro_time) / 0.38f, 0.0f, 1.0f);
-                Round(0, 0, 1280, 720, 0, 0x101114, fade);
-                const auto size = intro_logo->GetSize();
-                const float h = 370 * (0.68f + 0.32f * ease);
-                const float w = h * size.width / size.height;
-                const float y = (720 - h) / 2 + 34 * (1 - ease);
-                target->DrawBitmap(intro_logo.Get(), D2D1::RectF((1280-w)/2, y, (1280+w)/2, y+h),
-                                   ease * fade, D2D1_INTERPOLATION_MODE_LINEAR);
-            }
-            if(intro_time>=1.5f)intro_chime.Stop();
-        }else{
-            // A navigation action can dismiss the intro; never restart it on return.
-            intro_chime.Stop();
-            if(startup_intro)startup_intro.reset();
-        }
+            !view.missing_content && !panel.BindingEditorOpen() && !view.system.name_editor)
+            DrawIntro(now);
+        else EndIntro();
         // A text whose fallback font the system cannot read (0x8007067D, now and then on the
         // console) fails the frame, not the library: the next frame draws again.
         if (const HRESULT drawn = target->EndDraw(); FAILED(drawn)) {
@@ -421,7 +387,7 @@ public:
             last_draw_error = drawn;
         }
         winrt::check_hresult(swapchain->Present(1, 0));
-        animating = intro_active || scroll.Running(now) || focus_in.Running(now) || focus_out.Running(now) ||
+        animating = IntroActive() || scroll.Running(now) || focus_in.Running(now) || focus_out.Running(now) ||
                     hero.Running(now) || backdrop_fade.Running(now) || tab_slide.Running(now) ||
                     filter_slide.Running(now) || management_collapse.Running(now) ||
                     list_scroll.Running(now) || grid_scroll.Running(now) || ps2_focus_in.Running(now);
@@ -608,6 +574,73 @@ public:
         DrawUpdatesFooter(!actions.empty());
     }
     void InvalidateCovers() { avatar_source.reset(); avatar_bitmap.Reset(); covers.clear(); pictures.clear(); backdrops.clear(); backdrop_now.clear(); backdrop_before.clear(); }
+    bool IntroActive() const { return intro_clock < Intro::Length; }
+    void EndIntro() {
+        intro_clock = Intro::Length;
+        intro_chime.Stop();
+    }
+    /// A press during the opening only hurries it out: nobody plays a game they cannot see yet.
+    bool DismissIntro() {
+        if (!intro_last || intro_clock >= Intro::LeaveAt) return false;
+        intro_clock = Intro::LeaveAt;
+        return true;
+    }
+    void DrawIntro(Tween::Clock::time_point now) {
+        if (!IntroActive()) {
+            if (intro_last) { intro_last.reset(); intro_chime.Stop(); }
+            return;
+        }
+        if (intro_last) intro_clock += std::min(std::chrono::duration<float>(now - *intro_last).count(), 0.05f);
+        intro_last = now;
+        hits.clear(); // Nothing under it can be pressed.
+        if (!intro_chime_tried && intro_clock >= Intro::ChimeAt) {
+            intro_chime_tried = true;
+            // An unavailable audio endpoint must never prevent opening the library.
+            (void)intro_chime.Start();
+        }
+        const auto frame = Intro::At(intro_clock);
+        const auto matrix = [](const Intro::Affine& a) {
+            return D2D1::Matrix3x2F(a.m11, a.m12, a.m21, a.m22, a.dx, a.dy);
+        };
+        D2D1::Matrix3x2F base;
+        target->GetTransform(&base);
+        D2D1_LAYER_PARAMETERS1 layer{};
+        layer.contentBounds = D2D1::InfiniteRect();
+        layer.maskAntialiasMode = D2D1_ANTIALIAS_MODE_PER_PRIMITIVE;
+        layer.maskTransform = D2D1::Matrix3x2F::Identity();
+        layer.opacity = frame.opacity;
+        const bool leaving = frame.opacity < 1;
+        if (leaving) target->PushLayer(&layer, nullptr);
+        brush->SetOpacity(1);
+        brush->SetColor(D2D1::ColorF(Intro::Background));
+        target->FillRectangle(D2D1::RectF(-1280, -720, 2560, 1440), brush.Get());
+        for (std::size_t i = 0; i < frame.parts.size(); ++i) {
+            const auto& part = frame.parts[i];
+            if (!part.visible) continue;
+            target->SetTransform(matrix(part.place) * matrix(frame.stage) * base);
+            brush->SetColor(D2D1::ColorF(part.color));
+            if (part.points.empty()) {
+                target->FillEllipse(D2D1::Ellipse({Intro::EyeCentre.x, Intro::EyeCentre.y}, Intro::EyeRadius,
+                                                  Intro::EyeRadius), brush.Get());
+                continue;
+            }
+            auto& shape = intro_shapes[i];
+            if (!shape) {
+                ComPtr<ID2D1Factory> factory;
+                target->GetFactory(&factory);
+                ComPtr<ID2D1GeometrySink> sink;
+                if (FAILED(factory->CreatePathGeometry(&shape)) || FAILED(shape->Open(&sink))) { shape.Reset(); continue; }
+                sink->BeginFigure({part.points[0].x, part.points[0].y}, D2D1_FIGURE_BEGIN_FILLED);
+                for (std::size_t k = 1; k < part.points.size(); ++k) sink->AddLine({part.points[k].x, part.points[k].y});
+                sink->EndFigure(D2D1_FIGURE_END_CLOSED);
+                if (FAILED(sink->Close())) { shape.Reset(); continue; }
+            }
+            target->FillGeometry(shape.Get(), brush.Get());
+            if (part.seam) target->DrawGeometry(shape.Get(), brush.Get(), 0.3f);
+        }
+        target->SetTransform(base);
+        if (leaving) target->PopLayer();
+    }
     bool Animating() const {
         const auto since = Tween::Clock::now() - last_frame;
         return animating || (ambient && since >= AmbientFrame) || (online_pulse && since >= PulseFrame) || (ps2_preview_active && since >= std::chrono::milliseconds{32});
@@ -4461,10 +4494,12 @@ private:
     std::optional<Ui::QrCode> nextendo_qr; ///< The sign-in's pairing link as a QR code.
     ComPtr<ID2D1Bitmap1> jadyx_logo;       ///< Assets/JadyxLogo.png, over the QR code's centre.
     bool jadyx_logo_tried{};               ///< Loaded once; a missing file leaves a white centre.
-    std::optional<Tween::Clock::time_point> startup_intro;
-    ComPtr<ID2D1Bitmap1> intro_logo;
-    bool intro_logo_tried{};
-    bool intro_chime_tried{};
+    /// The opening (ui/arara_intro.h), once per app process: it goes on over a resized window and does
+    /// not come back after a game. Its own clock, so a slow first frame delays it instead of skipping it.
+    static inline float intro_clock{};
+    static inline std::optional<Tween::Clock::time_point> intro_last;
+    std::array<ComPtr<ID2D1PathGeometry>, Intro::PartCount> intro_shapes;
+    static inline bool intro_chime_tried{};
     Startup::ChimePlayer intro_chime;
     bool animating{};
     bool ambient{}; ///< The backdrop shows, so it drifts.
@@ -4554,5 +4589,6 @@ LibraryCanvas::~LibraryCanvas() = default;
 void LibraryCanvas::InvalidateCovers() { impl->InvalidateCovers(); }
 void LibraryCanvas::Draw(const LibraryView& view) { impl->Draw(view); }
 bool LibraryCanvas::Animating() const { return impl->Animating(); }
+bool LibraryCanvas::DismissIntro() { return impl->DismissIntro(); }
 LibraryTarget LibraryCanvas::HitAt(float x, float y) const { return impl->HitAt(x, y); }
 } // namespace Jadyx
