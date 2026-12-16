@@ -99,7 +99,7 @@ const Catalog EnglishCatalog = MakeCatalog({
     {Text::MetadataFailed, L"Some games' details couldn't be read."},
     {Text::FolderAuthFailed, L"Couldn't authorize or recover the folder: {0}"},
     {Text::UniversalEngineUnavailable, L"This platform's engine is not available in this build yet."},
-    {Text::UniversalDiscUnassigned, L"Choose a platform for this ISO before launching. ISO registration is not available in this build yet."},
+    {Text::UniversalDiscUnassigned, L"This ISO does not say which console it is for. Rename it to end in .ps2.iso or .x360.iso, or send it through the portal."},
     {Text::GameLoadFailed, L"The game couldn't be loaded. Check the USB drive, permissions and game data."},
     {Text::GameStoppedGpu, L"The game stopped because of a graphics failure or lack of memory."},
     {Text::GameStoppedRestarted, L"The game stopped because of an error, and Arara came back to the library. Your last save is still on the console."},

@@ -99,7 +99,7 @@ const Catalog PortugueseBrazilCatalog = MakeCatalog({
     {Text::MetadataFailed, L"Não foi possível ler os dados de alguns jogos."},
     {Text::FolderAuthFailed, L"Não foi possível autorizar ou recuperar a pasta: {0}"},
     {Text::UniversalEngineUnavailable, L"O motor desta plataforma ainda não está disponível nesta versão."},
-    {Text::UniversalDiscUnassigned, L"Escolha a plataforma desta ISO antes de jogar. O cadastro de ISO ainda não está disponível nesta versão."},
+    {Text::UniversalDiscUnassigned, L"Falta dizer de qual console é esta ISO. Renomeie para terminar em .ps2.iso ou .x360.iso, ou envie pelo portal."},
     {Text::GameLoadFailed, L"Não foi possível carregar o jogo. Verifique o USB, as permissões e os dados do jogo."},
     {Text::GameStoppedGpu, L"O jogo parou por uma falha gráfica ou falta de memória."},
     {Text::GameStoppedRestarted, L"O jogo parou por um erro, e o Arara voltou para a biblioteca. O último save gravado continua no console."},

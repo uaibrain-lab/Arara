@@ -284,7 +284,8 @@ inline int RunNativeXenia(const winrt::Windows::UI::Core::CoreWindow& window,
             std::optional<GameMenu> menu;
             std::optional<GameMenuSurface> menu_surface;
             std::pair<uint32_t, uint32_t> last_menu_size{};
-            const std::wstring menu_title = std::filesystem::path(native_game).stem().wstring();
+            auto menu_title = std::filesystem::path(native_game).stem().wstring();
+            if (menu_title.size() > 5 && menu_title.ends_with(L".x360")) menu_title.resize(menu_title.size() - 5);
             std::vector<Gamepad> released_pads;
             Gamepad chord_pad{nullptr}, menu_pad{nullptr};
             auto chord_since = std::chrono::steady_clock::now();
