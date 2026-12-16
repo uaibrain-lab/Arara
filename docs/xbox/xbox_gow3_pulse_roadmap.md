@@ -430,3 +430,14 @@ Implemented in the host:
 The achievement core's repository is public since 2026-12-16. `tools/xbox/fetch-achievements.ps1` fetches its pinned revision (`tools/xbox/achievements-source-revision.txt`) and SQLite 3.55.0 by hash. Run 49766134803 (host f48fff9d) compiled and linked the app with profiles, achievements and recap enabled, and staged it with the engine. The enabled screens and the store have not been run inside the app.
 
 Nothing in this entry has run on a console.
+
+### Review before the next test package — 2026-12-16
+
+Run 49769063522 (host 198b899c) is green, now with `play-recorder.cpp` against the pinned achievement core in CI.
+
+- Deleting a Switch game, on the console or from the portal, removes the game and its updates/DLC only. Saves, Pulse sessions and history stay. Taken from `feature/arara-eden-profile-identity`.
+- The portal gives the recap as an image, without the player's name (`/api/v1/profiles/recap.png`).
+- Profile pages say why an action was refused (portal open, no network), what each edit does, and that game saves are shared by every profile. Profiles are not isolated: a second profile has no Switch account of its own and no Pulse.
+- First use says how God of War III gets in. A game's options show its play time.
+
+Compiled and staged only; none of it has run on a console. Open: in-game trophy notice for GoW III, GoW III save restore from the portal, a GoW III stack failure still closes the app, per-profile accounts and saves.
