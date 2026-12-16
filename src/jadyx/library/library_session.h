@@ -14,6 +14,7 @@
 #include "jadyx/library/library_layout.h"
 #include "jadyx/library/uwp_library_canvas.h"
 #ifdef ARARA_ACHIEVEMENTS_ENABLED
+#include "jadyx/achievements/achievement_audio.h"
 #include "jadyx/achievements/profile_navigation.h"
 #endif
 #include "jadyx/storage/uwp_rom_storage.h"
@@ -180,6 +181,8 @@ private:
 #ifdef ARARA_ACHIEVEMENTS_ENABLED
     bool HandleAchievementTransfer();
     bool HandleProfileNavigation();
+    void PollProfileLibrary(TimePoint now);
+    std::vector<AchievementView::LibraryGame> GamesForProfile();
     bool CanOpenProfile() const;
     void OpenProfileRoute(AchievementView::ProfileRoute route,std::string game={});
     bool AchievementTransferBusy() const {return achievement_review_serial!=0||achievement_review_work.valid();}
@@ -303,6 +306,11 @@ private:
     std::future<AchievementView::ProfileMutation> profile_switch_work;
     std::future<AchievementView::ProfileMutation> profile_edit_work;
     bool profile_photo_review{},profile_portal_return{};
+    AchievementView::AchievementAudio achievement_audio;
+    std::optional<TimePoint> profile_sync_at; ///< When to register the library with the profile next.
+    bool toasts_collected{};
+    TimePoint toasts_from{};
+    std::future<void> profile_sync_work; // Joined before a game may start: it writes the same store.
 #endif
     PortalFaultLog portal_faults{Common::FS::GetEdenPath(Common::FS::EdenPath::LogDir)};
     PortalAddress portal_address;   // Where the running portal listens.

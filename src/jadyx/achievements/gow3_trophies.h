@@ -3,6 +3,7 @@
 // God of War III's own trophies, from the player's own game files into the profile. The engine
 // asks the bridge below; nothing here talks to a network or ships a name, a picture or a key.
 #include "jadyx/achievements/achievement_runtime.h"
+#include "jadyx/achievements/picture_decode.h"
 #include "jadyx/achievements/trophy_package.h"
 #include "jadyx/i18n/localization.h"
 #include <array>
@@ -11,8 +12,6 @@
 #include <string>
 #include <windows.h>
 #include <fileapifromapp.h>
-#include <wincodec.h>
-#include <wrl/client.h>
 namespace Jadyx::AchievementView {
 struct Gow3TrophySet {
     std::array<std::uint32_t,4> valid{},earned{},required{};
@@ -35,23 +34,6 @@ inline std::string ReadGameFile(const std::filesystem::path& path,std::size_t li
     }
     return bytes;
 }
-inline std::optional<arara::achievements::Image> DecodeTrophyPicture(IWICImagingFactory* wic,std::string_view png){
-    using Microsoft::WRL::ComPtr;
-    constexpr UINT side=128;
-    ComPtr<IWICStream> stream;ComPtr<IWICBitmapDecoder> decoder;ComPtr<IWICBitmapFrameDecode> frame;
-    ComPtr<IWICBitmapScaler> scaler;ComPtr<IWICFormatConverter> converter;
-    UINT w=0,h=0;
-    if(!wic||png.empty()||png.size()>(std::size_t{8}<<20)||FAILED(wic->CreateStream(&stream))||
-       FAILED(stream->InitializeFromMemory(reinterpret_cast<BYTE*>(const_cast<char*>(png.data())),static_cast<DWORD>(png.size())))||
-       FAILED(wic->CreateDecoderFromStream(stream.Get(),nullptr,WICDecodeMetadataCacheOnDemand,&decoder))||
-       FAILED(decoder->GetFrame(0,&frame))||FAILED(frame->GetSize(&w,&h))||!w||!h||w>2048||h>2048||
-       FAILED(wic->CreateBitmapScaler(&scaler))||FAILED(scaler->Initialize(frame.Get(),side,side,WICBitmapInterpolationModeFant))||
-       FAILED(wic->CreateFormatConverter(&converter))||FAILED(converter->Initialize(scaler.Get(),GUID_WICPixelFormat32bppRGBA,
-            WICBitmapDitherTypeNone,nullptr,0,WICBitmapPaletteTypeCustom)))return std::nullopt;
-    arara::achievements::Image image{int(side),int(side),std::vector<std::uint8_t>(side*side*4)};
-    if(FAILED(converter->CopyPixels(nullptr,side*4,static_cast<UINT>(image.rgba.size()),image.rgba.data())))return std::nullopt;
-    return image;
-}
 // On the boot preparation worker (MTA), before the engine runs. Without a readable package the
 // game still plays and its time still counts; it only earns nothing here.
 inline Gow3TrophySet PrepareGow3Trophies(const std::filesystem::path& dump){
@@ -70,8 +52,7 @@ inline Gow3TrophySet PrepareGow3Trophies(const std::filesystem::path& dump){
         store.upsert_game(game);
         std::map<std::string,arara::achievements::AchievementRow> known;
         for(auto& row:store.achievement_rows(*profile,game.id,true))known.emplace(row.id,std::move(row));
-        Microsoft::WRL::ComPtr<IWICImagingFactory> wic;
-        (void)CoCreateInstance(CLSID_WICImagingFactory,nullptr,CLSCTX_INPROC_SERVER,IID_PPV_ARGS(&wic));
+        const auto wic=PictureFactory();
         for(const auto& trophy:set->trophies){
             const auto id=std::to_string(trophy.id);
             const auto before=known.find(id);
@@ -85,7 +66,7 @@ inline Gow3TrophySet PrepareGow3Trophies(const std::filesystem::path& dump){
             }
             if(before!=known.end()&&before->second.earned)out.earned[trophy.id/32]|=std::uint32_t{1}<<(trophy.id%32);
             if(before==known.end()||before->second.icon.empty())
-                if(const auto image=DecodeTrophyPicture(wic.Get(),trophy.png))
+                if(const auto image=DecodePicture(wic.Get(),trophy.png,128))
                     store.set_achievement_icon(game.id,id,store.put_image(*image));
         }
         out.valid=set->valid;out.required=set->required;out.platinum=set->platinum;out.ready=true;

@@ -209,9 +209,14 @@ public:
                 const auto& n=*view.profile_navigation;
                 AchievementView::DrawProfileRoute(*this,n,I18n::CurrentUiLanguage().tag,
                     [&](std::string_view key,float x,float y,float w,float h){
-                        if(key!=n.active.avatar||!n.avatar_image||w!=h)return false;
-                        if(auto* bitmap=LocalProfileBitmap(n.avatar_image)){RoundPicture(bitmap,x,y,w);return true;}return false;
+                        if(key==n.active.avatar&&n.avatar_image&&w==h){
+                            if(auto* bitmap=LocalProfileBitmap(n.avatar_image)){RoundPicture(bitmap,x,y,w);return true;}
+                            return false;
+                        }
+                        const auto found=n.pictures.find(key);
+                        return found!=n.pictures.end()&&DrawProfilePicture(found->second,x,y,w,h);
                     });
+                DrawAchievementToast(n);
                 if(n.route==AchievementView::ProfileRoute::edit&&!n.loading&&!n.failed){
                     for(unsigned i=0;i<4;++i)AddHit(448,122+i*102.f,768,88,LibraryHit::ProfileRoute,i);
                 }
@@ -362,6 +367,7 @@ public:
             hits.clear();AchievementView::DrawProfilePopover(*this,*view.profile_navigation,I18n::CurrentUiLanguage().tag);
             for(unsigned k=0;k<5;++k)AddHit(80,100+k*65.f,338,54,LibraryHit::ProfileRoute,k);
         }
+        if(view.profile_navigation)DrawAchievementToast(*view.profile_navigation);
 #endif
         if (view.missing_content) Content::DrawMissingContent(*this);
         // Animate once even when the library finishes scanning immediately.
@@ -4469,6 +4475,37 @@ private:
         props.dpiX=props.dpiY=96;
         if(FAILED(target->CreateBitmap(D2D1::SizeU(image->width,image->height),pixels.data(),image->width*4,&props,&local_avatar_bitmap)))local_avatar_bitmap.Reset();
         return local_avatar_bitmap.Get();
+    }
+    // Covers and trophies of the open profile page, uploaded once each.
+    std::map<std::shared_ptr<const arara::achievements::Image>,ComPtr<ID2D1Bitmap1>> profile_pictures;
+    bool DrawProfilePicture(const std::shared_ptr<const arara::achievements::Image>& image,float x,float y,float w,float h){
+        if(!image||w<=0||h<=0)return false;
+        auto found=profile_pictures.find(image);
+        if(found==profile_pictures.end()){
+            if(profile_pictures.size()>=192)profile_pictures.clear();
+            LocalProfileBitmap(image);
+            found=profile_pictures.emplace(image,local_avatar_bitmap).first;
+            local_avatar_source.reset();local_avatar_bitmap.Reset(); // The header's avatar uploads again when next drawn.
+        }
+        auto* bitmap=found->second.Get();
+        if(!bitmap)return false;
+        // Fill the frame and crop what does not fit: a disc's portrait cover is never squashed.
+        const float scale=std::max(w/float(image->width),h/float(image->height));
+        ComPtr<ID2D1BitmapBrush> brush;
+        if(FAILED(target->CreateBitmapBrush(bitmap,&brush)))return false;
+        brush->SetInterpolationMode(D2D1_BITMAP_INTERPOLATION_MODE_LINEAR);
+        brush->SetTransform(D2D1::Matrix3x2F::Scale(scale,scale)*D2D1::Matrix3x2F::Translation(
+            x+(w-image->width*scale)/2,y+(h-image->height*scale)/2));
+        const float radius=std::min(16.f,std::min(w,h)*.16f);
+        target->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(x,y,x+w,y+h),radius,radius),brush.Get());
+        return true;
+    }
+    void DrawAchievementToast(const AchievementView::ProfileNavigation& n){
+        AchievementView::DrawToast(*this,n.toast,AchievementView::NavToastLabels(I18n::CurrentUiLanguage().tag),
+            [&](std::string_view key,float x,float y,float w,float h){
+                const auto found=n.toast_pictures.find(key);
+                return found!=n.toast_pictures.end()&&DrawProfilePicture(found->second,x,y,w,h);
+            });
     }
 #endif
     std::shared_ptr<const std::string> avatar_source; ///< The bytes avatar_bitmap was decoded from.

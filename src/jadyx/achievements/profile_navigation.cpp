@@ -13,13 +13,16 @@ void LibrarySession::OpenProfileRoute(ProfileRoute route,std::string game){
         profile_work=std::async(std::launch::async,[runtime,route,game=std::move(game)]{
             NavigationData result;
             auto& store=runtime->store;
-            auto active=store.active_profile();if(active)result.profile=*active;
+            result.route=route;
+            const auto active=store.active_identity();
+            if(active){result.profile=active->profile.id;result.revision=active->revision;}
             if(route==ProfileRoute::profiles){result.profiles=store.profiles();return result;}
             if(!active)throw std::runtime_error("no active profile");
             if(route==ProfileRoute::achievements){
-                if(game.empty())result.hub=store.hub(*active);
-                else{result.game=game;result.rows=store.achievement_rows(*active,game);}
-            }else result.recap=store.recap(*active);
+                if(game.empty())result.hub=store.hub(result.profile);
+                else{result.game=game;result.rows=store.achievement_rows(result.profile,game);}
+            }else result.recap=store.recap(result.profile);
+            result.pictures=ReadPagePictures(store,result);
             return result;
         });
     }catch(...){profile_navigation.loading=false;profile_navigation.failed=true;}
@@ -76,7 +79,18 @@ bool LibrarySession::HandleProfileNavigation(){
     if(profile_work.valid()&&profile_work.wait_for(std::chrono::seconds{0})==std::future_status::ready){
         try{
             auto result=profile_work.get();
-            if(!result.profile.empty()&&!n.active.id.empty()&&result.profile!=n.active.id)throw std::runtime_error("stale profile");
+            const auto current=achievement_runtime->store.active_identity();
+            if(!CanApplyProfileRoute(result.route,n.route,result.profile,result.revision,
+                   current?std::string_view{current->profile.id}:std::string_view{},current?current->revision:0,
+                   n.active.id,n.identity_revision)){
+                // The player left the page, or the profile changed under it: show neither as the other's.
+                if(n.route==result.route)n.route=ProfileRoute::menu;
+                n.hub={};n.recap={};n.pictures.clear();n.refresh_identity=true;
+                n.loading=false;dirty=true;actions=0;pressed_tab.reset();return true;
+            }
+            // Covers of the list stay while one game's trophies are open over it.
+            if(result.game.empty())n.pictures=std::move(result.pictures);
+            else n.pictures.merge(result.pictures);
             if(n.route==ProfileRoute::achievements){
                 if(result.game.empty())n.hub.replace(std::move(result.hub));
                 else n.hub.show_game(std::move(result.game),std::move(result.rows));
@@ -97,7 +111,7 @@ bool LibrarySession::HandleProfileNavigation(){
     const auto keys=actions;actions=0;pressed_tab.reset();
     if(n.failed){if(keys&Quit){n.failed=false;n.route=ProfileRoute::menu;dirty=true;}return true;}
     if(n.route==ProfileRoute::menu){
-        if(keys&Quit){n.route=ProfileRoute::closed;header_focus=0;}
+        if(keys&Quit){n.route=ProfileRoute::closed;n.pictures.clear();header_focus=0;}
         else if(keys&Up)n.menu_focus=(n.menu_focus+4)%5;
         else if(keys&Down)n.menu_focus=(n.menu_focus+1)%5;
         else if(keys&Play){

@@ -3,6 +3,7 @@
 #include "jadyx/library/uwp_library_metadata.h"
 #include "jadyx/library/ps2_cover_lookup.h"
 #include "jadyx/network/http.h"
+#include "jadyx/storage/utf8.h"
 #include <windows.h>
 #include "jadyx/settings/nacp_language.h"
 #include "jadyx/storage/storage_path.h"
@@ -82,35 +83,37 @@ void ReadLibraryMetadata(const std::filesystem::path& root, std::vector<LibraryE
         if(media==MediaKind::PS2Disc){
             entry.developer=L"PlayStation 2";
             entry.title_loaded=true;
-            if(!options.icons)continue;
             const auto stamp=IsStoragePath(entry.launch_path)?0:LibraryCache::StampFor(root/entry.relative_path);
-            // Separate key space; no Switch metadata or program IDs are reused.
+            // Separate key space; no Switch metadata or program IDs are reused. The record keeps the
+            // disc's serial where a Switch game keeps its version.
             const auto key="ps2-cover:"+entry.launch_path;
-            if(auto record=cache.Load(key,stamp,0,true);record&&!record->icon.empty()){
-                entry.icon=std::move(record->icon);continue;
-            }
-            if(options.cache_only||stop.stop_requested())continue;
+            auto record=cache.Load(key,stamp,0,options.icons);
+            if(record)entry.disc_serial=Ps2Cover::SerialFromText(Utf16ToUtf8(record->display_version));
+            if(!options.icons)continue;
+            const bool covered=record&&!record->icon.empty();
+            if(covered&&!entry.disc_serial.empty()){entry.icon=std::move(record->icon);continue;}
+            if(options.cache_only||stop.stop_requested()){if(covered)entry.icon=std::move(record->icon);continue;}
             try{
-                std::string serial;
-                std::filesystem::path disc;
-                if(IsStoragePath(entry.launch_path))disc=ResolveDirectExternalGame(entry.launch_path);
-                else disc=root/entry.relative_path;
-                if(!disc.empty()&&!stop.stop_requested()){
-                    serial=ReadNativePs2Serial(disc);
-                    if(serial.empty()&&disc.extension()==L".iso")serial=Ps2Cover::IsoSerial(disc);
+                if(entry.disc_serial.empty()){
+                    const auto disc=IsStoragePath(entry.launch_path)?std::filesystem::path{ResolveDirectExternalGame(entry.launch_path)}:root/entry.relative_path;
+                    entry.disc_serial=ReadPs2DiscSerial(disc);
+                    if(entry.disc_serial.empty())entry.disc_serial=ReadPs2DiscSerial(entry.relative_path.filename());
                 }
-                if(serial.empty()){
-                    const auto filename=entry.relative_path.filename().u8string();
-                    serial=Ps2Cover::SerialFromText(std::string_view(reinterpret_cast<const char*>(filename.data()),filename.size()));
+                const auto& serial=entry.disc_serial;
+                if(covered){
+                    record->display_version=Utf8ToUtf16(serial);
+                    if(!serial.empty())cache.Store(key,stamp,0,*record);
+                    entry.icon=std::move(record->icon);continue;
                 }
                 const auto url=Ps2Cover::CoverUrl(serial);
                 if(url.empty()||stop.stop_requested())continue;
                 auto bytes=Http::Get(url,stop,LibraryCache::MaxIcon);
                 if(!bytes||stop.stop_requested()||!Ps2Cover::IsJpeg(*bytes))continue;
-                LibraryCacheRecord record;
-                record.icon.assign(bytes->begin(),bytes->end());
-                cache.Store(key,stamp,0,record);
-                entry.icon=std::move(record.icon);
+                LibraryCacheRecord fresh;
+                fresh.display_version=Utf8ToUtf16(serial);
+                fresh.icon.assign(bytes->begin(),bytes->end());
+                cache.Store(key,stamp,0,fresh);
+                entry.icon=std::move(fresh.icon);
             }catch(...){ /* Missing cover is nonfatal and never cached as success. */ }
             continue;
         }

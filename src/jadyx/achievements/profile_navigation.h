@@ -3,10 +3,14 @@
 #include "jadyx/achievements/achievement_runtime.h"
 #include "jadyx/achievements/recap_view.h"
 #include "jadyx/achievements/profile_view.h"
+#include "jadyx/achievements/profile_route_request.h"
+#include "jadyx/achievements/achievement_toast.h"
+#include "jadyx/achievements/play_library.h"
 #include <future>
 #include "jadyx/ui/text_entry_panel.h"
 namespace Jadyx::AchievementView {
-enum class ProfileRoute { closed,menu,edit,avatar,achievements,statistics,recap,profiles };
+// Pictures of the open page by store key, read by the worker. The renderer never opens the store.
+using Pictures=std::map<std::string,std::shared_ptr<const Ach::Image>,std::less<>>;
 struct ProfileNavigation {
     ProfileRoute route=ProfileRoute::closed;
     Ach::ProfileInfo active;
@@ -24,15 +28,24 @@ struct ProfileNavigation {
     std::string editor_profile;
     std::int64_t editor_revision{},avatar_revision{};
     std::wstring notice;
+    Pictures pictures;
+    Pictures toast_pictures;
+    Ach::ToastPresenter toasts;
+    Ach::ToastFrame toast;
 };
 struct NavigationData {
+    ProfileRoute route=ProfileRoute::closed;
     std::string profile;
+    std::int64_t revision{};
+    Pictures pictures;
     Ach::HubSnapshot hub;
     Ach::Recap recap;
     std::vector<Ach::AchievementRow> rows;
     std::vector<Ach::ProfileInfo> profiles;
     std::string game;
 };
+Pictures ReadPagePictures(const Ach::Store& store,const NavigationData& page);
+inline const ToastLabels& NavToastLabels(std::wstring_view lang){return lang.starts_with(L"pt")?ToastPt:lang.starts_with(L"es")?ToastEs:ToastEn;}
 inline const Labels& NavLabels(std::wstring_view lang){return lang.starts_with(L"pt")?Portuguese:lang.starts_with(L"es")?Spanish:English;}
 inline const RecapLabels& NavRecapLabels(std::wstring_view lang){return lang.starts_with(L"pt")?RecapPt:lang.starts_with(L"es")?RecapEs:RecapEn;}
 inline const ProfileLabels& NavProfileLabels(std::wstring_view lang){return lang.starts_with(L"pt")?ProfilesPt:lang.starts_with(L"es")?ProfilesEs:ProfilesEn;}
@@ -59,7 +72,8 @@ inline void ApplyProfile(ProfileNavigation& nav,ProfileMutation data){
     const bool changed=nav.active.id!=data.profile.id||nav.identity_revision!=data.revision;
     nav.active=std::move(data.profile);nav.identity_revision=data.revision;
     nav.native_identities=std::move(data.native);
-    if(changed){nav.avatar_image=std::move(data.image);nav.hub={};nav.recap={};}
+    if(changed){nav.avatar_image=std::move(data.image);nav.hub={};nav.recap={};nav.pictures.clear();}
+    nav.toasts.select_profile(nav.active.id);
 }
 inline void DrawProfileRoute(UiPainter& p,const ProfileNavigation& n,std::wstring_view lang,const PaintAsset& asset={}){
 

@@ -59,6 +59,9 @@ void LibrarySession::ForgetContent(std::uint64_t application) {
 // Each game's play time and last play, and the library's order (play_history.h). `keep` stays
 // selected where it lands; otherwise the first game (the last one played) is.
 void LibrarySession::RefreshPlay(std::string_view keep) {
+#ifdef ARARA_ACHIEVEMENTS_ENABLED
+    profile_sync_at = std::chrono::steady_clock::now() + std::chrono::seconds{2};
+#endif
     const auto history = LoadPlayHistory();
     for (auto& entry : scan.entries) {
         const auto found = history.find(entry.launch_path);
@@ -411,6 +414,7 @@ void LibrarySession::MergeMetadata() {
                     found->name = std::move(entry.name);
                     found->developer = std::move(entry.developer);
                     if (entry.title_loaded) found->display_version = std::move(entry.display_version);
+                    if (!entry.disc_serial.empty()) found->disc_serial = std::move(entry.disc_serial);
                     if (entry.title_loaded) {
                         found->program_id = entry.program_id;
                         found->build_id = entry.build_id;
@@ -420,6 +424,9 @@ void LibrarySession::MergeMetadata() {
                     if (batch.icons && covers.shown[index])
                         found->icon = std::move(entry.icon);
                 }
+#ifdef ARARA_ACHIEVEMENTS_ENABLED
+                profile_sync_at = std::chrono::steady_clock::now() + std::chrono::seconds{2};
+#endif
                 dirty = true;
             }
         } catch (const std::exception&) { notice = Tr(T::MetadataFailed); }

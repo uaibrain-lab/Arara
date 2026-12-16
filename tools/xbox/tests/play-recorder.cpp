@@ -3,7 +3,7 @@
 //   g++ -std=c++20 -fsanitize=address,undefined -Isrc -I$CORE/include tools/xbox/tests/play-recorder.cpp \
 //     $CORE/src/{store,catalog,profile,session}.cpp -lsqlite3 -lpthread
 #undef NDEBUG
-#include "jadyx/achievements/play_recorder.h"
+#include "jadyx/achievements/play_library.h"
 #include <cassert>
 #include <cstdio>
 #include <filesystem>
@@ -78,6 +78,21 @@ int main(){
         // Removing the game from the console keeps every number.
         store.set_installed(zelda.id,false);
         assert(store.recap("me").seconds==7342&&store.recap("me").top_games.front().id==zelda.id);
+        {   // The library names what is there, and only what it has read can be called missing.
+            int decoded=0;
+            const auto okami=PlayedGame(PlayPlatform::Ps2,0,"SLUS-21115","x","Okami");
+            const auto cover=[&]{++decoded;return std::optional<A::Image>{A::Image{1,1,{1,2,3,255}}};};
+            std::vector<LibraryGame> games{{zelda,{},true,{}},{okami,{600,2,1'700'000'050},true,cover}};
+            SyncPlayedLibrary(store,games);SyncPlayedLibrary(store,games);
+            auto rows=store.games("me");
+            const auto row=[&](const std::string& id){return *std::find_if(rows.begin(),rows.end(),[&](const auto& r){return r.game_id==id;});};
+            assert(decoded==1&&row(okami.id).installed&&!row(okami.id).artwork.empty()&&row(okami.id).played_seconds==600);
+            games[1].identified=false;SyncPlayedLibrary(store,games);rows=store.games("me");
+            assert(row(okami.id).installed);
+            games.pop_back();SyncPlayedLibrary(store,games);rows=store.games("me");
+            assert(!row(okami.id).installed&&row(okami.id).played_seconds==600&&row(zelda.id).installed);
+            assert(store.recap("me").seconds==7942);
+        }
         // With a second profile nobody can tell whose older hours they were.
         store.create_profile("you","Iago");
         assert(!RegisterPlayedGame(store,PlayedGame(PlayPlatform::Ps2,0,"SLUS-20946","a","Okami"),{60,1,1'700'000'000}));
@@ -85,7 +100,7 @@ int main(){
     }
     {   // After a restart the same numbers are there.
         A::Store store(path.string());A::SessionService sessions(store);
-        assert(store.recap("me").seconds==7342&&store.recap("me").earned==3);
+        assert(store.recap("me").seconds==7942&&store.recap("me").earned==3);
     }
     std::puts("PASS play recorder");
 }

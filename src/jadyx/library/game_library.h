@@ -89,6 +89,7 @@ struct LibraryEntry {
     std::uint64_t program_id{};              ///< Known with the title; 0 for homebrew.
     std::array<std::uint8_t, 8> build_id{}; ///< The main module's, as cheat files are named.
     std::wstring display_version; ///< Effective NACP version, e.g. 2.0.0.
+    std::string disc_serial;      ///< PS2: the disc's serial, once read.
     std::wstring pulse_saved; ///< When the kept Pulse session was saved; empty without one.
     bool pulse_current{};     ///< That session is of a Pulse version this build reads.
     std::uint64_t play_seconds{}; ///< Time played (play_history.h); counted only with play time on.
@@ -271,6 +272,7 @@ inline void KeepKnownTitles(const std::vector<LibraryEntry>& known, std::vector<
         entry.name = found->name;
         entry.developer = found->developer;
         entry.display_version = found->display_version;
+        entry.disc_serial = found->disc_serial;
         entry.program_id = found->program_id;
         entry.build_id = found->build_id;
         entry.title_loaded = true;

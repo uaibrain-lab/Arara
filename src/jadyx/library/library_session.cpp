@@ -199,6 +199,7 @@ std::optional<std::string> LibrarySession::Run() {
         }
         if (actions && system_page.updated) { system_page.updated = false; dirty = true; }
 #ifdef ARARA_ACHIEVEMENTS_ENABLED
+        PollProfileLibrary(now);
         if(HandleAchievementTransfer()||HandleProfileNavigation()){
             if(resize){canvas.reset();canvas=std::make_unique<LibraryCanvas>(core_window,width,height);resize=false;dirty=true;}
             if(dirty||canvas->Animating())Draw();
