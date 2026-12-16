@@ -26,6 +26,7 @@ if ($fetched) { & git @git -C $core checkout -q --detach FETCH_HEAD 2>&1 | Out-N
 $ErrorActionPreference = "Stop"
 if (-not $fetched) {
     Write-Host "::warning title=Profiles left out::The achievement core is not readable from here: this build has no profile, achievements or recap."
+    $global:LASTEXITCODE = 0 # The step that called this did not fail.
     return
 }
 if ((& git -C $core rev-parse HEAD).Trim() -ne $revision) { throw "Achievement core is not at the pinned revision" }
