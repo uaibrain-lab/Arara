@@ -20,7 +20,7 @@ std::shared_ptr<const Ach::Image> ReadPicture(const Ach::Store& store,const std:
     return image?std::make_shared<const Ach::Image>(std::move(*image)):nullptr;
 }
 }
-Pictures ReadPagePictures(const Ach::Store& store,const NavigationData& page){
+Pictures AchievementView::ReadPagePictures(const Ach::Store& store,const NavigationData& page){
     constexpr std::size_t limit=160; // A full page of covers and trophies; the rest keep their symbol.
     Pictures out;
     const auto add=[&](const std::string& key){
