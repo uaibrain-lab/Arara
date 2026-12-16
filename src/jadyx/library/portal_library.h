@@ -9,12 +9,15 @@
 // so no browser request touches the library state.
 
 #include <atomic>
+#include <chrono>
 #include <cstdint>
 #include <filesystem>
+#include <map>
 #include <mutex>
 #include <optional>
 #include <stop_token>
 #include <string>
+#include <thread>
 #include <vector>
 #include "jadyx/content/content_inspector.h"
 #include "jadyx/library/game_library.h"
@@ -73,11 +76,15 @@ private:
 
     std::filesystem::path root;
     const LibraryCache cache;
+    std::mutex cover_mutex; ///< Guards the retry times and the start of the worker.
+    std::map<std::string, std::chrono::steady_clock::time_point> cover_retry;
+    std::atomic_bool cover_busy{};
     std::atomic<std::uint64_t> installed{}, install_total{};
     mutable std::mutex mutex;
     std::vector<Game> games;
     std::uint32_t language{};
     std::uint64_t revision{};
+    std::jthread cover_worker; ///< Last: it stops before what it reads goes away.
 };
 
 } // namespace Jadyx

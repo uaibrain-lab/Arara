@@ -273,6 +273,21 @@ inline int RunNativePs2(const winrt::Windows::UI::Core::CoreWindow& window,
                         ((1u<<31) | (rank_top?(1u<<30):0u) | ((detail_offset&255u)<<17) | ((rank_offset&31u)<<25)) : detail_page ? (detail_offset << 17) : (pause_category << 17))) : 0u;
                 if (!menu_overlay(snapshot)) WriteDiag("PS2: menu overlay rejected");
             };
+            // Each change is kept for this game as the engine confirms it: 6 saved, 7 refused, 2 nothing to keep.
+            const auto keep_changes = [&]() -> int {
+                if(live_graphics.Empty())return 2;
+                try{
+                    const auto profile=Ps2GameSettingsPath(path);
+                    const auto bytes=ReadWholeFile(profile);
+                    std::error_code ec;
+                    const bool exists=std::filesystem::exists(profile,ec);
+                    if(ec||(exists&&!bytes)||(bytes&&bytes->size()>2u*1024u*1024u))return 7;
+                    const auto updated=live_graphics.Update(bytes.value_or(""));
+                    if(!updated||!WriteFileAtomically(profile,*updated))return 7;
+                    live_graphics.Clear();
+                    return 6;
+                }catch(...){return 7;}
+            };
             const auto submit = [&](int command, int argument = -1) {
                 confirm = false;
                 if (menu_submit(command, argument < 0 ? slot : argument)) {
@@ -370,8 +385,10 @@ inline int RunNativePs2(const winrt::Windows::UI::Core::CoreWindow& window,
                         pending = 0;
                         const bool success = outcome == UAIBRAIN_PS2_MENU_SUCCEEDED;
                         notice = success ? 2 : 3;
-                        if(success&&finished==UAIBRAIN_PS2_MENU_ADJUST_SETTING)
+                        if(success&&finished==UAIBRAIN_PS2_MENU_ADJUST_SETTING){
                             live_graphics.Record(menu_adjusted_value());
+                            notice=keep_changes();
+                        }
                         if (finished == UAIBRAIN_PS2_MENU_PAUSE) {
                             if (success && menu_paused() == 1) notice = 0;
                             else if (menu_paused() != 1) menu_open = false;
@@ -515,23 +532,6 @@ inline int RunNativePs2(const winrt::Windows::UI::Core::CoreWindow& window,
                                 request_resume();
                             }
                             continue;
-                        }
-                        if(quick_settings&&quick_bank==1&&pressed(GamepadButtons::Y)){
-                            try{
-                                const auto profile=Ps2GameSettingsPath(path);
-                                const auto bytes=ReadWholeFile(profile);
-                                std::error_code ec;
-                                const bool exists=std::filesystem::exists(profile,ec);
-                                if(ec||(exists&&!bytes)||(bytes&&bytes->size()>2u*1024u*1024u))notice=7;
-                                else if(live_graphics.Empty())notice=0;
-                                else{
-                                    const auto updated=live_graphics.Update(bytes.value_or(""));
-                                    if(updated&&WriteFileAtomically(profile,*updated)){
-                                        live_graphics.Clear();notice=6;
-                                    }else notice=7;
-                                }
-                            }catch(...){notice=7;}
-                            refresh_menu();continue;
                         }
                         if (quick_settings && (pressed(GamepadButtons::LeftShoulder) || pressed(GamepadButtons::RightShoulder))) {
                             quick_bank=(quick_bank+(pressed(GamepadButtons::LeftShoulder)?2u:1u))%3u;

@@ -16,6 +16,7 @@
 #include "jadyx/content/content_service.h"
 #include "jadyx/library/foreign_game_files.h"
 #include "jadyx/library/save_transfer.h"
+#include "jadyx/library/uwp_library_metadata.h"
 #include "jadyx/library/x360_player.h"
 #include "jadyx/storage/uwp_rom_storage.h"
 #include "jadyx/storage/storage_location.h"
@@ -323,6 +324,26 @@ std::optional<std::string> PortalLibrarySource::Cover(std::uint64_t application)
     if (!found) return std::nullopt;
     const auto& game = *found;
     if (game.info.native && !IsStoragePath(game.launch_path)) return DumpIcon(root / game.relative_path);
+    if (game.info.ps2 || game.info.native) {
+        LibraryEntry entry;
+        entry.launch_path = game.launch_path;
+        entry.relative_path = game.relative_path;
+        if (const auto icon = ReadForeignCover(root, entry, cache, true, {}); !icon.empty())
+            return std::string{icon.begin(), icon.end()};
+        // The console reads a cover only when its card comes on screen, and never behind this page: it is
+        // fetched here instead, one at a time and off the request. The browser asks again for what is missing.
+        std::lock_guard lock{cover_mutex};
+        const auto now = std::chrono::steady_clock::now();
+        if (cover_busy || (cover_retry.contains(game.launch_path) && now < cover_retry[game.launch_path])) return std::nullopt;
+        cover_retry[game.launch_path] = now + std::chrono::minutes{1};
+        cover_busy = true;
+        cover_worker = std::jthread{[this, entry](std::stop_token stop) {
+            const PortalApartment apartment;
+            try { ReadForeignCover(root, entry, cache, false, stop); } catch (...) { /* Asked again in a minute. */ }
+            cover_busy = false;
+        }};
+        return std::nullopt;
+    }
     std::uint32_t game_language{};
     {
         std::lock_guard lock{mutex};
@@ -330,9 +351,7 @@ std::optional<std::string> PortalLibrarySource::Cover(std::uint64_t application)
     }
     // The cover belongs to the dump: an update/DLC of the game does not invalidate it.
     const auto stamp = IsStoragePath(game.launch_path) ? 0 : LibraryCache::StampFor(root / game.relative_path);
-    auto record = game.info.ps2 ? cache.Load("ps2-cover:" + game.launch_path, stamp, 0, true)
-                : game.info.native ? cache.Load("gow3-cover:" + game.launch_path, stamp, 0, true)
-                : game.info.x360 ? cache.Load("x360:" + game.launch_path, stamp, game_language, true)
+    auto record = game.info.x360 ? cache.Load("x360:" + game.launch_path, stamp, game_language, true)
                                 : cache.Load(game.launch_path, stamp, game_language, true);
     if (!record || record->icon.empty()) return std::nullopt;
     return std::string{record->icon.begin(), record->icon.end()};

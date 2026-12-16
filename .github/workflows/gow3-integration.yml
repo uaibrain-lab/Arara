@@ -179,6 +179,60 @@ jobs:
           path: _gow3\xbox\.local\arara-embedded-build\embedded-layout\
           if-no-files-found: error
           retention-days: 7
+  ps2:
+    name: Pinned PS2
+    runs-on: windows-2025
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Read the PS2 pin
+        id: pin
+        shell: pwsh
+        run: |
+          $sha = (Get-Content tools/xbox/ps2-source-revision.txt -Raw).Trim()
+          if ($sha -cnotmatch '^[0-9a-f]{40}$') { throw 'PS2 pin not found' }
+          "sha=$sha" >> $env:GITHUB_OUTPUT
+      - uses: actions/cache@v5
+        id: cache
+        with:
+          path: ps2-stage
+          key: ps2-embedded-uwp-${{ steps.pin.outputs.sha }}
+      - if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/checkout@v7
+        with:
+          repository: uaibrain-lab/XBSX2test
+          ref: ${{ steps.pin.outputs.sha }}
+          path: _ps2-source
+          persist-credentials: false
+      - if: steps.cache.outputs.cache-hit != 'true'
+        uses: microsoft/setup-msbuild@v2
+      - if: steps.cache.outputs.cache-hit != 'true'
+        uses: NuGet/setup-nuget@v2.0.1
+      - name: Build and stage
+        if: steps.cache.outputs.cache-hit != 'true'
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $source = (Resolve-Path _ps2-source).Path
+          $output = Join-Path $env:RUNNER_TEMP 'ps2-build'
+          & "$source\scripts\Build-EmbeddedHubCore.ps1" -Root $source -OutputDir $output
+          $runtime = (Get-Content (Join-Path $output 'embedded-runtime-dir.txt') -Raw).Trim()
+          & python tools/xbox/stage-embedded-ps2.py $runtime ps2-stage $source
+          if ($LASTEXITCODE -ne 0) { throw 'Native PS2 staging failed' }
+      - name: Surface compiler errors
+        if: failure()
+        shell: pwsh
+        run: |
+          $log = Join-Path $env:RUNNER_TEMP 'ps2-build/embedded-ps2-msbuild.log'
+          if (Test-Path $log) { Select-String -Path $log -Pattern 'error (C|LNK|MSB)\d+' | Select-Object -First 8 | ForEach-Object { Write-Host "::error title=PS2::$($_.Line.Trim())" } }
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ps2-runtime
+          path: ps2-stage/
+          if-no-files-found: error
+          retention-days: 14
   xenia:
     name: Pinned Xenia
     runs-on: windows-2025-vs2026

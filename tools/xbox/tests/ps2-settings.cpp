@@ -46,9 +46,21 @@ int main() {
         put(dir+2,999999);write();assert(Ps2Cover::IsoSerial(fixture).empty());
         put(dir+2,21);image[dir]=2;write();assert(Ps2Cover::IsoSerial(fixture).empty());
     }
+    for(const auto& key:Ps2LiveGraphicsChanges::Keys)assert(Ps2LiveGraphicsChanges::Row(key)<Ps2Rows.size());
     Ps2LiveGraphicsChanges live;
     assert(live.Empty());
-    live.Record(-1);live.Record(1*256+100);assert(live.Empty());
+    live.Record(-1);live.Record(4*256+100);assert(live.Empty()); // Speeds are for the session.
+    live.Record(1*256+80);live.Record(9*256+1);live.Record(33*256+1);
+    {
+        const auto kept=live.Update("[Audio]\nVolume=70\n");assert(kept);
+        const auto parsed=ParsePs2Graphics(*kept);
+        for(std::size_t k=0;k<Ps2Rows.size();++k){
+            const std::string_view section=Ps2Rows[k].section,key=Ps2Rows[k].key;
+            if(section=="Audio"&&key=="Volume")assert(parsed.values[k]==80);
+            if(section=="Graphics"&&(key=="Widescreen"||key=="ShowFPS"))assert(parsed.values[k]==1);
+        }
+    }
+    live.Clear();
     live.Record(17*256+6);live.Record(23*256+8);live.Record(18*256+3);
     const auto saved=live.Update("[Audio]\nVolume=70\n[System]\nBiosFile=my-bios.bin\n[Graphics]\nResolution=2\n[Unknown]\nKeep=yes\n");
     assert(saved&&saved->find("Keep=yes")!=std::string::npos);
@@ -111,8 +123,9 @@ int main() {
     const auto resolution=find("Graphics","Resolution"),volume=find("Audio","Volume"),bios=find("System","BiosFile");
     Ps2GraphicsSettings raw;
     auto defaults=ApplyPs2InitialChoices(raw);
-    assert(defaults.values[resolution]==2&&defaults.values[volume]==100);
-    assert(defaults.values[find("Graphics","Aspect")]==5);
+    assert(defaults.values[resolution]==3&&defaults.values[volume]==100);
+    assert(defaults.values[find("Graphics","Aspect")]==2&&defaults.values[find("Graphics","Widescreen")]==1);
+    assert(defaults.values[find("System","MTVU")]==1);
     assert(Ps2SettingLabel(find("Graphics","Aspect"),5,true)==L"Automático (tela)");
     assert(defaults.files[bios].empty());
     for(const auto& choice:Ps2InitialChoices)
@@ -124,8 +137,8 @@ int main() {
     assert(MergePs2Settings(effective,per_game).values[resolution]==3);
     assert(MergePs2Settings(effective,Ps2GraphicsSettings{}).values[resolution]==1);
     raw.values[resolution]=-1;
-    CyclePs2GlobalChoice(raw,resolution,false);assert(raw.values[resolution]==3);
-    for(int expected=4;expected<=8;++expected){CyclePs2GlobalChoice(raw,resolution,false);assert(raw.values[resolution]==expected);}
+    CyclePs2GlobalChoice(raw,resolution,false);assert(raw.values[resolution]==4);
+    for(int expected=5;expected<=8;++expected){CyclePs2GlobalChoice(raw,resolution,false);assert(raw.values[resolution]==expected);}
     CyclePs2GlobalChoice(raw,resolution,false);assert(raw.values[resolution]==1);
     CyclePs2GlobalChoice(raw,resolution,true);assert(raw.values[resolution]==8);
     for(int scale=1;scale<=8;++scale){
@@ -134,8 +147,8 @@ int main() {
     }
     assert(ParsePs2Graphics("[Graphics]\nResolution=9\n").values[resolution]==-1);
     assert(ParsePs2Graphics(SerializePs2Graphics(defaults)).values==defaults.values);
-    assert(DetectPs2ImageProfile(Ps2GraphicsSettings{})==1);
-    assert(NextPs2ImageProfile(Ps2GraphicsSettings{},false)==2);
+    assert(DetectPs2ImageProfile(Ps2GraphicsSettings{})==2);
+    assert(NextPs2ImageProfile(Ps2GraphicsSettings{},false)==3);
     const std::string profile_ini="[System]\nBiosFile=my-bios.bin\n[Graphics]\nAspect=2\nResolution=1\n[Custom]\nKeep=yes\n";
     for(unsigned profile=0;profile<4;++profile){
         const auto updated=UpdatePs2ImageProfile(profile_ini,profile);

@@ -81,6 +81,79 @@ std::string ReadPs2DiscSerial(const std::filesystem::path& disc) {
     return Ps2Cover::SerialFromText({reinterpret_cast<const char*>(name.data()), name.size()});
 }
 
+namespace {
+void ReadPs2Cover(const std::filesystem::path& root,LibraryEntry& entry,const LibraryCache& cache,
+                  const MetadataOptions& options,std::stop_token stop){
+    entry.developer=L"PlayStation 2";
+    entry.title_loaded=true;
+    const auto stamp=IsStoragePath(entry.launch_path)?0:LibraryCache::StampFor(root/entry.relative_path);
+    // Separate key space; no Switch metadata or program IDs are reused. The record keeps the
+    // disc's serial where a Switch game keeps its version.
+    const auto key="ps2-cover:"+entry.launch_path;
+    auto record=cache.Load(key,stamp,0,options.icons);
+    if(record)entry.disc_serial=Ps2Cover::SerialFromText(Utf16ToUtf8(record->display_version));
+    if(!options.icons)return;
+    const bool covered=record&&!record->icon.empty();
+    if(covered&&!entry.disc_serial.empty()){entry.icon=std::move(record->icon);return;}
+    if(options.cache_only||stop.stop_requested()){if(covered)entry.icon=std::move(record->icon);return;}
+    try{
+        if(entry.disc_serial.empty()){
+            const auto disc=IsStoragePath(entry.launch_path)?std::filesystem::path{ResolveDirectExternalGame(entry.launch_path)}:root/entry.relative_path;
+            entry.disc_serial=ReadPs2DiscSerial(disc);
+            if(entry.disc_serial.empty())entry.disc_serial=ReadPs2DiscSerial(entry.relative_path.filename());
+        }
+        const auto& serial=entry.disc_serial;
+        if(covered){
+            record->display_version=Utf8ToUtf16(serial);
+            if(!serial.empty())cache.Store(key,stamp,0,*record);
+            entry.icon=std::move(record->icon);return;
+        }
+        const auto url=Ps2Cover::CoverUrl(serial);
+        if(url.empty()||stop.stop_requested())return;
+        auto bytes=Http::Get(url,stop,LibraryCache::MaxIcon);
+        if(!bytes||stop.stop_requested()||!Ps2Cover::IsJpeg(*bytes))return;
+        LibraryCacheRecord fresh;
+        fresh.display_version=Utf8ToUtf16(serial);
+        fresh.icon.assign(bytes->begin(),bytes->end());
+        cache.Store(key,stamp,0,fresh);
+        entry.icon=std::move(fresh.icon);
+    }catch(...){ /* Missing cover is nonfatal and never cached as success. */ }
+}
+
+std::optional<LibraryCacheRecord> ReadGow3Cover(const std::filesystem::path& root, const LibraryEntry& entry,
+                                                const LibraryCache& cache, const MetadataOptions& options) {
+    // The picture the dump carries for the PS4's own menu, kept so a drive that is out still has one.
+    const auto stamp = IsStoragePath(entry.launch_path) ? 0 : LibraryCache::StampFor(root / entry.relative_path);
+    const auto key = "gow3-cover:" + entry.launch_path;
+    auto record = cache.Load(key, stamp, 0, true);
+    if (!record && !options.cache_only) {
+        try {
+            if (const auto dump = ResolveDirectGow3Dump(IsStoragePath(entry.launch_path) ? entry.launch_path :
+                    Utf16ToUtf8((root / entry.relative_path).wstring())); !dump.empty()) {
+                LibraryCacheRecord fresh;
+                fresh.name = entry.name;
+                fresh.icon = ReadPicture(std::filesystem::path{dump} / L"sce_sys" / L"icon0.png");
+                if (!fresh.icon.empty()) {
+                    cache.Store(key, stamp, 0, fresh);
+                    record = std::move(fresh);
+                }
+            }
+        } catch (...) { /* No cover; asked again next time. */ }
+    }
+    return record;
+}
+} // namespace
+
+std::vector<unsigned char> ReadForeignCover(const std::filesystem::path& root, LibraryEntry entry,
+                                            const LibraryCache& cache, bool cache_only, std::stop_token stop) {
+    const MetadataOptions options{.icons = true, .cache_only = cache_only};
+    const auto media = ClassifyMediaPath(entry.launch_path);
+    if (media == MediaKind::PS2Disc) { ReadPs2Cover(root, entry, cache, options, stop); return std::move(entry.icon); }
+    if (media != MediaKind::NativePortExecutable) return {};
+    auto record = ReadGow3Cover(root, entry, cache, options);
+    return record ? std::move(record->icon) : std::vector<unsigned char>{};
+}
+
 void ReadLibraryMetadata(const std::filesystem::path& root, std::vector<LibraryEntry>& entries,
                          const LibraryCache& cache, MetadataOptions options, std::stop_token stop) {
     Content::Catalog catalog; Content::DefaultStore().Load(catalog);
@@ -97,40 +170,7 @@ void ReadLibraryMetadata(const std::filesystem::path& root, std::vector<LibraryE
         if (stop.stop_requested()) break;
         const auto media = ClassifyMediaPath(entry.launch_path);
         if(media==MediaKind::PS2Disc){
-            entry.developer=L"PlayStation 2";
-            entry.title_loaded=true;
-            const auto stamp=IsStoragePath(entry.launch_path)?0:LibraryCache::StampFor(root/entry.relative_path);
-            // Separate key space; no Switch metadata or program IDs are reused. The record keeps the
-            // disc's serial where a Switch game keeps its version.
-            const auto key="ps2-cover:"+entry.launch_path;
-            auto record=cache.Load(key,stamp,0,options.icons);
-            if(record)entry.disc_serial=Ps2Cover::SerialFromText(Utf16ToUtf8(record->display_version));
-            if(!options.icons)continue;
-            const bool covered=record&&!record->icon.empty();
-            if(covered&&!entry.disc_serial.empty()){entry.icon=std::move(record->icon);continue;}
-            if(options.cache_only||stop.stop_requested()){if(covered)entry.icon=std::move(record->icon);continue;}
-            try{
-                if(entry.disc_serial.empty()){
-                    const auto disc=IsStoragePath(entry.launch_path)?std::filesystem::path{ResolveDirectExternalGame(entry.launch_path)}:root/entry.relative_path;
-                    entry.disc_serial=ReadPs2DiscSerial(disc);
-                    if(entry.disc_serial.empty())entry.disc_serial=ReadPs2DiscSerial(entry.relative_path.filename());
-                }
-                const auto& serial=entry.disc_serial;
-                if(covered){
-                    record->display_version=Utf8ToUtf16(serial);
-                    if(!serial.empty())cache.Store(key,stamp,0,*record);
-                    entry.icon=std::move(record->icon);continue;
-                }
-                const auto url=Ps2Cover::CoverUrl(serial);
-                if(url.empty()||stop.stop_requested())continue;
-                auto bytes=Http::Get(url,stop,LibraryCache::MaxIcon);
-                if(!bytes||stop.stop_requested()||!Ps2Cover::IsJpeg(*bytes))continue;
-                LibraryCacheRecord fresh;
-                fresh.display_version=Utf8ToUtf16(serial);
-                fresh.icon.assign(bytes->begin(),bytes->end());
-                cache.Store(key,stamp,0,fresh);
-                entry.icon=std::move(fresh.icon);
-            }catch(...){ /* Missing cover is nonfatal and never cached as success. */ }
+            ReadPs2Cover(root,entry,cache,options,stop);
             continue;
         }
         if (IsXbox360Media(media)) {
@@ -174,24 +214,7 @@ void ReadLibraryMetadata(const std::filesystem::path& root, std::vector<LibraryE
             if (media == MediaKind::NativePortExecutable) {
                 SetCatalogPlatform(entry, media);
                 if (!options.icons) continue;
-                // The picture the dump carries for the PS4's own menu, kept so a drive that is out still has one.
-                const auto stamp = IsStoragePath(entry.launch_path) ? 0 : LibraryCache::StampFor(root / entry.relative_path);
-                const auto key = "gow3-cover:" + entry.launch_path;
-                auto record = cache.Load(key, stamp, 0, true);
-                if (!record && !options.cache_only) {
-                    try {
-                        if (const auto dump = ResolveDirectGow3Dump(IsStoragePath(entry.launch_path) ? entry.launch_path :
-                                Utf16ToUtf8((root / entry.relative_path).wstring())); !dump.empty()) {
-                            LibraryCacheRecord fresh;
-                            fresh.name = entry.name;
-                            fresh.icon = ReadPicture(std::filesystem::path{dump} / L"sce_sys" / L"icon0.png");
-                            if (!fresh.icon.empty()) {
-                                cache.Store(key, stamp, 0, fresh);
-                                record = std::move(fresh);
-                            }
-                        }
-                    } catch (...) { /* No cover; asked again next time. */ }
-                }
+                auto record = ReadGow3Cover(root, entry, cache, options);
                 if (record) entry.icon = std::move(record->icon);
                 continue;
             }

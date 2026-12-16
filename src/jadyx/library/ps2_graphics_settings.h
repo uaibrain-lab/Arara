@@ -2083,11 +2083,11 @@ inline void CyclePs2File(Ps2GraphicsSettings& settings, std::size_t index, const
 // settings, before per-game overrides. This is an explicit compatibility-first
 // policy, not a claim about the native engine's unobserved default values.
 inline constexpr struct Ps2InitialChoice { std::string_view section,key; int value; } Ps2InitialChoices[]{
-    {"Graphics","Resolution",2}, {"Graphics","Aspect",5},
-    {"Graphics","Vsync",1}, {"Graphics","Widescreen",0}, {"Graphics","NoInterlace",0},
-    {"Graphics","TextureFilter",2}, {"Graphics","Anisotropy",2},
+    {"Graphics","Resolution",3}, {"Graphics","Aspect",2}, // 1080p, 16:9
+    {"Graphics","Vsync",1}, {"Graphics","Widescreen",1}, {"Graphics","NoInterlace",0},
+    {"Graphics","TextureFilter",2}, {"Graphics","Anisotropy",3}, // The "Quality · 3x" profile.
     {"Graphics","IntegerScale",0}, {"Graphics","FXAA",0},
-    {"Graphics","PresentFilter",1}, {"Graphics","Deinterlace",0},
+    {"Graphics","PresentFilter",2}, {"Graphics","Deinterlace",0},
     {"Graphics","CAS",0}, {"Graphics","CASSharpness",50},
     {"Audio","Volume",100}, {"Audio","FastVolume",100}, {"Audio","Mute",0},
     {"Audio","Buffer",100}, {"Audio","MinimalLatency",0}, {"Audio","OutputLatency",50},
@@ -2099,7 +2099,8 @@ inline constexpr struct Ps2InitialChoice { std::string_view section,key; int val
     {"Controls","Multitap1",0}, {"Controls","Multitap2",0},
     {"System","FastBoot",1}, {"System","FastForwardBoot",0},
     {"System","GameFixes",1}, {"System","Patches",1}, {"System","Cheats",0},
-    {"System","MTVU",0}, {"System","FastCDVD",0},
+    // The engine turns MTVU on by itself from three cores up; off, demanding scenes stutter.
+    {"System","MTVU",1}, {"System","FastCDVD",0},
     {"Saves","SaveOnShutdown",1}, {"Saves","ResumeOnBoot",0},
     {"Saves","CompressionType",2}, {"Saves","CompressionLevel",1},
     {"Saves","Slot1",1}, {"Saves","Slot2",0}
