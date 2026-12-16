@@ -811,7 +811,7 @@ const dumpWords=pt?{
  exists:'O God of War III já está neste armazenamento. Apague-o da biblioteca antes de enviar de novo.',
  remove_ps2:'Apaga só o arquivo do jogo. Os memory cards e os saves ficam. Não pode ser desfeito.',remove_native:'Apaga só os arquivos do jogo. Seus saves ficam no console. Não pode ser desfeito.',
  saves:'Saves',none:'Nenhum save gravado ainda.',loading:'Lendo os saves…',failed:'Não foi possível ler os saves.',note:'Só aparecem saves concluídos. Baixe uma cópia em ZIP para guardar.',download:'Baixar',
- dump_root:'O jogo está solto na pasta de jogos; mova-o para uma subpasta para poder apagá-lo.',dump_shared:'Há outros jogos dentro da pasta do God of War III; nada foi apagado.'
+ dump_root:'O jogo está solto na pasta de jogos; mova-o para uma subpasta para poder apagá-lo.',dump_shared:'Há outros jogos dentro da pasta do God of War III; nada foi apagado.',refused:'O console recusou o envio.'
 }:es?{
  hint:'Selecciona la carpeta del juego extraído y descifrado: la que contiene eboot.bin, sce_sys y sce_module. No se aceptan archivos PKG.',pick:'Seleccionar carpeta del juego',send:'Subir / reanudar',pause:'Pausar',discard:'Descartar subida',
  receiving:'Subiendo',paused:'En pausa. Selecciona la misma carpeta para continuar.',ready:'Esperando a la consola',validating:'Comprobando los archivos',files:'archivos',done:'God of War III está en la biblioteca de Arara.',
@@ -820,7 +820,7 @@ const dumpWords=pt?{
  exists:'God of War III ya está en este almacenamiento. Elimínalo de la biblioteca antes de subirlo otra vez.',
  remove_ps2:'Borra solo el archivo del juego. Las tarjetas de memoria y las partidas se conservan. No se puede deshacer.',remove_native:'Borra solo los archivos del juego. Tus partidas se quedan en la consola. No se puede deshacer.',
  saves:'Partidas',none:'Todavía no hay partidas guardadas.',loading:'Leyendo las partidas…',failed:'No se pudieron leer las partidas.',note:'Solo aparecen partidas completas. Descarga una copia en ZIP para guardarla.',download:'Descargar',
- dump_root:'El juego está suelto en la carpeta de juegos; muévelo a una subcarpeta para poder borrarlo.',dump_shared:'Hay otros juegos dentro de la carpeta de God of War III; no se borró nada.'
+ dump_root:'El juego está suelto en la carpeta de juegos; muévelo a una subcarpeta para poder borrarlo.',dump_shared:'Hay otros juegos dentro de la carpeta de God of War III; no se borró nada.',refused:'La consola rechazó el envío.'
 }:{
  hint:'Choose the extracted, decrypted game folder: the one with eboot.bin, sce_sys and sce_module. PKG files are not accepted.',pick:'Choose game folder',send:'Upload / resume',pause:'Pause',discard:'Discard upload',
  receiving:'Uploading',paused:'Paused. Choose the same folder to continue.',ready:'Waiting for the console',validating:'Checking the files',files:'files',done:'God of War III is in the Arara library.',
@@ -829,10 +829,11 @@ const dumpWords=pt?{
  exists:'God of War III is already in this storage. Delete it from the library before uploading again.',
  remove_ps2:'Deletes only the game file. Memory cards and saves stay. This cannot be undone.',remove_native:'Deletes only the game files. Your saves stay on the console. This cannot be undone.',
  saves:'Saves',none:'No saves yet.',loading:'Reading the saves…',failed:'The saves could not be read.',note:'Only finished saves are listed. Download a ZIP copy to keep.',download:'Download',
- dump_root:'The game sits loose in the games folder; move it into a subfolder to delete it.',dump_shared:'Other games are inside the God of War III folder; nothing was deleted.'
+ dump_root:'The game sits loose in the games folder; move it into a subfolder to delete it.',dump_shared:'Other games are inside the God of War III folder; nothing was deleted.',refused:'The console refused the upload.'
 };
 for(const [id,key]of[['dump-hint','hint'],['dump-pick','pick'],['dump-send','send'],['dump-pause','pause'],['dump-discard','discard'],['native-saves-title','saves'],['native-saves-note','note']])$(id).textContent=dumpWords[key];
-const dumpReason=error=>dumpWords[error.message]||reason(error);
+// A refusal this page has no words for is told with its code: never as a lost connection.
+const dumpReason=error=>dumpWords[error.message]||words[error.message]||dumpWords.refused+' ('+error.message+')';
 /// The files of the one game in a chosen folder, at any depth, named as the console keeps them.
 function planDump(files){
  const entries=files.map(file=>({file,path:(file.webkitRelativePath||file.name).split('/')})),paths=new Set(entries.map(e=>e.path.join('/').toLowerCase()));

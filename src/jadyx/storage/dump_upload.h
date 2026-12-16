@@ -39,8 +39,8 @@ std::string PlanDump(std::vector<DumpFile>& files);
 
 class DumpUpload {
 public:
-    /// Leaves room for the library scan, which stops at 10000 entries.
-    static constexpr std::size_t MaxFiles = 8000;
+    /// A whole dump has about 1200 voice files for each of its languages: well over 10000.
+    static constexpr std::size_t MaxFiles = 60000;
     static constexpr const char* FolderName = "God of War III Remastered";
     explicit DumpUpload(std::filesystem::path games);
     ~DumpUpload();

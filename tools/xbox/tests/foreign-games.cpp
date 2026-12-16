@@ -4,6 +4,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <functional>
+#include <map>
 #include "jadyx/library/foreign_game_files.h"
 #include "jadyx/storage/dump_upload.h"
 using namespace Jadyx;
@@ -71,7 +72,7 @@ static void Plans() {
     for (const auto* missing : {"eboot.bin", "sce_module/libc.prx", "sce_sys/param.sfo"})
         CHECK(plan({}, [&](auto& f) { std::erase_if(f, [&](const auto& x) { return x.path == missing; }); }) == "dump_files");
     CHECK(plan({}, [](auto& f) { f[0].length = ~0ull; }) == "dump_limit");
-    CHECK(plan({}, [](auto& f) { for (int i = 0; i < 8000; ++i) f.push_back({"f" + std::to_string(i), 1}); }) == "dump_limit");
+    CHECK(plan({}, [](auto& f) { for (std::size_t i = 0; i < DumpUpload::MaxFiles; ++i) f.push_back({"f" + std::to_string(i), 1}); }) == "dump_limit");
     auto files = List(Dump());
     CHECK(PlanDump(files).empty() && files[0].path == "sce_sys/param.sfo" && files[1].path == "eboot.bin");
 }
@@ -154,6 +155,52 @@ static void Uploads(const fs::path& root) {
     CHECK(upload.Discard(upload.Snapshot().id).error.empty() && upload.Snapshot().phase == "idle");
 }
 
+/// A complete dump: about 1200 voice files for each of eleven languages. It must fit, survive a
+/// restart half way, and not push the other games out of the library.
+static void WholeDump(const fs::path& root) {
+    const auto games = root / "whole/games";
+    auto content = Dump();
+    for (int language = 0; language < 11; ++language)
+        for (int i = 0; i < 1200; ++i)
+            content.push_back({"LANG" + std::to_string(language) + "/SOUNDS/STREAMS_PS4/VOICE_" + std::to_string(i) + ".XVAG", "v" + std::to_string(i)});
+    std::map<std::string, std::string> by_path{content.begin(), content.end()};
+    Write(games / "z/after.nsp", "x"); Write(games / "a/before.nsp", "x");
+    const auto send = [&](DumpUpload& upload, std::size_t stop) {
+        auto s = upload.Snapshot();
+        while (s.phase == "receiving" && s.index < stop) {
+            const auto& data = by_path.at(s.path);
+            const auto length = std::min<std::size_t>(1 << 20, data.size() - s.offset);
+            CHECK(upload.Append(s.id, s.index, s.offset, length, [&](const UploadSink& sink) { return sink(data.data() + s.offset, length); }).error.empty());
+            s = upload.Snapshot();
+        }
+        return s;
+    };
+    std::uint64_t reached{};
+    {
+        DumpUpload upload{games};
+        upload.SetAvailable(true);
+        CHECK(upload.Create(List(content), false).status == 201);
+        reached = send(upload, 6000).index;
+    } // As a crash: nobody paused it.
+    DumpUpload upload{games};
+    upload.SetAvailable(true);
+    const auto back = upload.Snapshot();
+    CHECK(back.phase == "paused" && back.index > 0 && back.index <= reached);
+    CHECK(upload.Create(List(content), false).status == 200);
+    send(upload, 9000);
+    CHECK(upload.Pause(back.id).error.empty());
+    const auto paused = upload.Snapshot().index;
+    { DumpUpload again{games}; CHECK(again.Snapshot().index == paused); } // A pause keeps everything.
+    CHECK(upload.Create(List(content), false).status == 200);
+    CHECK(send(upload, content.size()).phase == "ready" && upload.Finalize().empty());
+    for (const auto& [path, data] : content) CHECK(Read(games / DumpUpload::FolderName / path) == data);
+    const auto scan = ScanGameLibrary(games);
+    CHECK(!scan.limited && scan.entries.size() == 3);
+    CHECK(std::count_if(scan.entries.begin(), scan.entries.end(), [](const auto& e) { return e.platform == GamePlatform::NativePort; }) == 1);
+    std::vector<DumpFile> many(DumpUpload::MaxFiles + 1);
+    CHECK(PlanDump(many) == "dump_limit");
+}
+
 static void Removals(const fs::path& root) {
     const auto games = root / "removal", trash = root / "trash";
     const auto dump = [&](const fs::path& folder) { for (const auto& [path, data] : Dump()) Write(folder / path, data); };
@@ -198,6 +245,7 @@ int main() {
     fs::remove_all(root);
     Plans();
     Uploads(root);
+    WholeDump(root);
     Removals(root);
     Saves(root);
     fs::remove_all(root);

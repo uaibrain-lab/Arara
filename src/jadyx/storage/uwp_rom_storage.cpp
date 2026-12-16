@@ -340,6 +340,26 @@ bool IsGow3StorageDump(const StorageFolder& folder, const StorageFile& eboot) {
 void ScanFolder(StorageFolder folder, const std::string& token, const std::wstring& source,
                 std::string relative, unsigned depth, unsigned& visited,
                 LibraryScan& scan, std::stop_token stop) {
+    const auto add = [&](const std::string& child, MediaKind kind, const IStorageItem& item) {
+        const auto p = std::filesystem::path{winrt::to_hstring(child).c_str()};
+        LibraryEntry entry{p, p.stem().wstring()};
+        SetCatalogPlatform(entry, kind);
+        entry.launch_path = MakeStoragePath(token, child);
+        entry.source_name = source;
+        // Enumerated items carry their dates: no extra call per file.
+        try { entry.added = static_cast<std::int64_t>(winrt::clock::to_time_t(item.DateCreated())); }
+        catch (const winrt::hresult_error&) {}
+        scan.entries.push_back(std::move(entry));
+    };
+    // A folder that is a whole game is one entry, as in ScanGameLibrary: its thousands of files
+    // would use up the traversal and hide the games that come after it.
+    try {
+        const auto eboot = folder.TryGetItemAsync(L"eboot.bin").get();
+        if (eboot && eboot.IsOfType(StorageItemTypes::File) && IsGow3StorageDump(folder, eboot.as<StorageFile>())) {
+            add(relative.empty() ? std::string{"eboot.bin"} : relative + "/eboot.bin", MediaKind::NativePortExecutable, eboot);
+            return;
+        }
+    } catch (const winrt::hresult_error&) {} // Read the folder as any other.
     for (unsigned start = 0; !stop.stop_requested(); start += PageSize) {
         auto items = folder.GetItemsAsync(start, PageSize).get();
         for (const auto& item : items) {
@@ -354,20 +374,10 @@ void ScanFolder(StorageFolder folder, const std::string& token, const std::wstri
                     catch (const winrt::hresult_error& e) { AddError(scan, ErrorText(e)); }
                 }
             } else {
-                const auto p = std::filesystem::path{winrt::to_hstring(child).c_str()};
                 const auto kind = ClassifyMediaPath(name);
-                if (kind == MediaKind::NativePortExecutable) {
-                    if (!item.IsOfType(StorageItemTypes::File) ||
-                        !IsGow3StorageDump(folder, item.as<StorageFile>())) continue;
-                } else if (!IsCatalogMedia(kind)) continue;
-                LibraryEntry entry{p, p.stem().wstring()};
-                SetCatalogPlatform(entry, kind);
-                entry.launch_path = MakeStoragePath(token, child);
-                entry.source_name = source;
-                // Enumerated items carry their dates: no extra call per file.
-                try { entry.added = static_cast<std::int64_t>(winrt::clock::to_time_t(item.DateCreated())); }
-                catch (const winrt::hresult_error&) {}
-                scan.entries.push_back(std::move(entry));
+                // A game folder was already taken whole above; another eboot.bin is not one of ours.
+                if (kind == MediaKind::NativePortExecutable || !IsCatalogMedia(kind)) continue;
+                add(child, kind, item);
             }
             if (scan.limited) return;
         }

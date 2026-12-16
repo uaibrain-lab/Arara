@@ -91,7 +91,7 @@ int main() {
     CHECK(Json::parse(create(Json{{"destination", "internal"}, {"files", Json::array({Json::array({"../a", 1})})}}.dump())->body).at("error") == "dump_path");
     // A list far above every other route's limit is accepted here only.
     Json many = list;
-    for (int i = 0; i < 6000; ++i) many.push_back({"data/" + std::string(40, 'f') + std::to_string(i), 1});
+    for (int i = 0; i < 14000; ++i) many.push_back({"data/" + std::string(40, 'f') + std::to_string(i), 1});
     const auto large = create(Json{{"destination", "internal"}, {"files", many}}.dump());
     CHECK(Status(large) == 201);
     CHECK(Status(client.Delete("/api/v1/dumps/" + Json::parse(large->body).at("id").get<std::string>(), headers)) == 200);

@@ -43,7 +43,7 @@ using Json = nlohmann::json;
 /// The largest save archive a game's Save tab takes (SaveMaxImportBytes in save_transfer.h).
 constexpr std::uint64_t SaveUploadLimit = 1ull << 30;
 /// The list of files that starts a folder upload (DumpUpload::MaxFiles names).
-constexpr std::uint64_t DumpListLimit = 2ull << 20;
+constexpr std::uint64_t DumpListLimit = 8ull << 20;
 
 // Presence only, not a claim that the native BIOS loader accepts every file.
 // Polling the portal never reads the ROM contents or exports any filenames.
@@ -1495,7 +1495,8 @@ struct NetworkPortal::Impl {
                 if (destination != "internal" && destination != "developer") throw std::runtime_error{"destination"};
                 developer = destination == "developer";
                 for (const auto& file : body.at("files")) {
-                    if (!file.at(1).is_number_unsigned() || files.size() > DumpUpload::MaxFiles) throw std::runtime_error{"file"};
+                    if (!file.at(1).is_number_unsigned()) throw std::runtime_error{"file"};
+                    if (files.size() > DumpUpload::MaxFiles) { Reply(response, 400, {{"error", "dump_limit"}}); return; }
                     files.push_back({file.at(0).template get<std::string>(), file.at(1).template get<std::uint64_t>()});
                 }
             } catch (...) { Reply(response, 400, {{"error", "metadata"}}); return; }

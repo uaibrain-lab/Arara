@@ -172,6 +172,7 @@ async function nativeScenario(language){
  pick(files.filter(f=>f.name!=='eboot.bin'));assert.ok(element('dump-note').textContent.includes('eboot.bin'));assert.equal(element('dump-send').disabled,true);
  pick([...files,...files.map(f=>({...f,webkitRelativePath:'dumps/other/'+f.webkitRelativePath.split('/').slice(2).join('/')}))]);assert.equal(element('dump-send').disabled,true);
  pick(files);assert.equal(element('dump-send').disabled,false);assert.match(element('dump-picked').textContent,/^5 /);
+ refuse='metadata';await element('dump-send').listeners.click();assert.match(element('dump-note').textContent,/\(metadata\)/);refuse='';
  refuse='exists';await element('dump-send').listeners.click();assert.match(element('dump-note').textContent,/God of War III/);refuse='';
  drop=2;pause=true;await element('dump-send').listeners.click();await paused;
  assert.equal(dump.phase,'paused');assert.ok(dump.received>1024**3&&dump.received<total);assert.equal(element('dump-discard').hidden,false);

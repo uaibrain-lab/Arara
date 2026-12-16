@@ -27,6 +27,10 @@ using Json = nlohmann::json;
 using Clock = std::chrono::steady_clock;
 /// A browser that vanished stops holding the other uploads after this long.
 constexpr auto IdleLimit = std::chrono::seconds{60};
+/// Between two writes of the progress while small files arrive. A restart asks again for those
+/// after the last one, which are thousands in a dump and were costing more than their own bytes.
+constexpr auto CheckpointEvery = std::chrono::seconds{1};
+constexpr std::uint64_t CheckpointBytes = 1u << 20;
 
 fs::path Native(const std::string& path) { return fs::path{std::u8string{path.begin(), path.end()}}; }
 
@@ -211,7 +215,8 @@ struct DumpUpload::Impl {
     std::string id, phase{"idle"}, error;
     bool developer{}, available{}, writing{};
     std::uint64_t index{}, offset{}, total{}, live{};
-    Clock::time_point touched{};
+    Clock::time_point touched{}, checkpoint{};
+    bool unsaved{}; ///< The progress on disk is behind what arrived.
     std::stop_source cancellation;
 
     fs::path Games() const { return developer ? DeveloperGames() : games; }
@@ -229,11 +234,18 @@ struct DumpUpload::Impl {
         for (const auto& file : files) before.push_back(before.back() + file.length);
         total = before.back();
     }
-    void SaveProgress() const { Replace(folder / L"progress.json", Json{{"id", id}, {"index", index}, {"offset", offset}}.dump()); }
+    void SaveProgress() {
+        Replace(folder / L"progress.json", Json{{"id", id}, {"index", index}, {"offset", offset}}.dump());
+        checkpoint = Clock::now();
+        unsaved = false;
+    }
+    /// When the upload stops for a while. Failing only means more to send again.
+    void KeepProgress() { if (unsaved) try { SaveProgress(); } catch (...) {} }
     void Clear() {
         files.clear(); before.clear();
         id.clear(); error.clear(); phase = "idle";
         index = offset = total = live = 0;
+        unsaved = false;
     }
     void Forget() {
         std::error_code ec;
@@ -316,7 +328,7 @@ void DumpUpload::Suspend() {
     std::lock_guard operation{impl->operation};
     std::lock_guard lock{impl->mutex};
     impl->available = false;
-    if (impl->Pending()) impl->phase = "paused";
+    if (impl->Pending()) { impl->KeepProgress(); impl->phase = "paused"; }
 }
 void DumpUpload::Resume() {
     std::lock_guard operation{impl->operation};
@@ -412,7 +424,9 @@ UploadResult DumpUpload::Append(const std::string& id, std::uint64_t index, std:
         try {
             impl->offset += length;
             if (impl->offset == size) { ++impl->index; impl->offset = 0; impl->SkipEmpty(); }
-            impl->SaveProgress();
+            impl->unsaved = true;
+            if (length >= CheckpointBytes || impl->index == impl->files.size() || Clock::now() - impl->checkpoint >= CheckpointEvery)
+                impl->SaveProgress();
         } catch (...) { impl->index = old_index; impl->offset = old_offset; error = "disk"; }
     }
     impl->live = impl->index < impl->files.size() ? impl->before[impl->index] + impl->offset : impl->total;
@@ -431,7 +445,7 @@ UploadResult DumpUpload::Pause(const std::string& id) {
     std::lock_guard lock{impl->mutex};
     if (id.empty() || id != impl->id) return {404, "upload"};
     if (impl->phase == "ready" || impl->phase == "validating") return {409, "busy"};
-    if (impl->phase == "receiving") impl->phase = "paused";
+    if (impl->phase == "receiving") { impl->KeepProgress(); impl->phase = "paused"; }
     return {};
 }
 UploadResult DumpUpload::Discard(const std::string& id) {

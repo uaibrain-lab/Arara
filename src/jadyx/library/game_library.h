@@ -242,6 +242,19 @@ inline LibraryScan ScanGameLibrary(const std::filesystem::path& root,
             continue;
         }
         if (it.depth() >= 4) it.disable_recursion_pending();
+        // A folder that is a whole game is one entry: its thousands of files are not looked at, or
+        // they would use up the traversal and hide the games that come after it.
+        if (std::filesystem::is_directory(status)) {
+            const auto eboot = it->path() / L"eboot.bin";
+            std::error_code none;
+            if (std::filesystem::is_regular_file(eboot, none) && IsGow3Dump(eboot)) {
+                it.disable_recursion_pending();
+                LibraryEntry entry{eboot.lexically_relative(root), eboot.stem().wstring()};
+                SetCatalogPlatform(entry, MediaKind::NativePortExecutable);
+                result.entries.push_back(std::move(entry));
+            }
+            continue;
+        }
         if (!std::filesystem::is_regular_file(status)) continue;
         const auto encoded = it->path().filename().u8string();
         const auto kind = ClassifyMediaPath(std::string{encoded.begin(), encoded.end()});
