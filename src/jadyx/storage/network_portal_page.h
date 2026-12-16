@@ -118,6 +118,7 @@ button.back{height:34px;padding:0 14px;margin-bottom:20px;font-size:13px;color:v
 .seg{display:inline-flex;padding:4px;margin-bottom:16px;border-radius:999px;background:var(--row);border:1px solid var(--line)}
 .seg button{height:34px;border:0;background:none;color:var(--muted)}.seg button:hover:not(:disabled){background:none;color:var(--text)}
 .seg button[aria-selected=true],.seg button[aria-selected=true]:hover{background:var(--text);color:var(--canvas)}
+#dump-box{display:flex;flex-direction:column;gap:12px}#dump-box>*{margin:0}#dump-box .folder{align-self:flex-start}#dump-box p:empty{display:none}#ps2-game-note{margin-top:10px}
 .items{display:flex;flex-direction:column;gap:8px;margin:0 0 20px;padding:0;list-style:none}
 .items li{display:flex;align-items:center;gap:14px;padding:12px 14px;border-radius:14px;background:var(--row);border:1px solid var(--line)}
 .items li span{flex:1;min-width:0}.items b{display:block;font-weight:600;overflow-wrap:anywhere}.items small{display:block;font-size:13px}

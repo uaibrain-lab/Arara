@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cstdint>
 #include <cstring>
 #include <filesystem>
@@ -132,9 +133,14 @@ inline void Describe(Gow3Save& save, const std::filesystem::path& meta, const st
         save.bytes += it->file_size(ec);
         newest = (std::max)(newest, it->last_write_time(ec));
     }
-    if (newest != fs::file_time_type::min())
-        save.modified = std::chrono::duration_cast<std::chrono::seconds>(
-            std::chrono::file_clock::to_sys(newest).time_since_epoch()).count();
+    if (newest == fs::file_time_type::min()) return;
+#ifdef _WIN32
+    // 100 ns ticks since 1601. MSVC's own conversion wants the system's leap second table.
+    save.modified = newest.time_since_epoch().count() / 10'000'000 - 11'644'473'600;
+#else
+    save.modified = std::chrono::duration_cast<std::chrono::seconds>(
+        std::chrono::file_clock::to_sys(newest).time_since_epoch()).count();
+#endif
 }
 } // namespace Gow3SaveDetail
 
