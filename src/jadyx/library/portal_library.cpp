@@ -322,7 +322,7 @@ std::optional<std::string> PortalLibrarySource::Cover(std::uint64_t application)
     const auto found = Find(application);
     if (!found) return std::nullopt;
     const auto& game = *found;
-    if (game.info.native) return IsStoragePath(game.launch_path) ? std::nullopt : DumpIcon(root / game.relative_path);
+    if (game.info.native && !IsStoragePath(game.launch_path)) return DumpIcon(root / game.relative_path);
     std::uint32_t game_language{};
     {
         std::lock_guard lock{mutex};
@@ -331,6 +331,7 @@ std::optional<std::string> PortalLibrarySource::Cover(std::uint64_t application)
     // The cover belongs to the dump: an update/DLC of the game does not invalidate it.
     const auto stamp = IsStoragePath(game.launch_path) ? 0 : LibraryCache::StampFor(root / game.relative_path);
     auto record = game.info.ps2 ? cache.Load("ps2-cover:" + game.launch_path, stamp, 0, true)
+                : game.info.native ? cache.Load("gow3-cover:" + game.launch_path, stamp, 0, true)
                 : game.info.x360 ? cache.Load("x360:" + game.launch_path, stamp, game_language, true)
                                 : cache.Load(game.launch_path, stamp, game_language, true);
     if (!record || record->icon.empty()) return std::nullopt;

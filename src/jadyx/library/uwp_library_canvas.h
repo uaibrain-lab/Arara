@@ -65,6 +65,7 @@ struct LibraryView {
     const OnlinePage& online;
     const GameOptionsView& game_options;
     bool missing_content{};
+    bool menu_hint{}; ///< How to open the menu over a game, once, before the first.
     const DriveSaves::Question* drive_question{}; ///< Which save the game goes on from, when asked.
     bool rail{}; ///< The focus is in the played games' row (library_layout.h).
     LibraryLayout::LibraryTab tab{};

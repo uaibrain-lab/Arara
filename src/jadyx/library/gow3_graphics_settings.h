@@ -8,11 +8,12 @@
 namespace Jadyx {
 // Exact keys and values consumed by the original Xbox loader. Keep all other
 // graphics.cfg entries intact, including those written by the engine menu.
-inline constexpr std::array<std::string_view, 4> Gow3GraphicsKeys{
-    "render_resolution", "async_shaders", "deferred_readback", "stale_readback"};
+inline constexpr std::array<std::string_view, 5> Gow3GraphicsKeys{
+    "render_resolution", "async_shaders", "deferred_readback", "stale_readback", "preload_shaders"};
+inline constexpr std::size_t Gow3PreloadRow = 4; ///< Arara's own: prepare and load shaders before the game.
 inline constexpr std::array<std::string_view, 4> Gow3Resolutions{"720p", "900p", "native", "4K"};
 inline constexpr std::array<std::wstring_view, 4> Gow3ResolutionLabels{L"720p", L"900p", L"1080p", L"4K"};
-struct Gow3GraphicsSettings { std::array<std::size_t, 4> choices{0, 1, 1, 1}; };
+struct Gow3GraphicsSettings { std::array<std::size_t, Gow3GraphicsKeys.size()> choices{0, 1, 1, 1, 1}; };
 
 inline Gow3GraphicsSettings ParseGow3Graphics(std::string_view text) {
     Gow3GraphicsSettings result;

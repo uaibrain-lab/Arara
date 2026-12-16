@@ -25,6 +25,7 @@
 #include "core/loader/loader.h"
 #include "core/loader/nso.h"
 #include <windows.h>
+#include <fileapifromapp.h>
 
 namespace Jadyx {
 namespace {
@@ -36,6 +37,20 @@ void Apply(LibraryEntry& entry, LibraryCacheRecord&& record, bool icons) {
     entry.program_id = record.program_id;
     entry.build_id = record.build_id;
     entry.title_loaded = true;
+}
+
+/// A PNG the library can keep, also from a drive the player authorized.
+std::vector<unsigned char> ReadPicture(const std::filesystem::path& file) {
+    const HANDLE handle = CreateFile2FromAppW(file.c_str(), GENERIC_READ, FILE_SHARE_READ, OPEN_EXISTING, nullptr);
+    if (handle == INVALID_HANDLE_VALUE) return {};
+    struct Close { HANDLE handle; ~Close() { CloseHandle(handle); } } close{handle};
+    LARGE_INTEGER size{};
+    if (!GetFileSizeEx(handle, &size) || size.QuadPart < 8 || size.QuadPart > static_cast<LONGLONG>(LibraryCache::MaxIcon)) return {};
+    std::vector<unsigned char> bytes(static_cast<std::size_t>(size.QuadPart));
+    DWORD read = 0;
+    if (!ReadFile(handle, bytes.data(), static_cast<DWORD>(bytes.size()), &read, nullptr) || read != bytes.size()) return {};
+    if (bytes[0] != 0x89 || bytes[1] != 'P' || bytes[2] != 'N' || bytes[3] != 'G') return {};
+    return bytes;
 }
 
 std::string ReadNativePs2Serial(const std::filesystem::path& path) {
@@ -158,6 +173,26 @@ void ReadLibraryMetadata(const std::filesystem::path& root, std::vector<LibraryE
             entry.icon.clear();
             if (media == MediaKind::NativePortExecutable) {
                 SetCatalogPlatform(entry, media);
+                if (!options.icons) continue;
+                // The picture the dump carries for the PS4's own menu, kept so a drive that is out still has one.
+                const auto stamp = IsStoragePath(entry.launch_path) ? 0 : LibraryCache::StampFor(root / entry.relative_path);
+                const auto key = "gow3-cover:" + entry.launch_path;
+                auto record = cache.Load(key, stamp, 0, true);
+                if (!record && !options.cache_only) {
+                    try {
+                        if (const auto dump = ResolveDirectGow3Dump(IsStoragePath(entry.launch_path) ? entry.launch_path :
+                                Utf16ToUtf8((root / entry.relative_path).wstring())); !dump.empty()) {
+                            LibraryCacheRecord fresh;
+                            fresh.name = entry.name;
+                            fresh.icon = ReadPicture(std::filesystem::path{dump} / L"sce_sys" / L"icon0.png");
+                            if (!fresh.icon.empty()) {
+                                cache.Store(key, stamp, 0, fresh);
+                                record = std::move(fresh);
+                            }
+                        }
+                    } catch (...) { /* No cover; asked again next time. */ }
+                }
+                if (record) entry.icon = std::move(record->icon);
                 continue;
             }
             entry.developer.clear();

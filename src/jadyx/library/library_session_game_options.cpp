@@ -1,5 +1,6 @@
 // SPDX-FileCopyrightText: Copyright 2026 Jadyx Project
 // SPDX-License-Identifier: GPL-3.0-or-later
+#include "jadyx/library/gow3_preparation.h"
 #include "jadyx/library/library_session.h"
 #include "jadyx/storage/atomic_file.h"
 #include "jadyx/library/ps2_profile_storage.h"
@@ -835,8 +836,8 @@ void LibrarySession::HandlePlainOption(TimePoint now) {
     if (option == GameOption::Gow3Graphics) {
         if (actions & Quit) { game_options.open = false; dirty = true; return; }
         auto& row = game_options.gow3_graphics_row;
-        if (actions & Up) row = (row + 3) % 4;
-        if (actions & Down) row = (row + 1) % 4;
+        if (actions & Up) row = (row + Gow3GraphicsKeys.size() - 1) % Gow3GraphicsKeys.size();
+        if (actions & Down) row = (row + 1) % Gow3GraphicsKeys.size();
         if (actions & (Play | Left | Right)) {
             bool saved = false;
             try {
@@ -851,6 +852,7 @@ void LibrarySession::HandlePlainOption(TimePoint now) {
                     const auto updated = UpdateGow3GraphicsChoice(original.value_or(""), row, choice);
                     saved = WriteFileAtomically(path, updated);
                     if (saved) game_options.gow3_graphics = ParseGow3Graphics(updated);
+                    if (saved && row == Gow3PreloadRow && choice) OfferGow3Preparation(path);
                 }
             } catch (...) {}
             Notify(now, saved ? T::SettingsSaved : T::SystemSaveFailed);

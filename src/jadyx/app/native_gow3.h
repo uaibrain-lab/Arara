@@ -20,6 +20,7 @@
 #include <winrt/Windows.Gaming.Input.h>
 #include "jadyx/app/boot_diag.h"
 #include "jadyx/app/boot_session.h"
+#include "jadyx/app/menu_shortcut_hold.h"
 #include "jadyx/app/engine_recovery.h"
 #include "jadyx/library/game_library.h"
 #include "jadyx/library/gow3_graphics_settings.h"
@@ -28,6 +29,8 @@
 #include "jadyx/achievements/gow3_trophies.h"
 #endif
 #include "jadyx/storage/uwp_rom_storage.h"
+#include "jadyx/i18n/localization.h"
+#include "jadyx/ui/launch_splash.h"
 #include "jadyx/settings/uwp_system_settings.h"
 #include "jadyx/settings/gow3_hud_preferences.h"
 
@@ -68,6 +71,9 @@ struct Gow3HostApi {
                          TrophySink, void*); // optional ABI v1 extension
     using TerminalSink = void (*)(void*, int);
     int (*bind_terminal)(TerminalSink, void*); // optional ABI v1 extension
+    using HandoffSink = void (*)(void*);
+    void (*bind_handoff)(HandoffSink, void*); // optional ABI v1 extension
+    int (*set_session)(Plan*, const char*, const char*); // optional ABI v1 extension
     explicit operator bool() const {
         return version && prepare && destroy && bind && run && stop && release &&
                rearm && toggle_exit_menu && exit_menu_state && version() == 1;
@@ -89,7 +95,9 @@ struct Gow3HostApi {
             reinterpret_cast<decltype(exit_menu_state)>(GetProcAddress(dll, "gow3_uwp_host_exit_menu_state")),
             reinterpret_cast<decltype(set_hud_defaults)>(GetProcAddress(dll, "gow3_uwp_boot_plan_set_hud_defaults")),
             reinterpret_cast<decltype(bind_trophies)>(GetProcAddress(dll, "gow3_uwp_bind_trophies_v1")),
-            reinterpret_cast<decltype(bind_terminal)>(GetProcAddress(dll, "gow3_uwp_bind_terminal_v1"))
+            reinterpret_cast<decltype(bind_terminal)>(GetProcAddress(dll, "gow3_uwp_bind_terminal_v1")),
+            reinterpret_cast<decltype(bind_handoff)>(GetProcAddress(dll, "gow3_uwp_bind_window_handoff_v1")),
+            reinterpret_cast<decltype(set_session)>(GetProcAddress(dll, "gow3_uwp_boot_plan_set_session_v1"))
         };
     }
 };
@@ -119,6 +127,8 @@ inline int RunNativeGow3(const winrt::Windows::UI::Core::CoreWindow& window,
     using namespace winrt::Windows::Gaming::Input;
     using Clock = std::chrono::steady_clock;
     using namespace std::chrono_literals;
+    // The launch splash is still on the window. It goes when the engine makes its swapchain, or here.
+    struct EndSplash { ~EndSplash() { ReleaseLaunchSplash(); } } end_splash;
     if (!NativeGow3Staged() || !NativeGow3Candidate(path)) return NativeGow3Unavailable;
     const auto api = Gow3HostApi::Load();
     if (!api || !NativeGow3Candidate(path) || !surface.core_window) {
@@ -184,6 +194,21 @@ inline int RunNativeGow3(const winrt::Windows::UI::Core::CoreWindow& window,
     } else if (hud.shown) {
         WriteDiag("GoW3: packaged engine lacks the optional performance control");
     }
+    if (api.set_session) {
+        const auto& tag = I18n::CurrentUiLanguage().tag;
+        std::string log;
+        try {
+            // With the other logs, so the portal's export carries it.
+            const auto folder = std::filesystem::path{winrt::Windows::Storage::ApplicationData::Current().LocalFolder().Path().c_str()} /
+                                L"jadyx" / L"log";
+            std::error_code ec;
+            std::filesystem::create_directories(folder, ec);
+            log = winrt::to_string(winrt::hstring{(folder / L"gow3_engine.txt").wstring()});
+        } catch (...) {}
+        api.set_session(plan.get(), tag.starts_with(L"pt") ? "pt" : tag.starts_with(L"es") ? "es" : "en", log.c_str());
+    }
+    if (api.bind_handoff) api.bind_handoff([](void*) { ReleaseLaunchSplash(); }, nullptr);
+    else ReleaseLaunchSplash();
     if (!api.bind(surface.core_window)) {
         WriteDiag("GoW3: host window binding failed");
         return 2;
@@ -271,7 +296,7 @@ inline int RunNativeGow3(const winrt::Windows::UI::Core::CoreWindow& window,
                 CloseHandle(handle);
             }
         } guest{native, api, stop_attempt, pump};
-        struct Pad { Gamepad pad; bool armed; };
+        struct Pad { Gamepad pad; bool armed; Clock::time_point since{}; };
         std::vector<Pad> pads;
         const auto chord = GamepadButtons::Menu | GamepadButtons::View;
         bool stop_requested = false, stop_accepted = false;
@@ -301,8 +326,9 @@ inline int RunNativeGow3(const winrt::Windows::UI::Core::CoreWindow& window,
                         auto it = std::find_if(pads.begin(), pads.end(),
                             [&](const Pad& known) { return known.pad == pad; });
                         if (it == pads.end()) { pads.push_back({pad, !down}); }
-                        else if (!down) it->armed = true;
-                        else if (it->armed) {
+                        else if (!down) { it->armed = true; it->since = {}; }
+                        else if (it->armed && it->since == Clock::time_point{}) it->since = Clock::now();
+                        else if (it->armed && Clock::now() - it->since >= MenuShortcutHold) {
                             // Opens or closes the confirmation, or cancels a deferred exit.
                             // 0 = the overlay was busy drawing: try again while still held,
                             // instead of losing the player's press.

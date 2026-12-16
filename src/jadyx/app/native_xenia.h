@@ -16,7 +16,9 @@
 #include <winrt/Windows.UI.Core.h>
 #include <winrt/Windows.Gaming.Input.h>
 #include <winrt/Windows.Graphics.Display.h>
+#include "jadyx/ui/launch_splash.h"
 #include "jadyx/app/boot_session.h"
+#include "jadyx/app/menu_shortcut_hold.h"
 #include "jadyx/app/engine_recovery.h"
 #include "jadyx/app/xenia_pause_policy.h"
 #include "jadyx/app/boot_diag.h"
@@ -59,6 +61,7 @@ inline bool NativeXeniaStaged() {
 // them after release returns success. No DLL is loaded from writable storage.
 inline int RunNativeXenia(const winrt::Windows::UI::Core::CoreWindow& window,
                           const BootSurface& surface, const std::string& path) {
+    struct EndSplash { ~EndSplash() { ReleaseLaunchSplash(); } } end_splash; // However this ends.
     if (!NativeXeniaStaged() || !NativeXeniaCandidate(path)) return NativeXeniaUnavailable;
     using namespace winrt::Windows::UI::Core;
     using namespace winrt::Windows::Gaming::Input;
@@ -290,6 +293,7 @@ inline int RunNativeXenia(const winrt::Windows::UI::Core::CoreWindow& window,
             WriteDiag("Xenia: invalid initial CoreWindow surface");
             return NativeXeniaUnavailable;
         }
+        ReleaseLaunchSplash(); // It covered the slow part: the drive, the header, the profile.
         handle = create(static_cast<IUnknown*>(surface.core_window), initial_width, initial_height, root.c_str());
         // Migrate the legacy separate frame-limit file on the next preferences write.
         uint32_t frame_limit = controls.xenia_fps;
@@ -574,7 +578,7 @@ inline int RunNativeXenia(const winrt::Windows::UI::Core::CoreWindow& window,
                             chord_pad = held;
                             chord_since = now;
                         }
-                        if (held && now - chord_since >= std::chrono::seconds(1)) {
+                        if (held && now - chord_since >= MenuShortcutHold) {
                             if (!guest_paused && set_paused(handle, 1) != 1) {
                                 WriteDiag("Xenia: menu pause failed");
                                 break;

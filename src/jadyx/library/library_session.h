@@ -131,6 +131,7 @@ private:
     bool HandleMissingContent();
     void HandleDriveSaves(TimePoint now);
     void HandleDriveQuestion();
+    void HandleMenuHint();
     bool PollValidation();
     void MergeMetadata();
     void ScheduleMetadata();
@@ -406,6 +407,8 @@ private:
     std::string selected_path;
     /// Which save a game on a drive goes on from (drive_saves.h); the validation fills it.
     std::shared_ptr<DriveSaves::Question> drive_question = std::make_shared<DriveSaves::Question>();
+    bool menu_hint{};                    ///< Open: the game chosen waits for the player to have read it.
+    std::optional<bool> menu_hint_known; ///< Whether it was shown before, once asked.
     DriveSaves::Launch drive_launch;
     std::future<DriveSaves::Report> drive_copy;
     std::jthread drive_worker;

@@ -374,10 +374,11 @@ public:
 #endif
         if (view.missing_content) Content::DrawMissingContent(*this);
         if (view.drive_question) DrawDriveQuestion(*view.drive_question);
+        if (view.menu_hint) DrawMenuHint();
         // Over the Home as it loads; any page opened meanwhile ends it.
         if (view.tab == LibraryTab::Home && !management && !configuration.open && !configuration.network_screen &&
             !configuration.confirm_import && !view.system.updates_open && !view.controller_panel &&
-            !view.missing_content && !view.drive_question && !panel.BindingEditorOpen() && !view.system.name_editor)
+            !view.missing_content && !view.drive_question && !view.menu_hint && !panel.BindingEditorOpen() && !view.system.name_editor)
             DrawIntro(now);
         else EndIntro();
         // A text whose fallback font the system cannot read (0x8007067D, now and then on the
@@ -1651,6 +1652,35 @@ private:
         x += ControlPrompt(Navigation::Play, Tr(T::Select), x, 540);
         ControlPrompt(Navigation::Back, Tr(T::Cancel), x, 540);
     }
+    /// Before the first game: how to come back. Every engine answers the same buttons.
+    void DrawMenuHint() {
+        const auto tag = I18n::CurrentUiLanguage().tag;
+        const bool pt = tag.starts_with(L"pt"), es = tag.starts_with(L"es");
+        const auto tr = [&](const wchar_t* br, const wchar_t* en, const wchar_t* sp) { return pt ? br : es ? sp : en; };
+        hits.clear();
+        Round(0, 0, 1280, 720, 0, Palette::Canvas, 0.88f);
+        Card(280, 150, 720, 420, 24);
+        Type(tr(L"Antes de jogar", L"Before you play", L"Antes de jugar"), TypeRole::LabelLarge, 320, 186, 640, Palette::TextSecondary, 1, TextAlign::Center);
+        Type(tr(L"Como voltar para o Arara", L"How to come back to Arara", L"Cómo volver a Arara"), TypeRole::HeadlineMedium, 320, 212, 640, Palette::Text, 1, TextAlign::Center);
+        const auto key = [&](float x, std::wstring_view name, bool menu) {
+            Round(x, 282, 150, 72, 18, Palette::RowActive);
+            Outline(x + 0.5f, 282.5f, 149, 71, 17.5f, 0xffffff, 0.14f);
+            // The marks on the controller: three lines, and two overlapping windows.
+            if (menu) for (int i = 0; i < 3; ++i) Round(x + 26, 308 + static_cast<float>(i) * 8, 20, 2.5f, 1, Palette::Text);
+            else { Outline(x + 25, 306, 14, 14, 2, Palette::Text, 1, 2); Outline(x + 32, 313, 14, 14, 2, Palette::Text, 1, 2); }
+            Type(name, TypeRole::BodyLarge, x + 60, 306, 84, Palette::Text);
+        };
+        key(466, L"Menu", true);
+        Type(L"+", TypeRole::HeadlineSmall, 616, 302, 48, Palette::TextHint, 1, TextAlign::Center);
+        key(664, L"View", false);
+        Type(tr(L"Durante qualquer jogo, segure os dois botões por 1 segundo.", L"In any game, hold both buttons for 1 second.",
+                L"En cualquier juego, mantén los dos botones durante 1 segundo."), TypeRole::BodyLarge, 320, 386, 640, Palette::Text, 1, TextAlign::Center, 2);
+        Type(tr(L"O menu do Arara abre por cima do jogo. É por ele que você sai e volta para a biblioteca.",
+                L"Arara's menu opens over the game. From there you leave it and return to the library.",
+                L"El menú de Arara se abre sobre el juego. Desde ahí sales y vuelves a la biblioteca."),
+             TypeRole::Body, 340, 424, 600, Palette::TextHint, 1, TextAlign::Center, 2);
+        ControlPrompt(Navigation::Play, tr(L"Entendi, jogar", L"Got it, play", L"Entendido, jugar"), 560, 508);
+    }
     void DrawFirstUse(const LibraryView& view){
         const auto& w=view.configuration.first_use;
         const auto tag=I18n::CurrentUiLanguage().tag;
@@ -1862,10 +1892,11 @@ private:
                 const std::wstring_view names[]{pt?L"Resolução interna":es?L"Resolución interna":L"Internal resolution",
                     pt?L"Shaders assíncronos":es?L"Shaders asíncronos":L"Async shaders",
                     pt?L"Leitura adiada da GPU":es?L"Lectura diferida de GPU":L"Deferred readback",
-                    pt?L"Reutilizar leitura da GPU":es?L"Reutilizar lectura de GPU":L"Stale readback"};
+                    pt?L"Reutilizar leitura da GPU":es?L"Reutilizar lectura de GPU":L"Stale readback",
+                    pt?L"Preparar os efeitos antes do jogo":es?L"Preparar los efectos antes del juego":L"Prepare effects before the game"};
                 for(std::size_t k=0;k<Gow3GraphicsKeys.size();++k)
                     rows.push_back({Kind::Choice,std::wstring{names[k]},
-                        k==0?std::wstring{}:std::wstring{k==1?(pt?L"Evita engasgos quando um efeito novo aparece":es?L"Evita tirones cuando aparece un efecto nuevo":L"Avoids hitches when a new effect appears"):
+                        k==0?std::wstring{}:k==Gow3PreloadRow?std::wstring{pt?L"Abre mais devagar e trava menos durante a partida":es?L"Abre más despacio y da menos tirones al jugar":L"Opens more slowly and stutters less while playing"}:std::wstring{k==1?(pt?L"Evita engasgos quando um efeito novo aparece":es?L"Evita tirones cuando aparece un efecto nuevo":L"Avoids hitches when a new effect appears"):
                             (pt?L"Recomendado: Sim. Desligue se a imagem falhar":es?L"Recomendado: Sí. Apágalo si la imagen falla":L"Recommended: Yes. Turn off if the picture breaks")},
                         !e.loaded?std::wstring{L"—"}:
                         k==0?std::wstring{Gow3ResolutionLabels[v[0]]}:std::wstring{Tr(v[k]?T::Yes:T::No)}});
@@ -3864,7 +3895,7 @@ private:
             if (option == GameOption::Gow3Graphics) {
                 const bool pt = I18n::CurrentUiLanguage().tag.starts_with(L"pt");
                 const auto& choices = view.page.gow3_graphics.choices;
-                Card(56, 214, 1168, 368, 24);
+                Card(56, 214, 1168, 420, 24);
                 Icon(UiIcon::Display, 80, 240, Palette::Text);
                 Type(L"God of War III", TypeRole::HeadlineMedium, 132, 234, 1056, Palette::Text);
                 Type(pt ? L"Vale na próxima vez que o jogo abrir." : Spanish() ? L"Se aplica la próxima vez que se abra el juego." : L"Applies the next time the game opens.",
@@ -3883,7 +3914,8 @@ private:
                 row(1, pt ? L"Shaders assíncronos" : Spanish() ? L"Shaders asíncronos" : L"Async shaders", toggle(1));
                 row(2, pt ? L"Leitura adiada da GPU" : Spanish() ? L"Lectura diferida de GPU" : L"Deferred readback", toggle(2));
                 row(3, pt ? L"Reutilizar leitura da GPU" : Spanish() ? L"Reutilizar lectura de GPU" : L"Stale readback", toggle(3));
-                Prompt(PromptKey(Navigation::Play).letters, Palette::Text, Tr(T::Change), 80, 542);
+                row(4, pt ? L"Preparar os efeitos antes do jogo" : Spanish() ? L"Preparar los efectos antes del juego" : L"Prepare effects before the game", toggle(4));
+                Prompt(PromptKey(Navigation::Play).letters, Palette::Text, Tr(T::Change), 80, 594);
             } else if (const auto page = Ps2OptionPage(option)) {
                 const bool pt = I18n::CurrentUiLanguage().tag.starts_with(L"pt");
                 const auto& settings = view.page.ps2_graphics;

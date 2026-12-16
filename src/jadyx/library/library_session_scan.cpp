@@ -1,5 +1,7 @@
 // SPDX-FileCopyrightText: Copyright 2026 Jadyx Project
 // SPDX-License-Identifier: GPL-3.0-or-later
+#include "common/fs/path_util.h"
+#include "jadyx/storage/atomic_file.h"
 #include "jadyx/library/library_session.h"
 #include "jadyx/app/native_ps2.h"
 #include "jadyx/app/native_xenia.h"
@@ -289,6 +291,10 @@ void LibrarySession::AutoPick() {
     }
 }
 
+static std::filesystem::path MenuHintMarker() {
+    return Common::FS::GetEdenPath(Common::FS::EdenPath::EdenDir) / L"arara-menu-hint-v1";
+}
+
 void LibrarySession::StartValidation(bool on_game) {
     if (actions & Play && on_game && !configuration.open && !settings &&
         !panel.BindingEditorOpen() && !loading && selected < scan.entries.size()) {
@@ -310,6 +316,15 @@ void LibrarySession::StartValidation(bool on_game) {
     if (actions & Play && on_game && !configuration.open && !settings && !panel.BindingEditorOpen() && !loading &&
         !scan.entries.empty() && !network_portal.BlockForLocalOperation()) {
         notice=Tr(T::NetworkBusy); actions &= ~Play; dirty=true;
+    }
+    // Once, before the first game of all: the buttons that bring the player back. The game opens from it.
+    if (actions & Play && on_game && !app_mode && auto_pick.empty() && !configuration.open && !settings &&
+        !panel.BindingEditorOpen() && !loading && !scan.entries.empty()) {
+        if (!menu_hint_known) {
+            std::error_code ec;
+            menu_hint_known = std::filesystem::exists(MenuHintMarker(), ec) || ec;
+        }
+        if (!*menu_hint_known) { menu_hint = true; actions = 0; dirty = true; return; }
     }
     if (actions & Play && on_game && !configuration.open && !settings && !panel.BindingEditorOpen() && !loading &&
         !scan.entries.empty()) {
@@ -405,6 +420,18 @@ void LibrarySession::HandleDriveSaves(TimePoint now) {
     notice = drive_notice;
     drive_notice_until = now + std::chrono::seconds{report.failed || report.missing ? 10 : 5};
     dirty = true;
+}
+
+void LibrarySession::HandleMenuHint() {
+    if (!menu_hint) return;
+    const bool play = actions & Play;
+    if (play || actions & Quit) { menu_hint = false; dirty = true; }
+    if (play) {
+        menu_hint_known = true; // Read: kept even if the file cannot be written, for this run.
+        (void)WriteFileAtomically(MenuHintMarker(), "1");
+    }
+    actions = play ? Play : 0;
+    pressed_tab.reset();
 }
 
 void LibrarySession::HandleDriveQuestion() {
@@ -511,7 +538,7 @@ void LibrarySession::ScheduleMetadata() {
     const bool covers_due = !configuration.open && (metadata_dirty || retained_page != page);
     if (metadata.valid() && metadata_background && covers_due)
         metadata_worker.request_stop();
-    if (!configuration.busy && !setup_future.valid() && !content_session && !validation.valid() && !missing_content && !drive_question->open && !loading && !metadata.valid() && !scan.entries.empty()) {
+    if (!configuration.busy && !setup_future.valid() && !content_session && !validation.valid() && !missing_content && !drive_question->open && !menu_hint && !loading && !metadata.valid() && !scan.entries.empty()) {
         MetadataOptions request{title_language};
         std::vector<LibraryEntry> requested;
         if (covers_due) {

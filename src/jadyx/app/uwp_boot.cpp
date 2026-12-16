@@ -668,7 +668,7 @@ struct BootView : implements<BootView, IFrameworkViewSource, IFrameworkView> {
             const auto& native_game = choice.library_game ? choice.library_game : choice.direct_native_game;
             if (native_game && NativeXeniaCandidate(*native_game)) {
                 library_active = true;
-                Jadyx::ReleaseLaunchSplash();
+                // The splash stays until the engine is created.
                 window.Dispatcher().ProcessEvents(CoreProcessEventsOption::ProcessAllIfPresent);
                 if (host_closed) return;
                 const int status = run_native(RunNativeXenia, choice, *native_game, NativeXeniaReleaseFailed);
@@ -688,7 +688,7 @@ struct BootView : implements<BootView, IFrameworkViewSource, IFrameworkView> {
 
             if (native_game && NativeGow3Candidate(*native_game)) {
                 library_active = true; // The motor reads its own controller state.
-                Jadyx::ReleaseLaunchSplash();
+                // The splash stays: RunNativeGow3 hands the window over when the engine draws.
                 window.Dispatcher().ProcessEvents(CoreProcessEventsOption::ProcessAllIfPresent);
                 if (host_closed) return;
                 const int status = run_native(RunNativeGow3, choice, *native_game, NativeGow3ReleaseFailed);

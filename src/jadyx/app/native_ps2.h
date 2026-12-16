@@ -17,6 +17,7 @@
 #include <winrt/Windows.UI.Core.h>
 #include <winrt/Windows.Gaming.Input.h>
 #include "jadyx/app/boot_session.h"
+#include "jadyx/app/menu_shortcut_hold.h"
 #include "jadyx/app/boot_diag.h"
 #include "jadyx/app/ps2_embedded_core_v2.h"
 #include "jadyx/app/ps2_achievement_runtime.h"
@@ -239,6 +240,7 @@ inline int RunNativePs2(const winrt::Windows::UI::Core::CoreWindow& window,
                 Gamepad pad;
                 GamepadButtons previous;
                 bool armed;
+                std::chrono::steady_clock::time_point since{};
             };
             std::vector<PadState> pads_seen;
             Gamepad menu_owner{nullptr};
@@ -436,9 +438,14 @@ inline int RunNativePs2(const winrt::Windows::UI::Core::CoreWindow& window,
                         const auto previous = known->previous;
                         known->previous = buttons;
                         const bool chord_down = (buttons & chord) == chord;
-                        const bool chord_edge = chord_down && known->armed && (previous & chord) != chord;
-                        if (!chord_down) known->armed = true;
-                        else if (chord_edge) known->armed = false;
+                        // Once per press, after the hold every engine asks for. With the menu open it
+                        // answers at once: the buttons are Arara's then.
+                        const auto chord_now = std::chrono::steady_clock::now();
+                        if (!chord_down) { known->armed = true; known->since = chord_now; }
+                        else if ((previous & chord) != chord) known->since = chord_now;
+                        const bool chord_edge = chord_down && known->armed &&
+                            (menu_open || chord_now - known->since >= MenuShortcutHold);
+                        if (chord_edge) known->armed = false;
                         const auto pressed = [&](GamepadButtons key) {
                             return (buttons & key) == key && (previous & key) != key;
                         };

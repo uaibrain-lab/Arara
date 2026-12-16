@@ -233,6 +233,7 @@ std::optional<std::string> LibrarySession::Run() {
         HandlePicker();
         HandleDriveSaves(now);
         HandleDriveQuestion();
+        HandleMenuHint();
         if (HandleMissingContent()) return launch;
         if (PollValidation()) return launch;
         PollSetup();
@@ -263,7 +264,7 @@ std::optional<std::string> LibrarySession::Run() {
         PollOnline();
         PollDsu();
         const bool top_level = !settings && !system_page.open && !graphics_page.open && !configuration.files && !configuration.busy &&
-                               !picker && !validation.valid() && !game_options.open && !missing_content && !drive_question->open;
+                               !picker && !validation.valid() && !game_options.open && !missing_content && !drive_question->open && !menu_hint;
         if(!HandleHeaderNavigation(now)){
         HandlePressedTab(top_level);
         HandleTabBumpers(top_level);

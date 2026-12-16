@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
+#include "jadyx/library/gow3_preparation.h"
 #include "jadyx/library/ps2_local_files.h"
 #include "jadyx/library/engine_settings.h"
 
@@ -39,6 +40,7 @@ inline bool ChangeGlobalGow3Setting(Gow3GraphicsSettings& result,std::size_t row
     const auto choice=(current.choices[row]+(previous?count-1:1))%count;
     const auto updated=UpdateGow3GraphicsChoice(bytes.value_or(""),row,choice);
     if(!WriteFileAtomically(path,updated))return false;
+    if(row==Gow3PreloadRow&&choice)OfferGow3Preparation(path);
     result=ParseGow3Graphics(updated);return true;
 }
 inline bool ChangeGlobalPs2Setting(Ps2GraphicsSettings& result,EngineSettingsPane pane,std::size_t row,bool previous){
