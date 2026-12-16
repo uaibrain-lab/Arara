@@ -5,6 +5,7 @@
 #include <string>
 #include <string_view>
 #include <system_error>
+#include "jadyx/library/engine_settings.h"
 #include "jadyx/library/ps2_graphics_settings.h"
 #include "jadyx/storage/atomic_file.h"
 namespace Jadyx {
