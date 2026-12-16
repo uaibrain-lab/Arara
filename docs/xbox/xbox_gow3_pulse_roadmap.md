@@ -81,6 +81,21 @@ chord. The host retries the chord if the overlay is busy instead of losing it.
 - Found in the central hub, fixed here: `stage-embedded-xenia.py` imports
   `verify_core_exports`, which `stage-embedded-ps2.py` there no longer defines.
 
+### Arara Portal (G0.3)
+
+- The God of War III dump is sent as a folder (`storage/dump_upload`): resumable,
+  staged outside the games folder, published whole. The title and the executable are
+  checked first, so a wrong or encrypted dump is refused before the bulk is sent.
+  PKG files are not accepted. Internal storage or Dev storage (D:).
+- PS2 and GoW III games are listed and can be deleted, unless they are on USB.
+  Memory cards and GoW III saves stay.
+- GoW III saves are listed from the engine's committed generations and downloaded
+  as ZIP. Restoring one from the portal is not implemented.
+- Evidence: Arara run https://github.com/uaibrain-lab/Arara/actions/runs/49744084273
+  (`004815ce`): host built; folder upload, resume after a dropped connection and after
+  a restart, refusals, deletion routes and saves pass over real HTTP on Windows with a
+  synthetic dump. Not run on a console, nor with the real game's size.
+
 ### Evidence
 
 Engine `f6f7c6aa6add0fd85f700485c4f75979c99222d8`, Windows CI run
