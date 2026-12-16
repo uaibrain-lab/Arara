@@ -2822,7 +2822,17 @@ async function openPs2Cards(mode,toggle=false){
  ps2CardMode=mode;panel.hidden=false;list.replaceChildren();note.textContent='';step.textContent=mode==='manage'?'':ps2WizardWords.card;
  ps2ExportBusy=true;
  try{
-  const data=await(await api('/api/v1/ps2/cards')).json();
+  let data=await(await api('/api/v1/ps2/cards')).json();
+  // A console that never opened a PS2 game has no card yet: importing makes the one the games use first.
+  if(mode==='import'&&!data.cards.some(card=>card.folder||card.bytes!==131072)&&!(state.content?.id&&state.content.phase!=='complete')){
+   note.textContent=pt?'Criando o primeiro memory card…':es?'Creando la primera tarjeta de memoria…':'Creating the first memory card…';
+   const blank=ps2PrepareBlankCard(new Uint8Array(8192*1056).fill(255)),target=ps2Target('ps2card');
+   contentRunning=true;stopped=false;rates=[];render();
+   try{await sendFile(new File([blank],'Mcd001.ps2',{lastModified:0,type:'application/octet-stream'}),'Mcd001.ps2',target);}
+   finally{contentRunning=false;currentXHR=null;for(const id of [target.rate,target.eta])$(id).textContent='';}
+   data=await(await api('/api/v1/ps2/cards')).json();
+   note.textContent=pt?'Este console ainda não tinha memory card: criei o primeiro. Agora escolha os saves.':es?'Esta consola aún no tenía tarjeta de memoria: se creó la primera. Ahora elige las partidas.':'This console had no memory card yet, so the first one was created. Now choose the saves.';
+  }
   if(!data.cards.length){note.textContent=pt?'Nenhum memory card disponível.':es?'No hay tarjetas disponibles.':'No memory cards available.';return;}
   for(const card of data.cards){
    const item=document.createElement('li'),label=document.createElement('span'),button=document.createElement('button');

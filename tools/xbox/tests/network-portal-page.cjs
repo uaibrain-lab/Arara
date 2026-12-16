@@ -678,6 +678,13 @@ async function navigationScenario(language){
  await click(archiveActions.children[2]);assert.equal(wizard.archived.length,0,'preview must not remove card');assert.equal(archiveActions.children[3].hidden,false);
  click(archiveActions.children[3]);assert.equal(wizard.archived.length,0,'cancel must not remove card');
  await click(archiveActions.children[2]);await click(archiveActions.children[2]);assert.deepEqual(wizard.archived,['Unused.ps2']);assert.equal(page('ps2-card-items').children.length,2);assert.ok(wizard.cards['Mcd002.ps2']);
+ // A console where no PS2 game ever ran: importing a save makes the first card, formatted, and lists it.
+ wizard.cards={};wizard.uploads.length=0;
+ await click(page('ps2-wizard-export'));assert.equal(wizard.uploads.length,0,'exporting creates nothing');
+ await click(page('ps2-wizard-import'));
+ assert.deepEqual(wizard.uploads.map(u=>[u.name,u.target.tag]),[['Mcd001.ps2','ps2card']]);
+ assert.equal(wizard.cards['Mcd001.ps2'].length,8650752);assert.equal(Buffer.from(wizard.cards['Mcd001.ps2'].slice(0,8)).toString(),'Sony PS2');
+ assert.equal(page('ps2-card-items').children.length,1);assert.ok(page('ps2-card-note').textContent.length>20);
  click(page('cat-keys'));assert.equal(page('ps2-import').hidden,true);
  assert.equal(page('keys-pane').hidden,false);assert.equal(page('firmware-pane').hidden,true);assert.equal(page('log-export').hidden,true);
  assert.equal(page('system-panel').hidden,true);assert.equal(page('system-cancel').hidden,true);
