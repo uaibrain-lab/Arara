@@ -27,6 +27,9 @@ for(const card of [{name:'Mcd001.ps2',folder:false},{name:'Mcd002.ps2',folder:tr
 assert.throws(()=>editTarget({name:'Mcd001.ps2'},'bad'),/ps2_card_changed/);
 assert.ok(!script.includes('Card created. Select it in the game profile:'));
 assert.ok(script.includes('/api/v1/ps2/cards/archive?name='));
+// Xbox 360 games must not be offered Switch updates, DLC or saves, in any of the three languages.
+assert.equal((script.match(/remove_x360:/g)||[]).length,3);
+assert.ok(script.includes("x360=game.platform==='xbox360'")&&script.includes("platform===\"ps2\"||platform==='xbox360'"));
 assert.ok(header.includes('id="cat-ps2"')&&header.includes('id="ps2-wizard-import"')&&header.includes('id="dump-box"')&&header.includes('id="save-batch"'));
 const formatDuration=vm.runInNewContext('('+script.match(/function formatDuration\(value\)\{[\s\S]*?\n\}/)[0]+')');
 for(const [seconds,expected] of [[0,'0 s'],[59.1,'1 min 0 s'],[890,'14 min 50 s'],[3661,'1 h 1 min 1 s'],[90061,'25 h 1 min 1 s'],[Infinity,'—']]){

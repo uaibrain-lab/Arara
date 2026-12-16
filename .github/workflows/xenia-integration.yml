@@ -1,0 +1,228 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Isolated development gate for the exact Xenia/Arara pair; no packaging.
+name: Native Xenia integration (isolated)
+
+on:
+  push:
+    branches: [handoff/xenia-20261213]
+    paths: ['.github/workflows/xenia-integration.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: native-xenia-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  XENIA_REVISION: 2196f141f88001c61e5cb7d54d4831f87f855731
+  HOST_BUILD_REVISION: 9d79030b178bbe7d35df4fa3dc6e3a823cee86f1
+  HOST_BUILD_RUN: '49584407625'
+
+jobs:
+  embedded:
+    if: github.ref == 'refs/heads/handoff/xenia-20261213'
+    runs-on: windows-2025-vs2026
+    timeout-minutes: 90
+    env:
+      POWERSHELL_TELEMETRY_OPTOUT: 1
+    defaults:
+      run:
+        working-directory: _xenia-source
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+        with:
+          repository: uaibrain-lab/xenia-canarytest
+          ref: 2196f141f88001c61e5cb7d54d4831f87f855731
+          path: _xenia-source
+          persist-credentials: false
+          fetch-depth: 1
+
+      - name: Cache Vulkan SDK
+        id: cache-vulkan-sdk
+        uses: actions/cache@v6
+        with:
+          path: C:\VulkanSDK
+          key: ${{ runner.os }}-vulkan-sdk-${{ hashFiles('**/vulkan-sdk.exe') }}
+          restore-keys: ${{ runner.os }}-vulkan-sdk-
+
+      - name: Install Vulkan SDK with spirv-tools
+        run: |-
+          if (Test-Path "C:\VulkanSDK") {
+            echo "Vulkan SDK found in cache."
+          } else {
+            Invoke-WebRequest -Uri "https://sdk.lunarg.com/sdk/download/latest/windows/vulkan-sdk.exe" -OutFile "vulkan-sdk.exe"
+            Start-Process -FilePath "vulkan-sdk.exe" -ArgumentList "--accept-licenses", "--default-answer", "--confirm-command", "install" -NoNewWindow -Wait
+          }
+          $env:VULKAN_SDK = "C:\VulkanSDK\$(Get-ChildItem -Path 'C:\VulkanSDK' -Directory | Select-Object -First 1 -ExpandProperty Name)"
+          $env:PATH += "${env:VULKAN_SDK}\Bin"
+          echo "VULKAN_SDK=$env:VULKAN_SDK" >> $env:GITHUB_ENV
+          echo "${env:VULKAN_SDK}\Bin" >> $env:GITHUB_PATH
+
+          # Verify shader tools are available
+          foreach ($tool in @("glslangValidator", "spirv-opt", "spirv-dis")) {
+            $toolPath = "${env:VULKAN_SDK}\Bin\${tool}.exe"
+            if (Test-Path "$toolPath") {
+              echo "$tool found at: $toolPath"
+              & $toolPath --version 2>$null
+            } else {
+              echo "Warning: ${tool}.exe not found at expected location"
+            }
+          }
+
+          # Verify FXC is available (from Windows SDK)
+          $fxcPaths = Get-ChildItem -Path "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\fxc.exe" -ErrorAction SilentlyContinue | Sort-Object FullName
+          if ($fxcPaths) {
+            $fxcPath = $fxcPaths[-1].FullName
+            echo "FXC found at: $fxcPath"
+          } else {
+            echo "Warning: fxc.exe not found in Windows SDK"
+          }
+
+      - name: Download submodules
+        run: |- # Exclude unneeded submodules
+          $SUBMODULES=(Select-String -CaseSensitive '(?<=path = )(?!third_party\/xbyak_aarch64).+' .gitmodules).Matches.Value
+          git submodule update --init --depth=1 -j $env:NUMBER_OF_PROCESSORS $SUBMODULES
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Configure WindowsStore x64
+        run: |
+          cmake -S . -B build-embedded-uwp -G "Visual Studio 18 2026" -A x64 -DCMAKE_SYSTEM_NAME=WindowsStore "-DCMAKE_SYSTEM_VERSION=10.0" -DXENIA_BUILD_LAUNCHER=ON -DXENIA_BUILD_EMBEDDED_UWP=ON
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Build embedded engine
+        run: |
+          cmake --build build-embedded-uwp --config Release --target uaibrain_xenia_embedded --parallel
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Verify ABI exports
+        run: |
+          $dll = "build-embedded-uwp/embedded-xenia/Release/uaibrain_xenia_embedded.dll"
+          if (!(Test-Path $dll)) { throw "Embedded DLL missing" }
+          $implib = "build-embedded-uwp/embedded-xenia/Release/uaibrain_xenia_embedded.lib"
+          if (!(Test-Path $implib -PathType Leaf)) { throw "Embedded import library missing" }
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $vs = & $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          $dumpbin = Get-ChildItem "$vs\VC\Tools\MSVC\*\bin\Hostx64\x64\dumpbin.exe" | Sort-Object FullName | Select-Object -Last 1
+          if (!$dumpbin) { throw "dumpbin unavailable" }
+          $exports = & $dumpbin.FullName /exports $dll | Out-String
+          if ($LASTEXITCODE -ne 0) { throw "dumpbin failed" }
+          foreach ($name in @("abi", "create", "boot", "tick", "release", "set_frame_limit", "set_paused", "set_menu_image", "capture_menu_backdrop", "set_controls", "set_display", "set_boot_graphics")) {
+            if ($exports -notmatch "uaibrain_xenia_core_${name}_v1") { throw "Missing export: $name" }
+          }
+          Copy-Item LICENSE build-embedded-uwp/embedded-xenia/Release/LICENSE
+          $revision = (git rev-parse HEAD).Trim()
+          if ($LASTEXITCODE -ne 0 -or $revision -ne $env:XENIA_REVISION) { throw "Unexpected engine revision" }
+          $revision | Set-Content -Encoding ascii build-embedded-uwp/embedded-xenia/Release/source-revision.txt
+
+      - name: Upload development runtime and import library
+        uses: actions/upload-artifact@v7
+        with:
+          name: embedded-xenia-uwp-x64
+          path: |
+            _xenia-source/build-embedded-uwp/embedded-xenia/Release/*.dll
+            _xenia-source/build-embedded-uwp/embedded-xenia/Release/uaibrain_xenia_embedded.lib
+            _xenia-source/build-embedded-uwp/embedded-xenia/Release/LICENSE
+            _xenia-source/build-embedded-uwp/embedded-xenia/Release/source-revision.txt
+          if-no-files-found: error
+          retention-days: 7
+
+  stage:
+    name: Verify exact native runtime in host layout (no APPX)
+    needs: [embedded]
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Verify reusable host build provenance
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $old = $env:HOST_BUILD_REVISION
+          $current = (git rev-parse HEAD).Trim()
+          if ($LASTEXITCODE -ne 0 -or $current -ne $env:GITHUB_SHA) { throw 'Unexpected staging checkout' }
+          # Only this workflow may differ from the compiled source revision.
+          git diff --exit-code $old $current -- . ':(exclude).github/workflows/xenia-integration.yml'
+          if ($LASTEXITCODE -ne 0) { throw 'Host source changed; a new host build is required' }
+          $run = gh api "repos/$env:GITHUB_REPOSITORY/actions/runs/$env:HOST_BUILD_RUN" | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0 -or $run.head_sha -ne $old -or $run.status -ne 'completed') { throw 'Original host build revision or status mismatch' }
+          $jobs = gh api "repos/$env:GITHUB_REPOSITORY/actions/runs/$env:HOST_BUILD_RUN/jobs?per_page=100" | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0) { throw 'Cannot verify original build jobs' }
+          foreach ($name in @('host / jadyx (UWP x64)', 'host / spirv_to_dxil')) {
+            $job = @($jobs.jobs | Where-Object { $_.name -eq $name })
+            if ($job.Count -ne 1 -or $job[0].conclusion -ne 'success') { throw "Reusable host job not approved: $name" }
+          }
+          $artifacts = gh api "repos/$env:GITHUB_REPOSITORY/actions/runs/$env:HOST_BUILD_RUN/artifacts?per_page=100" | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0) { throw 'Cannot verify original artifacts' }
+          foreach ($name in @('jadyx-build', 'spirv-to-dxil')) {
+            $artifact = @($artifacts.artifacts | Where-Object { $_.name -eq $name -and !$_.expired })
+            if ($artifact.Count -ne 1 -or $artifact[0].workflow_run.head_sha -ne $old) { throw "Missing or mismatched host artifact: $name" }
+          }
+      - uses: actions/checkout@v7
+        with:
+          repository: uaibrain-lab/xenia-canarytest
+          ref: 2196f141f88001c61e5cb7d54d4831f87f855731
+          path: _xenia-source
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: jadyx-build
+          path: host-layout
+          github-token: ${{ github.token }}
+          run-id: ${{ env.HOST_BUILD_RUN }}
+      - uses: actions/download-artifact@v8
+        with:
+          name: spirv-to-dxil
+          path: mesa-out
+          github-token: ${{ github.token }}
+          run-id: ${{ env.HOST_BUILD_RUN }}
+      - uses: actions/download-artifact@v8
+        with:
+          name: embedded-xenia-uwp-x64
+          path: xenia-runtime
+      - name: Verify source revisions and stage
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $hostRevision = (git rev-parse HEAD).Trim()
+          if ($LASTEXITCODE -ne 0 -or $hostRevision -ne $env:GITHUB_SHA) { throw 'Unexpected host revision' }
+          $engineRevision = (git -C _xenia-source rev-parse HEAD).Trim()
+          if ($LASTEXITCODE -ne 0 -or $engineRevision -ne $env:XENIA_REVISION) { throw 'Unexpected engine revision' }
+          foreach ($file in @('host-layout/jadyx.exe', 'mesa-out/spirv_to_dxil.dll', 'xenia-runtime/uaibrain_xenia_embedded.lib')) {
+            if (!(Test-Path $file -PathType Leaf)) { throw "Missing linked artifact: $file" }
+          }
+          $mesa = 'host-layout/spirv_to_dxil.dll'
+          if (Test-Path $mesa) {
+            if ((Get-FileHash $mesa).Hash -ne (Get-FileHash 'mesa-out/spirv_to_dxil.dll').Hash) { throw 'Conflicting Mesa DLL' }
+          } else {
+            Copy-Item mesa-out/spirv_to_dxil.dll $mesa
+          }
+          python tools/xbox/tests/test-xenia-staging.py
+          if ($LASTEXITCODE -ne 0) { throw 'Xenia PE validator regression failed' }
+          python tools/xbox/stage-embedded-xenia.py xenia-runtime host-layout _xenia-source
+          if ($LASTEXITCODE -ne 0) { throw 'Xenia staging failed' }
+          python tools/xbox/stage-embedded-xenia.py xenia-runtime host-layout _xenia-source --reuse-identical
+          if ($LASTEXITCODE -ne 0) { throw 'Xenia staging reuse failed' }
+          $marker = Get-Content host-layout/Xenia-Native-Dependencies.json -Raw | ConvertFrom-Json
+          if ($marker.source_commit -ne $env:XENIA_REVISION) { throw 'Staged revision mismatch' }
+          foreach ($dll in $marker.dlls.PSObject.Properties) {
+            if ((Get-FileHash (Join-Path host-layout $dll.Name) -Algorithm SHA256).Hash.ToLowerInvariant() -ne $dll.Value) { throw "Staged hash mismatch: $($dll.Name)" }
+          }
+          [ordered]@{ host_commit = $env:HOST_BUILD_REVISION; staging_commit = $hostRevision; host_build_run = $env:HOST_BUILD_RUN; engine_commit = $engineRevision; run_id = $env:GITHUB_RUN_ID; hardware = 'NOT RUN' } | ConvertTo-Json | Set-Content -Encoding ascii host-layout/xenia-integration-revisions.json
+          Write-Host 'ARARA_XENIA_BUILD_LINK_STAGE_OK: console validation still required'
+      - uses: actions/upload-artifact@v7
+        with:
+          name: xenia-integration-evidence
+          path: |
+            host-layout/Xenia-Native-Dependencies.json
+            host-layout/xenia-integration-revisions.json
+          if-no-files-found: error
+          retention-days: 7
