@@ -22,7 +22,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   <a href="https://github.com/uaibrain-lab/Arara/blob/feature/universal-hub/docs/arara-navigation-roadmap.md">Roadmap</a>
 </p>
 
-> **Active development — experimental builds.** Arara is not a finished multi-platform emulator. Support, performance and session features vary by engine, game and build. Xbox hardware validation remains necessary.
+> **First release coming soon.** Arara is being tested on real hardware (Xbox Series S). Until the first release is published, the only packages are experimental test builds, and support, performance and session features still vary by engine and game.
 
 ## About Arara
 
@@ -34,10 +34,10 @@ The project evolves from the original Jadyx/Eden Xbox port, but its scope is now
 
 | Platform | Engine | Current development status |
 | --- | --- | --- |
-| Nintendo Switch | Eden, with the inherited native Direct3D 12 Xbox backend | Existing playable foundation; compatibility and stability vary by title. |
-| PlayStation 2 | XBSX2 / PCSX2-derived embedded engine | Integrated gameplay path and library; graphics, memory cards, controls and safe return to the hub are under active refinement and testing. |
-| Xbox 360 | Xenia | Integration in development; complete on-console gameplay and lifecycle validation are not established. |
-| God of War III | Dedicated game runtime | Experimental integration in development; gameplay, safe shutdown and repeated launch require further validation. This is not a general PlayStation 3 emulator. |
+| Nintendo Switch | [Eden](https://git.eden-emu.dev/eden-emu/eden), through the Direct3D 12 Xbox port made by [Jadyx](https://github.com/JulianDr14/jadyx) | Playable foundation; compatibility varies by title. Updates, DLC, mods and cheats are managed in the app. |
+| PlayStation 2 | [XBSX2](https://github.com/XboxEmulationHub/XBSX2), the Xbox version of [PCSX2](https://github.com/PCSX2/pcsx2) | Games run on console; memory cards, save import, per-game settings and reopening games are being tested. |
+| Xbox 360 | [Xenia Canary](https://github.com/xenia-canary/xenia-canary), from [Xenia](https://github.com/xenia-project/xenia) | Integrated, with package games, title updates and DLC; gameplay inside Arara is not yet confirmed on console. |
+| God of War III Remastered (PS4) | [SpartanPort](https://github.com/FelipePrado0/SpartanPort), through its Xbox port [gow3_xbox](https://github.com/Cosmo/gow3_xbox) | Runs on console from the player's own dump, also from a USB drive; leaving and reopening the game are being tested. A runtime for this one game, not a PlayStation emulator. |
 
 ## The Arara experience
 
@@ -48,6 +48,7 @@ The project evolves from the original Jadyx/Eden Xbox port, but its scope is now
 - **PlayStation 2 memory cards:** management, backup, save import/export and selected-card editing are being refined with integrity and recovery checks.
 - **Pulse:** persistent game sessions, with save-and-resume support inherited from the Switch engine and engine-specific work elsewhere. A Pulse session is distinct from a normal in-game save; universal support is not guaranteed.
 - **Player profiles and achievements:** local identities, avatars, achievement tracking and play statistics are in development. External achievement services and synchronization depend on engine support; local play does not require a RetroAchievements account.
+- **Games on a USB drive:** play without filling the console's storage, with a copy of the saves kept on the drive.
 
 ## Getting started on Xbox
 
@@ -86,14 +87,40 @@ For local builds, see [build-arara-local.ps1](https://github.com/uaibrain-lab/Ar
 - [Switch compatibility reports](https://github.com/uaibrain-lab/Arara/blob/feature/universal-hub/docs/xbox/xbox_compatibility.md) — historical upstream results, not a new Arara compatibility certification.
 - [Original Jadyx technical README](https://github.com/uaibrain-lab/Arara/blob/a6fadc661d5ca260f3adfcd97e356f37f3fe4ed2/README.md) — preserved reference for the inherited renderer, shader translation, memory management, Pulse and upstream attribution.
 
-## Acknowledgements
+## Credits and original projects
 
-Arara is an independent project by [uaibrain-lab](https://github.com/uaibrain-lab), built on the work of open-source projects and contributors.
+Arara is an independent project by [uaibrain-lab](https://github.com/uaibrain-lab). The emulation itself is the work of the projects below; Arara adapts them, brings them together in one app and adds the shared library, portal, profiles and interface. Thank you to everyone who made and maintains them.
 
-- [Jadyx](https://github.com/JulianDr14/jadyx), [Eden](https://git.eden-emu.dev/eden-emu/eden) and [eden-xbox](https://github.com/juanresendiz813/eden-xbox) — the original Xbox/UWP foundation, including the Switch runtime and Direct3D 12 work.
-- [XBSX2](https://github.com/TheRhysWyrill/XBSX2) and [PCSX2](https://github.com/PCSX2/pcsx2) — PlayStation 2 emulation.
-- [Xenia](https://github.com/xenia-project/xenia) and [Xenia Canary](https://github.com/xenia-canary/xenia-canary) — Xbox 360 emulation.
-- [Mesa](https://gitlab.freedesktop.org/mesa/mesa), [AMD FidelityFX FSR](https://github.com/GPUOpen-Effects/FidelityFX-FSR), [Inter](https://rsms.me/inter/) and [Kenney's Input Prompts](https://kenney.nl/assets/input-prompts) — shader, graphics and interface technologies.
+**Nintendo Switch and the Xbox foundation**
+
+- [Jadyx](https://github.com/JulianDr14/jadyx) by JulianDr14 — the project Arara is forked from: the UWP app, the native Direct3D 12 renderer, the library and Pulse.
+- [Eden](https://git.eden-emu.dev/eden-emu/eden) — the Switch emulator underneath, which continues the work of the yuzu project.
+- [eden-xbox](https://github.com/juanresendiz813/eden-xbox) — earlier Xbox porting work.
+- [nx-cheats-db](https://github.com/sthetix/nx-cheats-db) by sthetix and the authors it credits — the cheat database.
+
+**PlayStation 2**
+
+- [PCSX2](https://github.com/PCSX2/pcsx2) — the PlayStation 2 emulator.
+- [XBSX2](https://github.com/XboxEmulationHub/XBSX2) by SirMangler, TheRhysWyrill and contributors — PCSX2 for UWP and Xbox.
+- [mymc](https://github.com/ps2dev/mymc) by Ross Ridge — the reference for checking imported memory card saves.
+- [ps2-covers](https://github.com/xlenore/ps2-covers) by xlenore — the cover collection the app looks up.
+
+**Xbox 360**
+
+- [Xenia](https://github.com/xenia-project/xenia) by Ben Vanik and contributors — the original Xbox 360 emulator.
+- [Xenia Canary](https://github.com/xenia-canary/xenia-canary) — the fork that Arara embeds.
+
+**God of War III Remastered**
+
+- [SpartanPort](https://github.com/FelipePrado0/SpartanPort) (formerly gow3_pc) by Felipe Prado and contributors — the PC port.
+- [gow3_xbox](https://github.com/Cosmo/gow3_xbox) by Cosmo — the Xbox version that Arara embeds, with the memory pager that follows [KytyPS5 for Xbox](https://github.com/Cosmo/KytyPS5).
+- [bloodborne_pc](https://github.com/Supermedo/bloodborne_pc) by Supermedo, based on deadinside28's work — what SpartanPort started from.
+- [shadPS4](https://github.com/shadps4-emu/shadPS4) — the PS4 graphics emulation, shader recompiler and Vulkan renderer.
+- Game patches by cuesta4 and kvicken, some building on illusion0001's.
+
+**Shared technology**
+
+- [Mesa](https://gitlab.freedesktop.org/mesa/mesa) (Dozen and spirv_to_dxil), [DirectX Shader Compiler](https://github.com/microsoft/DirectXShaderCompiler), [AMD FidelityFX FSR](https://github.com/GPUOpen-Effects/FidelityFX-FSR), [Inter](https://rsms.me/inter/) and [Kenney's Input Prompts](https://kenney.nl/assets/input-prompts).
 
 Additional credits, original artwork attribution and third-party notices are preserved in the [historical README](https://github.com/uaibrain-lab/Arara/blob/a6fadc661d5ca260f3adfcd97e356f37f3fe4ed2/README.md) and the corresponding source files and license directories.
 
