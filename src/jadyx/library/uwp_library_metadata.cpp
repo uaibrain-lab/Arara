@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: Copyright 2026 Jadyx Project
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "jadyx/library/uwp_library_metadata.h"
+#include "jadyx/app/boot_diag.h"
+#include "jadyx/library/cover_picture.h"
 #include "jadyx/library/ps2_cover_lookup.h"
 #include "jadyx/library/x360_player.h"
 #include "jadyx/network/http.h"
@@ -11,6 +13,7 @@
 #include "jadyx/storage/uwp_rom_storage.h"
 #include "jadyx/content/content_service.h"
 #include "jadyx/storage/uwp_file_manager.h"
+#include <atomic>
 #include <memory>
 #include <winrt/base.h>
 #include "common/logging.h"
@@ -39,17 +42,16 @@ void Apply(LibraryEntry& entry, LibraryCacheRecord&& record, bool icons) {
     entry.title_loaded = true;
 }
 
-/// A PNG the library can keep, also from a drive the player authorized.
+/// A picture file, also from a drive the player authorized.
 std::vector<unsigned char> ReadPicture(const std::filesystem::path& file) {
     const HANDLE handle = CreateFile2FromAppW(file.c_str(), GENERIC_READ, FILE_SHARE_READ, OPEN_EXISTING, nullptr);
     if (handle == INVALID_HANDLE_VALUE) return {};
     struct Close { HANDLE handle; ~Close() { CloseHandle(handle); } } close{handle};
     LARGE_INTEGER size{};
-    if (!GetFileSizeEx(handle, &size) || size.QuadPart < 8 || size.QuadPart > static_cast<LONGLONG>(LibraryCache::MaxIcon)) return {};
+    if (!GetFileSizeEx(handle, &size) || size.QuadPart < 8 || size.QuadPart > static_cast<LONGLONG>(CoverPicture::MaxFile)) return {};
     std::vector<unsigned char> bytes(static_cast<std::size_t>(size.QuadPart));
     DWORD read = 0;
     if (!ReadFile(handle, bytes.data(), static_cast<DWORD>(bytes.size()), &read, nullptr) || read != bytes.size()) return {};
-    if (bytes[0] != 0x89 || bytes[1] != 'P' || bytes[2] != 'N' || bytes[3] != 'G') return {};
     return bytes;
 }
 
@@ -132,11 +134,23 @@ std::optional<LibraryCacheRecord> ReadGow3Cover(const std::filesystem::path& roo
                     Utf16ToUtf8((root / entry.relative_path).wstring())); !dump.empty()) {
                 LibraryCacheRecord fresh;
                 fresh.name = entry.name;
-                fresh.icon = ReadPicture(std::filesystem::path{dump} / L"sce_sys" / L"icon0.png");
-                if (!fresh.icon.empty()) {
+                const wchar_t* from = nullptr;
+                for (const auto* name : CoverPicture::Candidates) {
+                    const auto file = (std::filesystem::path{dump} / name).lexically_normal().make_preferred();
+                    fresh.icon = CoverPicture::Fit(ReadPicture(file), LibraryCache::MaxIcon);
+                    if (!fresh.icon.empty()) { from = name; break; }
+                }
+                static std::atomic<int> reported{};
+                if (from || reported.fetch_add(1) < 3)
+                    WriteDiag(std::string{"GoW3: cover "} + (from ? "read from " + Utf16ToUtf8(from) + ", " +
+                          std::to_string(fresh.icon.size()) + " bytes" : std::string{"not found in the game folder"}));
+                if (from) {
                     cache.Store(key, stamp, 0, fresh);
                     record = std::move(fresh);
                 }
+            } else {
+                static std::atomic<int> silent{};
+                if (silent.fetch_add(1) < 3) WriteDiag("GoW3: cover, the game folder did not answer");
             }
         } catch (...) { /* No cover; asked again next time. */ }
     }

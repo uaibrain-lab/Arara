@@ -323,7 +323,8 @@ std::optional<std::string> PortalLibrarySource::Cover(std::uint64_t application)
     const auto found = Find(application);
     if (!found) return std::nullopt;
     const auto& game = *found;
-    if (game.info.native && !IsStoragePath(game.launch_path)) return DumpIcon(root / game.relative_path);
+    if (game.info.native && !IsStoragePath(game.launch_path))
+        if (auto icon = DumpIcon(root / game.relative_path)) return icon;
     if (game.info.ps2 || game.info.native) {
         LibraryEntry entry;
         entry.launch_path = game.launch_path;

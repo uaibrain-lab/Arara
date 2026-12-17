@@ -535,6 +535,17 @@ void LibrarySession::ScheduleMetadata() {
             }
         }
     }
+    // A drive can answer late. Its game has nothing else to wait for, so it is asked again sooner.
+    if(!metadata.valid()&&!configuration.open&&cover_now>=dump_cover_retry){
+        dump_cover_retry=cover_now+std::chrono::seconds(20);
+        for(std::size_t i=0;i<scan.entries.size();++i){
+            auto& entry=scan.entries[i];
+            if(covers.shown[i]&&entry.metadata_loaded&&entry.icon.empty()&&
+               ClassifyMediaPath(entry.launch_path)==MediaKind::NativePortExecutable){
+                entry.metadata_loaded=false;metadata_dirty=true;
+            }
+        }
+    }
     const bool covers_due = !configuration.open && (metadata_dirty || retained_page != page);
     if (metadata.valid() && metadata_background && covers_due)
         metadata_worker.request_stop();
