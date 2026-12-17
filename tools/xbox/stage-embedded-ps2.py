@@ -52,12 +52,13 @@ def _validate_x64_dll(path: Path) -> None:
 
 _REQUIRED_EXPORTS = frozenset("uaibrain_ps2_core_" + name + "_v2" for name in (
     "api", "session_state", "release", "menu_submit", "menu_result",
-    "disc_serial", "menu_adjusted_value", "menu_paused", "menu_overlay", "menu_disc", "menu_exit_save",
+    "disc_serial", "menu_adjusted_value", "menu_paused", "menu_disc", "menu_exit_save",
     "create_hdd", "create_card", "backup_card", "audio_options",
     "usb_subtypes", "usb_options", "usb_binding",
 )) | {"uaibrain_ps2_core_bind_achievement_memory_v1",
-      "uaibrain_ps2_core_menu_mapping_v1", "uaibrain_ps2_core_menu_bind_pad_v1",
-      "uaibrain_ps2_core_menu_states_view_v1", "uaibrain_ps2_core_menu_states_used_v1",
+      "uaibrain_ps2_core_menu_image_v1", "uaibrain_ps2_core_menu_values_v1",
+      "uaibrain_ps2_core_menu_details_v1", "uaibrain_ps2_core_menu_frame_v1",
+      "uaibrain_ps2_core_menu_state_v1", "uaibrain_ps2_core_menu_bind_pad_v1",
       "uaibrain_ps2_core_menu_error_v1"}
 
 
@@ -161,6 +162,8 @@ def stage(engine_dir: Path, layout: Path, source_dir: Path) -> list[str]:
     resources = engine_dir / "resources"
     if not resources.is_dir() or resources.is_symlink():
         raise FileNotFoundError(f"PCSX2 resources missing/unsafe: {resources}")
+    if not (resources / "patches.zip").is_file():
+        raise FileNotFoundError("PCSX2 patches.zip missing: widescreen patches would do nothing")
     dlls = sorted((p for p in engine_dir.iterdir()
                    if p.name.lower().endswith(".dll")),
                   key=lambda p: p.name.casefold())

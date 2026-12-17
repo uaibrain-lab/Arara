@@ -164,6 +164,7 @@ add_executable(jadyx WIN32
     input/controller_basics.h
     game/game_menu_surface.cpp
     game/game_menu_surface.h
+    game/engine_menu_view.h
     game/game_screenshot.cpp
     game/game_screenshot.h
     # Per-game options and cheats: local files, the online database, hot changes in game.

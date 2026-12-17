@@ -22,6 +22,8 @@ namespace Jadyx {
 
 class GameMenu;
 struct AmiiboMenuView;
+struct EngineMenuPage;
+struct EngineMappingPage;
 struct TextEntryPanelView;
 namespace Cheats {
 struct CheatsView;
@@ -73,6 +75,8 @@ struct GameMenuScene {
     /// player for everyone): the menu takes the screen's right side only, and the rest shows the
     /// live game, neither blurred nor dimmed.
     bool live{};
+    /// What runs the game, when it is not this app's own renderer ("PlayStation 2").
+    std::wstring_view engine;
 };
 
 class GameMenuSurface {
@@ -95,6 +99,9 @@ public:
 
     /// The menu, for a screen of `screen` pixels.
     D3D12::MenuImage DrawMenu(const GameMenu& menu, const GameMenuScene& scene, std::pair<u32, u32> screen);
+    /// A page of another engine's menu (engine_menu_view.h), and its controller assistant.
+    D3D12::MenuImage DrawEngineMenu(const EngineMenuPage& page, const GameMenuScene& scene, std::pair<u32, u32> screen);
+    D3D12::MenuImage DrawEngineMapping(const EngineMappingPage& page, const GameMenuScene& scene, std::pair<u32, u32> screen);
     /// The cheats page.
     D3D12::MenuImage DrawCheats(const Cheats::CheatsView& view, const GameMenuScene& scene,
                                 std::pair<u32, u32> screen);

@@ -19,6 +19,7 @@
 
 #include "jadyx/cheats/cheats_view.h"
 #include "jadyx/game/amiibo_page.h"
+#include "jadyx/game/engine_menu_view.h"
 #include "jadyx/game/game_menu.h"
 #include "jadyx/i18n/localization.h"
 #include "jadyx/memory_edit/jme_page.h"
@@ -390,8 +391,8 @@ struct GameMenuSurface::Impl : UiPainter {
         SYSTEMTIME now{};
         GetLocalTime(&now);
         const auto clock = FormatClock(now.wHour, now.wMinute, ClockIs24h());
-        std::wstring renderer = L"Direct3D 12";
-        if (frame_size.first)
+        std::wstring renderer{scene.engine.empty() ? std::wstring_view{L"Direct3D 12"} : scene.engine};
+        if (scene.engine.empty() && frame_size.first)
             renderer += L" · " + std::to_wstring(frame_size.first) + L"×" + std::to_wstring(frame_size.second);
         const float clock_width = MeasureType(clock, TypeRole::LabelLarge);
         const float renderer_width = MeasureType(renderer, TypeRole::LabelLarge);
@@ -421,7 +422,8 @@ struct GameMenuSurface::Impl : UiPainter {
 
         std::wstring caption = L"Arara";
         if (!version_text.empty()) caption += L" " + version_text;
-        Type(Upper(caption + L" · Direct3D 12"), TypeRole::Caps, S::Left, S::Caption + 8, 480,
+        if (scene.engine.empty()) caption += L" · Direct3D 12";
+        Type(Upper(caption), TypeRole::Caps, S::Left, S::Caption + 8, 480,
              Palette::TextSecondary);
     }
 
@@ -447,7 +449,7 @@ struct GameMenuSurface::Impl : UiPainter {
         Type(subtitle, TypeRole::Label, sub_x, S::HeaderY + 28, text_x + text_width - sub_x, Palette::TextSecondary);
     }
 
-    void DrawRow(const GameMenuRow& row, float top, bool active) {
+    void DrawRow(const GameMenuRow& row, float top, bool active, ID2D1Bitmap* picture = nullptr, bool framed = false) {
         using S = Screen;
         const float x = S::InnerX;
         const float width = S::InnerWidth - 10;
@@ -461,6 +463,10 @@ struct GameMenuSurface::Impl : UiPainter {
             Round(x + 10, top + 10, 36, 36, 10, active ? 0xe4e5e8 : Palette::Graphite);
             Icon(*row.icon, x + 17, top + 17, active ? Palette::OnAccent : Palette::Text, 22);
             text_x = x + 58;
+        } else if (framed) {
+            Round(x + 8, top + 6, 59, 44, 8, active ? 0xd8d9dc : Palette::Graphite);
+            if (picture) Picture(picture, x + 8, top + 6, 59, 44, 8);
+            text_x = x + 80;
         }
         const unsigned label_color = active ? Palette::OnAccent : Palette::Text;
         const unsigned secondary = active ? OnAccentSecondary : Palette::TextSecondary;
@@ -506,6 +512,119 @@ struct GameMenuSurface::Impl : UiPainter {
             Type(row.label, TypeRole::Body, text_x, top + 8, text_width, label_color);
             Type(row.detail, TypeRole::Label, text_x, top + 31, text_width, secondary);
         }
+    }
+
+    /// `picture` filling a rounded box, what does not fit cut from its longer side.
+    void Picture(ID2D1Bitmap* picture, float x, float y, float w, float h, float radius) {
+        const auto size = picture->GetSize();
+        const float scale = std::max(w / size.width, h / size.height);
+        ComPtr<ID2D1BitmapBrush> paint;
+        if (FAILED(target->CreateBitmapBrush(picture,
+                D2D1::BitmapBrushProperties(D2D1_EXTEND_MODE_CLAMP, D2D1_EXTEND_MODE_CLAMP, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR),
+                D2D1::BrushProperties(1, D2D1::Matrix3x2F::Scale(scale, scale) *
+                                             D2D1::Matrix3x2F::Translation(x + (w - size.width * scale) / 2, y + (h - size.height * scale) / 2)),
+                &paint)))
+            return;
+        target->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(x, y, x + w, y + h), radius, radius), paint.Get());
+    }
+
+    /// Opaque RGBA on the target.
+    ComPtr<ID2D1Bitmap> Upload(const MenuPicture& picture) {
+        ComPtr<ID2D1Bitmap> out;
+        if (!picture.Valid()) return out;
+        std::vector<u8> bgra(picture.rgba.begin(), picture.rgba.begin() + static_cast<std::ptrdiff_t>(std::size_t{picture.width} * picture.height * 4));
+        for (std::size_t i = 0; i + 3 < bgra.size(); i += 4) {
+            std::swap(bgra[i], bgra[i + 2]);
+            bgra[i + 3] = 0xFF;
+        }
+        (void)target->CreateBitmap(D2D1::SizeU(picture.width, picture.height), bgra.data(), picture.width * 4,
+            D2D1::BitmapProperties(D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED)), &out);
+        return out;
+    }
+
+    void EnginePrompts(const std::vector<std::pair<std::wstring, std::wstring>>& prompts, bool backed = false) {
+        float width = 0;
+        for (const auto& [key, label] : prompts)
+            width += BadgeWidth(Key(key, 0).first) + 8 + MeasureType(label, TypeRole::LabelLarge) + 28;
+        float x = Screen::Right - (width - 28);
+        if (backed) Round(x - 14, Screen::Footer - 4, width, 40, 20, Palette::Surface, 0.9f);
+        for (const auto& [key, label] : prompts) {
+            const unsigned color = key == L"A" ? ButtonColor::A : key == L"B" ? ButtonColor::B :
+                                   key == L"X" ? ButtonColor::X : key == L"Y" ? ButtonColor::Y : ButtonColor::Neutral;
+            x += Prompt(key, color, label, x, Screen::Footer);
+        }
+    }
+
+    void DrawEngineMenu(const EngineMenuPage& page, const GameMenuScene& scene) {
+        using S = Screen;
+        DrawScene(scene);
+        if (page.title != engine_title) {
+            engine_title = page.title;
+            engine_first = 0;
+        }
+        DrawPanel(page.icon, page.title, page.back.empty() ? std::wstring{} : I18n::Format(Text::MenuBackTo, {page.back}),
+                  !page.back.empty());
+        // A note needs the last row's place only when the list reaches it.
+        constexpr float NoteTop = S::PanelY + S::PanelHeight - 48;
+        const std::size_t visible = page.note.empty() && page.pictures.empty() ? S::VisibleRows : S::VisibleRows - 1;
+        std::size_t selected = page.selected;
+        ClampListWindow(selected, engine_first, page.rows.size(), visible);
+        const std::size_t end = std::min(page.rows.size(), engine_first + visible);
+        for (std::size_t i = engine_first; i < end; ++i) {
+            const bool framed = i < page.pictures.size();
+            const auto picture = framed && page.pictures[i] ? Upload(*page.pictures[i]) : ComPtr<ID2D1Bitmap>{};
+            DrawRow(page.rows[i], S::ListTop + static_cast<float>(i - engine_first) * S::RowStride, !page.plain && i == selected,
+                    picture.Get(), framed);
+        }
+        ScrollIndicator(S::InnerX + S::InnerWidth - 4, S::ListTop, static_cast<float>(visible) * S::RowStride - (S::RowStride - S::RowHeight),
+                        engine_first, visible, page.rows.size());
+        if (!page.note.empty())
+            Type(page.note, TypeRole::Label, S::InnerX + 4, NoteTop, S::InnerWidth - 8,
+                 page.warning ? Palette::Warning : Palette::TextHint, 1, TextAlign::Leading, 2);
+        if (page.preview) {
+            constexpr float Top = 276, Width = 480, Height = 360;
+            Round(S::Left, Top, Width, Height, 20, Palette::Surface, 0.94f);
+            const auto* chosen = selected < page.pictures.size() ? page.pictures[selected] : nullptr;
+            if (const auto picture = chosen ? Upload(*chosen) : ComPtr<ID2D1Bitmap>{})
+                Picture(picture.Get(), S::Left, Top, Width, Height, 20);
+            else
+                Type(page.preview_detail, TypeRole::BodyLarge, S::Left, Top + Height / 2 - 13, Width, Palette::TextSecondary, 1, TextAlign::Center);
+            Outline(S::Left + 0.5f, Top + 0.5f, Width - 1, Height - 1, 19.5f, 0xffffff, 0.12f);
+            Type(page.preview_title, TypeRole::HeadlineSmall, S::Left + Width + 20, Top + 4, 170, Palette::Text, 1, TextAlign::Leading, 2);
+            if (chosen)
+                Type(page.preview_detail, TypeRole::Body, S::Left + Width + 20, Top + 64, 170, Palette::Text, 1, TextAlign::Leading, 2);
+        }
+        EnginePrompts(page.prompts, page.sharp);
+    }
+
+    void DrawEngineMapping(const EngineMappingPage& page, const GameMenuScene& scene) {
+        using S = Screen;
+        DrawScene(scene);
+        DrawPanel(UiIcon::Controller, page.title, page.progress);
+        constexpr float Bar = S::ListTop - 8;
+        Round(S::InnerX, Bar, S::InnerWidth, 4, 2, Palette::Graphite);
+        if (page.done > 0) Round(S::InnerX, Bar, S::InnerWidth * page.done, 4, 2, Palette::Accent);
+        Type(page.caption, TypeRole::LabelLarge, S::InnerX, 226, S::InnerWidth, Palette::TextSecondary);
+        Type(page.button, TypeRole::HeadlineLarge, S::InnerX, 252, S::InnerWidth, Palette::Text);
+        Type(page.instruction, TypeRole::BodyLarge, S::InnerX, 320, S::InnerWidth, Palette::Text, 1, TextAlign::Leading, 2);
+        if (!page.recorded.empty()) {
+            const float width = std::max(64.0f, MeasureType(page.recorded, TypeRole::HeadlineSmall) + 36);
+            Round(S::InnerX, 386, width, 52, 14, Palette::Text);
+            Type(page.recorded, TypeRole::HeadlineSmall, S::InnerX, 398, width, Palette::OnAccent, 1, TextAlign::Center);
+        }
+        if (!page.hint.empty())
+            Type(page.hint, TypeRole::Label, S::InnerX, S::PanelY + S::PanelHeight - 56, S::InnerWidth, Palette::TextHint, 1, TextAlign::Leading, 2);
+        // Every button beside the panel, filling as they are recorded.
+        constexpr float Top = 272, Width = 208, Height = 42, StrideX = 216, StrideY = 47;
+        for (std::size_t i = 0; i < page.bindings.size(); ++i) {
+            const float x = S::Left + static_cast<float>(i / 8) * StrideX, y = Top + static_cast<float>(i % 8) * StrideY;
+            const bool current = i == page.current;
+            Round(x, y, Width, Height, 12, Palette::Surface, 0.94f);
+            if (current) Outline(x + 1, y + 1, Width - 2, Height - 2, 11, Palette::Accent, 1, 2);
+            Type(page.bindings[i].first, TypeRole::LabelLarge, x + 12, y + 11, 112, current ? Palette::Text : Palette::TextSecondary);
+            Type(page.bindings[i].second, TypeRole::LabelLarge, x + 112, y + 11, Width - 124, Palette::Text, 1, TextAlign::Trailing);
+        }
+        EnginePrompts(page.prompts);
     }
 
     void DrawMenu(const GameMenu& menu, const GameMenuScene& scene) {
@@ -1011,6 +1130,8 @@ struct GameMenuSurface::Impl : UiPainter {
 
     GameMenu::Page menu_page{GameMenu::Page::Quick};
     std::size_t menu_first{};
+    std::wstring engine_title;
+    std::size_t engine_first{};
 };
 
 GameMenuSurface::GameMenuSurface() : impl{std::make_unique<Impl>()} {}
@@ -1027,6 +1148,17 @@ D3D12::MenuImage GameMenuSurface::DrawMenu(const GameMenu& menu, const GameMenuS
     const bool sharp = menu.CurrentPage() == GameMenu::Page::Display || menu.OnGraphicsPage();
     return impl->RenderScreen(screen, sharp ? Impl::Shade::Sharp : Impl::Shade::Soft,
                               [&] { impl->DrawMenu(menu, scene); });
+}
+
+D3D12::MenuImage GameMenuSurface::DrawEngineMenu(const EngineMenuPage& page, const GameMenuScene& scene,
+                                                 std::pair<u32, u32> screen) {
+    return impl->RenderScreen(screen, page.sharp ? Impl::Shade::Sharp : Impl::Shade::Soft,
+                              [&] { impl->DrawEngineMenu(page, scene); });
+}
+
+D3D12::MenuImage GameMenuSurface::DrawEngineMapping(const EngineMappingPage& page, const GameMenuScene& scene,
+                                                    std::pair<u32, u32> screen) {
+    return impl->RenderScreen(screen, Impl::Shade::Soft, [&] { impl->DrawEngineMapping(page, scene); });
 }
 
 D3D12::MenuImage GameMenuSurface::DrawCheats(const Cheats::CheatsView& view, const GameMenuScene& scene,
