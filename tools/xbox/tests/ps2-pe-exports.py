@@ -84,6 +84,7 @@ with tempfile.TemporaryDirectory() as directory:
     engine.mkdir()
     (engine / "resources").mkdir()
     (engine / "resources" / "test.txt").write_text("test resource", encoding="utf-8")
+    (engine / "resources" / "patches.zip").write_bytes(b"PK")
     dll = engine / stage.REQUIRED[0]
     dll.write_bytes(good)
     receipt = engine / "PS2-Build-Provenance.json"

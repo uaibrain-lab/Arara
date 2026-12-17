@@ -91,6 +91,7 @@ Responsabilidades: Integração central possui cabeçalho, navegação, bibliote
 - [x] PS2: "Salvar estado e sair" volta àquele estado na próxima abertura do jogo. Antes o estado era gravado em um arquivo à parte, fora dos slots, e só era usado com "Retomar última sessão" ligado, que vem desligado (código; falta confirmar no console).
 - [ ] PS2: carregar um estado falhou no console em 17/12, com causa ainda não provada. Pode ter sido slot vazio, já que o estado da saída não aparecia neles. O menu agora mostra o motivo, e o log grava o comando antes e depois.
 - [x] PS2: menu dentro do jogo com a mesma tela dos outros (`GameMenuSurface`): o Arara desenha e o motor só mostra a imagem. Avisos do motor com o cartão e a fonte do app (código; falta confirmar no console).
+  - Build completo verde na execução 50117705440 (host, motores e etapa conjunta). Telas conferidas por renderização local, não no console.
 - [x] PS2: controle que desliga e liga de novo. Com o menu aberto, qualquer botão do controle seguinte assume; no jogo, ele volta a ser o primeiro número livre (código; falta confirmar no console).
 - [x] PS2: `patches.zip` não ia no pacote, daí o aviso em todo jogo e as opções de widescreen e sem entrelaçamento sem efeito. O build baixa o conjunto publicado pelo PCSX2 e falha se ele faltar.
 - [ ] PS2: confirmar se as travadas somem com o MTVU ligado. Na primeira vez de cada efeito ainda há compilação de shader.
