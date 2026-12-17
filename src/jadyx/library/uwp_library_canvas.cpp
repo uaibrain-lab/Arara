@@ -576,6 +576,28 @@ public:
         DrawUpdatesFooter(!actions.empty());
     }
     void InvalidateCovers() { avatar_source.reset(); avatar_bitmap.Reset(); covers.clear(); pictures.clear(); backdrops.clear(); backdrop_now.clear(); backdrop_before.clear(); }
+    /// What a row of the Xbox 360 display settings is called, and its value.
+    std::pair<std::wstring, std::wstring> XeniaRowText(const XeniaDisplaySettings& v, std::size_t row) const {
+        const bool pt = I18n::CurrentUiLanguage().tag.starts_with(L"pt"), es = Spanish();
+        const std::wstring_view effect[]{L"Bilinear",L"CAS",L"FSR"};
+        const std::wstring_view names[]{
+            pt?L"Filtro de imagem":es?L"Filtro de imagen":L"Image filter",
+            pt?L"Nitidez":es?L"Nitidez":L"Sharpness",
+            pt?L"Permitir recorte de tela":es?L"Permitir recorte de pantalla":L"Allow screen cropping",
+            pt?L"Dithering":es?L"Tramado":L"Dithering",
+            pt?L"Limite de FPS":es?L"Límite de FPS":L"Frame limit",
+            L"VSync",
+            pt?L"Shaders assíncronos":es?L"Shaders asíncronos":L"Async shaders",
+            pt?L"Filtragem anisotrópica":es?L"Filtrado anisotrópico":L"Anisotropic filtering"};
+        const std::wstring fps=v.fps?std::to_wstring(v.fps):L"Auto";
+        const std::wstring aniso=v.anisotropy<0?std::wstring{L"Auto"}:v.anisotropy==0?
+            std::wstring{pt?L"Desligada":es?L"Desactivado":L"Off"}:std::to_wstring(1u<<(v.anisotropy-1))+L"x";
+        const std::array<std::wstring,XeniaDisplayRows> values{
+            std::wstring{effect[v.effect]},std::to_wstring(v.sharpness)+L"%",
+            std::wstring{Tr(v.overscan?T::Yes:T::No)},std::wstring{Tr(v.dither?T::Yes:T::No)},
+            fps,std::wstring{Tr(v.vsync?T::Yes:T::No)},std::wstring{Tr(v.async_shaders?T::Yes:T::No)},aniso};
+        return {std::wstring{names[row]}, values[row]};
+    }
     bool IntroActive() const { return intro_clock < Intro::Length; }
     void EndIntro() {
         intro_clock = Intro::Length;
@@ -1867,28 +1889,14 @@ private:
                 }
             }else if(e.pane==EngineSettingsPane::Xenia){
                 const auto& v=e.xenia;
-                const std::wstring_view effect[]{L"Bilinear",L"CAS",L"FSR"};
-                const std::wstring_view names[]{
-                    pt?L"Filtro de imagem":es?L"Filtro de imagen":L"Image filter",
-                    pt?L"Nitidez":es?L"Nitidez":L"Sharpness",
-                    pt?L"Permitir recorte de tela":es?L"Permitir recorte de pantalla":L"Allow screen cropping",
-                    pt?L"Dithering":es?L"Tramado":L"Dithering",
-                    pt?L"Limite de FPS":es?L"Límite de FPS":L"Frame limit",
-                    L"VSync",
-                    pt?L"Shaders assíncronos":es?L"Shaders asíncronos":L"Async shaders",
-                    pt?L"Filtragem anisotrópica":es?L"Filtrado anisotrópico":L"Anisotropic filtering"};
-                const std::wstring fps=v.fps?std::to_wstring(v.fps):L"Auto";
-                const std::wstring aniso=v.anisotropy<0?std::wstring{L"Auto"}:v.anisotropy==0?
-                    std::wstring{pt?L"Desligada":es?L"Desactivado":L"Off"}:std::to_wstring(1u<<(v.anisotropy-1))+L"x";
-                const std::array<std::wstring,XeniaDisplayRows> values{
-                    std::wstring{effect[v.effect]},std::to_wstring(v.sharpness)+L"%",
-                    std::wstring{Tr(v.overscan?T::Yes:T::No)},std::wstring{Tr(v.dither?T::Yes:T::No)},
-                    fps,std::wstring{Tr(v.vsync?T::Yes:T::No)},std::wstring{Tr(v.async_shaders?T::Yes:T::No)},aniso};
                 const std::wstring next_launch=pt?L"Vale a partir da próxima abertura do jogo":
                     es?L"Se aplica en el próximo inicio del juego":L"Applies the next time the game starts";
                 for(std::size_t k=0;k<XeniaDisplayRows;++k)
-                    rows.push_back({Kind::Choice,std::wstring{names[k]},k>=XeniaFirstLaunchRow?next_launch:std::wstring{},
-                        e.loaded?values[k]:L"—"});
+                    {
+                    auto [name,value]=XeniaRowText(v,k);
+                    rows.push_back({Kind::Choice,std::move(name),k>=XeniaFirstLaunchRow?next_launch:std::wstring{},
+                        e.loaded?std::move(value):std::wstring{L"—"}});
+                }
             }else if(e.pane==EngineSettingsPane::Gow3){
                 const auto& v=e.gow3.choices;
                 const std::wstring_view names[]{pt?L"Resolução interna":es?L"Resolución interna":L"Internal resolution",
@@ -3813,6 +3821,29 @@ private:
                 row(3, pt ? L"Reutilizar leitura da GPU" : Spanish() ? L"Reutilizar lectura de GPU" : L"Stale readback", toggle(3));
                 row(4, pt ? L"Preparar os efeitos antes do jogo" : Spanish() ? L"Preparar los efectos antes del juego" : L"Prepare effects before the game", toggle(4));
                 Prompt(PromptKey(Navigation::Play).letters, Palette::Text, Tr(T::Change), 80, 594);
+            } else if (option == GameOption::X360Graphics) {
+                const bool pt = I18n::CurrentUiLanguage().tag.starts_with(L"pt"), es = Spanish(), own = view.page.xenia_own;
+                Card(56, 214, 1168, 420, 24);
+                Type(Tr(GameOptionTitle(option)), TypeRole::HeadlineSmall, 80, 228, 300, Palette::Text);
+                Type(own ? (pt ? L"Só este jogo usa estes ajustes. O menu durante o jogo também os muda." :
+                            es ? L"Solo este juego usa estos ajustes. El menú durante el juego también los cambia." :
+                                 L"Only this game uses these settings. The menu during the game changes them too.") :
+                           (pt ? L"Iguais aos de todos os jogos de Xbox 360. Mude um e ele passa a ser só deste jogo." :
+                            es ? L"Iguales a los de todos los juegos de Xbox 360. Cambia uno y será solo de este juego." :
+                                 L"The same as for every Xbox 360 game. Change one and it becomes this game's own."),
+                     TypeRole::Label, 390, 235, 810, Palette::TextHint, 1, TextAlign::Trailing);
+                for (std::size_t k = 0; k <= XeniaDisplayRows; ++k) {
+                    const float y = 268 + static_cast<float>(k) * 40;
+                    auto [name, value] = k ? XeniaRowText(view.page.xenia, k - 1) :
+                        std::pair<std::wstring, std::wstring>{pt ? L"Ajustes próprios deste jogo" : es ? L"Ajustes propios de este juego" : L"This game's own settings",
+                                                              std::wstring{Tr(own ? T::Yes : T::No)}};
+                    const bool active = k == view.page.xenia_row;
+                    Round(80, y, 1120, 36, 10, active ? Palette::RowActive : Palette::Surface);
+                    Type(name, TypeRole::Body, 100, y + 8, 720, Palette::Text);
+                    Type(view.page.xenia_loaded ? std::wstring_view{value} : std::wstring_view{L"—"}, TypeRole::Body, 840, y + 8, 336,
+                         own || !k ? Palette::Text : Palette::TextSecondary, 1, TextAlign::Center);
+                    AddHit(80, y, 1120, 36, LibraryHit::ManagerRow, k);
+                }
             } else if (const auto page = Ps2OptionPage(option)) {
                 const bool pt = I18n::CurrentUiLanguage().tag.starts_with(L"pt");
                 const auto& settings = view.page.ps2_graphics;

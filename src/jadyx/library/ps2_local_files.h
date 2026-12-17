@@ -19,7 +19,15 @@ inline std::vector<std::string> Ps2LocalFiles(bool bios) {
         auto ext = it->path().extension().wstring();
         std::transform(ext.begin(),ext.end(),ext.begin(),[](wchar_t ch){return ch>=L'A'&&ch<=L'Z'?ch+32:ch;});
         const bool card_extension = ext==L".ps2" || ext==L".mcr" || ext==L".mcd" || ext==L".bin" || ext==L".mc2";
-        if (SafePs2Filename(filename) && (bios ? ext==L".bin"||ext==L".rom" : folder_card || card_extension))
+        bool valid_card = folder_card;
+        if (!bios && regular && card_extension) {
+            // The sizes a memory card has: anything else there is not one.
+            const auto size = it->file_size(entry_ec);
+            valid_card = !entry_ec && (size==131072 || size==8388608 || size==16777216 ||
+                size==33554432 || size==67108864 || size==8650752 || size==17301504 ||
+                size==34603008 || size==69206016);
+        }
+        if (SafePs2Filename(filename) && (bios ? ext==L".bin"||ext==L".rom" : valid_card))
             result.push_back(filename);
     }
     std::sort(result.begin(),result.end());

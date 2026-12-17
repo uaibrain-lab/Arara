@@ -33,7 +33,7 @@
 #endif
 #include "jadyx/storage/storage_path.h"
 #include "jadyx/storage/atomic_file.h"
-#include "jadyx/library/xenia_display_settings.h"
+#include "jadyx/library/xenia_game_settings.h"
 #include "jadyx/settings/uwp_system_settings.h"
 #include <cmath>
 #include "jadyx/storage/uwp_rom_storage.h"
@@ -201,8 +201,12 @@ inline int RunNativeXenia(const winrt::Windows::UI::Core::CoreWindow& window,
             }
         }
         // Settings > Emulators > Xenia is the authority once it holds a value; the legacy
-        // display.txt only seeds fields the pane has never stated. Everything here is global to Xenia.
-        const auto global_display_path = root / L"arara-display.cfg";
+        // display.txt only seeds fields the pane has never stated. A game with settings of its own uses
+        // those, and only those change from its menu.
+        const auto own_display_path = XeniaGameDisplayPath(path);
+        std::error_code own_error;
+        const bool own_display = std::filesystem::is_regular_file(own_display_path, own_error);
+        const auto global_display_path = own_display ? own_display_path : root / L"arara-display.cfg";
         if (const auto bytes = ReadWholeFile(global_display_path)) {
             const auto global_display = ParseXeniaDisplay(*bytes);
             controls.xenia_effect = global_display.effect;
@@ -228,9 +232,9 @@ inline int RunNativeXenia(const winrt::Windows::UI::Core::CoreWindow& window,
                 const auto data = std::to_string(settings.xenia_effect) + " " + std::to_string(settings.xenia_sharpness) + " " +
                     std::to_string(flags) + " " + std::to_string(settings.xenia_boot_flags) + " " +
                     std::to_string(settings.xenia_anisotropy) + " " + std::to_string(settings.xenia_fps) + "\n";
-                if (!WriteFileAtomically(display_path, data))
+                if (!own_display && !WriteFileAtomically(display_path, data))
                     WriteDiag("Xenia: graphics preferences could not be saved");
-                // Mirror every field so Settings > Emulators > Xenia shows what the in-game menu chose.
+                // Every field, so the settings pages show what the in-game menu chose.
                 XeniaDisplaySettings shared;
                 shared.effect = settings.xenia_effect;
                 shared.sharpness = settings.xenia_sharpness;

@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: Copyright 2026 Jadyx Project
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "jadyx/library/gow3_preparation.h"
+#include "jadyx/library/engine_settings_storage.h"
+#include "jadyx/library/xenia_game_settings.h"
 #include "jadyx/library/library_session.h"
 #include "jadyx/storage/atomic_file.h"
 #include "jadyx/library/ps2_profile_storage.h"
@@ -185,35 +187,6 @@ bool BackupNativePs2Card(const std::string& source) {
         return backup(winrt::to_hstring(source).c_str(),name.c_str()) != 0;
     } catch (...) { return false; }
 }
-std::vector<std::string> Ps2LocalFiles(bool bios) {
-    const auto dir = Ps2GlobalSettingsPath().parent_path() / (bios ? L"bios" : L"memcards");
-    std::vector<std::string> result;
-    std::error_code ec;
-    for (std::filesystem::directory_iterator it(dir, ec), end; !ec && it != end; it.increment(ec)) {
-        std::error_code entry_ec;
-        const bool regular = it->is_regular_file(entry_ec);
-        if (entry_ec) continue;
-        const bool folder_card = !bios && !regular && it->is_directory(entry_ec) && !entry_ec &&
-            std::filesystem::is_regular_file(it->path() / L"_pcsx2_superblock", entry_ec) && !entry_ec;
-        if (!regular && !folder_card) continue;
-        const auto encoded = it->path().filename().u8string();
-        const std::string filename(encoded.begin(),encoded.end());
-        auto ext = it->path().extension().wstring();
-        std::transform(ext.begin(),ext.end(),ext.begin(),[](wchar_t ch){return ch>=L'A'&&ch<=L'Z'?ch+32:ch;});
-        const bool card_extension = ext==L".ps2" || ext==L".mcr" || ext==L".mcd" || ext==L".bin" || ext==L".mc2";
-        bool valid_card = folder_card;
-        if (!bios && regular && card_extension) {
-            const auto size = it->file_size(entry_ec);
-            valid_card = !entry_ec && (size==131072 || size==8388608 || size==16777216 ||
-                size==33554432 || size==67108864 || size==8650752 || size==17301504 ||
-                size==34603008 || size==69206016);
-        }
-        if (SafePs2Filename(filename) && (bios ? ext==L".bin"||ext==L".rom" : valid_card))
-            result.push_back(filename);
-    }
-    std::sort(result.begin(),result.end());
-    return result;
-}
 std::vector<std::string> Ps2ImageFiles(bool usb) {
     const auto dir = usb ? Ps2LocalRoot() / L"usb-images" : Ps2LocalRoot();
     std::vector<std::string> result;
@@ -254,6 +227,14 @@ void LibrarySession::OpenGameOptions(bool on_game) {
         game_options.foreign = foreign;
         game_options.ps2 = ClassifyMediaPath(scan.entries[selected].launch_path) == MediaKind::PS2Disc;
         game_options.gow3 = scan.entries[selected].platform == GamePlatform::NativePort;
+        if (foreign && !game_options.ps2 && !game_options.gow3) {
+            try {
+                const auto own = ReadXeniaGameDisplay(scan.entries[selected].launch_path);
+                game_options.xenia_own = own.has_value();
+                game_options.xenia = own ? *own : ReadGlobalXeniaDisplay();
+                game_options.xenia_loaded = true;
+            } catch (...) { Notify(std::chrono::steady_clock::now(), T::SystemSaveFailed); }
+        }
         if (game_options.gow3) {
             try {
                 const auto path = Gow3GraphicsPath();
@@ -853,6 +834,33 @@ void LibrarySession::HandlePlainOption(TimePoint now) {
                     if (saved && row == Gow3PreloadRow && choice) OfferGow3Preparation(path);
                 }
             } catch (...) {}
+            Notify(now, saved ? T::SettingsSaved : T::SystemSaveFailed);
+        }
+        dirty = true;
+        return;
+    }
+    if (option == GameOption::X360Graphics) {
+        if (actions & Quit) { game_options.open = false; dirty = true; return; }
+        auto& row = game_options.xenia_row;
+        if (actions & Up) row = (row + XeniaDisplayRows) % (XeniaDisplayRows + 1);
+        if (actions & Down) row = (row + 1) % (XeniaDisplayRows + 1);
+        if (actions & (Play | Left | Right)) {
+            bool saved = false;
+            try {
+                // Never from a screen that could not read them. Changing anything gives the game its own.
+                const auto& path = scan.entries.at(game_options.game).launch_path;
+                if (game_options.xenia_loaded) {
+                    auto next = ReadXeniaGameDisplay(path).value_or(ReadGlobalXeniaDisplay());
+                    const bool forget = row == 0 && game_options.xenia_own;
+                    if (row) CycleXeniaDisplay(next, row - 1, (actions & Left) != 0);
+                    next.has_launch_fields = true;
+                    saved = forget ? ForgetXeniaGameDisplay(path) : WriteXeniaGameDisplay(path, next);
+                    if (saved) {
+                        game_options.xenia_own = !forget;
+                        game_options.xenia = forget ? ReadGlobalXeniaDisplay() : next;
+                    }
+                }
+            } catch (...) { saved = false; }
             Notify(now, saved ? T::SettingsSaved : T::SystemSaveFailed);
         }
         dirty = true;
