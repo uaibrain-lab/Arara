@@ -61,16 +61,16 @@ public:
 private:
     HANDLE handle;
 };
-/// The files right inside a folder, and their bytes.
-std::pair<std::uint32_t, std::uint64_t> CountFiles(const fs::path& folder) {
-    std::pair<std::uint32_t, std::uint64_t> found;
+struct Part { fs::path name; std::uint64_t bytes{}; };
+/// The files right inside a folder.
+std::vector<Part> FilesIn(const fs::path& folder) {
+    std::vector<Part> found;
     WIN32_FIND_DATAW data{};
     const auto find = FindFirstFileExFromAppW((folder / L"*").c_str(), FindExInfoBasic, &data, FindExSearchNameMatch, nullptr, 0);
     if (find == INVALID_HANDLE_VALUE) return found;
     do {
         if (data.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) continue;
-        ++found.first;
-        found.second += std::uint64_t{data.nFileSizeHigh} << 32 | data.nFileSizeLow;
+        found.push_back({data.cFileName, std::uint64_t{data.nFileSizeHigh} << 32 | data.nFileSizeLow});
     } while (FindNextFileW(find, &data));
     FindClose(find);
     return found;
@@ -93,18 +93,20 @@ public:
 private:
     std::ifstream in;
 };
-std::pair<std::uint32_t, std::uint64_t> CountFiles(const fs::path& folder) {
-    std::pair<std::uint32_t, std::uint64_t> found;
+struct Part { fs::path name; std::uint64_t bytes{}; };
+std::vector<Part> FilesIn(const fs::path& folder) {
+    std::vector<Part> found;
     std::error_code ec;
     for (fs::directory_iterator it{folder, ec}, end; !ec && it != end; it.increment(ec)) {
         std::error_code none;
-        if (!it->is_regular_file(none)) continue;
-        ++found.first;
-        found.second += it->file_size(none);
+        if (it->is_regular_file(none)) found.push_back({it->path().filename(), it->file_size(none)});
     }
     return found;
 }
 #endif
+
+/// "<file>.data": where a split package keeps its contents.
+fs::path DataOf(fs::path file) { file += ".data"; return file; }
 
 void Append(std::string& out, char32_t c) {
     if (c < 0x80) out += static_cast<char>(c);
@@ -289,12 +291,10 @@ std::optional<Package> ReadPackage(const fs::path& path, unsigned language) {
     package.split = Be32(p + VolumeTypeAt) == 1;
     if (package.split) {
         package.data_files = Be32(p + DataFilesAt);
-        auto folder = path;
-        folder += ".data";
         // Xenia opens it only with exactly these files beside it.
-        const auto [found, bytes_found] = CountFiles(folder);
-        package.bytes += bytes_found;
-        package.complete = package.data_files && found == package.data_files;
+        const auto parts = FilesIn(DataOf(path));
+        for (const auto& part : parts) package.bytes += part.bytes;
+        package.complete = package.data_files && parts.size() == package.data_files;
     } else {
         // Blocks in use, without the hash tables between them: the file can only be larger.
         const auto total = Be32(p + VolumeAt + 0x1C), free = Be32(p + VolumeAt + 0x20);
@@ -324,7 +324,7 @@ std::string CheckContent(const std::optional<Package>& package, const Title& gam
     if (package->kind != Kind::Update && package->kind != Kind::Dlc) return "x360_kind";
     if (package->title.id != game.id)
         return "x360_other:" + (!package->game.empty() ? package->game : !package->name.empty() ? package->name : TitleHex(package->title.id));
-    if (package->split) return "x360_split";
+    if (package->split && (package->kind != Kind::Dlc || !package->complete)) return "x360_split";
     if (!package->complete) return "x360_incomplete";
     return {};
 }
@@ -370,46 +370,66 @@ std::string ContentStore::Install(const fs::path& file, const std::string& name,
     const auto space = fs::space(staging, ec);
     if (!ec && space.available < package->bytes + SpaceMargin) return "space";
 
-    const auto partial = staging / "x360-package.part";
+    const auto partial = staging / "x360-package.part", partial_data = DataOf(partial), replaced = staging / "x360-package.old";
+    const auto give_up = [&](const char* why) {
+        std::error_code ignored;
+        fs::remove(partial, ignored);
+        fs::remove_all(partial_data, ignored);
+        return stop.stop_requested() ? std::string{"interrupted"} : std::string{why};
+    };
     fs::remove(partial, ec);
-    {
-        Reader in{file};
-        std::ofstream out{partial, std::ios::binary | std::ios::trunc};
+    fs::remove_all(partial_data, ec);
+    fs::remove_all(replaced, ec);
+    std::uint64_t done{};
+    const auto copy_file = [&](const fs::path& from, const fs::path& to) {
+        Reader in{from};
+        std::ofstream out{to, std::ios::binary | std::ios::trunc};
         std::vector<char> buffer(1u << 20);
-        std::uint64_t done{};
-        while (out && done < package->bytes && !stop.stop_requested()) {
-            const auto count = static_cast<std::size_t>(std::min<std::uint64_t>(buffer.size(), package->bytes - done));
-            if (!in.At(done, buffer.data(), count)) break;
+        std::uint64_t at{};
+        while (out && at < in.size && !stop.stop_requested()) {
+            const auto count = static_cast<std::size_t>(std::min<std::uint64_t>(buffer.size(), in.size - at));
+            if (!in.At(at, buffer.data(), count)) break;
             out.write(buffer.data(), static_cast<std::streamsize>(count));
+            at += count;
             done += count;
             if (progress) progress(done, package->bytes);
         }
         out.flush();
-        const bool whole = out.good() && done == package->bytes;
-        out.close();
-        if (!whole) {
-            fs::remove(partial, ec);
-            return stop.stop_requested() ? "interrupted" : "disk";
-        }
+        return out.good() && at == in.size;
+    };
+    if (!copy_file(file, partial)) return give_up("disk");
+    if (package->split) {
+        fs::create_directories(partial_data, ec);
+        for (const auto& part : FilesIn(DataOf(file)))
+            if (!copy_file(DataOf(file) / part.name, partial_data / part.name)) return give_up("disk");
     }
     const auto copy = ReadPackage(partial);
-    if (!copy || copy->content_id != package->content_id || copy->bytes != package->bytes || !copy->complete) {
-        fs::remove(partial, ec);
-        return "disk";
-    }
+    if (stop.stop_requested() || !copy || copy->content_id != package->content_id || copy->bytes != package->bytes || !copy->complete)
+        return give_up("disk");
     const auto before = List(game.id);
-    const auto target = folder / (UsableName(name) ? name : package->content_id);
-    fs::rename(partial, target, ec); // Replaces a file of the same name in one step.
-    if (ec) {
-        fs::remove(partial, ec);
-        return "disk";
+    const auto target = folder / (UsableName(name) ? name : package->content_id), target_data = DataOf(target);
+    // The contents first: until its file is there too, nothing lists them.
+    const bool had_data = fs::exists(target_data, ec);
+    if (had_data) {
+        fs::rename(target_data, replaced, ec);
+        if (ec) return give_up("disk");
     }
+    if (package->split) fs::rename(partial_data, target_data, ec);
+    if (!ec) fs::rename(partial, target, ec); // Replaces a file of the same name in one step.
+    if (ec) {
+        std::error_code again;
+        if (package->split) fs::remove_all(target_data, again);
+        if (had_data) fs::rename(replaced, target_data, again);
+        return give_up("disk");
+    }
+    fs::remove_all(replaced, ec);
     // The same DLC under another name, and any earlier title update: Xenia applies the first it finds.
     for (const auto& old : before) {
         if (old.package.type != package->type || old.file == target) continue;
         if (package->kind == Kind::Dlc && old.package.content_id != package->content_id) continue;
         fs::remove(old.file, ec);
         if (ec) return "disk";
+        fs::remove_all(DataOf(old.file), ec);
     }
     return {};
 }
@@ -419,6 +439,7 @@ std::string ContentStore::Remove(std::uint32_t title, const std::string& id) {
         if (item.id != id) continue;
         std::error_code ec;
         if (!fs::remove(item.file, ec) || ec) return "disk";
+        fs::remove_all(DataOf(item.file), ec);
         // Only folders left empty go, and never above the shared one.
         for (auto folder = item.file.parent_path(); folder.filename() != fs::path{Common}; folder = folder.parent_path())
             if (!fs::remove(folder, ec) || ec) break;
@@ -503,9 +524,7 @@ std::string RemoveGameFile(const fs::path& root, const fs::path& relative) {
     if (!fs::is_regular_file(fs::symlink_status(file, ec)) || ec || !WholeGameFile(file)) return "game";
     // The file first: without it the library no longer lists the rest.
     if (!fs::remove(file, ec) || ec) return "game";
-    auto data = file;
-    data += ".data";
-    fs::remove_all(data, ec);
+    fs::remove_all(DataOf(file), ec);
     for (auto folder = file.parent_path(); folder != root && folder != folder.parent_path(); folder = folder.parent_path())
         if (!fs::remove(folder, ec) || ec) break;
     return {};

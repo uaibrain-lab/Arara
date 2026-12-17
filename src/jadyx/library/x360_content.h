@@ -6,7 +6,7 @@
 // Xenia looks for installed content in. A title update or DLC is installed by putting its package there
 // whole, so no game has to run for it:
 //   <content>/0000000000000000/<title>/000B0000/<package>   the title update; Xenia applies the first one
-//   <content>/0000000000000000/<title>/00000002/<package>   each DLC
+//   <content>/0000000000000000/<title>/00000002/<package>   each DLC, with "<package>.data/" when it is split
 //   <content>/<player>/<title>/...                          saves, which nothing here removes
 // Plain C++ and tested without a console. Workers only: files are read and copied here.
 
@@ -65,7 +65,7 @@ using Progress = std::function<void(std::uint64_t done, std::uint64_t total)>;
 
 /// Why a file cannot be installed for `game`; empty when it can. Error words:
 /// "x360_package" (not a package), "x360_is_game", "x360_kind" (a save, a theme...),
-/// "x360_other:<name>" (another game's), "x360_incomplete", "x360_split".
+/// "x360_other:<name>" (another game's), "x360_incomplete", "x360_split" (its .data folder is not beside it whole).
 std::string CheckContent(const std::optional<Package>& package, const Title& game);
 
 /// The update applies to this very edition of the disc, as far as both say. Xenia decides by the

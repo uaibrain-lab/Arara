@@ -170,6 +170,27 @@ int main() {
     Write(in / "4D5307E6" / "00007000" / "ABCD.data" / "Data0001", "12345");
     p = X360::ReadPackage(path);
     assert(p->complete && p->bytes == 0xB000 + 10);
+    // DLC in two parts: both are installed, replaced and removed together.
+    auto wide = Make(2, Game, u"Wide Pack", 'k');
+    Be(wide, 0x3A9, 1, 4); Be(wide, 0x39D, 2, 4);
+    wide.resize(0xB000);
+    Write(in / "wide", wide); Write(in / "wide.data" / "Data0000", "first");
+    const auto items = store.List(Game).size();
+    assert(check("wide") == "x360_split" && store.Install(in / "wide", "wide", game) == "x360_split");
+    Write(in / "wide.data" / "Data0001", std::string(3 << 20, 'z'));
+    for (const char* once : {"wide", "wide"}) {
+        last = 0;
+        assert(store.Install(in / once, "wide", game, {}, [&](auto d, auto t) { assert(d <= t); last = d; }).empty());
+        assert(last == 0xB000 + 5 + (3 << 20));
+        const auto there = content / "0000000000000000" / "4D5307E6" / "00000002";
+        assert(Read(there / "wide") == wide && Read(there / "wide.data" / "Data0000") == "first" && Read(there / "wide.data" / "Data0001").size() == 3 << 20);
+        assert(store.List(Game).size() == items + 1 && fs::is_empty(root / "xenia" / "staging"));
+    }
+    assert(store.Install(in / "wide", "wide2", game).empty() && store.List(Game).size() == items + 1);
+    for (const auto& item : store.List(Game))
+        if (item.package.split) assert(item.package.complete && store.Remove(Game, item.id).empty());
+    assert(store.List(Game).size() == items && !fs::exists(content / "0000000000000000" / "4D5307E6" / "00000002" / "wide.data") &&
+           !fs::exists(content / "0000000000000000" / "4D5307E6" / "00000002" / "wide2.data"));
     for (const auto& [text, kind] : {std::pair{"4D5307E6/00007000/ABCD", MediaKind::Xbox360Package},
                                      {"jadyx-usb:/x/Content/0000000000000000/4D5307E6/000D0000/ABCD", MediaKind::Xbox360Package},
                                      {"a/Some Game.x360", MediaKind::Xbox360Package}, {"4D5307E6/00007000/ABCD.data/Data0000", MediaKind::Unknown},

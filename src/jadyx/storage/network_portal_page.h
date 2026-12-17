@@ -774,7 +774,7 @@ const x360Words=pt?{
  pc:'No Xenia do PC: entre em content, abra a pasta do seu perfil e comprima a pasta do jogo inteira (a que contém 00000001 e Headers).',save_inside:'✔ A pasta do jogo inteira, ou o que há dentro dela',
  external:'Este jogo está em uma pasta externa ou junto de outros arquivos; o Arara não apaga nada de lá.',
  x360_package:'Esse arquivo não é um pacote de Xbox 360, ou está danificado.',x360_is_game:'Esse pacote é um jogo, não uma atualização ou DLC. Envie em Adicionar jogos.',x360_kind:'Esse pacote não é atualização nem DLC.',x360_other:'Esse pacote é de outro jogo: ',
- x360_incomplete:'O pacote está incompleto. Copie-o de novo.',x360_split:'Esse DLC vem dividido em vários arquivos, e esse formato ainda não é aceito.',x360_title:'Não foi possível identificar o jogo. Se ele está no pendrive, conecte-o ao console.',
+ x360_incomplete:'O pacote está incompleto. Copie-o de novo.',x360_split:'Esse DLC vem com uma pasta .data ao lado. Copie os dois para um pendrive e instale pelo console, em Atualizações e DLC.',x360_title:'Não foi possível identificar o jogo. Se ele está no pendrive, conecte-o ao console.',
  x360_save:'Isso não é um save de Xbox 360: falta a pasta 00000001.',x360_save_other:'Esse save é de outro jogo.',
  x360_is_content:'Esse pacote é uma atualização, DLC ou save. Abra o jogo na biblioteca e envie por lá.',x360_folder:'Esse jogo é dividido: use Enviar pasta, abaixo, e selecione a pasta que contém o arquivo e a pasta .data.'
 }:es?{
@@ -783,7 +783,7 @@ const x360Words=pt?{
  pc:'En Xenia para PC: entra en content, abre la carpeta de tu perfil y comprime la carpeta del juego entera (la que contiene 00000001 y Headers).',save_inside:'✔ La carpeta del juego entera, o lo que hay dentro',
  external:'Este juego está en una carpeta externa o junto a otros archivos; Arara no borra nada de ahí.',
  x360_package:'Ese archivo no es un paquete de Xbox 360, o está dañado.',x360_is_game:'Ese paquete es un juego, no una actualización ni un DLC. Súbelo en Añadir juegos.',x360_kind:'Ese paquete no es una actualización ni un DLC.',x360_other:'Ese paquete es de otro juego: ',
- x360_incomplete:'El paquete está incompleto. Cópialo de nuevo.',x360_split:'Ese DLC viene dividido en varios archivos, y ese formato aún no se admite.',x360_title:'No se pudo identificar el juego. Si está en una memoria USB, conéctala a la consola.',
+ x360_incomplete:'El paquete está incompleto. Cópialo de nuevo.',x360_split:'Ese DLC viene con una carpeta .data al lado. Copia los dos a una memoria USB e instálalo desde la consola, en Actualizaciones y DLC.',x360_title:'No se pudo identificar el juego. Si está en una memoria USB, conéctala a la consola.',
  x360_save:'Eso no es una partida de Xbox 360: falta la carpeta 00000001.',x360_save_other:'Esa partida es de otro juego.',
  x360_is_content:'Ese paquete es una actualización, un DLC o una partida. Abre el juego en la biblioteca y súbelo desde ahí.',x360_folder:'Ese juego está dividido: usa Enviar carpeta, abajo, y elige la carpeta que contiene el archivo y la carpeta .data.'
 }:{
@@ -792,7 +792,7 @@ const x360Words=pt?{
  pc:'On Xenia for PC: go to content, open your profile\'s folder and compress the whole game folder (the one with 00000001 and Headers).',save_inside:'✔ The whole game folder, or what is inside it',
  external:'This game is in an external folder or next to other files; Arara deletes nothing there.',
  x360_package:'That file is not an Xbox 360 package, or it is damaged.',x360_is_game:'That package is a game, not an update or DLC. Upload it in Add games.',x360_kind:'That package is neither an update nor DLC.',x360_other:'That package is for another game: ',
- x360_incomplete:'The package is incomplete. Copy it again.',x360_split:'That DLC comes split into several files, and that form is not accepted yet.',x360_title:'The game could not be identified. If it is on a USB drive, connect it to the console.',
+ x360_incomplete:'The package is incomplete. Copy it again.',x360_split:'That DLC comes with a .data folder beside it. Copy both to a USB drive and install it on the console, in Updates and DLC.',x360_title:'The game could not be identified. If it is on a USB drive, connect it to the console.',
  x360_save:'That is not an Xbox 360 save: the 00000001 folder is missing.',x360_save_other:'That save is for another game.',
  x360_is_content:'That package is an update, DLC or save. Open the game in the library and upload it there.',x360_folder:'That game is split: use Send folder, below, and choose the folder that has the file and its .data folder.'
 };

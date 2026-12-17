@@ -36,7 +36,7 @@ const Words& Say() {
         L"Este arquivo não é um pacote do Xbox 360. Se veio compactado, extraia antes.",
         L"Isto é um jogo, não uma atualização ou DLC. Ponha-o na pasta de jogos.",
         L"Este pacote não é uma atualização nem um DLC.", L"Este arquivo é de outro jogo: ",
-        L"O arquivo está incompleto. Copie ou baixe de novo.", L"Este tipo de pacote dividido não pode ser instalado.",
+        L"O arquivo está incompleto. Copie ou baixe de novo.", L"Este DLC vem em duas partes: o arquivo e a pasta de mesmo nome terminada em .data. Deixe as duas juntas no pendrive.",
         L"Não há espaço livre suficiente no console.", L"Não foi possível gravar no console. O que já estava instalado ficou.",
         L"Não foi possível ler o arquivo. Confira se o pendrive ainda está conectado."};
     static constexpr Words es{
@@ -54,7 +54,7 @@ const Words& Say() {
         L"Este archivo no es un paquete de Xbox 360. Si está comprimido, extráelo antes.",
         L"Esto es un juego, no una actualización ni un DLC. Ponlo en la carpeta de juegos.",
         L"Este paquete no es una actualización ni un DLC.", L"Este archivo es de otro juego: ",
-        L"El archivo está incompleto. Cópialo o descárgalo de nuevo.", L"Este tipo de paquete dividido no se puede instalar.",
+        L"El archivo está incompleto. Cópialo o descárgalo de nuevo.", L"Este DLC viene en dos partes: el archivo y la carpeta del mismo nombre terminada en .data. Deja las dos juntas en el USB.",
         L"No hay espacio libre suficiente en la consola.", L"No se pudo guardar en la consola. Lo que ya estaba instalado se conserva.",
         L"No se pudo leer el archivo. Comprueba que el USB siga conectado."};
     static constexpr Words en{
@@ -72,7 +72,7 @@ const Words& Say() {
         L"This file is not an Xbox 360 package. If it came in an archive, extract it first.",
         L"This is a game, not an update or DLC. Put it in the games folder.",
         L"This package is neither an update nor DLC.", L"This file belongs to another game: ",
-        L"The file is incomplete. Copy or download it again.", L"This kind of split package cannot be installed.",
+        L"The file is incomplete. Copy or download it again.", L"This DLC comes in two parts: the file and the folder of the same name ending in .data. Keep both together on the drive.",
         L"There is not enough free space on the console.", L"It could not be saved on the console. What was installed before stays.",
         L"The file could not be read. Check that the drive is still connected."};
     const auto& tag = I18n::CurrentUiLanguage().tag;
@@ -158,10 +158,16 @@ std::size_t ContentPage::Count() const {
     }
 }
 
+/// Packages have no extension of their own, so every file is offered and its header decides. A split
+/// one's ".data" folder is a part of it, not a place to look in.
+static std::vector<StorageBrowserEntry> BrowsePackages(const std::string& folder, std::stop_token stop) {
+    auto list = BrowseStorageFolder(folder, stop, [](std::string_view) { return true; });
+    std::erase_if(list, [](const StorageBrowserEntry& entry) { return entry.folder && entry.name.ends_with(L".data"); });
+    return list;
+}
 void ContentPage::Browse(std::string folder) {
     Start([folder = std::move(folder)](State& next, std::stop_token stop) {
-        // Packages have no extension of their own, so every file is offered and its header decides.
-        next.browser = BrowseStorageFolder(folder, stop, [](std::string_view) { return true; });
+        next.browser = BrowsePackages(folder, stop);
         next.folder = folder;
         next.screen = Screen::Browser;
         next.selected = 0;
@@ -170,7 +176,7 @@ void ContentPage::Browse(std::string folder) {
 void ContentPage::AuthorizeFolder(const winrt::Windows::Storage::StorageFolder& folder) {
     Start([folder](State& next, std::stop_token stop) {
         next.folder = MakeStoragePath(RememberContentFolder(folder));
-        next.browser = BrowseStorageFolder(next.folder, stop, [](std::string_view) { return true; });
+        next.browser = BrowsePackages(next.folder, stop);
         next.screen = Screen::Browser;
         next.selected = 0;
     });
