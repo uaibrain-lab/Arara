@@ -87,4 +87,7 @@ Responsabilidades: Integração central possui cabeçalho, navegação, bibliote
 - [x] PS2: segurar Menu + View voltava à tela de título em jogos como Budokai 3, que usam Start + Select como reinício próprio. O motor agora retém os dois até ambos serem soltos, como nos outros (código; falta confirmar no console).
 - [x] PS2: controle 2 (código; falta confirmar no console). A porta 2 vinha desligada e, mesmo ligada, sem nenhum botão atribuído. Agora vem ligada com os botões padrão, e o assistente mapeia o controle que apertar primeiro, ligando a porta ao salvar.
 - [x] PS2: mapear os controles 1 e 2 pelo menu dentro do jogo (Configurações), com efeito na hora e salvo para o jogo (código; falta confirmar no console).
+- [x] PS2: estados salvos escolhidos em uma lista com foto, data e hora, tanto para salvar quanto para carregar, incluindo o estado salvo ao sair e a versão anterior de cada slot (código; falta confirmar no console).
+- [x] PS2: "Salvar estado e sair" volta àquele estado na próxima abertura do jogo. Antes o estado era gravado em um arquivo à parte, fora dos slots, e só era usado com "Retomar última sessão" ligado, que vem desligado (código; falta confirmar no console).
+- [ ] PS2: carregar um estado falhou no console em 17/12, com causa ainda não provada. Pode ter sido slot vazio, já que o estado da saída não aparecia neles. O menu agora mostra o motivo, e o log grava o comando antes e depois.
 - [ ] PS2: confirmar se as travadas somem com o MTVU ligado. Na primeira vez de cada efeito ainda há compilação de shader.

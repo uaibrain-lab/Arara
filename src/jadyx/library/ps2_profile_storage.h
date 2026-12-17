@@ -52,6 +52,17 @@ inline Ps2GraphicsSettings ReadPs2Settings(const std::filesystem::path& path) {
 inline Ps2GraphicsSettings ReadGlobalPs2EffectiveSettings() {
     return ApplyPs2InitialChoices(ReadPs2Settings(Ps2GlobalSettingsPath()));
 }
+// Left by "save state and exit": the next launch of this game goes back to that state, once. A state
+// that does not open must not keep the game from starting, so it is removed before it is used.
+inline std::filesystem::path Ps2ResumeMarkPath(std::string_view path) {
+    auto mark = Ps2GameSettingsPath(path);
+    mark += L".resume";
+    return mark;
+}
+inline bool TakePs2ResumeMark(std::string_view path) {
+    std::error_code ec;
+    return std::filesystem::remove(Ps2ResumeMarkPath(path), ec) && !ec;
+}
 inline std::filesystem::path Ps2SessionSettingsPath() { return Ps2LocalRoot() / L"jadyx-ps2-session.ini"; }
 inline bool PreparePs2SessionSettings(std::string_view path, bool& resume) {
     auto effective = MergePs2Settings(ReadGlobalPs2EffectiveSettings(),ReadPs2Settings(Ps2GameSettingsPath(path)));
