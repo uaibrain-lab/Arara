@@ -1,0 +1,157 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# APPX 0.4.8.0 (Eden, PS2, Xenia, God of War III and profiles), authorized on 2026-12-17 for one Xbox
+# Developer Mode test. It only packs binaries that earlier runs built and verified; it publishes no
+# release and deploys nothing. Contains no game, BIOS or key.
+name: Arara signed preview
+on:
+  push:
+    branches: [test/arara-preview-20261217]
+    paths: ['.github/workflows/arara-preview.yml']
+permissions:
+  contents: read
+  actions: read
+env:
+  HOST_COMMIT: e3ba0a4b6beae390920f4353021a218c62cf996a
+  HOST_RUN: '50066528897'
+  PS2_COMMIT: caa13f50068824e510004741fd4ec2f97c95ccd0
+  PS2_RUN: '50066528897'
+  GOW3_COMMIT: c583e6408a7e2c930b3566ed190b0c3d4f6067d4
+  XENIA_COMMIT: ad868600f473ca732dcf04f9355690ee6c5454a4
+  # Same identity and publisher as 0.4.7.0: it installs over it and keeps the games, saves and folders.
+  TEST_NAME: Arara.Test.GoW3.20261216
+  TEST_PUBLISHER: CN=AraraGoW3Test20261216
+  TEST_VERSION: 0.4.8.0
+jobs:
+  preview:
+    runs-on: windows-2025
+    timeout-minutes: 25
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.HOST_COMMIT }}
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          repository: uaibrain-lab/XBSX2test
+          ref: ${{ env.PS2_COMMIT }}
+          path: _ps2-source
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          repository: uaibrain-lab/gow3_xboxteste
+          ref: ${{ env.GOW3_COMMIT }}
+          path: _gow3-source
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          repository: uaibrain-lab/xenia-canarytest
+          ref: ${{ env.XENIA_COMMIT }}
+          path: _xenia-source
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with: { github-token: '${{ github.token }}', run-id: '${{ env.HOST_RUN }}', name: jadyx-build, path: build-uwp/bin }
+      - uses: actions/download-artifact@v8
+        with: { github-token: '${{ github.token }}', run-id: '${{ env.HOST_RUN }}', name: spirv-to-dxil, path: mesa-out }
+      - uses: actions/download-artifact@v8
+        with: { github-token: '${{ github.token }}', run-id: '${{ env.HOST_RUN }}', name: gow3-runtime, path: gow3-runtime }
+      - uses: actions/download-artifact@v8
+        with: { github-token: '${{ github.token }}', run-id: '${{ env.HOST_RUN }}', name: xenia-runtime, path: xenia-runtime }
+      - uses: actions/download-artifact@v8
+        with: { github-token: '${{ github.token }}', run-id: '${{ env.PS2_RUN }}', name: ps2-runtime, path: ps2-runtime }
+      - name: Pack, sign with a one-time test certificate and verify
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          trap {
+            $tail = (Get-Content pack.log -Tail 25 -ErrorAction SilentlyContinue) -join "`n"
+            Write-Host ('::error title=preview::' + (("$_`n" + $_.InvocationInfo.PositionMessage + "`n$tail") -replace '%','%25' -replace "`r",'' -replace "`n",'%0A')); exit 1
+          }
+          # The executable must be the one the green run recorded, before the manifest is changed.
+          $proof = & tools/xbox/host-build-provenance.ps1 -Verify -ExpectedCommit $env:HOST_COMMIT
+          $env:ARARA_PROOF = (Resolve-Path $proof).Path
+          $stage = Join-Path $env:RUNNER_TEMP 'stage-proof.ps1'
+          "param([string]`$Layout)`nCopy-Item -LiteralPath `$env:ARARA_PROOF -Destination `$Layout" | Set-Content -LiteralPath $stage
+          # Profiles, achievements and recap are optional in the build: refuse one without them.
+          $exe = [Text.Encoding]::Unicode.GetString([IO.File]::ReadAllBytes((Resolve-Path build-uwp/bin/jadyx.exe).Path))
+          $odd = [Text.Encoding]::Unicode.GetString([IO.File]::ReadAllBytes((Resolve-Path build-uwp/bin/jadyx.exe).Path), 1, (Get-Item build-uwp/bin/jadyx.exe).Length - 1)
+          if (!$exe.Contains('arara-achievements.sqlite3') -and !$odd.Contains('arara-achievements.sqlite3')) { throw 'This host was built without profiles' }
+          $mfPath = (Resolve-Path dist/uwp/AppxManifest.xml).Path
+          [xml]$mf = Get-Content $mfPath -Raw
+          $mf.Package.Identity.Name = $env:TEST_NAME
+          $mf.Package.Identity.Publisher = $env:TEST_PUBLISHER
+          $mf.Package.Identity.Version = $env:TEST_VERSION
+          $mf.Package.Properties.DisplayName = 'Arara'
+          $mf.Package.Properties.PublisherDisplayName = 'Arara'
+          $mf.Package.Applications.Application.VisualElements.DisplayName = 'Arara'
+          $mf.Save($mfPath)
+          $packArgs = @{
+            Library = $true; RequireShaders = $true; Unsigned = $true; StageScript = $stage
+            PublisherCN = $env:TEST_PUBLISHER
+            Ps2RuntimeDir = (Resolve-Path ps2-runtime).Path; Ps2ForkSourceDir = (Resolve-Path _ps2-source).Path
+            Gow3RuntimeDir = (Resolve-Path gow3-runtime).Path; Gow3ForkSourceDir = (Resolve-Path _gow3-source).Path
+            XeniaRuntimeDir = (Resolve-Path xenia-runtime).Path; XeniaForkSourceDir = (Resolve-Path _xenia-source).Path
+            SpirvToDxil = (Resolve-Path mesa-out/spirv_to_dxil.dll).Path
+          }
+          # Native tools write progress to stderr, which is not a failure by itself.
+          $ErrorActionPreference = 'Continue'
+          & tools/xbox/package-appx.ps1 @packArgs *>&1 | Tee-Object pack.log
+          $ErrorActionPreference = 'Stop'
+          $appx = (Resolve-Path build-uwp/package/jadyx.appx).Path
+
+          $cert = New-SelfSignedCertificate -Type CodeSigningCert -Subject $env:TEST_PUBLISHER -CertStoreLocation Cert:\CurrentUser\My -KeyAlgorithm RSA -KeyLength 2048 -HashAlgorithm SHA256 -NotAfter (Get-Date).AddYears(1)
+          $sdk = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\signtool.exe" -File | Sort-Object FullName -Descending | Select-Object -First 1
+          if (!$sdk) { throw 'SignTool missing' }
+          $out = New-Item -ItemType Directory -Force out
+          & $sdk.FullName sign /fd SHA256 /sha1 $cert.Thumbprint $appx
+          if ($LASTEXITCODE) { throw 'Signing failed' }
+          Export-Certificate -Cert $cert -FilePath out/Arara.cer -Type CERT | Out-Null
+          & certutil.exe -f -addstore Root out/Arara.cer
+          if ($LASTEXITCODE) { throw 'Runner test certificate trust failed' }
+          & $sdk.FullName verify /pa /v $appx
+          if ($LASTEXITCODE) { throw 'Signature verification failed' }
+
+          # What is inside must be exactly what the earlier runs built.
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $zip = [IO.Compression.ZipFile]::OpenRead($appx)
+          $sha = [Security.Cryptography.SHA256]::Create()
+          try {
+            $entries = @{}
+            foreach ($e in $zip.Entries) { $entries[[Uri]::UnescapeDataString($e.FullName).Replace('\','/')] = $e }
+            foreach ($name in 'AppxManifest.xml','AppxSignature.p7x','resources.pri','boot.cfg','Arara-Host-Provenance.json','PS2-Build-Provenance.json','PS2-Native-Dependencies.json','GoW3-Native-Dependencies.json','Xenia-Native-Dependencies.json','Patches/CUSA01623.xml') {
+              if (!$entries[$name]) { throw "APPX entry missing: $name" }
+            }
+            $expected = [ordered]@{
+              'jadyx.exe' = 'build-uwp/bin/jadyx.exe'; 'spirv_to_dxil.dll' = 'mesa-out/spirv_to_dxil.dll'
+              'uaibrain_ps2_embedded.dll' = 'ps2-runtime/uaibrain_ps2_embedded.dll'
+              'uaibrain_xenia_embedded.dll' = 'xenia-runtime/uaibrain_xenia_embedded.dll'
+              'uaibrain_gow3_embedded.dll' = 'gow3-runtime/uaibrain_gow3_embedded.dll'
+              'vulkan_dzn.dll' = 'gow3-runtime/vulkan_dzn.dll'; 'dxil.dll' = 'gow3-runtime/dxil.dll'; 'libwinpthread-1.dll' = 'gow3-runtime/libwinpthread-1.dll'
+            }
+            foreach ($name in $expected.Keys) {
+              if (!$entries[$name]) { throw "APPX entry missing: $name" }
+              $stream = $entries[$name].Open()
+              try { $digest = [BitConverter]::ToString($sha.ComputeHash($stream)).Replace('-','') } finally { $stream.Dispose() }
+              if ($digest -ne (Get-FileHash $expected[$name] -Algorithm SHA256).Hash) { throw "Package mismatch: $name" }
+            }
+            $foreign = @($entries.Keys | Where-Object { $_ -match '\.(nsp|xci|nsz|iso|chd|xex|pkg|prx|sfo|keys|pfx|rom|psarc|wad)$|(^|/)(eboot|bios)[^/]*\.bin$|^userdata/' })
+            if ($foreign) { throw "Game, key or certificate in the package: $($foreign -join ', ')" }
+            $reader = [IO.StreamReader]::new($entries['AppxManifest.xml'].Open())
+            try { [xml]$shown = $reader.ReadToEnd() } finally { $reader.Dispose() }
+            if ($shown.Package.Properties.DisplayName -cne 'Arara' -or $shown.Package.Applications.Application.VisualElements.DisplayName -cne 'Arara') { throw 'Unexpected visible name' }
+            $count = $entries.Count
+          } finally { $sha.Dispose(); $zip.Dispose() }
+
+          Copy-Item $appx out/Arara-x64.appx
+          Copy-Item build-uwp/package/Microsoft.VCLibs.x64.14.00.appx out/
+          [ordered]@{ identity = $env:TEST_NAME; version = $env:TEST_VERSION; hostCommit = $env:HOST_COMMIT; hostRun = $env:HOST_RUN
+            gow3Commit = $env:GOW3_COMMIT; ps2Commit = $env:PS2_COMMIT; ps2Run = $env:PS2_RUN; xeniaCommit = $env:XENIA_COMMIT; engines = @('Eden','PS2','Xenia','GoW III'); profiles = $true
+            hardwareValidated = $false } | ConvertTo-Json | Set-Content -Encoding ascii out/BUILD-INFO.json
+          Get-ChildItem out -File | Sort-Object Name | ForEach-Object { "$((Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower())  $($_.Name)" } | Set-Content -Encoding ascii out/SHA256SUMS.txt
+          Write-Host "::notice title=preview::$((Get-Item $appx).Length) bytes, $count entries, sha256 $((Get-FileHash $appx -Algorithm SHA256).Hash.ToLower()), signed by $($cert.Thumbprint)"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Arara-Xbox-x64
+          path: out/*
+          if-no-files-found: error
+          retention-days: 14
