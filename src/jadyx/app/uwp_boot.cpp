@@ -90,6 +90,7 @@ struct LaunchChoice {
     std::optional<std::string> library_game;
     std::optional<std::string> direct_native_game;
     bool show_library = false;
+    bool failed = false; ///< It did not open; not closed by the player.
     u64 library_program_id = 0;
     Jadyx::BootSurface game_surface;
 };
@@ -326,12 +327,14 @@ bool ChooseLaunch(const Jadyx::BootSurface& surface, u32 session, std::string& l
                                                      : std::string{" (graphics of "} + program + ")"));
     } catch (const std::exception& e) {
         WriteDiag(std::string("library: failed: ") + e.what());
+        choice.failed = true;
         return false;
     } catch (const winrt::hresult_error& e) {
         // The code first: the message can be a stale error the platform recorded earlier.
         char code[16];
         std::snprintf(code, sizeof(code), "%08X", static_cast<unsigned>(e.code().value));
         WriteDiag(std::string("library: failed: ") + code + " " + winrt::to_string(e.message()));
+        choice.failed = true;
         return false;
     }
     return true;
@@ -654,10 +657,28 @@ struct BootView : implements<BootView, IFrameworkViewSource, IFrameworkView> {
             }
             return status;
         };
+        bool library_retried = false;
         for (u32 session = 1; !host_closed; ++session) {
             const Jadyx::BootSurface surface = ReadWindowSurface(m_window);
             LaunchChoice choice;
-            if (!ChooseLaunch(surface, session, library_error, library_active, choice, focus_path)) return;
+            if (!ChooseLaunch(surface, session, library_error, library_active, choice, focus_path)) {
+                library_active = false;
+                // Back from a game, a library that cannot open is tried once more, then in a new process:
+                // the player left a game, not the app.
+                if (!choice.failed || session == 1 || host_closed) return;
+                if (!library_retried) {
+                    library_retried = true;
+                    for (int wait = 0; wait < 100 && !host_closed; ++wait) {
+                        window.Dispatcher().ProcessEvents(CoreProcessEventsOption::ProcessAllIfPresent);
+                        ::Sleep(10);
+                    }
+                    continue;
+                }
+                WriteDiag("library: unavailable after the game; restarting the app");
+                Jadyx::RequestRestart();
+                return;
+            }
+            library_retried = false;
             if (host_closed) {
                 Jadyx::ReleaseLaunchSplash();
                 return;
