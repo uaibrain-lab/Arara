@@ -11,7 +11,7 @@ REVISION = "15a9b07c0ac02fa0451af4c69fdda216717898d6"
 
 def source_revision(source):
     revision = subprocess.check_output(["git", "-C", str(source), "rev-parse", "HEAD"], text=True).strip()
-    dirty = subprocess.check_output(["git", "-C", str(source), "status", "--porcelain", "--untracked-files=no"], text=True)
+    dirty = subprocess.check_output(["git", "-C", str(source), "status", "--porcelain"], text=True)
     if revision != REVISION or dirty.strip():
         raise ValueError("PS4 host requires the exact clean XStation-UWPtest revision " + REVISION)
     return revision
