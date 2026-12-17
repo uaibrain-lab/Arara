@@ -325,25 +325,30 @@ std::optional<std::string> PortalLibrarySource::Cover(std::uint64_t application)
     const auto& game = *found;
     if (game.info.native && !IsStoragePath(game.launch_path))
         if (auto icon = DumpIcon(root / game.relative_path)) return icon;
-    if (game.info.ps2 || game.info.native) {
+    if (game.info.ps2 || game.info.native || (game.info.x360 && game.x360_title)) {
         LibraryEntry entry;
+        if (game.info.x360) entry.disc_serial = X360::TitleHex(game.x360_title);
         entry.launch_path = game.launch_path;
         entry.relative_path = game.relative_path;
         if (const auto icon = ReadForeignCover(root, entry, cache, true, {}); !icon.empty())
             return std::string{icon.begin(), icon.end()};
         // The console reads a cover only when its card comes on screen, and never behind this page: it is
         // fetched here instead, one at a time and off the request. The browser asks again for what is missing.
-        std::lock_guard lock{cover_mutex};
-        const auto now = std::chrono::steady_clock::now();
-        if (cover_busy || (cover_retry.contains(game.launch_path) && now < cover_retry[game.launch_path])) return std::nullopt;
-        cover_retry[game.launch_path] = now + std::chrono::minutes{1};
-        cover_busy = true;
-        cover_worker = std::jthread{[this, entry](std::stop_token stop) {
-            const PortalApartment apartment;
-            try { ReadForeignCover(root, entry, cache, false, stop); } catch (...) { /* Asked again in a minute. */ }
-            cover_busy = false;
-        }};
-        return std::nullopt;
+        {
+            std::lock_guard lock{cover_mutex};
+            const auto now = std::chrono::steady_clock::now();
+            if (!cover_busy && !(cover_retry.contains(game.launch_path) && now < cover_retry[game.launch_path])) {
+                cover_retry[game.launch_path] = now + std::chrono::minutes{1};
+                cover_busy = true;
+                cover_worker = std::jthread{[this, entry](std::stop_token stop) {
+                    const PortalApartment apartment;
+                    try { ReadForeignCover(root, entry, cache, false, stop); } catch (...) { /* Asked again in a minute. */ }
+                    cover_busy = false;
+                }};
+            }
+        }
+        if (!game.info.x360) return std::nullopt;
+        // Until then, the picture the package itself carries, if it is one.
     }
     std::uint32_t game_language{};
     {

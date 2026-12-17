@@ -4201,7 +4201,7 @@ private:
         auto found = covers.find(entry.launch_path);
         if (found == covers.end()) {
             if (entry.icon.empty()) return nullptr;
-            const bool portrait=entry.platform==GamePlatform::PS2;
+            const bool portrait=entry.platform==GamePlatform::PS2||entry.platform==GamePlatform::Xbox360;
             auto bitmap = DecodeSquare(entry.icon.data(),entry.icon.size(),portrait?384u:256u,portrait);
             // The rail and four rows of the collection: 256x256 BGRA, 256 KiB each.
             if (covers.size() >= MaxCovers) covers.clear();
@@ -4236,12 +4236,13 @@ private:
         target->PopLayer();
     }
     CoverExtent CoverExtentFor(const LibraryEntry& entry,float size) {
-        if(entry.platform!=GamePlatform::PS2)return {size,size};
+        const bool ps2=entry.platform==GamePlatform::PS2;
+        if(!ps2&&entry.platform!=GamePlatform::Xbox360)return {size,size};
         if(auto* bitmap=CoverBitmap(entry)){
             const auto original=bitmap->GetPixelSize();
             return FitCover(float(original.width),float(original.height),size,size);
         }
-        return FitCover(2,3,size,size);
+        return ps2?FitCover(2,3,size,size):CoverExtent{size,size};
     }
     void Cover(const LibraryEntry& entry, float x, float y, float size, float alpha = 1) {
         const auto extent=CoverExtentFor(entry,size);

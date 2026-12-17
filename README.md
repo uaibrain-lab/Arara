@@ -109,6 +109,7 @@ Arara is an independent project by [uaibrain-lab](https://github.com/uaibrain-la
 
 - [Xenia](https://github.com/xenia-project/xenia) by Ben Vanik and contributors — the original Xbox 360 emulator.
 - [Xenia Canary](https://github.com/xenia-canary/xenia-canary) — the fork that Arara embeds.
+- [x360db](https://github.com/xenia-manager/x360db) by Xenia Manager — the archive of names and covers the app looks up.
 
 **God of War III Remastered**
 

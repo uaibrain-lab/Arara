@@ -4,6 +4,7 @@
 #include "jadyx/app/boot_diag.h"
 #include "jadyx/library/cover_picture.h"
 #include "jadyx/library/ps2_cover_lookup.h"
+#include "jadyx/library/x360_cover_lookup.h"
 #include "jadyx/library/x360_player.h"
 #include "jadyx/network/http.h"
 #include "jadyx/storage/utf8.h"
@@ -15,6 +16,7 @@
 #include "jadyx/storage/uwp_file_manager.h"
 #include <atomic>
 #include <memory>
+#include <nlohmann/json.hpp>
 #include <winrt/base.h>
 #include "common/logging.h"
 #include "common/settings.h"
@@ -122,6 +124,35 @@ void ReadPs2Cover(const std::filesystem::path& root,LibraryEntry& entry,const Li
     }catch(...){ /* Missing cover is nonfatal and never cached as success. */ }
 }
 
+/// The box art of a title, kept once for every copy of the game, and its name when `named`. nullopt while
+/// it is not known; asked again next time.
+std::optional<LibraryCacheRecord> ReadX360Cover(const std::string& title, bool named, const LibraryCache& cache,
+                                                const MetadataOptions& options, std::stop_token stop) {
+    const auto url = X360Cover::BoxArtUrl(title);
+    if (url.empty()) return std::nullopt;
+    const auto key = "x360-cover:" + title;
+    auto record = cache.Load(key, 0, 0, true);
+    if (options.cache_only || (record && !record->icon.empty() && (!named || !record->name.empty())) || stop.stop_requested())
+        return record;
+    try {
+        auto fresh = record.value_or(LibraryCacheRecord{});
+        if (fresh.icon.empty())
+            if (const auto bytes = Http::Get(url, stop, LibraryCache::MaxIcon); bytes && Ps2Cover::IsJpeg(*bytes))
+                fresh.icon.assign(bytes->begin(), bytes->end());
+        if (named && fresh.name.empty())
+            if (const auto info = Http::Get(X360Cover::InfoUrl(title), stop, 256 * 1024)) {
+                const auto json = nlohmann::json::parse(*info, nullptr, false);
+                if (json.is_object() && json.contains("title") && json["title"].is_object() && json["title"].contains("full") &&
+                    json["title"]["full"].is_string())
+                    fresh.name = Utf8ToUtf16(X360Cover::CleanName(json["title"]["full"].get<std::string>()));
+            }
+        if (stop.stop_requested() || (fresh.icon.empty() && fresh.name.empty())) return record;
+        fresh.display_version = Utf8ToUtf16(title);
+        cache.Store(key, 0, 0, fresh);
+        return fresh;
+    } catch (...) { return record; }
+}
+
 std::optional<LibraryCacheRecord> ReadGow3Cover(const std::filesystem::path& root, const LibraryEntry& entry,
                                                 const LibraryCache& cache, const MetadataOptions& options) {
     // The picture the dump carries for the PS4's own menu, kept so a drive that is out still has one.
@@ -163,6 +194,10 @@ std::vector<unsigned char> ReadForeignCover(const std::filesystem::path& root, L
     const MetadataOptions options{.icons = true, .cache_only = cache_only};
     const auto media = ClassifyMediaPath(entry.launch_path);
     if (media == MediaKind::PS2Disc) { ReadPs2Cover(root, entry, cache, options, stop); return std::move(entry.icon); }
+    if (IsXbox360Media(media)) {
+        auto art = ReadX360Cover(entry.disc_serial, false, cache, options, stop);
+        return art ? std::move(art->icon) : std::vector<unsigned char>{};
+    }
     if (media != MediaKind::NativePortExecutable) return {};
     auto record = ReadGow3Cover(root, entry, cache, options);
     return record ? std::move(record->icon) : std::vector<unsigned char>{};
@@ -191,7 +226,8 @@ void ReadLibraryMetadata(const std::filesystem::path& root, std::vector<LibraryE
             entry.developer = L"Xbox 360";
             const auto stamp = IsStoragePath(entry.launch_path) ? 0 : LibraryCache::StampFor(root / entry.relative_path);
             const auto key = "x360:" + entry.launch_path;
-            // A package says its own name and picture. Of a disc or a .xex only the title id is readable.
+            // A package says its own name and picture. Of a disc or a .xex only the title id is readable:
+            // ReadX360Cover looks the rest up.
             auto record = cache.Load(key, stamp, language, options.icons);
             if (!record && !options.cache_only) {
                 try {
@@ -213,8 +249,24 @@ void ReadLibraryMetadata(const std::filesystem::path& root, std::vector<LibraryE
                 entry.title_loaded = true;
             }
             if (record) {
-                if (!record->name.empty()) entry.name = std::move(record->name);
                 entry.disc_serial = Utf16ToUtf8(record->display_version);
+                if (options.icons) {
+                    // The box art is larger than the picture a package carries, which stays for a game
+                    // the archive does not have. Only a disc or a .xex needs the name.
+                    const bool named = record->name.empty();
+                    if (auto art = ReadX360Cover(entry.disc_serial, named, cache, options, stop)) {
+                        if (!art->icon.empty()) record->icon = std::move(art->icon);
+                        if (named && !art->name.empty()) {
+                            record->name = std::move(art->name);
+                            if (!options.cache_only) {
+                                auto kept = *record;
+                                kept.icon.clear(); // Its own record has it.
+                                cache.Store(key, stamp, language, kept);
+                            }
+                        }
+                    }
+                }
+                if (!record->name.empty()) entry.name = std::move(record->name);
                 if (options.icons) entry.icon = std::move(record->icon);
                 entry.title_loaded = true;
             }
