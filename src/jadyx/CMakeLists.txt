@@ -376,3 +376,29 @@ if (MSVC)
         target_link_libraries(jadyx PRIVATE delayimp.lib)
     endif()
 endif()
+
+# Experimental PS4 worker: XAML and runtime live in a fresh process, never
+# alongside the active hub presenter. Explicit clean source checkout only.
+set(JADYX_DETROIT_SOURCE_DIR "" CACHE PATH "Pinned XStation-UWPtest source checkout")
+if(JADYX_DETROIT_SOURCE_DIR)
+    find_package(Python3 REQUIRED COMPONENTS Interpreter)
+    set(_detroit_source "${JADYX_DETROIT_SOURCE_DIR}/source")
+    set(_detroit_host "${CMAKE_CURRENT_BINARY_DIR}/generated/detroit_worker.cpp")
+    execute_process(COMMAND "${Python3_EXECUTABLE}"
+        "${PROJECT_SOURCE_DIR}/tools/xbox/prepare-detroit-host.py"
+        "${JADYX_DETROIT_SOURCE_DIR}" "${_detroit_host}"
+        RESULT_VARIABLE _detroit_prepare)
+    if(NOT _detroit_prepare EQUAL 0)
+        message(FATAL_ERROR "PS4 worker source preparation failed")
+    endif()
+    target_sources(jadyx PRIVATE "${_detroit_host}"
+        "${_detroit_source}/native_cache_bridge.cpp" "${_detroit_source}/usb_files.cpp")
+    # Restrict XStation defines/includes to its own compilation units.
+    set_source_files_properties("${_detroit_host}"
+        "${_detroit_source}/native_cache_bridge.cpp" "${_detroit_source}/usb_files.cpp"
+        PROPERTIES COMPILE_DEFINITIONS "XSTATION_DETROIT_STANDALONE;XSTATION_PUBLIC;UNICODE;_UNICODE;NOMINMAX;WIN32_LEAN_AND_MEAN"
+        INCLUDE_DIRECTORIES "${_detroit_source}"
+        COMPILE_OPTIONS "/bigobj;/utf-8")
+    target_compile_definitions(jadyx PRIVATE ARARA_PS4_ENABLED=1)
+    target_link_libraries(jadyx PRIVATE bcrypt runtimeobject)
+endif()
