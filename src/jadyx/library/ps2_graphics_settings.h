@@ -2101,6 +2101,9 @@ inline constexpr struct Ps2InitialChoice { std::string_view section,key; int val
     {"System","GameFixes",1}, {"System","Patches",1}, {"System","Cheats",0},
     // The engine turns MTVU on by itself from three cores up; off, demanding scenes stutter.
     {"System","MTVU",1}, {"System","FastCDVD",0},
+    // The game runs 0.1% faster, at the screen's own rate, and each frame waits for it: without this a
+    // frame is shown twice every few seconds. Screens that are not near 60 Hz keep the usual timing.
+    {"Graphics","SyncToHostRefreshRate",1}, {"Graphics","UseVSyncForTiming",1}, {"Graphics","SkipDuplicate",0},
     {"Saves","SaveOnShutdown",1}, {"Saves","ResumeOnBoot",0},
     {"Saves","CompressionType",2}, {"Saves","CompressionLevel",1},
     {"Saves","Slot1",1}, {"Saves","Slot2",0}

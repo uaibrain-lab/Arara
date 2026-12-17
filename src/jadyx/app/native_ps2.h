@@ -156,6 +156,7 @@ inline int RunNativePs2(const winrt::Windows::UI::Core::CoreWindow& window,
         ~SessionSettingsCleanup() { if (!file.empty()) { std::error_code ignored; std::filesystem::remove(file, ignored); } }
     } session_settings;
     bool resume = false;
+    int resume_from = 0; // 1 the state saved on exit, 2 the automatic one.
     // The disc's serial names the game in the profile's history. Read before the core starts.
     std::string serial;
     try {
@@ -170,7 +171,9 @@ inline int RunNativePs2(const winrt::Windows::UI::Core::CoreWindow& window,
     try {
         session_settings.file = Ps2SessionSettingsPath();
         if (!PreparePs2SessionSettings(path, resume)) { WriteDiag("PS2: failed to publish session settings"); return 2; }
-        if (TakePs2ResumeMark(path)) { resume = true; WriteDiag("PS2: going back to the state saved on exit"); }
+        resume_from = TakePs2ResumeMark(path);
+        if (resume_from) WriteDiag(resume_from == 2 ? "PS2: going back to the automatic state" : "PS2: going back to the state saved on exit");
+        else if (resume) resume_from = 1;
     } catch (...) { WriteDiag("PS2: session settings exception"); return 2; }
     try {
         const auto local = winrt::Windows::Storage::ApplicationData::Current().LocalFolder().Path();
@@ -226,7 +229,7 @@ inline int RunNativePs2(const winrt::Windows::UI::Core::CoreWindow& window,
                     post_achievement(Ps2AchievementPhase::released);achievement_lease.reset();
                     WriteDiag("PS2: local achievement preparation failed");
                 }
-                if(!window_closed) boot_result = static_cast<int>(api->boot_disc(native_game.c_str(), local.c_str(), resume ? 1 : 0));
+                if(!window_closed) boot_result = static_cast<int>(api->boot_disc(native_game.c_str(), local.c_str(), resume_from));
                 if (boot_result != UAIBRAIN_PS2_V2_BOOT_ACCEPTED)
                     WriteDiag("PS2: boot_disc rejected, code " + std::to_string(boot_result));
             }
@@ -245,6 +248,13 @@ inline int RunNativePs2(const winrt::Windows::UI::Core::CoreWindow& window,
             bool exit_requested = false;
             bool user_exit_requested = false;
             bool exit_with_state = false;
+            // A state of its own, so that closing the app or a failure costs little: when the menu opens, when
+            // the player leaves to the console's home and, if it costs no frame, every few minutes.
+            constexpr auto auto_save_every = std::chrono::minutes(3);
+            auto auto_save_at = Clock::time_point::max();
+            bool auto_save_quiet = false; ///< The command in flight is one of those: the menu says nothing.
+            bool was_away = false;
+            bool open_auto_save = false;
             int last_state = -1;
             // Require a release from the same connected pad, while focused.
             struct PadState {
@@ -273,7 +283,7 @@ inline int RunNativePs2(const winrt::Windows::UI::Core::CoreWindow& window,
             // Save states, chosen by their picture.
             bool picking = false, pick_empty = false;
             unsigned pick_list = 0, pick_row = 0;
-            std::array<Ps2Pause::SavedState, 21> states;
+            std::array<Ps2Pause::SavedState, 22> states;
             std::wstring failure; // The engine's words for the last command that failed.
             // The same screen as every other in-game menu of the app: drawn here, shown by the engine.
             std::optional<GameMenuSurface> menu_surface;
@@ -408,6 +418,14 @@ inline int RunNativePs2(const winrt::Windows::UI::Core::CoreWindow& window,
                 }
                 refresh_menu();
             };
+            const auto auto_save = [&](bool only_if_cheap) {
+                if (pending || exit_requested || !menu_available) return false;
+                auto_save_at = Clock::now() + auto_save_every;
+                if (!menu_submit(UAIBRAIN_PS2_MENU_AUTO_SAVE, only_if_cheap ? 1 : 0)) return false;
+                pending = UAIBRAIN_PS2_MENU_AUTO_SAVE;
+                auto_save_quiet = true;
+                return true;
+            };
             const auto request_resume = [&]() {
                 confirm = false;
                 resume_after_release = true;
@@ -459,6 +477,7 @@ inline int RunNativePs2(const winrt::Windows::UI::Core::CoreWindow& window,
                 }
                 if (current == 2 && !saw_active) {
                     saw_active = true;
+                    auto_save_at = Clock::now() + auto_save_every;
                     WriteDiag("PS2: VM initialized (not a first-frame claim)");
                     // No program id: a foreign title never enters Eden's playtime.bin.
                     try {
@@ -492,6 +511,18 @@ inline int RunNativePs2(const winrt::Windows::UI::Core::CoreWindow& window,
                     if (outcome != UAIBRAIN_PS2_MENU_PENDING) {
                         const int finished = pending;
                         pending = 0;
+                        if (std::exchange(auto_save_quiet, false)) {
+                            const bool saved = outcome == UAIBRAIN_PS2_MENU_SUCCEEDED;
+                            std::array<char, 256> reason{};
+                            if (!saved) (void)menu_error(reason.data(), static_cast<uint32_t>(reason.size()));
+                            const std::string why{reason.data()};
+                            if (saved || why != "skipped") WriteDiag(saved ? "PS2: automatic state saved" : "PS2: no automatic state: " + why);
+                            // Away from the game: if the console closes the app now, this is where it goes on.
+                            if (saved && was_away && !exit_requested) {
+                                try { (void)WriteFileAtomically(Ps2ResumeMarkPath(path), "2"); } catch (...) {}
+                            }
+                            continue;
+                        }
                         const bool success = outcome == UAIBRAIN_PS2_MENU_SUCCEEDED;
                         notice = success ? 2 : 3;
                         if (finished == UAIBRAIN_PS2_MENU_SAVE_SLOT || finished == UAIBRAIN_PS2_MENU_LOAD_SLOT ||
@@ -527,6 +558,7 @@ inline int RunNativePs2(const winrt::Windows::UI::Core::CoreWindow& window,
                                 open_surface();
                                 // Nothing to show: never leave the game stopped behind an invisible menu.
                                 if (!menu_surface) resume_after_release = true;
+                                open_auto_save = true;
                             }
                             else if (menu_paused() != 1) menu_open = false;
                         } else if (finished == UAIBRAIN_PS2_MENU_RESUME && success && menu_paused() == 0) {
@@ -534,8 +566,15 @@ inline int RunNativePs2(const winrt::Windows::UI::Core::CoreWindow& window,
                         }
                         if (!menu_open) menu_owner = nullptr;
                         refresh_menu();
+                        if (std::exchange(open_auto_save, false)) (void)auto_save(false); // With the menu already on the screen.
                     }
                 }
+                if (focused == was_away && current == 2) {
+                    was_away = !focused;
+                    if (was_away) (void)auto_save(false);
+                    else { std::error_code ignored; std::filesystem::remove(Ps2ResumeMarkPath(path), ignored); }
+                }
+                if (playing && focused && Clock::now() >= auto_save_at) (void)auto_save(true);
                 if (input_focus_lost || !focused) {
                     pads_seen.clear();
                     input_focus_lost = false;

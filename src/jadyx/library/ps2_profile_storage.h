@@ -59,9 +59,14 @@ inline std::filesystem::path Ps2ResumeMarkPath(std::string_view path) {
     mark += L".resume";
     return mark;
 }
-inline bool TakePs2ResumeMark(std::string_view path) {
+// 0 starts the game normally, 1 goes back to the state saved on exit, 2 to the automatic one: the
+// player left to the console's home and the app was closed there.
+inline int TakePs2ResumeMark(std::string_view path) {
+    const auto mark = Ps2ResumeMarkPath(path);
+    const auto what = ReadWholeFile(mark);
     std::error_code ec;
-    return std::filesystem::remove(Ps2ResumeMarkPath(path), ec) && !ec;
+    if (!std::filesystem::remove(mark, ec) || ec) return 0;
+    return what && *what == "2" ? 2 : 1;
 }
 inline std::filesystem::path Ps2SessionSettingsPath() { return Ps2LocalRoot() / L"jadyx-ps2-session.ini"; }
 inline bool PreparePs2SessionSettings(std::string_view path, bool& resume) {

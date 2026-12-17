@@ -185,7 +185,7 @@ inline GameMenuRow Row(int id, unsigned category) {
     }
     switch (id) {
     case 1: return {Say(L"Save state", L"Salvar estado", L"Guardar estado"), {}, Kind::Page, Say(L"Choose the slot by its picture", L"Escolha o slot pela imagem", L"Elige el slot por su imagen")};
-    case 2: return {Say(L"Load state", L"Carregar estado", L"Cargar estado"), {}, Kind::Page, Say(L"Includes the one saved on exit", L"Inclui o que foi salvo ao sair", L"Incluye el guardado al salir")};
+    case 2: return {Say(L"Load state", L"Carregar estado", L"Cargar estado"), {}, Kind::Page, Say(L"Also the automatic one and the one from your last exit", L"Também o automático e o da última saída", L"También el automático y el de la última salida")};
     case 10: return {Say(L"Load previous version", L"Carregar versão anterior", L"Cargar versión anterior"), {}, Kind::Page, Say(L"What each slot had before the last save", L"O que havia no slot antes de salvar por cima", L"Lo que tenía cada slot antes")};
     case 9: return {Say(L"Swap memory cards", L"Inverter memory cards", L"Intercambiar memory cards"), {}, Kind::Action, {}};
     case 3: return {Say(L"Reset game", L"Reiniciar jogo", L"Reiniciar juego"), {}, Kind::Action, Say(L"Progress not saved is lost", L"O que não foi salvo se perde", L"Lo no guardado se pierde")};
@@ -199,6 +199,7 @@ inline GameMenuRow Row(int id, unsigned category) {
 
 inline std::wstring StateName(unsigned number) {
     return number == 0 ? std::wstring{Say(L"Saved on exit", L"Salvo ao sair", L"Guardado al salir")}
+           : number == 21 ? std::wstring{Say(L"Last session, automatic", L"Última sessão, automático", L"Última sesión, automático")}
                        : L"Slot " + std::to_wstring(number > 10 ? number - 10 : number);
 }
 
