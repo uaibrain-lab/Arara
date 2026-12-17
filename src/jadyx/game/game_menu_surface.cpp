@@ -1081,9 +1081,10 @@ struct GameMenuSurface::Impl : UiPainter {
             ChatNotice(view.lines, view.more, view.title, view.hint, 0, 0);
     }
 
-    static constexpr float AwardWidth = 434, AwardHeight = 96;
+    static constexpr float AwardWidth = ChatNoticeWidth, AwardHeight = 96;
     void DrawAward(const AwardNoticeView& view) {
-        Outline(0.5f, 0.5f, AwardWidth - 1, AwardHeight - 1, 0, Palette::Text, 0.14f);
+        Outline(0.5f, 0.5f, AwardWidth - 1, AwardHeight - 1, 0, 0xffffff, 0.12f);
+        Round(0, 0, 4, AwardHeight, 0, Palette::Accent);
         bool drawn = false;
         if (view.icon_width && view.icon.size() == std::size_t{view.icon_width} * view.icon_height * 4) {
             std::vector<u8> bgra(view.icon.begin(), view.icon.end());
