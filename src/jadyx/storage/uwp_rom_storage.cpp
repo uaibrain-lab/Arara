@@ -370,6 +370,7 @@ void ScanFolder(StorageFolder folder, const std::string& token, const std::wstri
             if (!ValidStorageRelative(child)) continue;
             if (item.IsOfType(StorageItemTypes::Folder)) {
                 if (name.ends_with(".data")) continue; // An Xbox 360 package's, listed with its file.
+                if (name == "saves" && (relative == "Arara" || relative.ends_with("/Arara"))) continue; // Our copies of saves.
                 if (depth < 4) {
                     try { ScanFolder(item.as<StorageFolder>(), token, source, child, depth + 1, visited, scan, stop); }
                     catch (const winrt::hresult_error& e) { AddError(scan, ErrorText(e)); }

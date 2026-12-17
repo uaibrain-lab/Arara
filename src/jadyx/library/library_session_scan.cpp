@@ -207,8 +207,15 @@ void LibrarySession::StartScan(StorageFolder added) {
                                   std::make_move_iterator(developer.entries.end()));
         }
         try {
-            if (added) RememberGameFolder(added);
+            const auto chosen = added ? RememberGameFolder(added) : std::string{};
             auto external = ScanExternalGameFolders(stop);
+            if (added) {
+                const auto here = MakeStoragePath(chosen) + "/";
+                result.added.emplace(LibraryScan::Added{
+                    static_cast<unsigned>(std::ranges::count_if(external.entries, [&](const LibraryEntry& entry) {
+                        return entry.launch_path.starts_with(here);
+                    })), DriveSaves::CountOn(chosen)});
+            }
             if (!external.error.empty()) {
                 if (!result.error.empty()) result.error += " | ";
                 result.error += external.error;
@@ -240,6 +247,22 @@ void LibrarySession::PollSetup() {
     }
 }
 
+/// What the folder just chosen brought, so a drive prepared on another console speaks for itself.
+static std::wstring AddedFolderText(const LibraryScan::Added& added) {
+    const auto tag = I18n::CurrentUiLanguage().tag;
+    const bool pt = tag.starts_with(L"pt"), es = tag.starts_with(L"es");
+    if (!added.games)
+        return pt ? L"Nenhum jogo encontrado nessa pasta." : es ? L"No se encontraron juegos en esa carpeta." : L"No games found in that folder.";
+    auto text = std::to_wstring(added.games);
+    if (added.games == 1) text += pt ? L" jogo encontrado." : es ? L" juego encontrado." : L" game found.";
+    else text += pt ? L" jogos encontrados." : es ? L" juegos encontrados." : L" games found.";
+    if (added.saves)
+        text += pt ? L" O pendrive também traz saves: ao abrir cada jogo, o Arara os encontra." :
+                es ? L" El USB también trae partidas: Arara las encuentra al abrir cada juego." :
+                     L" The drive brings saves too: Arara finds them as each game opens.";
+    return text;
+}
+
 void LibrarySession::FinishScan() {
     if (loading && future.wait_for(std::chrono::seconds{0}) == std::future_status::ready) {
         // A rescan keeps the game the player was on; the first scan starts at the last one played.
@@ -267,6 +290,7 @@ void LibrarySession::FinishScan() {
         notice = Wide(scan.error);
         if (notice.empty() && !initial_notice.empty()) notice = Wide(initial_notice);
         initial_notice = {};
+        if (notice.empty() && scan.added) notice = AddedFolderText(*scan.added);
         if (notice.empty()) notice = std::move(after_scan);
         after_scan.clear();
         if (scan.limited) notice = Tr(T::ScanLimit);

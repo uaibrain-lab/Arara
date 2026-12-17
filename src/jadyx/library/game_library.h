@@ -10,6 +10,7 @@
 #include <iterator>
 #include <set>
 #include <stop_token>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -232,6 +233,9 @@ struct LibraryScan {
     std::string error;
     bool limited{};
     bool missing_root{}; ///< The internal games folder does not exist.
+    /// A folder the player has just chosen: what it brought. Nothing was chosen when empty.
+    struct Added { unsigned games{}, saves{}; };
+    std::optional<Added> added;
 };
 
 // Only enumerate names: never open multi-gigabyte containers during a scan.

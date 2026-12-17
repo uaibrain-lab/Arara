@@ -42,6 +42,8 @@ struct Report {
 };
 /// Copies what is owed.
 Report CopyOwed();
+/// How many games have a save on an authorized folder, for the player who has just chosen it.
+unsigned CountOn(const std::string& token);
 /// Cheap, any thread: whether there is something to copy.
 bool AnythingOwed();
 

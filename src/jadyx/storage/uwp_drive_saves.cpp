@@ -213,16 +213,51 @@ std::unique_ptr<Drive> DriveOf(const Launch& launch, const Unit& unit) {
     const auto parsed = ParseStoragePath(launch.path);
     if (!parsed || !IsGameToken(parsed->token)) return nullptr;
     try {
-        const auto root = StorageApplicationPermissions::FutureAccessList().GetFolderAsync(winrt::to_hstring(parsed->token)).get();
-        auto place = unit.place;
+        const auto chosen = StorageApplicationPermissions::FutureAccessList().GetFolderAsync(winrt::to_hstring(parsed->token)).get();
+        if (unit.place.empty()) return std::make_unique<AuthorizedDrive>(chosen, unit.place); // Only whether it is there.
         std::error_code ec;
-        if (place.starts_with(Xbox360) && !std::filesystem::exists(unit.folder, ec) && AuthorizedDrive{root, place}.List().empty())
-            if (const auto other = AuthorizedDrive::OnlyOther(root, place); !other.empty())
+        const bool first_time = unit.place.starts_with(Xbox360) && !std::filesystem::exists(unit.folder, ec);
+        // Another console may have been given a folder inside this one: its saves are beside the game
+        // there. The one highest up wins, and a drive with none gets them in the folder chosen here.
+        std::vector<StorageFolder> roots{chosen};
+        for (std::size_t at = 0; at < parsed->relative.size() && roots.size() < 6;) {
+            const auto slash = parsed->relative.find('/', at);
+            if (slash == std::string::npos) break;
+            roots.push_back(roots.back().GetFolderAsync(winrt::to_hstring(parsed->relative.substr(at, slash - at))).get());
+            at = slash + 1;
+        }
+        for (const auto& root : roots) {
+            const auto item = root.TryGetItemAsync(L"Arara").get();
+            if (!item || !item.IsOfType(StorageItemTypes::Folder)) continue;
+            auto place = unit.place;
+            if (!AuthorizedDrive{root, place}.List().empty()) return std::make_unique<AuthorizedDrive>(root, place);
+            if (!first_time) continue;
+            if (const auto other = AuthorizedDrive::OnlyOther(root, place); !other.empty()) {
                 place.replace(place.rfind('/') + 1, std::string::npos, other);
-        return std::make_unique<AuthorizedDrive>(root, place);
+                return std::make_unique<AuthorizedDrive>(root, place);
+            }
+        }
+        return std::make_unique<AuthorizedDrive>(chosen, unit.place);
     } catch (const winrt::hresult_error&) {
         return nullptr;
+    } catch (const DriveError&) {
+        return nullptr; // Gone while it was being read.
     }
+}
+
+/// The saves under `folder`/Arara/saves: "gow3", "ps2/memory-cards", one a game for the other two.
+unsigned CountIn(const StorageFolder& folder) {
+    const auto inside = [](const StorageFolder& from, const wchar_t* name) {
+        const auto item = from.TryGetItemAsync(name).get();
+        return item ? item.try_as<StorageFolder>() : StorageFolder{nullptr};
+    };
+    const auto arara = inside(folder, L"Arara");
+    const auto saves = arara ? inside(arara, L"saves") : nullptr;
+    if (!saves) return 0;
+    unsigned count = inside(saves, L"gow3") ? 1 : 0;
+    for (const auto* engine : {L"ps2", L"switch", L"xbox360"})
+        if (const auto of = inside(saves, engine)) count += of.GetFoldersAsync().get().Size();
+    return count;
 }
 
 constexpr std::size_t MaxOwed = 32;
@@ -262,6 +297,22 @@ void Owe(const Launch& launch) {
     owed.insert(owed.begin(), std::move(kept));
     if (owed.size() > MaxOwed) owed.resize(MaxOwed);
     WriteOwed(owed);
+}
+
+unsigned CountOn(const std::string& token) {
+    std::lock_guard wait{working};
+    try {
+        const auto root = StorageApplicationPermissions::FutureAccessList().GetFolderAsync(winrt::to_hstring(token)).get();
+        auto count = CountIn(root);
+        // And in the folders another console may have been given instead of the whole drive.
+        const auto folders = root.GetFoldersAsync().get();
+        for (unsigned i = 0; i < folders.Size() && i < 64; ++i)
+            if (folders.GetAt(i).Name() != L"Arara") count += CountIn(folders.GetAt(i));
+        return count;
+    } catch (const winrt::hresult_error& e) {
+        LOG_WARNING(Frontend, "Drive saves: not counted: {}", winrt::to_string(e.message()));
+        return 0;
+    }
 }
 
 bool AnythingOwed() {
