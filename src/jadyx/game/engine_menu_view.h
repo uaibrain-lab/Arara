@@ -34,6 +34,7 @@ struct EngineMenuPage {
     std::vector<const MenuPicture*> pictures;
     std::size_t selected{};
     bool plain{}; ///< Only told, nothing to choose: no row is focused.
+    bool keep_note_room{}; ///< The note comes and goes: the list does not move for it.
     std::wstring note; ///< Under the rows: what just happened or what A asks for.
     bool warning{};
     /// Large, under the game's name: the chosen row's picture.
@@ -50,6 +51,8 @@ struct EngineMappingPage {
     std::wstring caption, button, instruction, recorded, hint;
     std::vector<std::pair<std::wstring, std::wstring>> bindings; ///< Guest button, what was pressed.
     std::size_t current{};
+    std::string pad_key; ///< The part lit on the drawing (UiPainter::Ps2Pad).
+    bool review{};       ///< All recorded: the list takes the drawing's place.
     std::vector<std::pair<std::wstring, std::wstring>> prompts;
 };
 

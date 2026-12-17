@@ -108,13 +108,14 @@ inline int RunNativePs2(const winrt::Windows::UI::Core::CoreWindow& window,
     using MenuExitSave = int (*)(int);
     const auto menu_exit_save = reinterpret_cast<MenuExitSave>(GetProcAddress(module, "uaibrain_ps2_core_menu_exit_save_v2"));
     const auto menu_image = reinterpret_cast<decltype(&uaibrain_ps2_core_menu_image_v1)>(GetProcAddress(module, "uaibrain_ps2_core_menu_image_v1"));
+    const auto menu_present = reinterpret_cast<decltype(&uaibrain_ps2_core_menu_present_v1)>(GetProcAddress(module, "uaibrain_ps2_core_menu_present_v1"));
     const auto menu_values = reinterpret_cast<decltype(&uaibrain_ps2_core_menu_values_v1)>(GetProcAddress(module, "uaibrain_ps2_core_menu_values_v1"));
     const auto menu_details = reinterpret_cast<decltype(&uaibrain_ps2_core_menu_details_v1)>(GetProcAddress(module, "uaibrain_ps2_core_menu_details_v1"));
     const auto menu_frame = reinterpret_cast<decltype(&uaibrain_ps2_core_menu_frame_v1)>(GetProcAddress(module, "uaibrain_ps2_core_menu_frame_v1"));
     const auto menu_state = reinterpret_cast<decltype(&uaibrain_ps2_core_menu_state_v1)>(GetProcAddress(module, "uaibrain_ps2_core_menu_state_v1"));
     const auto menu_bind_pad = reinterpret_cast<decltype(&uaibrain_ps2_core_menu_bind_pad_v1)>(GetProcAddress(module, "uaibrain_ps2_core_menu_bind_pad_v1"));
     const auto menu_error = reinterpret_cast<decltype(&uaibrain_ps2_core_menu_error_v1)>(GetProcAddress(module, "uaibrain_ps2_core_menu_error_v1"));
-    const bool menu_available = menu_image && menu_values && menu_details && menu_frame && menu_state && menu_error && menu_bind_pad && menu_submit && menu_result && menu_adjusted_value && menu_paused && menu_disc && menu_exit_save;
+    const bool menu_available = menu_image && menu_present && menu_values && menu_details && menu_frame && menu_state && menu_error && menu_bind_pad && menu_submit && menu_result && menu_adjusted_value && menu_paused && menu_disc && menu_exit_save;
     if (!menu_available) {
         WriteDiag("PS2: required native in-game menu exports missing");
         return NativePs2Unavailable;
@@ -255,6 +256,7 @@ inline int RunNativePs2(const winrt::Windows::UI::Core::CoreWindow& window,
             bool auto_save_quiet = false; ///< The command in flight is one of those: the menu says nothing.
             bool was_away = false;
             bool open_auto_save = false;
+            auto menu_fading_until = Clock::time_point::min();
             int last_state = -1;
             // Require a release from the same connected pad, while focused.
             struct PadState {
@@ -559,6 +561,7 @@ inline int RunNativePs2(const winrt::Windows::UI::Core::CoreWindow& window,
                                 // Nothing to show: never leave the game stopped behind an invisible menu.
                                 if (!menu_surface) resume_after_release = true;
                                 open_auto_save = true;
+                                menu_fading_until = Clock::now() + std::chrono::milliseconds(260);
                             }
                             else if (menu_paused() != 1) menu_open = false;
                         } else if (finished == UAIBRAIN_PS2_MENU_RESUME && success && menu_paused() == 0) {
@@ -566,9 +569,12 @@ inline int RunNativePs2(const winrt::Windows::UI::Core::CoreWindow& window,
                         }
                         if (!menu_open) menu_owner = nullptr;
                         refresh_menu();
-                        if (std::exchange(open_auto_save, false)) (void)auto_save(false); // With the menu already on the screen.
+                        if (finished != UAIBRAIN_PS2_MENU_PAUSE && std::exchange(open_auto_save, false)) (void)auto_save(false);
                     }
                 }
+                if (menu_open && Clock::now() < menu_fading_until) (void)menu_present();
+                // With the menu already on the screen and still.
+                else if (open_auto_save && !pending && menu_open) { open_auto_save = false; (void)auto_save(false); }
                 if (focused == was_away && current == 2) {
                     was_away = !focused;
                     if (was_away) (void)auto_save(false);

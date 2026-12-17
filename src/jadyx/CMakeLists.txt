@@ -149,6 +149,7 @@ add_executable(jadyx WIN32
     ui/ui_fonts.h
     ui/launch_splash.cpp
     ui/launch_splash.h
+    ui/ps2_pad.cpp
     ui/ui_painter.cpp
     ui/ui_painter.h
     ui/tween.h

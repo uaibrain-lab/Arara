@@ -122,8 +122,8 @@ bool LibrarySession::HandleProfileNavigation(){
     if(n.failed){if(keys&Quit){n.failed=false;n.notice.clear();n.route=ProfileRoute::menu;dirty=true;}return true;}
     if(n.route==ProfileRoute::menu){
         if(keys&Quit){n.route=ProfileRoute::closed;n.pictures.clear();header_focus=0;}
-        else if(keys&Up)n.menu_focus=(n.menu_focus+4)%5;
-        else if(keys&Down)n.menu_focus=(n.menu_focus+1)%5;
+        else if(keys&Up)n.menu_focus=(n.menu_focus+n.MenuCount()-1)%n.MenuCount();
+        else if(keys&Down)n.menu_focus=(n.menu_focus+1)%n.MenuCount();
         else if(keys&Play){
             constexpr ProfileRoute routes[]{ProfileRoute::edit,ProfileRoute::achievements,ProfileRoute::statistics,ProfileRoute::recap,ProfileRoute::profiles};
             OpenProfileRoute(routes[n.menu_focus]);
@@ -200,8 +200,8 @@ bool LibrarySession::HandleProfileNavigation(){
             if(n.create_focus&&!n.profiles.Profiles().empty())n.create_focus=false;
             else n.profiles.Move(-1);
         }else if(keys&Down){
-            if(n.profiles.Profiles().empty()||n.profiles.Focus()+1>=n.profiles.Profiles().size())n.create_focus=true;
-            else n.profiles.Move(1);
+            if(n.profiles.Profiles().empty())n.create_focus=true;
+            else if(n.profiles.Focus()+1<n.profiles.Profiles().size())n.profiles.Move(1);
         }else if(keys&Play){
             if(n.create_focus){
                 // End paired work before changing the active identity.

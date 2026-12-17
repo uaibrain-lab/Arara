@@ -56,7 +56,7 @@ _REQUIRED_EXPORTS = frozenset("uaibrain_ps2_core_" + name + "_v2" for name in (
     "create_hdd", "create_card", "backup_card", "audio_options",
     "usb_subtypes", "usb_options", "usb_binding",
 )) | {"uaibrain_ps2_core_bind_achievement_memory_v1",
-      "uaibrain_ps2_core_menu_image_v1", "uaibrain_ps2_core_menu_values_v1",
+      "uaibrain_ps2_core_menu_image_v1", "uaibrain_ps2_core_menu_present_v1", "uaibrain_ps2_core_menu_values_v1",
       "uaibrain_ps2_core_menu_details_v1", "uaibrain_ps2_core_menu_frame_v1",
       "uaibrain_ps2_core_menu_state_v1", "uaibrain_ps2_core_menu_bind_pad_v1",
       "uaibrain_ps2_core_menu_error_v1"}

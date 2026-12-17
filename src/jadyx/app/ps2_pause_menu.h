@@ -15,6 +15,7 @@
 #include "jadyx/game/engine_menu_view.h"
 #include "jadyx/i18n/localization.h"
 #include "jadyx/library/ps2_binding_wizard.h"
+#include "jadyx/library/ps2_live_graphics.h"
 
 namespace Jadyx::Ps2Pause {
 
@@ -126,6 +127,14 @@ inline std::wstring QuickValue(int id, int value) {
     case 30: return pick({off, Say(L"Sharpen", L"Nitidez", L"Nitidez"), Say(L"Sharpen + resize", L"Nitidez + escala", L"Nitidez + escala")});
     default: return value ? Say(L"On", L"Ligado", L"Activado") : off;
     }
+}
+
+inline std::wstring QuickHelp(int id) {
+    const auto tag = I18n::CurrentUiLanguage().tag;
+    for (const auto& key : Ps2LiveGraphicsChanges::Keys)
+        if (key.id == id && key.section == "Graphics")
+            return std::wstring{Ps2GraphicsHint(key.key, tag.starts_with(L"pt"), tag.starts_with(L"es"))};
+    return {};
 }
 
 inline std::wstring PageName(unsigned category) {
@@ -249,6 +258,8 @@ inline EngineMenuPage BuildPage(const Model& m) {
             page.rows.push_back({QuickLabel(id), static_cast<std::size_t>(id) < m.values.size() ? QuickValue(id, m.values[id]) : std::wstring{}, Kind::Choice, {}});
         }
         page.selected = static_cast<std::size_t>(std::max(m.selected, 1) - 1);
+        if (page.note.empty()) page.note = QuickHelp(static_cast<int>(m.bank) * 16 + std::max(m.selected, 1));
+        page.keep_note_room = true;
         page.prompts = {{L"LB/RB", Say(L"Section", L"Seção", L"Sección")}, {L"A", Say(L"Change", L"Alterar", L"Cambiar")}, {L"B", back}};
         return page;
     }
@@ -300,7 +311,12 @@ inline EngineMappingPage BuildMapping(const Ps2BindingWizard& wizard) {
     for (std::size_t i = 0; i < Ps2BindingCount; ++i)
         page.bindings.emplace_back(buttons[i], wizard.inputs[i] >= 0 && wizard.inputs[i] < static_cast<int>(Ps2BindingCount) ? physical[wizard.inputs[i]] : L"");
     page.current = wizard.step;
+    constexpr std::array keys{"Cross", "Circle", "Square", "Triangle", "L1", "R1", "L2", "R2", "L3", "R3", "Select", "Start", "Up", "Down", "Left", "Right",
+                              "LUp", "LDown", "LLeft", "LRight", "RUp", "RDown", "RLeft", "RRight"};
+    static_assert(keys.size() == Ps2BindingCount);
+    page.pad_key = keys[std::min(wizard.step, Ps2BindingCount - 1)];
     if (wizard.phase == Phase::Review || wizard.phase == Phase::ReviewRelease) {
+        page.review = true;
         page.button = Say(L"All set?", L"Tudo certo?", L"¿Todo listo?");
         page.instruction = Say(L"Check the list beside before saving.", L"Confira a lista ao lado antes de salvar.", L"Revisa la lista antes de guardar.");
         page.prompts = {{L"A", Say(L"Save", L"Salvar", L"Guardar")}, {L"X", Say(L"Redo last", L"Refazer o último", L"Repetir el último")}, {L"B", Say(L"Discard", L"Descartar", L"Descartar")}};

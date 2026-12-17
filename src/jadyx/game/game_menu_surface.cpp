@@ -566,7 +566,7 @@ struct GameMenuSurface::Impl : UiPainter {
                   !page.back.empty());
         // A note needs the last row's place only when the list reaches it.
         constexpr float NoteTop = S::PanelY + S::PanelHeight - 48;
-        const std::size_t visible = page.note.empty() && page.pictures.empty() ? S::VisibleRows : S::VisibleRows - 1;
+        const std::size_t visible = page.note.empty() && page.pictures.empty() && !page.keep_note_room ? S::VisibleRows : S::VisibleRows - 1;
         std::size_t selected = page.selected;
         ClampListWindow(selected, engine_first, page.rows.size(), visible);
         const std::size_t end = std::min(page.rows.size(), engine_first + visible);
@@ -614,7 +614,20 @@ struct GameMenuSurface::Impl : UiPainter {
         }
         if (!page.hint.empty())
             Type(page.hint, TypeRole::Label, S::InnerX, S::PanelY + S::PanelHeight - 56, S::InnerWidth, Palette::TextHint, 1, TextAlign::Leading, 2);
-        // Every button beside the panel, filling as they are recorded.
+        if (!page.review) {
+            // Only raised while it is being asked for: an input recorded goes dark until the next one.
+            Round(S::Left, 276, 560, 348, 24, Palette::Surface, 0.94f);
+            Outline(S::Left + 0.5f, 276.5f, 559, 347, 23.5f, 0xffffff, 0.08f);
+            D2D1_MATRIX_3X2_F before;
+            target->GetTransform(&before);
+            const auto scale = D2D1::Matrix3x2F::Scale(1.22f, 1.22f) * D2D1::Matrix3x2F::Translation(S::Left + 280 - 330 * 1.22f, 450 - 408 * 1.22f);
+            target->SetTransform(scale * *D2D1::Matrix3x2F::ReinterpretBaseType(&before));
+            Ps2Pad(page.pad_key, page.recorded.empty());
+            target->SetTransform(before);
+            EnginePrompts(page.prompts);
+            return;
+        }
+        // Every button and what was pressed for it.
         constexpr float Top = 272, Width = 208, Height = 42, StrideX = 216, StrideY = 47;
         for (std::size_t i = 0; i < page.bindings.size(); ++i) {
             const float x = S::Left + static_cast<float>(i / 8) * StrideX, y = Top + static_cast<float>(i % 8) * StrideY;

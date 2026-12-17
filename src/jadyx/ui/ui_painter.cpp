@@ -50,6 +50,8 @@ void UiPainter::Attach(ID2D1RenderTarget* target, IDWriteFactory* write_) {
     surface = target;
     write = write_;
     brush.Reset();
+    ps2_pad_outline.Reset();
+    ps2_pad_shading.Reset();
     layouts.clear();
     winrt::check_hresult(surface->CreateSolidColorBrush(D2D1::ColorF(Palette::Text), &brush));
 }

@@ -327,13 +327,13 @@ void LibrarySession::OnPointerPressed(PointerEventArgs const& e) {
         if(!nav.loading&&!nav.failed){
             using AchievementView::ProfileRoute;
             if(nav.route==ProfileRoute::menu){
-                if(hit.hit==LibraryHit::ProfileRoute&&hit.index<5){nav.menu_focus=hit.index;actions|=Play;}
+                if(hit.hit==LibraryHit::ProfileRoute&&hit.index<nav.MenuCount()){nav.menu_focus=hit.index;actions|=Play;}
                 else actions|=Quit;
             }else if(nav.route==ProfileRoute::edit&&hit.hit==LibraryHit::ProfileRoute&&hit.index<4){
                 nav.edit_focus=hit.index;actions|=Play;
             }else if(nav.route==ProfileRoute::profiles&&hit.hit==LibraryHit::ProfileRoute){
                 const auto count=nav.profiles.Profiles().size();
-                if(hit.index==count){nav.create_focus=true;actions|=Play;}
+                if(hit.index==count&&!count){nav.create_focus=true;actions|=Play;}
                 else if(hit.index<count){nav.create_focus=false;
                     while(nav.profiles.Focus()<hit.index)nav.profiles.Move(1);
                     while(nav.profiles.Focus()>hit.index)nav.profiles.Move(-1);

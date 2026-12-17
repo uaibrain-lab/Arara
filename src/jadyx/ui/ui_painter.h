@@ -133,6 +133,9 @@ public:
                          std::size_t visible, std::size_t count, bool more_below = false);
     void RowFrame(float x, float y, float width, float height, bool active, UiIcon icon);
     void PageHeader(float x, float y, UiIcon icon, std::wstring_view title, std::wstring_view subtitle);
+    /// A PS2 controller over x 128 to 532 and y 304 to 513, with the part named `key` ("Cross", "L1",
+    /// "LUp"...) lit while `highlight`. Elsewhere through the target's transform.
+    void Ps2Pad(std::string_view key, bool highlight);
     /// An on/off switch, 52x28 at (x, y).
     void Switch(float x, float y, bool on, bool active);
     /// A controller button drawn natively: a ring with its letters (A, B, X, Y, LB, RB...).
@@ -183,6 +186,8 @@ private:
     /// a while are dropped at SyncLanguage.
     std::unordered_map<std::wstring, CachedLayout> layouts;
     unsigned layout_frame{};
+    Microsoft::WRL::ComPtr<ID2D1PathGeometry> ps2_pad_outline;
+    Microsoft::WRL::ComPtr<ID2D1LinearGradientBrush> ps2_pad_shading;
 };
 
 /// Colors of the Xbox face buttons, for ButtonGlyph.

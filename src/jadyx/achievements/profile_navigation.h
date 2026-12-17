@@ -21,6 +21,10 @@ struct ProfileNavigation {
     Ach::RecapPage recap;
     ProfilePage profiles;
     std::size_t menu_focus=0,edit_focus=0;
+    /// One profile per console for now: choosing another only shows where there already are more (kept
+    /// from an earlier version or restored from a backup), and a new one only where there is none.
+    std::size_t profile_count=1;
+    std::size_t MenuCount()const{return profile_count==1?4:5;}
     std::shared_ptr<const Ach::Image> avatar_image;
     std::shared_ptr<const Ach::Image> review_image;
     bool header_focus=false,loading=false,failed=false;
@@ -61,19 +65,24 @@ struct ProfileMutation {
     std::shared_ptr<const Ach::Image> image;
     std::int64_t revision{};
     std::vector<Ach::NativeIdentity> native;
+    std::size_t count=0;
 };
 inline ProfileMutation ReadProfile(Runtime& runtime,const std::string& id={}){
     auto snapshot=runtime.store.active_identity();
-    if(!snapshot){if(id.empty())return {};throw std::invalid_argument("missing active profile");}
+    const auto count=runtime.store.profiles().size();
+    if(!snapshot){if(id.empty()){ProfileMutation none;none.count=count;return none;}throw std::invalid_argument("missing active profile");}
     if(!id.empty()&&snapshot->profile.id!=id)throw std::logic_error("active profile changed");
     ProfileMutation result{std::move(snapshot->profile),{},snapshot->revision,std::move(snapshot->native)};
     if(snapshot->avatar_pixels)result.image=std::make_shared<const Ach::Image>(std::move(*snapshot->avatar_pixels));
+    result.count=count;
     return result;
 }
 inline void ApplyProfile(ProfileNavigation& nav,ProfileMutation data){
     const bool changed=nav.active.id!=data.profile.id||nav.identity_revision!=data.revision;
     nav.active=std::move(data.profile);nav.identity_revision=data.revision;
     nav.native_identities=std::move(data.native);
+    nav.profile_count=data.count;
+    nav.menu_focus=std::min(nav.menu_focus,nav.MenuCount()-1);
     if(changed){nav.avatar_image=std::move(data.image);nav.hub={};nav.recap={};nav.pictures.clear();}
     nav.toasts.select_profile(nav.active.id);
 }
@@ -139,9 +148,11 @@ inline void DrawProfileRoute(UiPainter& p,const ProfileNavigation& n,std::wstrin
         if(rows.size()<ProfilePage::Visible)p.Type(lang.starts_with(L"pt")?L"Cada perfil tem seu histórico e suas conquistas. Os saves dos jogos são os mesmos para todos.":
             lang.starts_with(L"es")?L"Cada perfil tiene su historial y sus logros. Las partidas de los juegos son las mismas para todos.":
             L"Each profile has its own history and achievements. Game saves are the same for all of them.",TypeRole::BodyLarge,64,536,1152,Palette::TextHint);
-        p.SelectionCard(64,574,1152,64,n.create_focus,12);
-        p.Type(L"+",TypeRole::HeadlineMedium,84,588,42,Palette::Text);
-        p.Type(NavProfileLabels(lang).create,TypeRole::HeadlineSmall,136,592,1050,Palette::Text);
+        if(rows.empty()){
+            p.SelectionCard(64,574,1152,64,n.create_focus,12);
+            p.Type(L"+",TypeRole::HeadlineMedium,84,588,42,Palette::Text);
+            p.Type(NavProfileLabels(lang).create,TypeRole::HeadlineSmall,136,592,1050,Palette::Text);
+        }
         p.Prompt(L"A",ButtonColor::A,NavProfileLabels(lang).choose,64,674);
         p.Prompt(L"B",ButtonColor::B,labels.back,1040,674);return;
     }
@@ -169,9 +180,9 @@ inline void DrawProfileRoute(UiPainter& p,const ProfileNavigation& n,std::wstrin
 // The real header uses this anchored menu and the library's existing painter.
 inline void DrawProfilePopover(UiPainter& p,const ProfileNavigation& n,std::wstring_view lang){
     p.Round(0,0,1280,720,0,Palette::Canvas,.68f);
-    p.Card(64,82,370,361,18);
+    p.Card(64,82,370,36+65.f*float(n.MenuCount()),18);
     const auto labels=MenuLabels(lang);
-    for(unsigned i=0;i<labels.size();++i){
+    for(unsigned i=0;i<n.MenuCount();++i){
         const float y=100+65.f*i;
         p.SelectionCard(80,y,338,54,n.menu_focus==i,10);
         p.Type(labels[i],TypeRole::BodyLarge,98,y+15,302,Palette::Text);

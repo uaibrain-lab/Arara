@@ -1657,14 +1657,78 @@ inline constexpr std::array<std::string_view,5> Ps2SystemBanks{"System","Network
 // Presentation-only groups. Preserve every Ps2Rows index and persisted key.
 inline constexpr unsigned Ps2GraphicsBankCount=6;
 // Only decision-relevant caveats. The setting name already explains its purpose.
-inline std::wstring_view Ps2GraphicsHint(std::string_view key,bool pt) {
-    if(key=="Resolution") return pt?L"3x é um bom ponto de partida para Full HD. Escalas maiores exigem mais GPU.":L"3x is a good starting point for Full HD. Higher scales require more GPU.";
-    if(key=="BlendAccuracy") return pt?L"Valores maiores podem reduzir o desempenho.":L"Higher values may reduce performance.";
-    if(key=="Vsync") return pt?L"Pode aumentar o atraso dos controles.":L"May increase input delay.";
-    if(key=="Widescreen") return pt?L"Disponível apenas em jogos compatíveis.":L"Supported games only.";
-    if(key=="TexturePreload" || key=="PrecacheTextureReplacements") return pt?L"Pode reduzir engasgos, mas usa mais memória.":L"May reduce stutter but uses more memory.";
-    if(key=="HWDownloadMode") return pt?L"Modos mais rápidos podem causar falhas visuais.":L"Faster modes may cause visual glitches.";
-    if(key=="UserHacks") return pt?L"Altere somente para corrigir problemas no jogo.":L"Change only to fix game-specific problems.";
+// What an option improves and what it costs, in one line.
+inline std::wstring_view Ps2GraphicsHint(std::string_view key,bool pt,bool es=false) {
+    struct Hint { std::string_view key; std::wstring_view en,pt,es; };
+    static constexpr Hint hints[]{
+        {"Resolution",L"Sharper edges and textures. 3x suits Full HD; higher costs more GPU.",
+         L"Bordas e texturas mais nítidas. 3x basta para Full HD; acima disso pesa mais na GPU.",
+         L"Bordes y texturas más nítidos. 3x basta para Full HD; más exige más GPU."},
+        {"Aspect",L"The shape of the picture. Costs nothing.",
+         L"O formato da imagem. Não pesa nada.",
+         L"La forma de la imagen. No cuesta nada."},
+        {"Vsync",L"Avoids a torn picture. May add a little input delay.",
+         L"Evita imagem cortada. Pode atrasar um pouco os comandos.",
+         L"Evita la imagen cortada. Puede retrasar un poco los mandos."},
+        {"SyncToHostRefreshRate",L"Plays at the screen's own rate, so no frame repeats. Costs nothing.",
+         L"O jogo segue o ritmo da TV e nenhum quadro se repete. Não pesa nada.",
+         L"El juego sigue el ritmo del televisor y ningún cuadro se repite. No cuesta nada."},
+        {"UseVSyncForTiming",L"Smoother motion together with the option above.",
+         L"Movimento mais suave, junto com a opção de sincronizar com a tela.",
+         L"Movimiento más suave, junto con sincronizar con la pantalla."},
+        {"SkipDuplicate",L"Saves GPU in 30 FPS games, but motion may be less even.",
+         L"Poupa GPU em jogos de 30 FPS, mas o movimento pode ficar menos regular.",
+         L"Ahorra GPU en juegos de 30 FPS, pero el movimiento puede ser menos regular."},
+        {"Widescreen",L"Shows more of the scene instead of stretching it. Supported games only.",
+         L"Mostra mais cenário em vez de esticar a imagem. Só em jogos compatíveis.",
+         L"Muestra más escena en vez de estirar. Solo en juegos compatibles."},
+        {"NoInterlace",L"Removes shaking lines. Supported games only.",
+         L"Tira as linhas tremidas. Só em jogos compatíveis.",
+         L"Quita las líneas temblorosas. Solo en juegos compatibles."},
+        {"TextureFilter",L"How close textures are softened. PS2 keeps the original look. Costs nothing.",
+         L"Suaviza texturas de perto. PS2 mantém o visual original. Não pesa nada.",
+         L"Suaviza las texturas de cerca. PS2 mantiene el aspecto original. No cuesta nada."},
+        {"PresentFilter",L"How the final picture fits the screen. Costs nothing.",
+         L"Como a imagem final se ajusta à tela. Não pesa nada.",
+         L"Cómo se ajusta la imagen final a la pantalla. No cuesta nada."},
+        {"Deinterlace",L"How interlaced video becomes full frames. Change it if the picture shakes.",
+         L"Como o vídeo entrelaçado vira quadro inteiro. Mude se a imagem tremer.",
+         L"Cómo el vídeo entrelazado pasa a cuadros completos. Cámbialo si la imagen tiembla."},
+        {"Anisotropy",L"Clearer ground and walls in the distance. Costs little.",
+         L"Chão e paredes mais nítidos ao longe. Pesa pouco.",
+         L"Suelo y paredes más nítidos a lo lejos. Cuesta poco."},
+        {"BlendAccuracy",L"Fixes wrong shadows, lights and transparency. High levels cost a lot.",
+         L"Corrige sombras, luzes e transparências erradas. Níveis altos pesam bastante.",
+         L"Corrige sombras, luces y transparencias. Los niveles altos exigen mucho."},
+        {"TexturePreload",L"Less stutter when new textures appear. Uses more memory.",
+         L"Menos travadas quando surgem texturas novas. Usa mais memória.",
+         L"Menos tirones al aparecer texturas nuevas. Usa más memoria."},
+        {"PrecacheTextureReplacements",L"Less stutter with texture packs. Uses more memory.",
+         L"Menos travadas com pacotes de textura. Usa mais memória.",
+         L"Menos tirones con paquetes de texturas. Usa más memoria."},
+        {"FXAA",L"Softens jagged edges and the picture a little. Costs little.",
+         L"Suaviza serrilhados, e um pouco a imagem toda. Pesa pouco.",
+         L"Suaviza los bordes dentados y un poco la imagen. Cuesta poco."},
+        {"IntegerScale",L"Exact pixels, with borders around the picture. Costs nothing.",
+         L"Pixels exatos, com bordas em volta da imagem. Não pesa nada.",
+         L"Píxeles exactos, con bordes alrededor. No cuesta nada."},
+        {"pcrtc_antiblur",L"Undoes the blur some games apply to the final picture. Costs nothing.",
+         L"Desfaz o borrão que alguns jogos aplicam na imagem final. Não pesa nada.",
+         L"Deshace el desenfoque que algunos juegos aplican. No cuesta nada."},
+        {"CAS",L"Brings back detail with sharpening. Costs little.",
+         L"Realça os detalhes com nitidez. Pesa pouco.",
+         L"Realza los detalles con nitidez. Cuesta poco."},
+        {"CASSharpness",L"How strong the sharpening is. Too much shows halos.",
+         L"A força da nitidez. Em excesso, cria contornos claros.",
+         L"La fuerza de la nitidez. En exceso crea halos."},
+        {"HWDownloadMode",L"Faster modes may break some effects.",
+         L"Modos mais rápidos podem quebrar alguns efeitos.",
+         L"Los modos más rápidos pueden romper algunos efectos."},
+        {"UserHacks",L"Change only to fix a problem in a game.",
+         L"Altere somente para corrigir um problema do jogo.",
+         L"Cámbialo solo para corregir un problema del juego."},
+    };
+    for(const auto& hint:hints)if(hint.key==key)return pt?hint.pt:es?hint.es:hint.en;
     return {};
 }
 inline constexpr unsigned Ps2GraphicsBank(std::string_view key) {
@@ -2089,6 +2153,8 @@ inline constexpr struct Ps2InitialChoice { std::string_view section,key; int val
     {"Graphics","IntegerScale",0}, {"Graphics","FXAA",0},
     {"Graphics","PresentFilter",2}, {"Graphics","Deinterlace",0},
     {"Graphics","CAS",0}, {"Graphics","CASSharpness",50},
+    // Notices where the other engines put theirs, and the performance numbers out of their way.
+    {"Graphics","OsdMessagesPos",3}, {"Graphics","OsdPerformancePos",1}, {"Graphics","OsdMargin",24},
     {"Audio","Volume",100}, {"Audio","FastVolume",100}, {"Audio","Mute",0},
     {"Audio","Buffer",100}, {"Audio","MinimalLatency",0}, {"Audio","OutputLatency",50},
     {"Audio","Sync",1}, {"Audio","Expansion",0},
