@@ -6,6 +6,7 @@
 #include <cstddef>
 #include <string>
 #include <utility>
+#include <vector>
 #include "jadyx/library/ps2_graphics_settings.h"
 
 namespace Jadyx {
@@ -39,6 +40,25 @@ struct Ps2BindingWizard {
         phase=p>=1&&p<=8?Phase::Neutral:Phase::Cancelled;deadline=now+std::chrono::seconds(30);
     }
     void Cancel(){if(Active())phase=Phase::CancelRelease;}
+    struct PadInputs { std::wstring id; std::array<double,Ps2BindingCount> values{}; };
+    // Started without a controller, it takes the one that presses first: controller 2 is mapped
+    // with controller 2 in hand, whichever of them opened the assistant.
+    bool UpdateAny(const std::vector<PadInputs>& pads,Clock::time_point now) {
+        if(pads.empty()){phase=Phase::Cancelled;return true;}
+        if(device_id.empty()&&phase==Phase::Capture)
+            for(const auto& pad:pads)
+                if(std::any_of(pad.values.begin(),pad.values.end(),[](double v){return v>.75;})){device_id=pad.id;break;}
+        if(!device_id.empty()){
+            const auto own=std::find_if(pads.begin(),pads.end(),[&](const PadInputs& pad){return pad.id==device_id;});
+            if(own==pads.end()){phase=Phase::Cancelled;return true;}
+            return Update(own->values,now);
+        }
+        // Nobody chosen yet: a stick at rest slightly off centre on one of them must not hold the others.
+        std::array<double,Ps2BindingCount> all{};
+        for(const auto& pad:pads)for(std::size_t i=0;i<all.size();++i)
+            if(pad.values[i]>.5)all[i]=std::max(all[i],pad.values[i]);
+        return Update(all,now);
+    }
     bool Update(const std::array<double,Ps2BindingCount>& values,Clock::time_point now) {
         const auto old=phase;const auto prior_step=step;const bool prior_blink=blink, prior_duplicate=duplicate, prior_ambiguous=ambiguous;
         blink=(std::chrono::duration_cast<std::chrono::milliseconds>(now.time_since_epoch()).count()/350)%2==0;

@@ -28,6 +28,7 @@
 #include "jadyx/library/game_library.h"
 #include "jadyx/library/ps2_profile_storage.h"
 #include "jadyx/library/ps2_live_graphics.h"
+#include "jadyx/library/ps2_pad_inputs.h"
 #include "jadyx/library/play_history.h"
 #include "jadyx/library/uwp_library_metadata.h"
 #include "jadyx/storage/storage_path.h"
@@ -106,7 +107,9 @@ inline int RunNativePs2(const winrt::Windows::UI::Core::CoreWindow& window,
     const auto menu_disc = reinterpret_cast<MenuDisc>(GetProcAddress(module, "uaibrain_ps2_core_menu_disc_v2"));
     using MenuExitSave = int (*)(int);
     const auto menu_exit_save = reinterpret_cast<MenuExitSave>(GetProcAddress(module, "uaibrain_ps2_core_menu_exit_save_v2"));
-    const bool menu_available = menu_submit && menu_result && menu_adjusted_value && menu_paused && menu_overlay && menu_disc && menu_exit_save;
+    const auto menu_mapping = reinterpret_cast<decltype(&uaibrain_ps2_core_menu_mapping_v1)>(GetProcAddress(module, "uaibrain_ps2_core_menu_mapping_v1"));
+    const auto menu_bind_pad = reinterpret_cast<decltype(&uaibrain_ps2_core_menu_bind_pad_v1)>(GetProcAddress(module, "uaibrain_ps2_core_menu_bind_pad_v1"));
+    const bool menu_available = menu_mapping && menu_bind_pad && menu_submit && menu_result && menu_adjusted_value && menu_paused && menu_overlay && menu_disc && menu_exit_save;
     if (!menu_available) {
         WriteDiag("PS2: required native in-game menu exports missing");
         return NativePs2Unavailable;
@@ -248,6 +251,11 @@ inline int RunNativePs2(const winrt::Windows::UI::Core::CoreWindow& window,
             bool quick_settings = false;
             unsigned quick_bank=0;
             Ps2LiveGraphicsChanges live_graphics;
+            // Mapping a controller over the paused game. Not one of the engine's own commands.
+            constexpr int BindPad = 1000;
+            Ps2BindingWizard mapping;
+            uint32_t mapping_shown = 0;
+            std::vector<Gamepad> mapping_pads; // Held, so that a controller keeps its number while mapping.
             // The command IDs remain stable across the ABI. Only their presentation changes.
             constexpr auto& pause_groups=Ps2Pause::Categories;
             constexpr auto& pause_lengths=Ps2Pause::Lengths;
@@ -287,6 +295,33 @@ inline int RunNativePs2(const winrt::Windows::UI::Core::CoreWindow& window,
                     live_graphics.Clear();
                     return 6;
                 }catch(...){return 7;}
+            };
+            const auto show_mapping = [&]() {
+                using Phase = Ps2BindingWizard::Phase;
+                uint32_t shown = 0;
+                std::array<signed char, Ps2BindingCount> inputs{};
+                if (mapping.Active()) {
+                    const uint32_t view = mapping.phase == Phase::Capture ? 1u :
+                        mapping.phase == Phase::Release && mapping.candidate >= 0 ? 2u :
+                        mapping.phase == Phase::Review ? 3u : mapping.phase == Phase::ReviewRelease ? 4u : 0u;
+                    shown = 1u | (mapping.port << 1) | (static_cast<uint32_t>(mapping.step) << 4) | (view << 9) |
+                        (mapping.duplicate ? 1u << 12 : 0u) | (mapping.ambiguous ? 1u << 13 : 0u) |
+                        (static_cast<uint32_t>(mapping.candidate >= 0 ? mapping.candidate : 31) << 14);
+                    for (std::size_t i = 0; i < inputs.size(); ++i) inputs[i] = static_cast<signed char>(mapping.inputs[i]);
+                }
+                if (shown != mapping_shown && menu_mapping(shown, inputs.data(), static_cast<uint32_t>(inputs.size())))
+                    mapping_shown = shown;
+            };
+            // The engine already plays with it; this is for the next time the game opens.
+            const auto keep_mapping = [&]() -> int {
+                try {
+                    const auto profile = Ps2GameSettingsPath(path);
+                    const auto bytes = ReadWholeFile(profile);
+                    std::error_code ec;
+                    const bool exists = std::filesystem::exists(profile, ec);
+                    if (ec || (exists && !bytes)) return 7;
+                    return WriteFileAtomically(profile, UpdatePs2PadBindings(bytes.value_or(""), mapping.port, mapping.inputs)) ? 6 : 7;
+                } catch (...) { return 7; }
             };
             const auto submit = [&](int command, int argument = -1) {
                 confirm = false;
@@ -389,6 +424,11 @@ inline int RunNativePs2(const winrt::Windows::UI::Core::CoreWindow& window,
                             live_graphics.Record(menu_adjusted_value());
                             notice=keep_changes();
                         }
+                        if(finished==BindPad){
+                            if(success)notice=keep_mapping();
+                            WriteDiag(success?"PS2: controller mapped":"PS2: controller mapping refused");
+                            mapping={};
+                        }
                         if (finished == UAIBRAIN_PS2_MENU_PAUSE) {
                             if (success && menu_paused() == 1) notice = 0;
                             else if (menu_paused() != 1) menu_open = false;
@@ -402,6 +442,8 @@ inline int RunNativePs2(const winrt::Windows::UI::Core::CoreWindow& window,
                 if (input_focus_lost || !focused) {
                     pads_seen.clear();
                     input_focus_lost = false;
+                    // Once sent to the engine it is no longer ours to cancel.
+                    if (mapping.Active() && pending != BindPad) { mapping = {}; show_mapping(); }
                     if (confirm || resume_after_release) {
                         confirm = false;
                         resume_after_release = false;
@@ -435,7 +477,30 @@ inline int RunNativePs2(const winrt::Windows::UI::Core::CoreWindow& window,
                             pads_seen.clear(); refresh_menu();
                         }
                     }
-                    for (const auto& pad : pads) {
+                    if (mapping.Active() && pending != BindPad) {
+                        std::vector<Ps2BindingWizard::PadInputs> inputs;
+                        for (const auto& pad : pads) {
+                            auto number = std::find(mapping_pads.begin(), mapping_pads.end(), pad) - mapping_pads.begin();
+                            if (number == static_cast<std::ptrdiff_t>(mapping_pads.size())) mapping_pads.push_back(pad);
+                            try {
+                                inputs.push_back({std::to_wstring(number), Ps2PadInputs(pad.GetCurrentReading())});
+                            } catch (...) {} // Disconnected between the listing and this read.
+                        }
+                        mapping.UpdateAny(inputs, Clock::now());
+                        if (exit_requested || mapping.phase == Ps2BindingWizard::Phase::Cancelled) {
+                            mapping = {}; notice = 0; show_mapping(); refresh_menu();
+                        } else if (mapping.phase == Ps2BindingWizard::Phase::Complete) {
+                            std::array<signed char, Ps2BindingCount> bound{};
+                            for (std::size_t i = 0; i < bound.size(); ++i) bound[i] = static_cast<signed char>(mapping.inputs[i]);
+                            if (menu_bind_pad(static_cast<int>(mapping.port), bound.data(), static_cast<uint32_t>(bound.size()))) {
+                                pending = BindPad; notice = 1;
+                            } else { mapping = {}; notice = 3; }
+                            menu_mapping(0, nullptr, 0); mapping_shown = 0;
+                            refresh_menu();
+                        } else show_mapping();
+                        // The menu behind starts again from what is held now, not from these presses.
+                        pads_seen.clear();
+                    } else for (const auto& pad : pads) {
                         GamepadButtons buttons{};
                         try { buttons=pad.GetCurrentReading().Buttons; }
                         catch(...) {
@@ -566,7 +631,12 @@ inline int RunNativePs2(const winrt::Windows::UI::Core::CoreWindow& window,
                                 quick_settings=true;quick_bank=static_cast<unsigned>(Ps2Pause::SettingsBank(selected));selected=1;notice=0;refresh_menu();continue;
                             }
                             if (selected == 0) request_resume();
-                            else if (selected >= 13 && selected <= 15) { detail_page=static_cast<unsigned>(selected-12); detail_offset=0; notice=0; refresh_menu(); }
+                            else if (const unsigned port = Ps2Pause::MappedPort(selected)) {
+                                confirm = false; notice = 0; refresh_menu();
+                                mapping_pads.clear(); mapping.Start(port, {}, Clock::now()); show_mapping();
+                                break; // Every pad belongs to the assistant now.
+                            }
+                            else if (selected == 13) { detail_page=1; detail_offset=0; notice=0; refresh_menu(); }
                             else if (selected == 7) submit(UAIBRAIN_PS2_MENU_TOGGLE_LIMITER);
                             else if (selected == 8) submit(UAIBRAIN_PS2_MENU_TOGGLE_RENDERER);
                             else if (!confirm) { confirm = true; notice = 4; refresh_menu(); }
@@ -603,6 +673,7 @@ inline int RunNativePs2(const winrt::Windows::UI::Core::CoreWindow& window,
                         try { disc_picker.Cancel(); } catch (...) {}
                         disc_picker = nullptr;
                     }
+                    if (mapping.Active() && pending != BindPad) { mapping = {}; show_mapping(); }
                     if (menu_open) { menu_open = false; refresh_menu(); }
                     shutdown_deadline = now + shutdown_limit;
                     api->request_exit();

@@ -2094,7 +2094,7 @@ inline constexpr struct Ps2InitialChoice { std::string_view section,key; int val
     {"Audio","Sync",1}, {"Audio","Expansion",0},
     {"Controls","ControllerType",1}, {"Controls","Deadzone",10},
     {"Controls","VibrationLarge",100}, {"Controls","VibrationSmall",100},
-    {"Controls","P2_ControllerType",0}, {"Controls","P2_Deadzone",10},
+    {"Controls","P2_ControllerType",1}, {"Controls","P2_Deadzone",10},
     {"Controls","P2_VibrationLarge",100}, {"Controls","P2_VibrationSmall",100},
     {"Controls","Multitap1",0}, {"Controls","Multitap2",0},
     {"System","FastBoot",1}, {"System","FastForwardBoot",0},

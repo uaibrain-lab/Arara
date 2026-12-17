@@ -55,7 +55,8 @@ _REQUIRED_EXPORTS = frozenset("uaibrain_ps2_core_" + name + "_v2" for name in (
     "disc_serial", "menu_adjusted_value", "menu_paused", "menu_overlay", "menu_disc", "menu_exit_save",
     "create_hdd", "create_card", "backup_card", "audio_options",
     "usb_subtypes", "usb_options", "usb_binding",
-)) | {"uaibrain_ps2_core_bind_achievement_memory_v1"}
+)) | {"uaibrain_ps2_core_bind_achievement_memory_v1",
+      "uaibrain_ps2_core_menu_mapping_v1", "uaibrain_ps2_core_menu_bind_pad_v1"}
 
 
 def verify_core_exports(path: Path, required: set[str], label: str) -> None:

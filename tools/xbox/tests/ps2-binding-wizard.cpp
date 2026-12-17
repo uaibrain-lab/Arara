@@ -46,4 +46,18 @@ int main(){
     w.Update(v,t);assert(w.phase==Phase::CancelRelease);
     v={};w.Update(v,t);assert(w.phase==Phase::Cancelled);
     w.Start(1,L"pad",t);w.Update(v,t+31s);assert(w.phase==Phase::Cancelled);
+
+    // Started without a controller: whoever presses first is mapped, the others are ignored from then on.
+    using Pads=std::vector<Ps2BindingWizard::PadInputs>;
+    Pads pads{{L"one",{}},{L"two",{}}};
+    w.Start(2,{},t);
+    pads[0].values[0]=1;w.UpdateAny(pads,t);assert(w.phase==Phase::Neutral&&w.device_id.empty());
+    pads[0].values[0]=.3;w.UpdateAny(pads,t);assert(w.phase==Phase::Capture&&w.device_id.empty()); // Drift.
+    pads[1].values[0]=1;w.UpdateAny(pads,t);assert(w.device_id==L"two"&&w.candidate==0);
+    pads[1].values[0]=0;pads[0].values[5]=1;w.UpdateAny(pads,t);assert(w.step==1&&w.phase==Phase::Capture);
+    w.UpdateAny(pads,t);assert(w.step==1&&w.phase==Phase::Capture); // Controller 1 no longer counts.
+    for(std::size_t i=1;i<24;++i){pads[1].values[i]=1;w.UpdateAny(pads,t);pads[1].values[i]=0;w.UpdateAny(pads,t);}
+    assert(w.phase==Phase::Review&&w.port==2);
+    pads.pop_back();w.UpdateAny(pads,t);assert(w.phase==Phase::Cancelled);
+    w.Start(2,{},t);w.UpdateAny({},t);assert(w.phase==Phase::Cancelled);
 }

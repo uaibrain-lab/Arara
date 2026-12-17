@@ -436,9 +436,7 @@ void LibrarySession::HandleConfigurationPage() {
                         const auto path=Ps2GlobalSettingsPath();
                         const auto original=ReadWholeFile(path);
                         if(original||!std::filesystem::exists(path)){
-                            auto updated=original.value_or("");
-                            const auto rows=Ps2BindingRows(wizard.port);
-                            for(std::size_t i=0;i<rows.size();++i)updated=UpdateGlobalPs2Scalar(updated,rows[i],wizard.inputs[i]);
+                            const auto updated=UpdatePs2PadBindings(original.value_or(""),wizard.port,wizard.inputs);
                             saved=WriteFileAtomically(path,updated);
                             if(saved)e.ps2=ReadGlobalPs2EffectiveSettings();
                         }
@@ -541,7 +539,7 @@ void LibrarySession::HandleConfigurationPage() {
                 }
             }else if(e.pane==EngineSettingsPane::Ps2Controls && e.row<2){
                 if(actions&(Play|Right)){
-                    if(e.loaded&&pad)wizard.Start(static_cast<unsigned>(e.row+1),pad->id,std::chrono::steady_clock::now());
+                    if(e.loaded&&pad)wizard.Start(static_cast<unsigned>(e.row+1),{},std::chrono::steady_clock::now());
                     else configuration.notice=Tr(T::SystemSaveFailed);
                     dirty=true;
                 }

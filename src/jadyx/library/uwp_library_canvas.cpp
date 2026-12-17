@@ -3729,6 +3729,9 @@ private:
              release?(pt?L"Solte os botões":Spanish()?L"Suelta los botones":L"Release the inputs"):
              (pt?L"Pressione o botão correspondente":Spanish()?L"Pulsa el botón correspondiente":L"Press the matching input"),
              TypeRole::BodyLarge,630,405,550,Palette::Accent,1,TextAlign::Leading,2);
+        if(wizard.device_id.empty())
+            Type(pt?L"O controle que apertar primeiro é o que será mapeado.":Spanish()?L"El mando que pulse primero es el que se asigna.":L"The controller that presses first is the one being mapped.",
+                 TypeRole::LabelLarge,630,480,550,Palette::TextHint,1,TextAlign::Leading,2);
         const auto next_label=wizard.candidate>=0?(pt?L"Registrado · solte para continuar":Spanish()?L"Registrado · suelta para continuar":L"Recorded · release to continue"):(pt?L"Menu + View  ·  Cancelar":Spanish()?L"Menu + View  ·  Cancelar":L"Menu + View  ·  Cancel");
         Type(next_label,TypeRole::LabelLarge,80,644,1120,Palette::TextSecondary);
     }

@@ -84,7 +84,7 @@ int main() {
     live.Record(18*256+6);assert(!live.Update(*saved));
     live.Clear();assert(live.Empty());
     assert(Ps2Pause::Categories[0][2]==11);
-    assert(Ps2Pause::Lengths[2]==5);
+    assert(Ps2Pause::Lengths[2]==7);
     for(unsigned bank=0;bank<3;++bank){
         const auto row=Ps2Pause::SettingsRow(bank);
         assert(Ps2Pause::SettingsBank(row)==static_cast<int>(bank));
@@ -126,6 +126,17 @@ int main() {
     assert(defaults.values[resolution]==3&&defaults.values[volume]==100);
     assert(defaults.values[find("Graphics","Aspect")]==2&&defaults.values[find("Graphics","Widescreen")]==1);
     assert(defaults.values[find("System","MTVU")]==1);
+    // A second controller plays as soon as it connects, and mapping a port connects it.
+    assert(defaults.values[find("Controls","P2_ControllerType")]==1);
+    {
+        std::array<int,Ps2BindingCount> inputs{};
+        for(std::size_t i=0;i<inputs.size();++i)inputs[i]=static_cast<int>(i);
+        std::swap(inputs[0],inputs[1]);
+        const auto mapped=ParsePs2Graphics(UpdatePs2PadBindings("[Controls]\nP2_ControllerType=0\n[Audio]\nVolume=70\n",2,inputs));
+        assert(mapped.values[find("Controls","P2_ControllerType")]==1&&mapped.values[volume]==70);
+        assert(mapped.values[find("Controls","ControllerType")]==-1);
+        for(std::size_t i=0;i<inputs.size();++i)assert(mapped.values[Ps2BindingRows(2)[i]]==inputs[i]);
+    }
     assert(Ps2SettingLabel(find("Graphics","Aspect"),5,true)==L"Automático (tela)");
     assert(defaults.files[bios].empty());
     for(const auto& choice:Ps2InitialChoices)

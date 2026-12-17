@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: Copyright 2026 Jadyx Project
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "jadyx/library/library_session.h"
+#include "jadyx/library/ps2_pad_inputs.h"
 #include "jadyx/ui/ui_text.h"
 
 namespace Jadyx {
@@ -951,8 +952,22 @@ void LibrarySession::ReadPad(TimePoint now) {
         return;
     }
     auto& wizard=game_options.open?game_options.ps2_wizard:configuration.engines.ps2_wizard;
-    if(wizard.Active()&&(!pad||pad->id!=wizard.device_id)){
-        wizard.phase=Ps2BindingWizard::Phase::Cancelled;actions=0;dirty=true;return;
+    if(wizard.Active()){
+        // Every connected pad, read by position: PS2 stores Xbox positions, not the launcher's face-button swap.
+        std::vector<Ps2BindingWizard::PadInputs> inputs;
+        for(const auto& device:controllers.Devices()){
+            if(!device)continue;
+            try{
+                auto values=Ps2PadInputs(ReadMenuController(device).gamepad);
+                // Nintendo's standard reader reports printed letters, not Xbox positions.
+                if(device.nintendo){std::swap(values[0],values[1]);std::swap(values[2],values[3]);}
+                inputs.push_back({device.id,values});
+            }catch(...){} // Gone between the listing and this read.
+        }
+        dirty|=wizard.UpdateAny(inputs,now);
+        // Nothing held here may act on the page behind once the assistant closes.
+        actions=0;previous=static_cast<GamepadButtons>(0xFFFFFFFFu);
+        manager_dpad.Reset();stick_navigation.Reset();trigger_tabs.Reset();return;
     }
     if (pad) {
         try {
@@ -964,27 +979,10 @@ void LibrarySession::ReadPad(TimePoint now) {
                 SwapControllerFaceButtons(*pad, options.swap_face_buttons));
             previous = buttons;
             auto hit = [&](GamepadButtons b) { return (edges & b) == b; };
-            if(wizard.Active() || (game_options.open && game_options.ps2_binding_picker && game_options.ps2_binding_capture)) {
+            if(game_options.open && game_options.ps2_binding_picker && game_options.ps2_binding_capture) {
                 // The native PS2 setting stores Xbox positions, not the launcher face-button swap.
                 // Accept exactly one input, after all previous navigation inputs are released.
-                constexpr std::array physical{GamepadButtons::A,GamepadButtons::B,GamepadButtons::X,GamepadButtons::Y,
-                    GamepadButtons::LeftShoulder,GamepadButtons::RightShoulder,GamepadButtons::None,GamepadButtons::None,
-                    GamepadButtons::LeftThumbstick,GamepadButtons::RightThumbstick,GamepadButtons::View,GamepadButtons::Menu,
-                    GamepadButtons::DPadUp,GamepadButtons::DPadDown,GamepadButtons::DPadLeft,GamepadButtons::DPadRight};
-                std::array<double,24> values{};
-                for(std::size_t k=0;k<physical.size();++k)
-                    if(physical[k]!=GamepadButtons::None) values[k]=(buttons&physical[k])!=GamepadButtons::None?1.0:0.0;
-                values[6]=reading.LeftTrigger; values[7]=reading.RightTrigger;
-                values[16]=reading.LeftThumbstickY; values[17]=-reading.LeftThumbstickY;
-                values[18]=-reading.LeftThumbstickX; values[19]=reading.LeftThumbstickX;
-                values[20]=reading.RightThumbstickY; values[21]=-reading.RightThumbstickY;
-                values[22]=-reading.RightThumbstickX; values[23]=reading.RightThumbstickX;
-                if(wizard.Active()){
-                    // Nintendo's standard reader reports printed letters, not Xbox positions.
-                    if(pad->nintendo){std::swap(values[0],values[1]);std::swap(values[2],values[3]);}
-                    dirty|=wizard.Update(values,now);
-                    actions=0;manager_dpad.Reset();stick_navigation.Reset();trigger_tabs.Reset();return;
-                }
+                const auto values=Ps2PadInputs(reading);
                 const bool neutral=std::none_of(values.begin(),values.end(),[](double v){return v>.25;});
                 auto& phase=game_options.ps2_binding_capture;
                 // A timeout cancels detection, but held inputs must never leak into the picker.

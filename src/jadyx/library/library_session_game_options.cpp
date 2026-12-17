@@ -323,9 +323,7 @@ void LibrarySession::HandleGameOptions(TimePoint now) {
                 const auto path=game_options.ps2_per_game?Ps2GameSettingsPath(scan.entries[game_options.game].launch_path):Ps2GlobalSettingsPath();
                 const auto original=ReadWholeFile(path);
                 if(original||!std::filesystem::exists(path)){
-                    auto updated=original.value_or("");
-                    const auto rows=Ps2BindingRows(wizard.port);
-                    for(std::size_t i=0;i<rows.size();++i)updated=UpdateGlobalPs2Scalar(updated,rows[i],wizard.inputs[i]);
+                    const auto updated=UpdatePs2PadBindings(original.value_or(""),wizard.port,wizard.inputs);
                     saved=WriteFileAtomically(path,updated);
                     if(saved){
                         game_options.ps2_graphics=ReadPs2Settings(path);
@@ -864,7 +862,7 @@ void LibrarySession::HandlePlainOption(TimePoint now) {
         if (actions & Quit) { game_options.open = false; dirty = true; return; }
         if(*page==Ps2Page::Controls && game_options.ps2_macro_bank==0 && (actions&AddFolder)){
             if(game_options.ps2_settings_loaded&&pad&&game_options.ps2_pad_port>=1&&game_options.ps2_pad_port<=8)
-                game_options.ps2_wizard.Start(game_options.ps2_pad_port,pad->id,now);
+                game_options.ps2_wizard.Start(game_options.ps2_pad_port,{},now);
             else Notify(now,T::SystemSaveFailed);
             dirty=true;return;
         }

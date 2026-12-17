@@ -140,6 +140,15 @@ inline std::string UpdateGlobalPs2Scalar(std::string_view text,std::size_t index
     if(def.type==Ps2Value::File || (value!=-1 && (value<def.min||value>def.max)))return std::string{text};
     return UpdateGlobalPs2Value(text,index,std::to_string(value));
 }
+// What the mapping assistant recorded. Mapping a port also connects a controller to it.
+inline std::string UpdatePs2PadBindings(std::string_view text,unsigned port,const std::array<int,Ps2BindingCount>& inputs){
+    std::string updated{text};
+    const auto rows=Ps2BindingRows(port);
+    for(std::size_t i=0;i<rows.size();++i)updated=UpdateGlobalPs2Scalar(updated,rows[i],inputs[i]);
+    for(std::size_t k=0;k<Ps2Rows.size();++k)
+        if(Ps2Rows[k].type==Ps2Value::ControllerType&&Ps2Rows[k].pad==port)updated=UpdateGlobalPs2Scalar(updated,k,1);
+    return updated;
+}
 inline std::string UpdateGlobalPs2File(std::string_view text,std::size_t index,std::string_view file){
     if(index>=Ps2Rows.size()||Ps2Rows[index].type!=Ps2Value::File||(!file.empty()&&!SafePs2Filename(file)))return std::string{text};
     return UpdateGlobalPs2Value(text,index,file);
