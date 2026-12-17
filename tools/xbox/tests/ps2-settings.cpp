@@ -93,7 +93,7 @@ int main() {
     }
     assert(Ps2Pause::SettingsBank(7)==-1&&Ps2Pause::SettingsBank(8)==-1);
     const auto chime=Startup::MakeChime();
-    assert(chime.size()==Startup::SampleCount);
+    assert(chime.size()==std::size_t{Startup::SampleCount}*Startup::Channels);
     assert(chime.front()==0&&chime.back()==0);
     assert(std::any_of(chime.begin(),chime.end(),[](auto s){return s>1000;}));
     assert(std::all_of(chime.begin(),chime.end(),[](auto s){return s>-16000&&s<16000;}));

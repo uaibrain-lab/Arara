@@ -589,10 +589,12 @@ public:
     }
     void DrawIntro(Tween::Clock::time_point now) {
         if (!IntroActive()) {
-            if (intro_last) { intro_last.reset(); intro_chime.Stop(); }
+            // The last of its sound rings over the library.
+            if (intro_last && now - *intro_last > std::chrono::milliseconds{1200}) { intro_last.reset(); intro_chime.Stop(); }
             return;
         }
         if (intro_last) intro_clock += std::min(std::chrono::duration<float>(now - *intro_last).count(), 0.05f);
+        if (!intro_last && !intro_chime_tried) intro_chime.Prepare();
         intro_last = now;
         hits.clear(); // Nothing under it can be pressed.
         if (!intro_chime_tried && intro_clock >= Intro::ChimeAt) {
