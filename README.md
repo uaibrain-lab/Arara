@@ -38,7 +38,7 @@ The project evolves from the original Jadyx/Eden Xbox port, but its scope is now
 | PlayStation 2 | [XBSX2](https://github.com/XboxEmulationHub/XBSX2), the Xbox version of [PCSX2](https://github.com/PCSX2/pcsx2) | Games run on console; memory cards, save import, per-game settings and reopening games are being tested. |
 | Xbox 360 | [Xenia Canary](https://github.com/xenia-canary/xenia-canary), from [Xenia](https://github.com/xenia-project/xenia) | Integrated, with package games, title updates and DLC; gameplay inside Arara is not yet confirmed on console. |
 | God of War III Remastered (PS4) | [SpartanPort](https://github.com/FelipePrado0/SpartanPort), through its Xbox port [gow3_xbox](https://github.com/Cosmo/gow3_xbox) | Runs on console from the player's own dump, also from a USB drive; leaving and reopening the game are being tested. A runtime for this one game, not a PlayStation emulator. |
-| Classic consoles: NES, SNES, Mega Drive, Master System, Game Gear, Game Boy, Game Boy Color, Game Boy Advance, PlayStation | [libretro](https://www.libretro.com/) cores loaded by Arara itself: [Mesen](https://github.com/libretro/Mesen), [bsnes](https://github.com/libretro/bsnes), [clownmdemu](https://github.com/Clownacy/clownmdemu-libretro), [Gearsystem](https://github.com/drhelius/Gearsystem), [mGBA](https://github.com/libretro/mgba) and [SwanStation](https://github.com/libretro/swanstation) | In development. The picture, sound, controllers, saves, save states with pictures and the Menu + View menu are Arara's own; no other program or window opens. PlayStation needs its BIOS and draws in software. Not yet tested on console. |
+| Classic consoles: NES, SNES, Mega Drive, Master System, Game Gear, Game Boy, Game Boy Color, Game Boy Advance, PlayStation, Dreamcast | [libretro](https://www.libretro.com/) cores loaded by Arara itself: [Mesen](https://github.com/libretro/Mesen), [bsnes](https://github.com/libretro/bsnes), [clownmdemu](https://github.com/Clownacy/clownmdemu-libretro), [Gearsystem](https://github.com/drhelius/Gearsystem), [mGBA](https://github.com/libretro/mgba) [SwanStation](https://github.com/libretro/swanstation) and [parallel-dc](https://github.com/libretro/flycast) | In development. The picture, sound, controllers, saves, save states with pictures and the Menu + View menu are Arara's own; no other program or window opens. PlayStation needs its BIOS and draws in software; Dreamcast draws on the console's GPU (Direct3D 11) and needs no BIOS. Not yet tested on console. |
 
 ## Tested versions of single-game ports
 
@@ -139,6 +139,7 @@ Arara is an independent project by [uaibrain-lab](https://github.com/uaibrain-la
 - [clownmdemu](https://github.com/Clownacy/clownmdemu-libretro) by Clownacy (AGPL-3.0) — Mega Drive.
 - [Gearsystem](https://github.com/drhelius/Gearsystem) by Ignacio Sánchez (GPL-3.0) — Master System and Game Gear.
 - [SwanStation](https://github.com/libretro/swanstation) by the libretro team, from DuckStation by Stenzek (GPL-3.0), with [OpenBIOS](https://github.com/grumpycoders/pcsx-redux) from PCSX-Redux (MIT) inside — PlayStation.
+- [parallel-dc](https://github.com/libretro/flycast), libretro's fork of [Flycast](https://github.com/flyinghead/flycast) (from reicast and nullDC), by the libretro team and contributors (GPL-2.0-or-later) — Dreamcast.
 
 **Shared technology**
 

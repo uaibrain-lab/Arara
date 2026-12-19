@@ -17,7 +17,7 @@
 namespace Jadyx::Classic {
 
 enum class System : std::uint8_t {
-    Nes, Snes, MegaDrive, MasterSystem, GameGear, GameBoy, GameBoyColor, GameBoyAdvance, PlayStation
+    Nes, Snes, MegaDrive, MasterSystem, GameGear, GameBoy, GameBoyColor, GameBoyAdvance, PlayStation, Dreamcast
 };
 
 /// A file the console's core needs before any game starts (a BIOS), looked for in the system folder.
@@ -62,6 +62,10 @@ inline constexpr std::array Systems{
                L"swanstation_libretro.dll", "SwanStation", 4.0f / 3.0f, false,
                {BiosFile{"scph5501.bin", L"América do Norte"}, BiosFile{"scph5500.bin", L"Japão"},
                 BiosFile{"scph5502.bin", L"Europa"}}},
+    // parallel-dc draws on the graphics device and has a BIOS of its own (a real one in the system
+    // folder is used when it is there).
+    SystemInfo{System::Dreamcast, "dreamcast", L"Dreamcast", L"Dreamcast", {".cdi", ".gdi"},
+               L"flycast_libretro.dll", "parallel-dc", 4.0f / 3.0f, false, {}, true},
 };
 
 inline std::string Lower(std::string_view text) {
@@ -88,18 +92,31 @@ inline std::string_view ExtensionOf(std::string_view path) {
 
 inline const SystemInfo* ForPath(std::string_view path) { return ForExtension(ExtensionOf(path)); }
 
-/// A CD image (.chd) is a PlayStation game in a folder named for the console (ps1, psx, playstation),
-/// anywhere above it; elsewhere a .chd is a PlayStation 2 disc, as it always was in this library.
-inline bool InPlayStationFolder(std::string_view path) {
+/// A folder anywhere above the file named as one of `names` (lower case); the file's own name is not one.
+template <std::size_t N>
+inline bool InFolderNamed(std::string_view path, const std::array<std::string_view, N>& names) {
     std::size_t start = 0;
     while (start < path.size()) {
         auto end = path.find_first_of("/\\", start);
-        if (end == std::string_view::npos) break; // The file's own name is not a folder.
+        if (end == std::string_view::npos) break;
         const auto folder = Lower(path.substr(start, end - start));
-        if (folder == "ps1" || folder == "psx" || folder == "playstation" || folder == "playstation 1") return true;
+        if (std::find(names.begin(), names.end(), folder) != names.end()) return true;
         start = end + 1;
     }
     return false;
+}
+
+/// A CD image (.chd) is a PlayStation game in a folder named for the console (ps1, psx, playstation),
+/// anywhere above it; elsewhere a .chd is a PlayStation 2 disc, as it always was in this library.
+inline bool InPlayStationFolder(std::string_view path) {
+    return InFolderNamed(path, std::array<std::string_view, 4>{"ps1", "psx", "playstation", "playstation 1"});
+}
+
+/// A .chd that is a Dreamcast game: in a dreamcast or dc folder, or named "<game>.dc.chd".
+inline bool IsDreamcastChd(std::string_view path) {
+    const auto lower = Lower(path);
+    if (!lower.ends_with(".chd")) return false;
+    return lower.ends_with(".dc.chd") || InFolderNamed(path, std::array<std::string_view, 2>{"dreamcast", "dc"});
 }
 
 /// A .chd that is a PlayStation game: in such a folder, or named "<game>.ps1.chd" (as a PS2 disc
@@ -122,7 +139,10 @@ inline const SystemInfo* ForId(std::string_view id) {
 }
 
 inline const SystemInfo* ForMediaPath(std::string_view path) {
-    if (Lower(ExtensionOf(path)) == ".chd") return IsPlayStationChd(path) ? &Info(System::PlayStation) : nullptr;
+    if (Lower(ExtensionOf(path)) == ".chd") {
+        if (IsDreamcastChd(path)) return &Info(System::Dreamcast);
+        return IsPlayStationChd(path) ? &Info(System::PlayStation) : nullptr;
+    }
     return ForPath(path);
 }
 

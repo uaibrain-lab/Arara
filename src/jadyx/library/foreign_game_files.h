@@ -47,11 +47,11 @@ inline std::string RemoveDiscImage(const std::filesystem::path& root, const std:
     return {};
 }
 
-/// A classic game that is one file: a cartridge, a PBP or a CHD. A CUE, CCD or M3U names other
-/// files (its tracks, its discs), so the portal does not delete those.
+/// A classic game that is one file: a cartridge, a PBP, a CDI or a CHD. A CUE, CCD, GDI or M3U names
+/// other files (its tracks, its discs), so the portal does not delete those.
 inline bool ClassicSingleFile(std::string_view path) {
     const auto ext = Classic::Lower(Classic::ExtensionOf(path));
-    return Classic::ForMediaPath(path) && ext != ".cue" && ext != ".ccd" && ext != ".m3u";
+    return Classic::ForMediaPath(path) && ext != ".cue" && ext != ".ccd" && ext != ".m3u" && ext != ".gdi";
 }
 
 /// Deletes one classic game's file (ClassicSingleFile); its saves and states stay. Returns an error word.

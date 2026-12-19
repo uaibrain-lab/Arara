@@ -1,0 +1,64 @@
+diff --git a/core/hw/pvr/renderer_dispatch.c b/core/hw/pvr/renderer_dispatch.c
+index d28c675..ed01e0d 100644
+--- a/core/hw/pvr/renderer_dispatch.c
++++ b/core/hw/pvr/renderer_dispatch.c
+@@ -18,8 +18,13 @@ void renderer_create(void)
+ 	{
+ 	default:
+ 	case 0:
++#if defined(HAVE_OPENGL) || defined(HAVE_OPENGLES)
+ 		NOTICE_LOG(PVR, "Creating Open GL per-triangle/strip renderer\n");
+ 		rend = rend_GLES2();
++#elif defined(HAVE_D3D11)
++		/* (a build with no OpenGL: Direct3D 11's, as libretro.c picks for it) */
++		rend = rend_D3D11();
++#endif
+ 		break;
+ #if defined(HAVE_GL4)
+ 	case 3:
+diff --git a/core/libretro/libretro.c b/core/libretro/libretro.c
+index 771e8ea..77dc40f 100644
+--- a/core/libretro/libretro.c
++++ b/core/libretro/libretro.c
+@@ -1946,8 +1946,10 @@ void retro_run (void)
+          first_run = false;
+       }
+ 
++#if defined(HAVE_OPENGL) || defined(HAVE_OPENGLES)
+       if (settings.pvr.rend == 0 || settings.pvr.rend == 3)
+          glsm_ctl(GLSM_CTL_STATE_BIND, NULL);
++#endif
+ 
+       emu_baton_start_frame(&emu_baton);
+       for (;;)
+@@ -1969,8 +1971,10 @@ void retro_run (void)
+       /* The frame is made and the emulation thread is asleep again; is_dupe
+        * was set at vblank (os_DoEvents). */
+ 
++#if defined(HAVE_OPENGL) || defined(HAVE_OPENGLES)
+       if (settings.pvr.rend == 0 || settings.pvr.rend == 3)
+          glsm_ctl(GLSM_CTL_STATE_UNBIND, NULL);
++#endif
+ 
+       /* This frame's audio, sent from this thread like its video. */
+       FlushAudioFrame();
+diff --git a/core/rend/transform_matrix.c b/core/rend/transform_matrix.c
+index 1539c7d..6bfbedb 100644
+--- a/core/rend/transform_matrix.c
++++ b/core/rend/transform_matrix.c
+@@ -25,6 +25,15 @@
+ #include "hw/pvr/pvr_regs.h"
+ 
+ float fb_scale_x, fb_scale_y;
++#if !defined(HAVE_OPENGL) && !defined(HAVE_OPENGLES)
++/* (gles.c keeps these where there is OpenGL; libretro.c sets the size) */
++int screen_width = 640, screen_height = 480;
++void rend_set_fb_scale(float x, float y)
++{
++	fb_scale_x = x;
++	fb_scale_y = y;
++}
++#endif
+ 
+ /* roundf(), which C89 has not: half away from zero (exact, in double) */
+ static float round_away(float x)

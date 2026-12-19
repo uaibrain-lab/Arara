@@ -118,6 +118,10 @@ int main(int argc, char** argv) {
     CHECK(ForPath("a/b.cue")->id == "psx" && NeedsBios(*ForPath("a/b.cue")));
     CHECK(!ForPath("a/b.chd") && !ForPath("a/b.iso") && !ForPath("a/b.xex") && !ForPath("a.b/c"));
     CHECK(ForId("snes") && Info(System::GameGear).portable);
+    CHECK(ForPath("a/Shenmue.cdi")->id == "dreamcast" && ForPath("a/b.GDI")->gpu && !NeedsBios(*ForPath("a/b.gdi")));
+    CHECK(ForMediaPath("jogos/Dreamcast/Sonic.chd")->system == System::Dreamcast && ForMediaPath("x/Sonic.dc.chd")->gpu);
+    CHECK(ForMediaPath("jogos/psx/Crash.chd")->system == System::PlayStation && !ForMediaPath("jogos/God.chd"));
+    CHECK(!ForMediaPath("dc.chd") && !ForMediaPath("dreamcast/") && !ForPath("a/b.cue")->gpu);
     CHECK(AllExtensions().find(".sfc") != std::string::npos && AllExtensions().find(",,") == std::string::npos);
 
     {

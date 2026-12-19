@@ -31,7 +31,7 @@ O Arara é GPL-3.0. Só entram núcleos com licença compatível:
 | Mega Drive | clownmdemu | AGPL-3.0 | No pacote (CI) |
 | Master System, Game Gear | Gearsystem | GPL-3.0 | No pacote (CI) |
 | PlayStation | SwanStation | GPL-3.0 | No pacote (CI): imagem em software, recompilador ligado; o patch (`patches/swanstation.patch`) troca a memória do recompilador e da RAM pelas chamadas FromApp e desliga os espelhos do fastmem, que pedem endereços fixos; pede a BIOS |
-| Dreamcast | Flycast | GPL-2.0 (a maioria dos arquivos "ou posterior") | Em aberto: licença e imagem por hardware |
+| Dreamcast | parallel-dc (Flycast da libretro) | GPL-2.0 ou posterior | No pacote (CI): compilado com o clang-cl, só com o renderizador Direct3D 11, que desenha na placa de vídeo que o Arara entrega ao núcleo; BIOS própria (HLE). `flycast/uwp.h` troca as chamadas de memória (recompilador, fastmem) pelas FromApp; o patch tira o que só existe com OpenGL. Ainda importa algumas funções do kernel32 pelo nome (arquivos, threads), a confirmar no console |
 
 Genesis Plus GX, PicoDrive e Snes9x proíbem uso comercial e não podem ser juntados a GPL.
 

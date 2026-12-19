@@ -638,7 +638,7 @@ int RunNativeClassic(const winrt::Windows::UI::Core::CoreWindow& window, const B
             focused = args.WindowActivationState() != CoreWindowActivationState::Deactivated;
         });
         // The drive and the file are slow: off this thread, with the window still answering.
-        const bool disc = info->system == Classic::System::PlayStation;
+        const bool disc = info->system == Classic::System::PlayStation || info->system == Classic::System::Dreamcast;
         auto task = std::async(std::launch::async, [path, disc]() -> std::pair<std::wstring, std::optional<std::vector<std::uint8_t>>> {
             winrt::init_apartment(winrt::apartment_type::multi_threaded);
             struct Apartment { ~Apartment() { winrt::uninit_apartment(); } } apartment;
