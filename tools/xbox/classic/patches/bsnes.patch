@@ -1,5 +1,5 @@
 diff --git a/bsnes/lzma/7zTypes.h b/bsnes/lzma/7zTypes.h
-index 593f5aa..152c2df 100644
+index 593f5aa..8b4b5dd 100644
 --- a/bsnes/lzma/7zTypes.h
 +++ b/bsnes/lzma/7zTypes.h
 @@ -117,7 +117,9 @@ typedef int BoolInt;
@@ -8,7 +8,7 @@ index 593f5aa..152c2df 100644
  
 -#if _MSC_VER >= 1300
 +#if defined(__clang__)
-+#define MY_NO_INLINE __attribute__((noinline))  /* nall's noinline would break __declspec(noinline) */
++#define MY_NO_INLINE __attribute__((__noinline__))  /* nall's noinline macro would break the plain spelling */
 +#elif _MSC_VER >= 1300
  #define MY_NO_INLINE __declspec(noinline)
  #else
@@ -115,10 +115,10 @@ index 98d98fe..3961dbe 100755
  }
 diff --git a/nall/windows/uwp.hpp b/nall/windows/uwp.hpp
 new file mode 100644
-index 0000000..99f8091
+index 0000000..9246b4a
 --- /dev/null
 +++ b/nall/windows/uwp.hpp
-@@ -0,0 +1,63 @@
+@@ -0,0 +1,74 @@
 +#pragma once
 +
 +//A UWP app (Arara on Xbox) has the Windows headers' application partition only: what nall calls from
@@ -130,6 +130,17 @@ index 0000000..99f8091
 +  #include <fileapifromapp.h>
 +  #include <time.h>
 +  #include <sys/stat.h>
++
++  //The FromApp calls, as the SDK declares them for Windows 10 apps (declared here too, whatever the
++  //SDK's version checks decide for this translation unit).
++  extern "C" {
++    __declspec(dllimport) HANDLE WINAPI CreateFile2FromAppW(PCWSTR, DWORD, DWORD, DWORD, LPCREATEFILE2_EXTENDED_PARAMETERS);
++    __declspec(dllimport) HANDLE WINAPI CreateFileMappingFromApp(HANDLE, PSECURITY_ATTRIBUTES, ULONG, ULONG64, PCWSTR);
++    __declspec(dllimport) PVOID WINAPI MapViewOfFileFromApp(HANDLE, ULONG, ULONG64, SIZE_T);
++  }
++
++  //no drive letters to list in an app
++  #define GetLogicalDriveStrings(length, buffer) 0
 +
 +  //files: opened and mapped with the FromApp calls
 +  #define CreateFileW(name, access, share, security, disposition, flags, templ) \
