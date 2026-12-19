@@ -38,6 +38,7 @@ add_executable(jadyx WIN32
     classic/classic_menu.h
     classic/classic_states.h
     classic/classic_systems.h
+    classic/classic_vfs.h
     classic/libretro.h
     pulse/pulse_gate.cpp
     pulse/pulse_gate.h

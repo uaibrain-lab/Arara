@@ -10,6 +10,7 @@
 #include <fstream>
 #include <system_error>
 
+#include "jadyx/classic/classic_vfs.h"
 #include "jadyx/classic/libretro.h"
 #include "jadyx/storage/atomic_file.h"
 
@@ -486,6 +487,14 @@ bool Core::Environment(unsigned command, void* data) {
     };
 
     switch (command) {
+    case RETRO_ENVIRONMENT_GET_VFS_INTERFACE: {
+        // Version 1, the file functions: what a core that opens its own files needs (classic_vfs.h).
+        auto* info = static_cast<retro_vfs_interface_info*>(data);
+        if (!info || info->required_interface_version > 1) return false;
+        info->required_interface_version = 1;
+        info->iface = Vfs::Interface();
+        return true;
+    }
     case RETRO_ENVIRONMENT_GET_CAN_DUPE:
         if (data) *static_cast<bool*>(data) = true;
         return true;
