@@ -75,14 +75,15 @@ index 5b7b3c2..bd3c9e7 100755
      HCRYPTPROV provider;
      if(CryptAcquireContext(&provider, nullptr, MS_STRONG_PROV, PROV_RSA_FULL, CRYPT_VERIFYCONTEXT)) {
 diff --git a/nall/windows/guard.hpp b/nall/windows/guard.hpp
-index 353874c..74df3b1 100644
+index 353874c..f09efc6 100644
 --- a/nall/windows/guard.hpp
 +++ b/nall/windows/guard.hpp
-@@ -14,7 +14,13 @@
+@@ -14,7 +14,14 @@
  #undef PATH_MAX
  
  #define UNICODE
 -#define WINVER 0x0601
++#include <winapifamily.h>  //what WINAPI_FAMILY names is defined there
 +#if defined(WINAPI_FAMILY) && WINAPI_FAMILY != WINAPI_FAMILY_DESKTOP_APP
 +  #define WINVER 0x0A00  //a UWP app: Windows 10, for the FromApp calls
 +  #undef NTDDI_VERSION
