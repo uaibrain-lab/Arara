@@ -52,5 +52,6 @@ Genesis Plus GX, PicoDrive e Snes9x proíbem uso comercial e não podem ser junt
 
 ## O que falta provar
 
-Nada disso foi testado no Xbox. No PC, o anfitrião rodou o Mesen e o mGBA reais com ROMs de teste feitas
-para isso: imagem, som, estados e saves conferidos.
+Nada disso foi testado no Xbox. No PC (Linux), o anfitrião rodou os núcleos reais Mesen, mGBA, Gearsystem,
+clownmdemu e bsnes com ROMs de teste feitas para isso: quadros, estados e saves conferidos. Na CI, o app
+UWP compila com o motor e os cinco núcleos do pacote compilam para UWP x64.
