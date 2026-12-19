@@ -6,7 +6,7 @@
 # its recompiler's and its fastmem views made with the calls a UWP app may use. Arara gives it the
 # Direct3D 11 device; it needs no BIOS (its own HLE one).
 set(CORE_OUTPUT flycast_libretro)
-set(CORE_DEFINES HOST_CPU=0x20000004 PICO_SUPPORT_UDP PICO_SUPPORT_DHCPD __LIBRETRO__ HAVE_GLSYM_PRIVATE NO_VERIFY HAVE_RBZIP2 NDEBUG HAVE_THREADS HAVE_TEXUPSCALE HAVE_D3D11 HAVE_CHD HAVE_RCHD HAVE_RCHD_DEFLATE HAVE_RCHD_LZMA HAVE_RCHD_FLAC HAVE_RCHD_ZSTD HAVE_RFLAC HAVE_RZSTD)
+set(CORE_DEFINES __WINRT__=1 HOST_CPU=0x20000004 PICO_SUPPORT_UDP PICO_SUPPORT_DHCPD __LIBRETRO__ HAVE_GLSYM_PRIVATE NO_VERIFY HAVE_RBZIP2 NDEBUG HAVE_THREADS HAVE_TEXUPSCALE HAVE_D3D11 HAVE_CHD HAVE_RCHD HAVE_RCHD_DEFLATE HAVE_RCHD_LZMA HAVE_RCHD_FLAC HAVE_RCHD_ZSTD HAVE_RFLAC HAVE_RZSTD)
 set(CORE_INCLUDES core/libretro core core/deps core/libretro-common/include core/deps/picotcp/include core/deps/picotcp/modules)
 set(CORE_LINK_LIBRARIES d3d11 dxgi dxguid)
 # Its assembly is GNU's (AT&T); the instructions its CRC, deflate and threads code picks at run time
