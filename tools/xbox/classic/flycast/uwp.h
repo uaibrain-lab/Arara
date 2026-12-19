@@ -95,5 +95,6 @@ static __inline HANDLE arara_create_file(const char *name, DWORD access, DWORD s
 #include <compat/intrinsics.h>
 #ifdef _MSC_VER
 #include <string.h>
+#define strcasecmp _stricmp
 #define strncasecmp _strnicmp
 #endif
