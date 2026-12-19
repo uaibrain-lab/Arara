@@ -1932,6 +1932,13 @@ $('ps2-kind-label').textContent=pt?'Arquivo do sistema':es?'Archivo del sistema'
 $('ps2-import-pick').textContent=pt?'Selecionar arquivo':es?'Seleccionar archivo':'Choose file';
 $('ps2-import-send').textContent=pt||es?'Importar':'Import';
 $('ps2-import-pause').textContent=pt||es?'Pausar':'Pause';
+// The options in the page's language; PlayStation 1's BIOS goes in here too, as the console says.
+for(const [value,words] of Object.entries({ps2bios:['BIOS do PlayStation 2','BIOS de PlayStation 2','PlayStation 2 BIOS'],
+ psxbios:['BIOS do PlayStation 1 (scph5501.bin)','BIOS de PlayStation 1 (scph5501.bin)','PlayStation 1 BIOS (scph5501.bin)'],
+ ps2card:['Memory card','Tarjeta de memoria','Memory card'],ps2hdd:['Imagem de HD (.raw)','Imagen de disco duro (.raw)','HDD image (.raw)'],
+ ps2usb:['Imagem de USB','Imagen USB','USB image']})){
+ const option=$('ps2-import-kind').querySelector?.('option[value="'+value+'"]');if(option)option.textContent=words[pt?0:es?1:2];
+}
 $('ps2-import-discard').textContent=pt||es?'Descartar parcial':'Discard partial';
 // PS2 on-card filesystem and EMS/PSU layout based on Ross Ridge's public-domain mymc:
 // https://github.com/ps2dev/mymc (ps2mc.py, ps2mc_dir.py, ps2mc_ecc.py, ps2save.py).

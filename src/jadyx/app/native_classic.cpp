@@ -453,9 +453,10 @@ std::wstring NativeClassicBiosText(std::string_view path) {
     text += info->name;
     text += Say(L" needs its console's BIOS (", L" precisa da BIOS do console (", L" necesita la BIOS de la consola (");
     text += files;
-    text += Say(L"). Send it from the Portal, in System › ", L"). Envie pelo Portal, em Sistema › ", L"). Envíala desde el Portal, en Sistema › ");
-    text += info->name;
-    text += L".";
+    // Where the Portal has it: PlayStation 1's BIOS is a file type of the PlayStation 2 card.
+    text += Say(L"). Send it from the Portal, in System › PlayStation 2, as \"PlayStation 1 BIOS\", or put it on the USB drive beside the PS2 BIOS.",
+                L"). Envie pelo Portal, em Sistema › PlayStation 2, como \"BIOS do PlayStation 1\", ou coloque-a no pendrive junto da BIOS do PS2.",
+                L"). Envíala desde el Portal, en Sistema › PlayStation 2, como \"BIOS de PlayStation 1\", o ponla en el USB junto a la BIOS de PS2.");
     return text;
 }
 
@@ -480,11 +481,14 @@ int RunNativeClassic(const winrt::Windows::UI::Core::CoreWindow& window, const B
             focused = args.WindowActivationState() != CoreWindowActivationState::Deactivated;
         });
         // The drive and the file are slow: off this thread, with the window still answering.
-        auto task = std::async(std::launch::async, [path]() -> std::pair<std::wstring, std::optional<std::vector<std::uint8_t>>> {
+        const bool disc = info->system == Classic::System::PlayStation;
+        auto task = std::async(std::launch::async, [path, disc]() -> std::pair<std::wstring, std::optional<std::vector<std::uint8_t>>> {
             winrt::init_apartment(winrt::apartment_type::multi_threaded);
             struct Apartment { ~Apartment() { winrt::uninit_apartment(); } } apartment;
             std::wstring native = IsStoragePath(path) ? ResolveDirectExternalGame(path) : std::wstring{winrt::to_hstring(path)};
             if (native.empty()) return {};
+            // A disc is hundreds of megabytes, and its core reads it itself (classic_vfs.h): only the path.
+            if (disc) return {std::move(native), std::nullopt};
             auto data = ReadAppFile(native);
             return {std::move(native), std::move(data)};
         });
