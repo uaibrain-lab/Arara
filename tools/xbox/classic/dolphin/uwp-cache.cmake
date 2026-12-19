@@ -4,6 +4,7 @@
 # but links only against WindowsApp.lib and the few libraries every app has, so whatever it needs
 # that an app may not call shows up as a missing symbol.
 set(LIBRETRO ON CACHE BOOL "" FORCE)
+set(ARARA_UWP ON CACHE BOOL "" FORCE)
 set(ENABLE_VULKAN OFF CACHE BOOL "" FORCE)
 set(USE_MGBA OFF CACHE BOOL "" FORCE)
 set(ENABLE_LTO OFF CACHE BOOL "" FORCE)

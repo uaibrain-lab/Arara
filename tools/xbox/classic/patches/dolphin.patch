@@ -1,0 +1,99 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index ec6cac9..aa77573 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -819,7 +819,10 @@ endif()
+ 
+ dolphin_find_optional_system_library(MBEDTLS Externals/mbedtls 2.28)
+ 
+-dolphin_find_optional_system_library(CURL Externals/curl)
++# Arara's UWP build: no HTTP (curl needs desktop Windows); Common/HttpRequestNone.cpp answers instead.
++if(NOT ARARA_UWP)
++  dolphin_find_optional_system_library(CURL Externals/curl)
++endif()
+ 
+ if(NOT ANDROID AND NOT IOS AND NOT NINTENDO_SWITCH2)
+   dolphin_find_optional_system_library(HIDAPI Externals/hidapi)
+diff --git a/Source/Core/Common/CMakeLists.txt b/Source/Core/Common/CMakeLists.txt
+index 4e4a12c..76ba9af 100644
+--- a/Source/Core/Common/CMakeLists.txt
++++ b/Source/Core/Common/CMakeLists.txt
+@@ -85,7 +85,7 @@ add_library(common
+   HookableEvent.h
+   HostDisassembler.cpp
+   HostDisassembler.h
+-  HttpRequest.cpp
++  $<IF:$<BOOL:${ARARA_UWP}>,HttpRequestNone.cpp,HttpRequest.cpp>
+   HttpRequest.h
+   Image.cpp
+   Image.h
+@@ -186,7 +186,7 @@ PUBLIC
+   sfml-network
+ 
+ PRIVATE
+-  CURL::libcurl
++  $<$<NOT:$<BOOL:${ARARA_UWP}>>:CURL::libcurl>
+   FatFs
+   spng::spng
+   $<$<NOT:$<BOOL:${IOS}>>:watcher>
+diff --git a/Source/Core/Common/HttpRequestNone.cpp b/Source/Core/Common/HttpRequestNone.cpp
+new file mode 100644
+index 0000000..ef27dc1
+--- /dev/null
++++ b/Source/Core/Common/HttpRequestNone.cpp
+@@ -0,0 +1,55 @@
++// Copyright 2026 Dolphin Emulator Project
++// SPDX-License-Identifier: GPL-2.0-or-later
++
++// HttpRequest where there is no HTTP library (Arara's UWP build): every request fails, as one with
++// no network would.
++
++#include "Common/HttpRequest.h"
++
++namespace Common
++{
++class HttpRequest::Impl final
++{
++};
++
++HttpRequest::HttpRequest(std::chrono::milliseconds, ProgressCallback) {}
++HttpRequest::~HttpRequest() = default;
++bool HttpRequest::IsValid() const
++{
++  return false;
++}
++void HttpRequest::SetCookies(const std::string&) {}
++void HttpRequest::UseIPv4() {}
++void HttpRequest::FollowRedirects(long) {}
++s32 HttpRequest::GetLastResponseCode() const
++{
++  return 0;
++}
++std::string HttpRequest::EscapeComponent(const std::string& string)
++{
++  return string;
++}
++std::string HttpRequest::GetHeaderValue(std::string_view) const
++{
++  return {};
++}
++HttpRequest::Response HttpRequest::Get(const std::string&, const Headers&, AllowedReturnCodes)
++{
++  return {};
++}
++HttpRequest::Response HttpRequest::Post(const std::string&, std::span<const u8>, const Headers&,
++                                        AllowedReturnCodes)
++{
++  return {};
++}
++HttpRequest::Response HttpRequest::Post(const std::string&, std::string_view, const Headers&,
++                                        AllowedReturnCodes)
++{
++  return {};
++}
++HttpRequest::Response HttpRequest::PostMultiform(const std::string&, std::span<Multiform>,
++                                                 const Headers&, AllowedReturnCodes)
++{
++  return {};
++}
++}  // namespace Common
