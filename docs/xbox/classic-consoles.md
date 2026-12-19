@@ -27,7 +27,7 @@ O Arara é GPL-3.0. Só entram núcleos com licença compatível:
 | --- | --- | --- | --- |
 | NES | Mesen | GPL-3.0 | No pacote (CI) |
 | Game Boy, Color, Advance | mGBA | MPL-2.0 | No pacote (CI) |
-| SNES | bsnes | GPL-3.0 | Em teste (ramo `feature/arara-classic-cores-wip`): o Super Game Boy dentro dele é C do GCC, que o clang-cl do Visual Studio compila; a biblioteca nall dele usa muito do Windows de desktop (pastas do sistema, CryptoAPI, mapeamento de arquivos), que um app UWP não tem |
+| SNES | bsnes | GPL-3.0 | No pacote (CI): compilado com o clang-cl do Visual Studio; o patch (`patches/bsnes.patch`) troca o que a biblioteca nall usa do Windows de desktop (arquivos, mapeamento, pastas do sistema, números aleatórios, relógio) pelas chamadas de app, e o libco usa as fibras `Ex` |
 | Mega Drive | clownmdemu | AGPL-3.0 | No pacote (CI) |
 | Master System, Game Gear | Gearsystem | GPL-3.0 | No pacote (CI) |
 | PlayStation | SwanStation | GPL-3.0 | No pacote (CI): imagem em software, recompilador ligado; o patch (`patches/swanstation.patch`) troca a memória do recompilador e da RAM pelas chamadas FromApp e desliga os espelhos do fastmem, que pedem endereços fixos; pede a BIOS |

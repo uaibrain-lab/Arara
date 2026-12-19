@@ -10,3 +10,6 @@ externals/* linguist-vendored
 * text=auto eol=lf
 *.bat text eol=crlf
 *.cmd text eol=crlf
+
+# The cores' own files may end lines in CRLF: their patches keep them as they are.
+tools/xbox/classic/patches/*.patch -text

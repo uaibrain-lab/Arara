@@ -1,3 +1,44 @@
+diff --git a/bsnes/lzma/7zTypes.h b/bsnes/lzma/7zTypes.h
+index 593f5aa..8b4b5dd 100644
+--- a/bsnes/lzma/7zTypes.h
++++ b/bsnes/lzma/7zTypes.h
+@@ -117,7 +117,9 @@ typedef int BoolInt;
+ 
+ #ifdef _MSC_VER
+ 
+-#if _MSC_VER >= 1300
++#if defined(__clang__)
++#define MY_NO_INLINE __attribute__((__noinline__))  /* nall's noinline macro would break the plain spelling */
++#elif _MSC_VER >= 1300
+ #define MY_NO_INLINE __declspec(noinline)
+ #else
+ #define MY_NO_INLINE
+diff --git a/libco/fiber.c b/libco/fiber.c
+index dd539c3..0cd0bd3 100755
+--- a/libco/fiber.c
++++ b/libco/fiber.c
+@@ -18,7 +18,7 @@ static void __stdcall co_thunk(void* coentry) {
+ 
+ cothread_t co_active() {
+   if(!co_active_) {
+-    ConvertThreadToFiber(0);
++    ConvertThreadToFiberEx(0, 0);
+     co_active_ = GetCurrentFiber();
+   }
+   return co_active_;
+@@ -31,10 +31,10 @@ cothread_t co_derive(void* memory, unsigned int heapsize, void (*coentry)(void))
+ 
+ cothread_t co_create(unsigned int heapsize, void (*coentry)(void)) {
+   if(!co_active_) {
+-    ConvertThreadToFiber(0);
++    ConvertThreadToFiberEx(0, 0);
+     co_active_ = GetCurrentFiber();
+   }
+-  return (cothread_t)CreateFiber(heapsize, co_thunk, (void*)coentry);
++  return (cothread_t)CreateFiberEx(heapsize, heapsize, 0, co_thunk, (void*)coentry);
+ }
+ 
+ void co_delete(cothread_t cothread) {
 diff --git a/libco/libco.c b/libco/libco.c
 index 21fe4ca..92134a1 100755
 --- a/libco/libco.c
@@ -22,6 +63,80 @@ index 21fe4ca..92134a1 100755
    #if defined(__i386__)
      #include "x86.c"
    #elif defined(__amd64__)
+diff --git a/nall/function.hpp b/nall/function.hpp
+index 3b59e05..c1e30a3 100755
+--- a/nall/function.hpp
++++ b/nall/function.hpp
+@@ -37,6 +37,12 @@ template<typename R, typename... P> struct function<auto (P...) -> R> {
+     return *this;
+   }
+ 
++  //a lambda directly: with Microsoft's conversions (clang-cl), a lambda also converts to void*, and
++  //assigning one would otherwise be ambiguous
++  template<typename L, typename = enable_if_t<is_compatible<L>::value>> auto operator=(const L& object) -> function& {
++    return operator=(function(object));
++  }
++
+   auto operator=(void* source) -> function& {
+     if(callback) { delete callback; callback = nullptr; }
+     callback = new global((auto (*)(P...) -> R)source);
+diff --git a/nall/platform.hpp b/nall/platform.hpp
+index c4f9479..9be86a8 100755
+--- a/nall/platform.hpp
++++ b/nall/platform.hpp
+@@ -19,6 +19,7 @@ namespace Math {
+   #include <wchar.h>
+   #include <shlobj.h>
+   #include <shellapi.h>
++  #include <nall/windows/uwp.hpp>
+   #include <nall/windows/guard.hpp>
+   #include <nall/windows/utf8.hpp>
+ #endif
+@@ -66,7 +67,11 @@ namespace Math {
+   #undef  IN
+   #undef  OUT
+   #undef  interface
++  #if defined(WINAPI_FAMILY) && WINAPI_FAMILY != WINAPI_FAMILY_DESKTOP_APP
++  #define dllexport  //libretro.h writes __declspec(dllexport) itself, which this name would break
++  #else
+   #define dllexport __declspec(dllexport)
++  #endif
+   #define MSG_NOSIGNAL 0
+ 
+   extern "C" {
+diff --git a/nall/random.hpp b/nall/random.hpp
+index 5b7b3c2..bd3c9e7 100755
+--- a/nall/random.hpp
++++ b/nall/random.hpp
+@@ -47,6 +47,8 @@ protected:
+     getrandom(&seed, 32, GRND_NONBLOCK);
+     #elif defined(PLATFORM_ANDROID) && __has_include(<sys/syscall.h>)
+     syscall(__NR_getrandom, &seed, 32, 0x0001);  //GRND_NONBLOCK
++    #elif defined(PLATFORM_WINDOWS) && defined(WINAPI_FAMILY) && WINAPI_FAMILY != WINAPI_FAMILY_DESKTOP_APP
++    BCryptGenRandom(nullptr, (PUCHAR)&seed, 32, BCRYPT_USE_SYSTEM_PREFERRED_RNG);  //a UWP app's generator
+     #elif defined(PLATFORM_WINDOWS) && __has_include(<wincrypt.h>)
+     HCRYPTPROV provider;
+     if(CryptAcquireContext(&provider, nullptr, MS_STRONG_PROV, PROV_RSA_FULL, CRYPT_VERIFYCONTEXT)) {
+diff --git a/nall/windows/guard.hpp b/nall/windows/guard.hpp
+index 353874c..f09efc6 100644
+--- a/nall/windows/guard.hpp
++++ b/nall/windows/guard.hpp
+@@ -14,7 +14,14 @@
+ #undef PATH_MAX
+ 
+ #define UNICODE
+-#define WINVER 0x0601
++#include <winapifamily.h>  //what WINAPI_FAMILY names is defined there
++#if defined(WINAPI_FAMILY) && WINAPI_FAMILY != WINAPI_FAMILY_DESKTOP_APP
++  #define WINVER 0x0A00  //a UWP app: Windows 10, for the FromApp calls
++  #undef NTDDI_VERSION
++  #define NTDDI_VERSION 0x0A00000C
++#else
++  #define WINVER 0x0601
++#endif
+ #define WIN32_LEAN_AND_MEAN
+ #define _WIN32_WINNT WINVER
+ #define _WIN32_IE WINVER
 diff --git a/nall/windows/utf8.hpp b/nall/windows/utf8.hpp
 index 98d98fe..3961dbe 100755
 --- a/nall/windows/utf8.hpp
@@ -42,3 +157,83 @@ index 98d98fe..3961dbe 100755
 +    #endif
    }
  }
+diff --git a/nall/windows/uwp.hpp b/nall/windows/uwp.hpp
+new file mode 100644
+index 0000000..9246b4a
+--- /dev/null
++++ b/nall/windows/uwp.hpp
+@@ -0,0 +1,74 @@
++#pragma once
++
++//A UWP app (Arara on Xbox) has the Windows headers' application partition only: what nall calls from
++//the desktop one, with what such an app may call instead. Included after <windows.h>.
++
++#if defined(WINAPI_FAMILY) && WINAPI_FAMILY != WINAPI_FAMILY_DESKTOP_APP
++  #include <bcrypt.h>
++  #pragma comment(lib, "bcrypt.lib")
++  #include <fileapifromapp.h>
++  #include <time.h>
++  #include <sys/stat.h>
++
++  //The FromApp calls, as the SDK declares them for Windows 10 apps (declared here too, whatever the
++  //SDK's version checks decide for this translation unit).
++  extern "C" {
++    __declspec(dllimport) HANDLE WINAPI CreateFile2FromAppW(PCWSTR, DWORD, DWORD, DWORD, LPCREATEFILE2_EXTENDED_PARAMETERS);
++    __declspec(dllimport) HANDLE WINAPI CreateFileMappingFromApp(HANDLE, PSECURITY_ATTRIBUTES, ULONG, ULONG64, PCWSTR);
++    __declspec(dllimport) PVOID WINAPI MapViewOfFileFromApp(HANDLE, ULONG, ULONG64, SIZE_T);
++  }
++
++  //no drive letters to list in an app
++  #define GetLogicalDriveStrings(length, buffer) 0
++
++  //files: opened and mapped with the FromApp calls
++  #define CreateFileW(name, access, share, security, disposition, flags, templ) \
++    CreateFile2FromAppW(name, access, share, disposition, nullptr)
++  inline auto nall_uwp_file_size(HANDLE file) -> DWORD {
++    LARGE_INTEGER size{};
++    return GetFileSizeEx(file, &size) ? (DWORD)size.QuadPart : 0;
++  }
++  #define GetFileSize(file, high) nall_uwp_file_size(file)
++  inline auto nall_uwp_open(const char* name, DWORD access, DWORD share, DWORD disposition) -> HANDLE {
++    wchar_t wide[MAX_PATH * 4] = L"";
++    if(!MultiByteToWideChar(CP_UTF8, 0, name, -1, wide, MAX_PATH * 4)) return INVALID_HANDLE_VALUE;
++    return CreateFile2FromAppW(wide, access, share, disposition, nullptr);
++  }
++  #define CreateFileA(name, access, share, security, disposition, flags, templ) \
++    nall_uwp_open(name, access, share, disposition)
++  #undef CreateFileMapping
++  #define CreateFileMapping(file, security, protection, high, low, name) \
++    CreateFileMappingFromApp(file, security, protection, (ULONG64)(low), name)
++  #undef MapViewOfFile
++  #define MapViewOfFile(map, access, high, low, size) MapViewOfFileFromApp(map, access, (ULONG64)(low), size)
++
++  //the system's folders: none an app may ask for this way; paths stay empty
++  #ifndef CSIDL_FLAG_CREATE
++    #define CSIDL_WINDOWS 0x0024
++    #define CSIDL_PROFILE 0x0028
++    #define CSIDL_APPDATA 0x001a
++    #define CSIDL_LOCAL_APPDATA 0x001c
++    #define CSIDL_COMMON_APPDATA 0x0023
++    #define CSIDL_FLAG_CREATE 0x8000
++  #endif
++  #define SHGetFolderPathW(owner, folder, token, flags, path) E_FAIL
++
++  //POSIX bits MinGW has and Microsoft's C library does not
++  #ifndef S_ISREG
++    #define S_ISREG(mode) (((mode) & S_IFMT) == S_IFREG)
++  #endif
++  #ifndef S_ISDIR
++    #define S_ISDIR(mode) (((mode) & S_IFMT) == S_IFDIR)
++  #endif
++  #ifndef CLOCK_MONOTONIC
++    #define CLOCK_MONOTONIC 1
++    inline auto clock_gettime(int, struct timespec* time) -> int {
++      LARGE_INTEGER frequency, counter;
++      QueryPerformanceFrequency(&frequency);
++      QueryPerformanceCounter(&counter);
++      time->tv_sec = (time_t)(counter.QuadPart / frequency.QuadPart);
++      time->tv_nsec = (long)((counter.QuadPart % frequency.QuadPart) * 1'000'000'000 / frequency.QuadPart);
++      return 0;
++    }
++  #endif
++#endif
