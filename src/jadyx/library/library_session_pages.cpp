@@ -148,12 +148,14 @@ void LibrarySession::SwitchTab(LibraryTab to) {
     }
     if (to == LibraryTab::Library) {
         // The shelf opens on the game Home had focused.
-        shelf = LibraryLayout::Shelf(scan.entries, filter);
+        RebuildShelf();
         shelf_focus = 0;
         for (size_t i = 0; i < shelf.size(); ++i)
             if (shelf[i] == selected) shelf_focus = i;
     }
     filter_focus = false;
+    shelf_bar = LibraryLayout::ShelfBar::Filter;
+    platform_picker = false;
     dirty = true;
 }
 
@@ -172,7 +174,7 @@ bool LibrarySession::HandleHeaderNavigation(TimePoint now){
     if(!header_focus && !profile_menu && !pressed_tab && (actions&Up)){
         const bool top_home=tab==LibraryTab::Home&&
             (rail||(!LibraryLayout::RailCount(scan.entries)&&selected<LibraryLayout::Columns));
-        const bool top_library=tab==LibraryTab::Library&&filter_focus;
+        const bool top_library=tab==LibraryTab::Library&&filter_focus&&shelf_bar==LibraryLayout::ShelfBar::Filter&&!platform_picker;
         const bool top_settings=tab==LibraryTab::Settings&&configuration.open&&
             !system_page.open&&!graphics_page.open&&!configuration.files&&
             configuration.engines.pane==EngineSettingsPane::Closed&&configuration.selected==HomeSystem;
@@ -360,6 +362,15 @@ bool LibrarySession::HandleQuit() {
             else configuration.open = false;
             dirty = true; actions &= ~Quit;
         }
+        else if (tab == LibraryTab::Library && platform_picker) { platform_picker = false; dirty = true; actions &= ~Quit; }
+        // A search or a platform is let go of before the tab is.
+        else if (tab == LibraryTab::Library && shelf_query.Narrowed()) {
+            shelf_query.search.clear();
+            shelf_query.platform.clear();
+            RebuildShelf();
+            shelf_focus = 0;
+            dirty = true; actions &= ~Quit;
+        }
         else if (tab == LibraryTab::Library) { SwitchTab(LibraryTab::Home); actions &= ~Quit; }
         else return true;
     }
@@ -386,7 +397,7 @@ void LibrarySession::HandlePageShortcuts() {
     // Preserve the current tab/filter/focus so Back returns to this tile.
     // A Home without games offers the same two ways in: the portal (A) or a USB drive (Menu).
     const bool import_tile = tab == LibraryTab::Library && !filter_focus && shelf_focus >= shelf.size() &&
-                             LibraryLayout::HasImportTile(filter);
+                             shelf_grid.import;
     const bool empty_home = tab == LibraryTab::Home && !loading && scan.entries.empty();
     if (actions & (Play | Options) && (import_tile || empty_home) && !settings && !configuration.open &&
         !game_options.open) {
@@ -949,25 +960,51 @@ void LibrarySession::HandleNavigation() {
         if (actions & Up) move(Move::Up);
         if (actions & Down) move(Move::Down);
     } else if (tab == LibraryTab::Library && !loading) {
-        const size_t count = shelf.size() + (LibraryLayout::HasImportTile(filter) ? 1 : 0);
-        if (filter_focus) {
+        using LibraryLayout::ShelfBar;
+        const size_t count = shelf_grid.Count();
+        if (platform_picker) {
+            // The platform list: every platform, then each one the library holds.
+            const size_t rows = shelf_platforms.size() + 1;
+            if (actions & Up) { platform_row = (platform_row + rows - 1) % rows; dirty = true; }
+            if (actions & Down) { platform_row = (platform_row + 1) % rows; dirty = true; }
+            if (actions & Play) {
+                shelf_query.platform = platform_row == 0 || platform_row > shelf_platforms.size()
+                                           ? std::wstring{}
+                                           : std::wstring{shelf_platforms[platform_row - 1].label};
+                platform_picker = false;
+                RebuildShelf();
+                shelf_focus = 0;
+                dirty = true;
+            }
+            actions &= ~(Play | Left | Right);
+        } else if (filter_focus && shelf_bar == ShelfBar::Filter) {
             if (actions & (Left | Right)) {
                 constexpr auto filters = static_cast<unsigned>(LibraryLayout::FilterCount);
                 const auto current = static_cast<unsigned>(filter);
                 filter = static_cast<Filter>(actions & Left ? (current + filters - 1) % filters
                                                             : (current + 1) % filters);
-                shelf = LibraryLayout::Shelf(scan.entries, filter);
+                RebuildShelf();
                 shelf_focus = 0;
                 dirty = true;
             }
+            if (actions & Down) { shelf_bar = ShelfBar::Toolbar; dirty = true; }
+        } else if (filter_focus) {
+            // The toolbar: search, platform, arrangement.
+            if (actions & Left && shelf_tool > 0) { --shelf_tool; dirty = true; }
+            if (actions & Right && shelf_tool + 1 < LibraryLayout::ShelfToolCount) { ++shelf_tool; dirty = true; }
+            if (actions & Up) { shelf_bar = ShelfBar::Filter; dirty = true; }
             if (actions & Down && count) { filter_focus = false; dirty = true; }
+            if (actions & Play) { actions &= ~Play; ChooseShelfTool(); }
         } else {
             const auto shelf_move = [&](Move direction) {
-                const auto moved = LibraryLayout::ShelfMoved(shelf_focus, direction, count);
+                const auto moved = shelf_grid.Moved(shelf_focus, direction);
                 if (moved != shelf_focus) { shelf_focus = moved; dirty = true; }
             };
-            if (actions & Up && shelf_focus < LibraryLayout::Columns) { filter_focus = true; dirty = true; }
-            else if (actions & Up) shelf_move(Move::Up);
+            if (actions & Up && shelf_grid.RowOf(shelf_focus) == 0) {
+                filter_focus = true;
+                shelf_bar = ShelfBar::Toolbar;
+                dirty = true;
+            } else if (actions & Up) shelf_move(Move::Up);
             if (actions & Down) shelf_move(Move::Down);
             if (actions & Left) shelf_move(Move::Left);
             if (actions & Right) shelf_move(Move::Right);
@@ -1025,10 +1062,9 @@ void LibrarySession::Draw() {
     // the focus on the same game.
     if (tab == LibraryTab::Library && !loading) {
         const auto focused = shelf_focus < shelf.size() ? shelf[shelf_focus] : SIZE_MAX;
-        const bool import_focused = !filter_focus && LibraryLayout::HasImportTile(filter) &&
-                                    shelf_focus == shelf.size();
-        shelf = LibraryLayout::Shelf(scan.entries, filter);
-        const size_t count = shelf.size() + (LibraryLayout::HasImportTile(filter) ? 1 : 0);
+        const bool import_focused = !filter_focus && shelf_grid.import && shelf_focus == shelf.size();
+        RebuildShelf();
+        const size_t count = shelf_grid.Count();
         shelf_focus = import_focused ? shelf.size() : std::min(shelf_focus, count ? count - 1 : 0);
         for (size_t i = 0; i < shelf.size(); ++i)
             if (shelf[i] == focused) shelf_focus = i;
@@ -1057,6 +1093,13 @@ void LibrarySession::Draw() {
                   .shelf = &shelf,
                   .shelf_focus = shelf_focus,
                   .filter_focus = filter_focus,
+                  .shelf_grid = &shelf_grid,
+                  .shelf_query = &shelf_query,
+                  .shelf_bar = shelf_bar,
+                  .shelf_tool = shelf_tool,
+                  .platforms = &shelf_platforms,
+                  .platform_picker = platform_picker,
+                  .platform_row = platform_row,
                   .battery = battery,
                   .app_mode = app_mode,
                   .app_memory_mib = app_memory_limit >> 20,
@@ -1271,6 +1314,62 @@ void LibrarySession::HostOnline(TimePoint now) {
     system_notice_until = now;
 }
 
+void LibrarySession::RebuildShelf() {
+    shelf_platforms = LibraryLayout::Platforms(scan.entries);
+    // A platform whose games all left the library: back to every platform.
+    if (!shelf_query.platform.empty() &&
+        std::none_of(shelf_platforms.begin(), shelf_platforms.end(),
+                     [&](const auto& platform) { return platform.label == shelf_query.platform; }))
+        shelf_query.platform.clear();
+    shelf_grid = LibraryLayout::MakeShelfGrid(scan.entries, filter, shelf_query);
+    shelf = shelf_grid.items;
+}
+
+void LibrarySession::ChooseShelfTool() {
+    using LibraryLayout::ShelfTool;
+    switch (static_cast<ShelfTool>(shelf_tool)) {
+    case ShelfTool::Search: OpenOnlineEditor(EditorPurpose::LibrarySearch); break;
+    case ShelfTool::Platform: {
+        platform_picker = true;
+        platform_row = 0;
+        for (size_t i = 0; i < shelf_platforms.size(); ++i)
+            if (shelf_platforms[i].label == shelf_query.platform) platform_row = i + 1;
+        break;
+    }
+    case ShelfTool::Arrangement: {
+        // The focus stays on the same game, wherever its platform puts it.
+        const auto focused = shelf_focus < shelf.size() ? shelf[shelf_focus] : SIZE_MAX;
+        const bool by_platform = shelf_query.arrangement != LibraryLayout::Arrangement::ByPlatform;
+        shelf_query.arrangement = by_platform ? LibraryLayout::Arrangement::ByPlatform
+                                              : LibraryLayout::Arrangement::Collection;
+        if (!SaveShelfByPlatform(by_platform)) notice = Tr(T::SystemSaveFailed);
+        RebuildShelf();
+        for (size_t i = 0; i < shelf.size(); ++i)
+            if (shelf[i] == focused) shelf_focus = i;
+        break;
+    }
+    case ShelfTool::Count: break;
+    }
+    dirty = true;
+}
+
+void LibrarySession::FinishLibrarySearch(bool accept) {
+    if (!system_page.name_editor) return;
+    if (accept) {
+        std::wstring value = system_page.name_editor->Value();
+        while (!value.empty() && value.back() == L' ') value.pop_back();
+        while (!value.empty() && value.front() == L' ') value.erase(value.begin());
+        shelf_query.search = std::move(value);
+        RebuildShelf();
+        shelf_focus = 0;
+        // With results, the focus goes to the first; without, it stays on the search.
+        filter_focus = shelf.empty();
+        shelf_bar = LibraryLayout::ShelfBar::Toolbar;
+    }
+    system_page.name_editor.reset();
+    dirty = true;
+}
+
 void LibrarySession::OpenOnlineEditor(EditorPurpose purpose) {
     const auto& fields = online_page.fields;
     std::wstring initial;
@@ -1306,6 +1405,10 @@ void LibrarySession::OpenOnlineEditor(EditorPurpose purpose) {
     case EditorPurpose::DsuAddress:
         // "a.b.c.d:port" at most.
         max_length = 21;
+        break;
+    case EditorPurpose::LibrarySearch:
+        initial = shelf_query.search;
+        max_length = 40;
         break;
     case EditorPurpose::NextendoServer:
     case EditorPurpose::NextendoNat: {
@@ -1418,7 +1521,8 @@ void LibrarySession::FinishOnlineEditor(bool accept, TimePoint now) {
         PollNextendo();
         break;
     }
-    case EditorPurpose::UserName: break;
+    case EditorPurpose::UserName:
+    case EditorPurpose::LibrarySearch: break;
     }
     system_page.name_editor.reset();
     if (save) {

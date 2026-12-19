@@ -9,6 +9,8 @@ enum class UiIcon {
     Folder, Controller, Key, Firmware, Remove, Settings, User, Language, Region, Cache, Cheats, Game,
     Mods, Archive, Clock, Play, Camera, Display, Exit, Airplane, Dice, Globe, Home, Library,
     Pin, Sound, Trophy,
+    Search,   ///< A magnifier: the library's search.
+    Sections, ///< Rows under titles: the library arranged by platform.
 };
 
 } // namespace Jadyx

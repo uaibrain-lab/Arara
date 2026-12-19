@@ -212,6 +212,10 @@ private:
     void HandleGraphicsPage(TimePoint now);
     void HandleOnlinePage(TimePoint now);
     void OpenOnlineEditor(EditorPurpose purpose);
+    // The Library tab's shelf: made again from the filter and the toolbar's query.
+    void RebuildShelf();
+    void ChooseShelfTool();
+    void FinishLibrarySearch(bool accept);
     void FinishOnlineEditor(bool accept, TimePoint now);
     void JoinOnline(const std::string& address, std::uint16_t port, const std::string& password, TimePoint now);
     void HandleOnlineHost(TimePoint now);
@@ -291,7 +295,15 @@ private:
     Filter filter = Filter::All;
     std::vector<size_t> shelf;   // The Library tab's entries (LibraryLayout::Shelf).
     size_t shelf_focus = 0;      // In `shelf`; shelf.size() is the import tile.
-    bool filter_focus = false;   // The Library tab's focus is on the filter bar.
+    bool filter_focus = false;   // The Library tab's focus is on a bar above the grid (shelf_bar).
+    LibraryLayout::ShelfBar shelf_bar = LibraryLayout::ShelfBar::Filter;
+    size_t shelf_tool = 0;       // The toolbar's focused control (LibraryLayout::ShelfTool).
+    LibraryLayout::ShelfQuery shelf_query{{}, {}, LoadShelfByPlatform() ? LibraryLayout::Arrangement::ByPlatform
+                                                                        : LibraryLayout::Arrangement::Collection};
+    LibraryLayout::ShelfGrid shelf_grid;                       // `shelf` in rows (and sections).
+    std::vector<LibraryLayout::PlatformCount> shelf_platforms; // The platforms the library holds.
+    bool platform_picker = false; // The toolbar's platform list is open...
+    size_t platform_row = 0;      // ...on this row: 0 is every platform, then shelf_platforms.
     Favorites favorites = LoadFavorites();
     WORD shown_minute = 0xFFFF;  // The header's clock.
     ControllerBattery battery;   // The header's battery, read every few seconds.

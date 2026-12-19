@@ -82,8 +82,8 @@ void LibrarySession::RefreshPlay(std::string_view keep) {
     // The last game played opens in the rail, where the played games are.
     rail = selected < LibraryLayout::RailCount(scan.entries);
     const bool import_focused = tab == LibraryTab::Library && !filter_focus &&
-                                LibraryLayout::HasImportTile(filter) && shelf_focus == shelf.size();
-    shelf = LibraryLayout::Shelf(scan.entries, filter);
+                                shelf_grid.import && shelf_focus == shelf.size();
+    RebuildShelf();
     shelf_focus = 0;
     for (size_t i = 0; i < shelf.size(); ++i)
         if (shelf[i] == selected) shelf_focus = i;
@@ -133,14 +133,19 @@ LibrarySession::Covers LibrarySession::CoversForTab() {
         // Tagged apart from the other tabs' windows; new rows (another catalog) count as a move.
         result.key = ((first + end * 65536) * 16 + 4) ^ (static_cast<size_t>(page.games_version) << 40);
     } else if (tab == LibraryTab::Library) {
-        using LibraryLayout::Columns;
-        const size_t row = std::min(shelf_focus, shelf.empty() ? 0 : shelf.size() - 1) / Columns;
-        const size_t first = (row > 0 ? row - 1 : 0) * Columns;
-        const size_t end = std::min(shelf.size(), (row + 3) * Columns);
-        // The focused row, the ones below, then the one above.
-        for (size_t i = row * Columns; i < end; ++i) add(shelf[i]);
-        for (size_t i = first; i < std::min(end, row * Columns); ++i) add(shelf[i]);
-        result.key = (first + end * 65536) * 16 + 8 + static_cast<size_t>(filter);
+        // The focused row, the ones below, then the one above (rows restart at each platform).
+        const auto& rows = shelf_grid.rows;
+        const size_t row = shelf_grid.RowOf(std::min(shelf_focus, shelf.empty() ? 0 : shelf.size() - 1));
+        const size_t focused_first = rows.empty() ? 0 : rows[row].first;
+        const size_t first = rows.empty() ? 0 : rows[row > 0 ? row - 1 : 0].first;
+        const size_t last_row = rows.empty() ? 0 : std::min(rows.size(), row + 3) - 1;
+        const size_t end = rows.empty() ? 0 : std::min(shelf.size(), rows[last_row].first + rows[last_row].count);
+        for (size_t i = focused_first; i < end; ++i) add(shelf[i]);
+        for (size_t i = first; i < std::min(end, focused_first); ++i) add(shelf[i]);
+        // A new search, platform or arrangement shows other covers in the same places.
+        const size_t query = std::hash<std::wstring>{}(shelf_query.search + L'\n' + shelf_query.platform) ^
+                             static_cast<size_t>(shelf_query.arrangement);
+        result.key = ((first + end * 65536) * 16 + 8 + static_cast<size_t>(filter)) ^ (query << 24);
     } else {
         const auto around = LibraryLayout::CoversAround({selected, rail}, scan.entries.size(),
                                                         LibraryLayout::RailCount(scan.entries));

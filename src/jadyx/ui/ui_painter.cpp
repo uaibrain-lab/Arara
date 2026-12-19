@@ -348,6 +348,14 @@ void UiPainter::Icon(UiIcon icon, float x, float y, unsigned color, float size) 
         line(9, 7, 4, 7); line(4, 7, 5, 12); line(5, 12, 10, 14); line(23, 7, 28, 7); line(28, 7, 27, 12); line(27, 12, 22, 14);
         line(16, 19, 16, 26); line(10, 27, 22, 27);
         break;
+    case UiIcon::Search:
+        circle(13, 13, 8);
+        line(19, 19, 27, 27);
+        break;
+    case UiIcon::Sections:
+        line(4, 6, 14, 6); line(4, 11, 28, 11); line(4, 15, 28, 15);
+        line(4, 21, 14, 21); line(4, 26, 28, 26);
+        break;
     case UiIcon::Sound:
         line(3, 12, 3, 20); line(3, 12, 9, 12); line(3, 20, 9, 20);
         line(9, 12, 16, 6); line(9, 20, 16, 26); line(16, 6, 16, 26);

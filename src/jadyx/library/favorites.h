@@ -55,4 +55,9 @@ inline std::string SerializeFavorites(const Favorites& favorites) {
 Favorites LoadFavorites();
 bool SaveFavorites(const Favorites& favorites);
 
+/// The Library tab arranged by platform (true) or as one collection, as the player last chose
+/// (LocalState/jadyx/library-view.txt, library_layout.h).
+bool LoadShelfByPlatform();
+bool SaveShelfByPlatform(bool by_platform);
+
 } // namespace Jadyx

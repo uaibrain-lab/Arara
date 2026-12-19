@@ -656,15 +656,42 @@ void LibrarySession::PressControllerPanel(float x, float y) {
 
 void LibrarySession::PressLibrary(float x, float y) {
     const auto target = canvas->HitAt(x, y);
+    // A press anywhere else closes the platform list.
+    if (platform_picker && target.hit != LibraryHit::PlatformChoice && target.hit != LibraryHit::ShelfTool) {
+        platform_picker = false;
+        dirty = true;
+        return;
+    }
     switch (target.hit) {
     case LibraryHit::Play: actions |= Play; break;
     case LibraryHit::Options: actions |= Options; break;
     case LibraryHit::Filter:
         filter = static_cast<Filter>(target.index);
         filter_focus = true;
-        shelf = LibraryLayout::Shelf(scan.entries, filter);
+        shelf_bar = LibraryLayout::ShelfBar::Filter;
+        platform_picker = false;
+        RebuildShelf();
         shelf_focus = 0;
         dirty = true;
+        break;
+    case LibraryHit::ShelfTool:
+        filter_focus = true;
+        shelf_bar = LibraryLayout::ShelfBar::Toolbar;
+        shelf_tool = std::min(target.index, LibraryLayout::ShelfToolCount - 1);
+        if (platform_picker && shelf_tool == static_cast<size_t>(LibraryLayout::ShelfTool::Platform))
+            platform_picker = false;
+        else {
+            platform_picker = false;
+            ChooseShelfTool();
+        }
+        dirty = true;
+        break;
+    case LibraryHit::PlatformChoice:
+        if (platform_picker) {
+            platform_row = target.index;
+            actions |= Play;
+            dirty = true;
+        }
         break;
     case LibraryHit::RailTile:
     case LibraryHit::Tile:

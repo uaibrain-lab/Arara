@@ -225,6 +225,8 @@ std::optional<std::string> LibrarySession::Run() {
         if (finish_name_editor) {
             if (system_page.editor_purpose == EditorPurpose::UserName)
                 ApplySystemEffect(FinishNameEditor(system_page, *finish_name_editor), now);
+            else if (system_page.editor_purpose == EditorPurpose::LibrarySearch)
+                FinishLibrarySearch(*finish_name_editor);
             else
                 FinishOnlineEditor(*finish_name_editor, now);
             finish_name_editor.reset();

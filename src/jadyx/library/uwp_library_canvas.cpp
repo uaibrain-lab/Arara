@@ -346,7 +346,8 @@ public:
             DrawPadPicker(panel.pad_picker, panel.notice);
         }
         if (view.system.name_editor && ((configuration.open && view.system.open) || view.tab == LibraryTab::Online ||
-                                        view.system.editor_purpose == EditorPurpose::DsuAddress))
+                                        view.system.editor_purpose == EditorPurpose::DsuAddress ||
+                                        view.system.editor_purpose == EditorPurpose::LibrarySearch))
             DrawNameEditor(view.system);
         if (management) {
             DrawGameOptions(view.game_options);
@@ -1098,65 +1099,199 @@ private:
         if (shelf && !two)
             Type(LibraryPlatformLabel(entry), TypeRole::Label, x, text + 20, Tile, Palette::TextSecondary, alpha);
     }
-    /// The Library tab: the heading and the filter on one line, the filtered collection under them.
+    /// The Library tab: the heading and the filter on one line; the toolbar (search, platform,
+    /// arrangement) and the count under them; the collection under those, in one grid or a
+    /// section for each platform.
     void DrawShelf(const LibraryView& view, Tween::Clock::time_point now) {
         using namespace LibraryLayout;
         const auto& entries = view.scan.entries;
-        static const std::vector<std::size_t> none;
-        const auto& shelf = view.shelf ? *view.shelf : none;
-        const bool import = HasImportTile(view.filter);
-        const std::size_t count = shelf.size() + (import ? 1 : 0);
-        Type(Tr(T::FullCollection), TypeRole::HeadlineLarge, Margin, ShelfHeadingTop - 6, 560, Palette::Text);
-        Type(TitlesCount(shelf.size()), TypeRole::Body, Margin, ShelfHeadingTop + 46, 400, Palette::TextSecondary);
+        static const ShelfGrid empty_grid;
+        static const ShelfQuery no_query;
+        const auto& grid = view.shelf_grid ? *view.shelf_grid : empty_grid;
+        const auto& query = view.shelf_query ? *view.shelf_query : no_query;
+        const auto& shelf = grid.items;
+        const std::size_t count = grid.Count();
+        const bool on_filter = view.filter_focus && view.shelf_bar == ShelfBar::Filter && !view.platform_picker;
+        const bool on_toolbar = view.filter_focus && view.shelf_bar == ShelfBar::Toolbar;
+
         const std::vector<std::wstring_view> filters{Tr(T::FilterAll),    Tr(T::FilterPlayed), Tr(T::FilterAlphabetical),
                                                      Tr(T::FilterPinned), Tr(T::FilterRecent), Tr(T::FilterPulse)};
+        const float filter_x = 1280 - Margin - SegmentedWidth(filters);
+        // The heading names what the grid shows: a search, a platform or the whole collection.
+        const std::wstring heading = !query.search.empty() ? I18n::Format(T::ShelfSearchHeading, {query.search})
+                                     : !query.platform.empty() ? query.platform
+                                                               : std::wstring{Tr(T::FullCollection)};
+        Type(heading, TypeRole::HeadlineLarge, Margin, ShelfHeadingTop - 6, filter_x - Margin - 24, Palette::Text);
         const auto active = static_cast<std::size_t>(view.filter);
         if (rows_shown) filter_slide.Set(static_cast<float>(active), now);
         else filter_slide.Snap(static_cast<float>(active));
-        Segmented(filters, 1280 - Margin - SegmentedWidth(filters), FilterTop, FilterHeight, filter_slide.Value(now),
-                  active, view.filter_focus, LibraryHit::Filter);
+        Segmented(filters, filter_x, FilterTop, FilterHeight, filter_slide.Value(now), active, on_filter,
+                  LibraryHit::Filter);
+        const float platform_x = DrawShelfToolbar(view, query, on_toolbar);
+        Type(TitlesCount(shelf.size()), TypeRole::Body, 1280 - Margin - 240, ToolbarTop + 7, 240, Palette::TextSecondary,
+             1, TextAlign::Trailing);
+
         const std::size_t focus = std::min(view.shelf_focus, count ? count - 1 : 0);
-        const float settled = ShelfScroll(focus);
+        const float settled = grid.Scroll(focus);
         if (rows_shown) scroll.Set(settled, now);
         else scroll.Snap(settled);
-        // On the filter bar no cover is lifted.
+        // On a bar no cover is lifted.
         FocusTile(view.filter_focus ? static_cast<std::size_t>(-1) : focus, false, now);
         rows_shown = true;
         if (count == 0) {
-            const auto message = view.filter == Filter::Pinned
+            const auto message = !query.search.empty() ? I18n::Format(T::ShelfSearchEmpty, {query.search})
+                                 : view.filter == Filter::Pinned
                                      ? I18n::Format(T::FilterPinnedEmpty, {std::wstring{PromptKey(Navigation::Pin).letters}})
-                                     : std::wstring{Tr(T::FilterEmpty)};
+                                 : !query.platform.empty() ? std::wstring{Tr(T::ShelfPlatformEmpty)}
+                                                           : std::wstring{Tr(T::FilterEmpty)};
             Type(message, TypeRole::BodyLarge, Margin, ShelfTop + 20, 900, Palette::TextSecondary, 1,
                  TextAlign::Leading, 2);
+            if (view.platform_picker) DrawPlatformPicker(view, query, platform_x);
             return;
         }
         const float offset = scroll.Value(now);
+        // Rows and titles fade out under the toolbar and into the prompts.
+        const auto fade = [&](float top) {
+            return std::clamp((top - (ShelfTop - 150)) / 150, 0.0f, 1.0f) *
+                   std::clamp((FooterTop - 8 - top) / 130, 0.0f, 1.0f);
+        };
         struct Lifted {
             const LibraryEntry* entry;
             float x, y, amount, alpha;
         };
         std::array<Lifted, 2> lifted{}; // The cover leaving focus, then the focused one.
-        for (std::size_t i = 0; i < count; ++i) {
-            const float x = TileLeft(i % Columns);
-            const float top = ShelfTop + static_cast<float>(i / Columns) * ShelfRowHeight - offset;
-            if (top < ShelfTop - ShelfRowHeight || top > FooterTop) continue;
-            // Rows fade out under the heading and into the prompts.
-            const float alpha = std::clamp((top - (ShelfTop - 150)) / 150, 0.0f, 1.0f) *
-                                std::clamp((FooterTop - 8 - top) / 130, 0.0f, 1.0f);
+        for (const auto& row : grid.rows) {
+            const float top = ShelfTop + row.top - offset;
+            if (top < ShelfTop - ShelfRowHeight - SectionHeadingHeight || top > FooterTop) continue;
+            if (!row.heading.empty()) {
+                // A platform's title, its count beside it, and a hairline to the edge.
+                const float title_top = top - SectionHeadingHeight + 4;
+                const float alpha = fade(title_top + 40);
+                if (alpha > 0) {
+                    const float width = MeasureType(row.heading, TypeRole::HeadlineSmall);
+                    Type(row.heading, TypeRole::HeadlineSmall, Margin, title_top, 600, Palette::Text, alpha);
+                    const auto n = std::to_wstring(row.section_count);
+                    Type(n, TypeRole::Body, Margin + width + 12, title_top + 4, 80, Palette::TextSecondary, alpha);
+                    const float line_x = Margin + width + 20 + MeasureType(n, TypeRole::Body);
+                    Round(line_x, title_top + 15, 1280 - Margin - line_x, 1, 0.5f, 0xffffff, 0.08f * alpha);
+                }
+            }
+            const float alpha = fade(top);
             if (alpha <= 0) continue;
-            const TileKey tile{i, false};
-            const float amount = TileAmount(tile, now);
-            if (i == shelf.size()) DrawImportTile(x, top, amount, alpha);
-            else if (amount > 0.001f) lifted[tile == focused_tile ? 1 : 0] = {&entries[shelf[i]], x, top, amount, alpha};
-            else DrawTile(view, entries[shelf[i]], x, top, 0, alpha);
-            if (alpha > 0.5f)
-                AddHit(x, top, Tile, Tile + 44, i == shelf.size() ? LibraryHit::Import : LibraryHit::ShelfTile, i);
+            for (std::size_t column = 0; column < row.count; ++column) {
+                const std::size_t i = row.first + column;
+                const float x = TileLeft(column);
+                const TileKey tile{i, false};
+                const float amount = TileAmount(tile, now);
+                if (i == shelf.size()) DrawImportTile(x, top, amount, alpha);
+                else if (amount > 0.001f) lifted[tile == focused_tile ? 1 : 0] = {&entries[shelf[i]], x, top, amount, alpha};
+                else DrawTile(view, entries[shelf[i]], x, top, 0, alpha);
+                if (alpha > 0.5f)
+                    AddHit(x, top, Tile, Tile + 44, i == shelf.size() ? LibraryHit::Import : LibraryHit::ShelfTile, i);
+            }
         }
         for (const auto& tile : lifted)
             if (tile.entry) DrawTile(view, *tile.entry, tile.x, tile.y, tile.amount, tile.alpha);
         // The last row's covers end under the prompts: say there is more down there.
-        if (ShelfTop + static_cast<float>((count - 1) / Columns) * ShelfRowHeight - offset + Tile > FooterTop)
-            MoreBelow(1280 - Margin / 2, FooterTop - 20, 0.8f);
+        if (ShelfTop + grid.Height() - offset > FooterTop) MoreBelow(1280 - Margin / 2, FooterTop - 20, 0.8f);
+        if (view.platform_picker) DrawPlatformPicker(view, query, platform_x);
+    }
+    /// A capsule of the toolbar: graphite, ringed when focused; returns its width.
+    float ToolCapsule(float x, float width, bool focused, std::size_t tool) {
+        using namespace LibraryLayout;
+        const float y = ToolbarTop, h = ToolbarHeight;
+        if (focused) FocusGlow(x, y, width, h, h / 2, 0.55f);
+        Round(x, y, width, h, h / 2, Palette::Graphite, 0.78f);
+        Outline(x + 0.5f, y + 0.5f, width - 1, h - 1, h / 2 - 0.5f, 0xffffff, focused ? 0.85f : 0.12f,
+                focused ? 1.5f : 1.0f);
+        AddHit(x, y, width, h, LibraryHit::ShelfTool, tool);
+        return width;
+    }
+    /// The toolbar under the heading: search, platform and arrangement. Returns where the
+    /// platform capsule starts, for its list.
+    float DrawShelfToolbar(const LibraryView& view, const LibraryLayout::ShelfQuery& query, bool focused) {
+        using namespace LibraryLayout;
+        const auto tool_focused = [&](ShelfTool tool) {
+            return focused && view.shelf_tool == static_cast<std::size_t>(tool);
+        };
+        const float y = ToolbarTop, h = ToolbarHeight;
+        float x = Margin;
+        // Search: a magnifier and the search, or what to do when there is none.
+        {
+            constexpr float width = 300;
+            ToolCapsule(x, width, tool_focused(ShelfTool::Search), static_cast<std::size_t>(ShelfTool::Search));
+            Icon(UiIcon::Search, x + 14, y + 9, query.search.empty() ? Palette::TextSecondary : Palette::Text, 18);
+            Type(query.search.empty() ? Tr(T::ShelfSearch) : std::wstring_view{query.search}, TypeRole::LabelLarge,
+                 x + 42, y + (h - 20) / 2, width - 58, query.search.empty() ? Palette::TextSecondary : Palette::Text);
+            x += width + 12;
+        }
+        // Platform: the one shown (every one by default) and a "v" for its list.
+        const float platform_x = x;
+        {
+            const std::wstring_view label = query.platform.empty() ? Tr(T::ShelfPlatformAll) : std::wstring_view{query.platform};
+            const float width = std::max(200.0f, MeasureType(label, TypeRole::LabelLarge) + 64);
+            ToolCapsule(x, width, tool_focused(ShelfTool::Platform) || view.platform_picker,
+                        static_cast<std::size_t>(ShelfTool::Platform));
+            Icon(UiIcon::Controller, x + 14, y + 9, query.platform.empty() ? Palette::TextSecondary : Palette::Text, 18);
+            Type(label, TypeRole::LabelLarge, x + 42, y + (h - 20) / 2, width - 70,
+                 query.platform.empty() ? Palette::TextSecondary : Palette::Text);
+            MoreBelow(x + width - 18, y + h / 2, view.platform_picker ? 1.0f : 0.7f);
+            x += width + 12;
+        }
+        // Arrangement: the collection or by platform, a capsule for each, the chosen one white.
+        {
+            const bool by_platform = query.arrangement == Arrangement::ByPlatform;
+            const std::array<std::wstring_view, 2> labels{Tr(T::ShelfArrangeCollection), Tr(T::ShelfArrangePlatform)};
+            std::array<float, 2> widths{};
+            for (std::size_t i = 0; i < 2; ++i) widths[i] = MeasureType(labels[i], TypeRole::LabelLarge) + 2 * SegmentPad;
+            const float width = 2 * SegmentInset + widths[0] + widths[1] + 30;
+            ToolCapsule(x, width, tool_focused(ShelfTool::Arrangement), static_cast<std::size_t>(ShelfTool::Arrangement));
+            Icon(by_platform ? UiIcon::Sections : UiIcon::Library, x + 10, y + 9, Palette::TextSecondary, 18);
+            float cursor = x + 30 + SegmentInset;
+            for (std::size_t i = 0; i < 2; ++i) {
+                const bool chosen = (i == 1) == by_platform;
+                if (chosen)
+                    Round(cursor, y + SegmentInset, widths[i], h - 2 * SegmentInset, (h - 2 * SegmentInset) / 2,
+                          Palette::Accent);
+                Type(labels[i], TypeRole::LabelLarge, cursor, y + (h - 20) / 2, widths[i],
+                     chosen ? Palette::OnAccent : Palette::TextSecondary, 1, TextAlign::Center);
+                cursor += widths[i];
+            }
+        }
+        return platform_x;
+    }
+    /// The platform list under its capsule: every platform, then each one the library holds,
+    /// with its count; the one shown is marked.
+    void DrawPlatformPicker(const LibraryView& view, const LibraryLayout::ShelfQuery& query, float x) {
+        using namespace LibraryLayout;
+        static const std::vector<PlatformCount> none;
+        const auto& platforms = view.platforms ? *view.platforms : none;
+        constexpr float RowH = 40, Width = 320, Pad = 8;
+        const std::size_t rows = platforms.size() + 1;
+        // At most as many rows as fit above the prompts; the list scrolls with its focus.
+        const std::size_t visible = std::min<std::size_t>(rows, 10);
+        const std::size_t first = view.platform_row >= visible ? view.platform_row + 1 - visible : 0;
+        const float top = ToolbarTop + ToolbarHeight + 8;
+        const float height = static_cast<float>(visible) * RowH + 2 * Pad;
+        Round(x - 4, top + 6, Width + 8, height, 18, 0x000000, 0.35f); // A soft shadow.
+        Card(x, top, Width, height, 16);
+        std::size_t total = 0;
+        for (const auto& platform : platforms) total += platform.count;
+        for (std::size_t r = first; r < first + visible; ++r) {
+            const float y = top + Pad + static_cast<float>(r - first) * RowH;
+            const bool focused = r == view.platform_row;
+            const std::wstring_view label = r == 0 ? Tr(T::ShelfPlatformAll) : platforms[r - 1].label;
+            const std::size_t n = r == 0 ? total : platforms[r - 1].count;
+            const bool shown = r == 0 ? query.platform.empty() : query.platform == platforms[r - 1].label;
+            if (focused) Round(x + Pad, y, Width - 2 * Pad, RowH, 12, Palette::RowActive);
+            if (shown) Round(x + Pad + 12, y + RowH / 2 - 3, 6, 6, 3, Palette::Accent);
+            Type(label, TypeRole::LabelLarge, x + Pad + 28, y + (RowH - 20) / 2, Width - 110,
+                 focused || shown ? Palette::Text : Palette::TextSecondary);
+            Type(std::to_wstring(n), TypeRole::Label, x + Width - Pad - 70, y + (RowH - 17) / 2, 56,
+                 Palette::TextSecondary, 1, TextAlign::Trailing);
+            AddHit(x + Pad, y, Width - 2 * Pad, RowH, LibraryHit::PlatformChoice, r);
+        }
+        if (first + visible < rows) MoreBelow(x + Width / 2, top + height - 6, 0.8f);
     }
     /// The collection's last tile: opens Arara Portal to add games.
     void DrawImportTile(float x, float y, float amount, float alpha) {
@@ -1215,6 +1350,15 @@ private:
         } else {
             const bool shelf = view.tab == LibraryTab::Library;
             const bool import = shelf && view.shelf && view.shelf_focus >= view.shelf->size();
+            const bool narrowed = shelf && view.shelf_query && view.shelf_query->Narrowed();
+            if (shelf && (view.platform_picker || (view.filter_focus && view.shelf_bar == LibraryLayout::ShelfBar::Toolbar))) {
+                // The toolbar: A opens the search, the platform list or switches the arrangement.
+                x += ControlPrompt(Navigation::Play, Tr(view.platform_picker ? T::ShelfChoose : T::Open), x, y);
+                ControlPrompt(Navigation::Back, Tr(view.platform_picker ? T::Cancel : narrowed ? T::ShelfClear : T::Back), x, y);
+                Type(version_text, TypeRole::Label, 1280 - Margin - 160, y + 8, 160, Palette::TextSecondary, 0.7f,
+                     TextAlign::Trailing);
+                return;
+            }
             if (!(shelf && view.filter_focus)) {
                 // On Home the hero's pills already show Play and Options with their buttons.
                 if (import) {
@@ -1228,7 +1372,7 @@ private:
                 }
             }
             x += ControlPrompt(Navigation::Rescan, Tr(T::Refresh), x, y);
-            ControlPrompt(Navigation::Back, Tr(shelf ? T::Back : T::Exit), x, y);
+            ControlPrompt(Navigation::Back, Tr(narrowed ? T::ShelfClear : shelf ? T::Back : T::Exit), x, y);
         }
         Type(version_text, TypeRole::Label, 1280 - Margin - 160, y + 8, 160, Palette::TextSecondary, 0.7f,
              TextAlign::Trailing);
@@ -3471,6 +3615,7 @@ private:
         case EditorPurpose::DsuAddress: title = T::DsuAddTitle; hint = T::DsuPageSubtitle; break;
         case EditorPurpose::NextendoServer: title = T::NxServer; hint = T::NxServerEditorHint; break;
         case EditorPurpose::NextendoNat: title = T::NxNat; hint = T::NxNatEditorHint; break;
+        case EditorPurpose::LibrarySearch: title = T::ShelfSearchTitle; hint = T::ShelfSearchEditorHint; break;
         case EditorPurpose::UserName: break;
         }
         DrawTextEntryPanel(*this, {*page.name_editor, Tr(title), Tr(hint), page.editor_notice},

@@ -72,7 +72,14 @@ struct LibraryView {
     LibraryLayout::Filter filter{};
     const std::vector<std::size_t>* shelf{}; ///< The Library tab's entries, filtered (LibraryLayout::Shelf).
     std::size_t shelf_focus{};               ///< In `shelf`; its size is the import tile.
-    bool filter_focus{};                     ///< The Library tab's focus is on the filter bar.
+    bool filter_focus{};                     ///< The Library tab's focus is on a bar above the grid.
+    const LibraryLayout::ShelfGrid* shelf_grid{};   ///< `shelf` in rows, by platform when so arranged.
+    const LibraryLayout::ShelfQuery* shelf_query{}; ///< The search, the platform and the arrangement.
+    LibraryLayout::ShelfBar shelf_bar{};            ///< Which bar, while filter_focus.
+    std::size_t shelf_tool{};                       ///< The toolbar's focused control.
+    const std::vector<LibraryLayout::PlatformCount>* platforms{}; ///< For the platform list.
+    bool platform_picker{};                         ///< The platform list is open...
+    std::size_t platform_row{};                     ///< ...on this row (0: every platform).
     ControllerBattery battery{};
     bool app_mode{};                ///< Running as an App: only the App-mode notice shows.
     std::uint64_t app_memory_mib{}; ///< The app's memory limit, for that notice.
@@ -99,6 +106,8 @@ enum class LibraryHit : unsigned {
     NextendoRow,   ///< A row of the Nextendo view's left column (NextendoPage::Row).
     NextendoGame,  ///< A game of the Nextendo catalog list.
     Profile, ProfileEdit, ProfileRoute, FirstUseChoice, DriveSaveChoice,
+    ShelfTool,      ///< A control of the Library tab's toolbar (LibraryLayout::ShelfTool).
+    PlatformChoice, ///< A row of the toolbar's platform list.
 };
 inline constexpr std::size_t UpdateBackHit = 99;
 /// A press: what, and which (the tab, the filter, the entry, the shelf position or the row).
