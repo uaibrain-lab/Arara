@@ -1,5 +1,6 @@
 // SPDX-FileCopyrightText: Copyright 2026 Jadyx Project
 // SPDX-License-Identifier: GPL-3.0-or-later
+#include "jadyx/classic/classic_bios.h"
 #include "jadyx/storage/uwp_file_manager.h"
 #include "jadyx/library/ps2_bios.h"
 #include "jadyx/storage/ps2_import.h"
@@ -254,6 +255,14 @@ std::string ImportPs2BiosFolder(const StorageFolder& chosen,FileImportProgress& 
                 if(!lower.ends_with(".bin")&&!lower.ends_with(".rom"))continue;
                 // Never copy a disc image to find out that it is not a BIOS.
                 const auto size=file.GetBasicPropertiesAsync().get().Size();
+                // The PlayStation's BIOS often sits beside the PS2's: it goes to the classic consoles.
+                if(Classic::IsBiosName(Classic::System::PlayStation,lower)&&size==Classic::PlayStationBiosSize){
+                    try{
+                        file.CopyAsync(target,L"psx.bin",NameCollisionOption::ReplaceExisting).get();
+                        (void)Classic::ImportBios(stage/L"psx.bin",local/L"classic"/L"system",lower,stop);
+                    }catch(...){}
+                    continue;
+                }
                 if(!size||size>Ps2ImportLimit("ps2bios"))continue;
                 const auto copy=file.CopyAsync(target,L"candidate.bin",NameCollisionOption::ReplaceExisting).get();
                 const auto name=winrt::to_string(file.Name());

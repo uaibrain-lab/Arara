@@ -5,6 +5,7 @@
 #include "jadyx/library/library_session.h"
 #include "jadyx/app/native_ps2.h"
 #include "jadyx/app/native_xenia.h"
+#include "jadyx/app/native_classic.h"
 #include "jadyx/app/native_gow3.h"
 
 #include "core/core.h"
@@ -327,7 +328,8 @@ void LibrarySession::StartValidation(bool on_game) {
         const bool native_ready =
             (NativePs2Candidate(path) && NativePs2Staged()) ||
             (NativeXeniaCandidate(path) && NativeXeniaStaged()) ||
-            (NativeGow3Candidate(path) && NativeGow3Staged());
+            (NativeGow3Candidate(path) && NativeGow3Staged()) ||
+            (NativeClassicCandidate(path) && NativeClassicStaged(path));
         if (IsForeignMedia(media) && !native_ready) {
             notice = Tr(media == MediaKind::AmbiguousDisc ? T::UniversalDiscUnassigned :
                                                            T::UniversalEngineUnavailable);
@@ -367,6 +369,17 @@ void LibrarySession::StartValidation(bool on_game) {
             winrt::init_apartment(winrt::apartment_type::multi_threaded);
             struct Uninitialize { ~Uninitialize() { winrt::uninit_apartment(); } } guard;
             const auto check = [&path]() -> std::string {
+            if (NativeClassicCandidate(path)) {
+                // A BIOS first: without one the PlayStation shows nothing, and the player can send it now.
+                if (NativeClassicBiosMissingFor(path))
+                    return I18n::ToUtf8(NativeClassicBiosText(path));
+                const auto native = IsStoragePath(path) ? ResolveDirectExternalGame(path)
+                                                        : std::wstring{winrt::to_hstring(path).c_str()};
+                std::error_code ec;
+                const auto file = std::filesystem::path{native};
+                return !native.empty() && file.is_absolute() && std::filesystem::is_regular_file(file, ec) && !ec
+                    ? std::string{} : I18n::ToUtf8(Tr(T::GameLoadFailed));
+            }
             if (NativePs2Candidate(path) || NativeXeniaCandidate(path)) {
                 // Both native engines require a directly accessible file,
                 // not a Switch content provider or Switch encryption keys.

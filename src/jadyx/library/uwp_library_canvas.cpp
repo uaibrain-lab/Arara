@@ -996,7 +996,7 @@ private:
         const float title = 336 - 64.0f * lines + lift;
         // The hero is a game launcher, not a file inspector. Show just its own platform,
         // title and actions; storage, format, version and history belong in game details.
-        Type(LibraryPlatformLabel(game.platform), TypeRole::Caps, Margin, title - 27, width,
+        Type(LibraryPlatformLabel(game), TypeRole::Caps, Margin, title - 27, width,
              Palette::TextSecondary, shown);
         Type(display_title, TypeRole::Hero, Margin, title, width, Palette::Text, shown, TextAlign::Leading, lines);
         const auto play = PromptKey(Navigation::Play);
@@ -1096,7 +1096,7 @@ private:
         Type(title, TypeRole::LabelLarge, x, text, Tile, lit ? Palette::Text : Palette::TextHint, alpha,
              TextAlign::Leading, two ? 2 : 1);
         if (shelf && !two)
-            Type(LibraryPlatformLabel(entry.platform), TypeRole::Label, x, text + 20, Tile, Palette::TextSecondary, alpha);
+            Type(LibraryPlatformLabel(entry), TypeRole::Label, x, text + 20, Tile, Palette::TextSecondary, alpha);
     }
     /// The Library tab: the heading and the filter on one line, the filtered collection under them.
     void DrawShelf(const LibraryView& view, Tween::Clock::time_point now) {
@@ -3645,7 +3645,7 @@ private:
         Round(56,124,272,492,20,Palette::Surface,.85f);
         Cover(game,80,148,224);
         Type(LibraryDisplayTitle(game),TypeRole::HeadlineSmall,80,390,224,Palette::Text,1,TextAlign::Leading,3);
-        Type(LibraryPlatformLabel(game.platform),TypeRole::LabelLarge,80,510,224,Palette::TextSecondary);
+        Type(LibraryPlatformLabel(game),TypeRole::LabelLarge,80,510,224,Palette::TextSecondary);
         Type(pt?L"Opções do jogo":Spanish()?L"Opciones del juego":L"Game options",TypeRole::HeadlineLarge,360,128,864,Palette::Text);
         const auto options=GameOptions(view.page.foreign,view.page.ps2,view.page.gow3);
         for(std::size_t i=0;i<options.size();++i){

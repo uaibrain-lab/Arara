@@ -343,7 +343,7 @@ a.pill#nx-open{color:var(--canvas);background:var(--text);border-color:transpare
 <strong id="amiibo-key-pick"></strong><span class="picked" id="amiibo-key-picked"></span></label>
 <div class="actions"><button id="amiibo-key-send" class="primary"></button><button class="danger" id="amiibo-key-remove"></button></div></div></section></div>
 <section class="card" id="ps2-import" hidden><div class="head"><h2 id="ps2-import-title">PlayStation 2</h2><p id="ps2-import-hint">BIOS and memory cards</p></div>
-<div class="panel ps2-status"><p id="ps2-bios-status" role="status"></p><p id="ps2-cards-status" role="status"></p></div><div class="field"><label for="ps2-import-kind" id="ps2-kind-label">Type</label><select id="ps2-import-kind"><option value="ps2bios">BIOS</option><option value="ps2card">Memory card</option><option value="ps2hdd">HDD image (.raw)</option><option value="ps2usb">USB image</option></select></div>
+<div class="panel ps2-status"><p id="ps2-bios-status" role="status"></p><p id="ps2-cards-status" role="status"></p></div><div class="field"><label for="ps2-import-kind" id="ps2-kind-label">Type</label><select id="ps2-import-kind"><option value="ps2bios">BIOS</option><option value="psxbios">PlayStation 1 BIOS (scph5501.bin)</option><option value="ps2card">Memory card</option><option value="ps2hdd">HDD image (.raw)</option><option value="ps2usb">USB image</option></select></div>
 <label class="drop"><input id="ps2-import-file" type="file" accept=".bin,.rom"><strong id="ps2-import-pick">Choose file</strong><span class="picked" id="ps2-picked"></span></label><div class="actions"><button class="primary" id="ps2-import-send">Import</button><button id="ps2-import-pause">Pause</button><button class="danger" id="ps2-import-discard">Discard partial</button></div><p id="ps2-import-note" role="status" aria-live="polite"></p><p id="ps2-import-rate"></p><p id="ps2-import-eta"></p>
 <div class="panel"><h3 id="ps2-step-one">Memory cards</h3><div class="actions"><button id="ps2-wizard-import" class="primary" type="button">Import saves</button><button id="ps2-wizard-export" type="button">Export saves</button><button id="ps2-cards-list" type="button">Manage memory cards</button></div><div id="ps2-card-export" class="ps2-card-manager" hidden><p id="ps2-wizard-step" role="status"></p><ul id="ps2-card-items" class="items"></ul><p id="ps2-card-note" role="status" aria-live="polite"></p></div></div></section>
 <section class="card" id="log-export" hidden>
@@ -3052,7 +3052,7 @@ for(const [id,mode] of [['ps2-wizard-import','import'],['ps2-wizard-export','exp
 }
 $('ps2-step-one').textContent=pt?'Memory cards':es?'Tarjetas de memoria':'Memory cards';
 $('ps2-cards-list').textContent=pt?'Gerenciar memory cards':es?'Gestionar tarjetas':'Manage memory cards';
-const ps2Accept={ps2bios:'.bin,.rom',ps2card:'.ps2,.mcr,.mcd,.mc2,.bin,.zip',ps2hdd:'.raw',ps2usb:'.raw,.img,.bin'};
+const ps2Accept={ps2bios:'.bin,.rom',psxbios:'.bin',ps2card:'.ps2,.mcr,.mcd,.mc2,.bin,.zip',ps2hdd:'.raw',ps2usb:'.raw,.img,.bin'};
 $('ps2-import-kind').addEventListener('change',()=>{$('ps2-import-file').accept=ps2Accept[$('ps2-import-kind').value]||'';$('ps2-import-file').value='';$('ps2-picked').textContent='';clearPs2Notice();render();});
 $('ps2-import-file').addEventListener('change',()=>{clearPs2Notice();picked('ps2-picked','ps2-import-file');});
 $('ps2-import-send').addEventListener('click',async()=>{

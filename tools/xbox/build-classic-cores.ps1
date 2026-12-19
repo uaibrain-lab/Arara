@@ -1,0 +1,94 @@
+# SPDX-FileCopyrightText: Copyright 2026 Jadyx Project
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# Builds the classic consoles' libretro cores pinned in tools/xbox/classic-cores.txt as UWP DLLs, and
+# leaves in -OutDir each DLL, its licence and Classic-Cores.json (what was built from which revision).
+# Each DLL is checked before it is kept: the libretro functions are exported, and it imports nothing a
+# UWP app may not load.
+#
+#   tools/xbox/build-classic-cores.ps1 -WorkDir C:\work\classic -OutDir classic-out [-Only mesen]
+param(
+    [Parameter(Mandatory = $true)] [string] $WorkDir,
+    [Parameter(Mandatory = $true)] [string] $OutDir,
+    [string] $Only = '',
+    [string] $Generator = 'Visual Studio 17 2022'
+)
+$ErrorActionPreference = 'Stop'
+$repo = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
+New-Item -ItemType Directory -Force $WorkDir, $OutDir | Out-Null
+$OutDir = (Resolve-Path $OutDir).Path
+
+$vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+$vs = & $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+$dumpbin = Get-ChildItem "$vs\VC\Tools\MSVC\*\bin\Hostx64\x64\dumpbin.exe" | Sort-Object FullName | Select-Object -Last 1
+if (!$dumpbin) { throw 'dumpbin unavailable' }
+
+# What a core may import: the API sets, the app CRT and a few system libraries every UWP app has.
+$allowed = '^(api-ms-win-.*|ext-ms-win-.*|vcruntime140(_1)?_app\.dll|msvcp140(_1|_2|_atomic_wait|_codecvt_ids)?_app\.dll|kernel32\.dll|ws2_32\.dll|bcrypt\.dll|ole32\.dll|oleaut32\.dll)$'
+$exports = 'retro_api_version', 'retro_init', 'retro_deinit', 'retro_get_system_info', 'retro_get_system_av_info',
+    'retro_set_environment', 'retro_run', 'retro_load_game', 'retro_unload_game', 'retro_serialize',
+    'retro_unserialize', 'retro_serialize_size', 'retro_get_memory_data', 'retro_get_memory_size'
+
+$built = @()
+foreach ($line in Get-Content (Join-Path $repo 'tools\xbox\classic-cores.txt')) {
+    if ($line -match '^\s*(#|$)') { continue }
+    $name, $url, $revision, $method, $licence = $line -split '\s+'
+    if ($Only -and $name -ne $Only) { continue }
+    if ($revision -notmatch '^[0-9a-f]{40}$') { throw "$name : the revision must be a full commit" }
+    $source = Join-Path $WorkDir "src-$name"
+    if (!(Test-Path (Join-Path $source '.git'))) {
+        git init -q $source
+        git -C $source remote add origin $url
+    }
+    git -C $source fetch -q --depth 1 origin $revision
+    if ($LASTEXITCODE) { throw "$name : fetch failed" }
+    git -C $source checkout -q --force FETCH_HEAD
+    git -C $source submodule update -q --init --depth 1 --recursive
+    $head = (git -C $source rev-parse HEAD).Trim()
+    if ($head -ne $revision) { throw "$name : checked out $head, not $revision" }
+
+    $build = Join-Path $WorkDir "build-$name"
+    $common = @('-G', $Generator, '-A', 'x64', '-DCMAKE_SYSTEM_NAME=WindowsStore', '-DCMAKE_SYSTEM_VERSION=10.0')
+    switch ($method) {
+        'recipe' {
+            cmake -S (Join-Path $repo 'tools\xbox\classic') -B $build @common "-DCLASSIC_CORE=$name" "-DCLASSIC_CORE_SOURCE=$source"
+            $target = "${name}_libretro"
+        }
+        'mgba-cmake' {
+            # mGBA builds with MSVC by itself; only the libretro core, with nothing optional.
+            $off = 'BUILD_QT', 'BUILD_SDL', 'BUILD_GL', 'BUILD_GLES2', 'BUILD_GLES3', 'BUILD_SHARED', 'BUILD_STATIC',
+                'USE_FFMPEG', 'USE_ZLIB', 'USE_MINIZIP', 'USE_PNG', 'USE_LIBZIP', 'USE_SQLITE3', 'USE_ELF', 'USE_LUA',
+                'USE_JSON_C', 'USE_DISCORD_RPC', 'USE_EPOXY', 'USE_EDITLINE', 'ENABLE_SCRIPTING', 'ENABLE_DEBUGGERS',
+                'ENABLE_GDB_STUB', 'BUILD_UPDATER', 'BUILD_PERF', 'BUILD_TEST', 'BUILD_SUITE', 'BUILD_CINEMA', 'BUILD_HEADLESS'
+            $flags = @('-DBUILD_LIBRETRO=ON', '-DSKIP_LIBRARY=ON', '-DCMAKE_BUILD_TYPE=Release') + ($off | ForEach-Object { "-D$_=OFF" })
+            cmake -S $source -B $build @common @flags
+            $target = 'mgba_libretro'
+        }
+        default { throw "$name : unknown method $method" }
+    }
+    if ($LASTEXITCODE) { throw "$name : configure failed" }
+    cmake --build $build --config Release --target $target --parallel
+    if ($LASTEXITCODE) { throw "$name : build failed" }
+    $dll = Get-ChildItem $build -Recurse -Filter "$target.dll" | Where-Object { $_.FullName -match '\\Release\\' } | Select-Object -First 1
+    if (!$dll) { $dll = Get-ChildItem $build -Recurse -Filter "$target.dll" | Select-Object -First 1 }
+    if (!$dll) { throw "$name : $target.dll not found" }
+
+    $listed = & $dumpbin.FullName /exports $dll.FullName | Out-String
+    foreach ($e in $exports) { if ($listed -notmatch "\b$e\b") { throw "$name : $e is not exported" } }
+    $deps = & $dumpbin.FullName /dependents $dll.FullName | Where-Object { $_ -match '^\s+\S+\.dll\s*$' } | ForEach-Object { $_.Trim() }
+    $bad = @($deps | Where-Object { $_.ToLowerInvariant() -notmatch $allowed })
+    if ($bad) { throw "$name : imports what a UWP app cannot load: $($bad -join ', ')" }
+
+    Copy-Item $dll.FullName (Join-Path $OutDir "$target.dll") -Force
+    $licenceFile = Get-ChildItem $source -File | Where-Object { $_.Name -match '^(LICEN[CS]E|COPYING)(\.(txt|md))?$' } | Select-Object -First 1
+    if (!$licenceFile) { throw "$name : no licence file" }
+    Copy-Item $licenceFile.FullName (Join-Path $OutDir "$target.LICENSE.txt") -Force
+    $built += [ordered]@{
+        name = $name; file = "$target.dll"; repository = $url; revision = $revision; licence = $licence
+        sha256 = (Get-FileHash (Join-Path $OutDir "$target.dll") -Algorithm SHA256).Hash.ToLowerInvariant()
+        imports = @($deps)
+    }
+    Write-Host "classic: $name $revision -> $target.dll ($((Get-Item (Join-Path $OutDir "$target.dll")).Length) bytes; imports $($deps -join ', '))"
+}
+if (!$built) { throw 'No core was built' }
+[ordered]@{ cores = $built } | ConvertTo-Json -Depth 4 | Set-Content -Encoding utf8 (Join-Path $OutDir 'Classic-Cores.json')

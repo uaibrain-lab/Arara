@@ -1,0 +1,102 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// A libretro core small enough to read: what classic-core.cpp expects of the host, one call each.
+#include <cstdint>
+#include <cstring>
+#include <vector>
+#include "jadyx/classic/libretro.h"
+
+namespace {
+retro_environment_t env;
+retro_video_refresh_t video;
+retro_audio_sample_batch_t batch;
+retro_input_poll_t poll;
+retro_input_state_t input;
+retro_log_printf_t log_printf;
+std::vector<std::uint8_t> rom;
+std::uint8_t sram[64];
+std::uint32_t counter;
+std::uint16_t pixels[4 * 2];
+std::int16_t sound[735 * 2];
+
+retro_core_option_v2_definition definitions[] = {
+    {"fake_color", "Color", nullptr, "Picture color", nullptr, "video", {{"red", "Red"}, {"blue", "Blue"}, {nullptr, nullptr}}, "blue"},
+    {nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, {{nullptr, nullptr}}, nullptr},
+};
+retro_core_option_v2_category categories[] = {{"video", "Video", nullptr}, {nullptr, nullptr, nullptr}};
+retro_core_options_v2 options{categories, definitions};
+} // namespace
+
+extern "C" {
+RETRO_API unsigned retro_api_version() { return RETRO_API_VERSION; }
+RETRO_API void retro_set_environment(retro_environment_t cb) {
+    env = cb;
+    unsigned version = 0;
+    if (env(RETRO_ENVIRONMENT_GET_CORE_OPTIONS_VERSION, &version) && version >= 2)
+        env(RETRO_ENVIRONMENT_SET_CORE_OPTIONS_V2, &options);
+}
+RETRO_API void retro_set_video_refresh(retro_video_refresh_t cb) { video = cb; }
+RETRO_API void retro_set_audio_sample(retro_audio_sample_t) {}
+RETRO_API void retro_set_audio_sample_batch(retro_audio_sample_batch_t cb) { batch = cb; }
+RETRO_API void retro_set_input_poll(retro_input_poll_t cb) { poll = cb; }
+RETRO_API void retro_set_input_state(retro_input_state_t cb) { input = cb; }
+RETRO_API void retro_init() {
+    retro_log_callback cb{};
+    if (env(RETRO_ENVIRONMENT_GET_LOG_INTERFACE, &cb)) log_printf = cb.log;
+    if (log_printf) log_printf(RETRO_LOG_INFO, "fake core %d up\n", 1);
+}
+RETRO_API void retro_deinit() { rom.clear(); }
+RETRO_API void retro_get_system_info(retro_system_info* info) {
+    *info = {"Fake", "1.0", "fake", false, false};
+}
+RETRO_API void retro_get_system_av_info(retro_system_av_info* info) {
+    *info = {{4, 2, 4, 2, 2.0f}, {60.0, 44100.0}};
+}
+RETRO_API void retro_set_controller_port_device(unsigned, unsigned) {}
+RETRO_API void retro_reset() { counter = 0; }
+RETRO_API void retro_run() {
+    poll();
+    bool updated = false;
+    retro_variable var{"fake_color", nullptr};
+    env(RETRO_ENVIRONMENT_GET_VARIABLE_UPDATE, &updated);
+    const bool blue = env(RETRO_ENVIRONMENT_GET_VARIABLE, &var) && var.value && std::strcmp(var.value, "blue") == 0;
+    const auto mask = static_cast<std::uint16_t>(input(0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_MASK));
+    const bool a = input(0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_A) != 0;
+    const std::uint16_t color = a ? 0x07E0 : blue ? 0x001F : 0xF800; // green while A is held
+    for (auto& p : pixels) p = color;
+    pixels[0] = mask;
+    video(pixels, 4, 2, 4 * sizeof(std::uint16_t));
+    for (std::size_t i = 0; i < 735 * 2; ++i) sound[i] = static_cast<std::int16_t>(counter);
+    batch(sound, 735);
+    if (input(0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_START)) sram[0] = static_cast<std::uint8_t>(counter + 1);
+    ++counter;
+}
+RETRO_API size_t retro_serialize_size() { return sizeof counter; }
+RETRO_API bool retro_serialize(void* data, size_t size) {
+    if (size < sizeof counter) return false;
+    std::memcpy(data, &counter, sizeof counter);
+    return true;
+}
+RETRO_API bool retro_unserialize(const void* data, size_t size) {
+    if (size < sizeof counter) return false;
+    std::memcpy(&counter, data, sizeof counter);
+    return true;
+}
+RETRO_API void retro_cheat_reset() {}
+RETRO_API void retro_cheat_set(unsigned, bool, const char*) {}
+RETRO_API bool retro_load_game(const retro_game_info* game) {
+    if (!game || !game->data || game->size < 4) return false;
+    auto format = RETRO_PIXEL_FORMAT_RGB565;
+    if (!env(RETRO_ENVIRONMENT_SET_PIXEL_FORMAT, &format)) return false;
+    const char* system = nullptr;
+    if (!env(RETRO_ENVIRONMENT_GET_SYSTEM_DIRECTORY, &system) || !system) return false;
+    rom.assign(static_cast<const std::uint8_t*>(game->data), static_cast<const std::uint8_t*>(game->data) + game->size);
+    counter = 0;
+    std::memset(sram, 0, sizeof sram);
+    return std::memcmp(rom.data(), "FAKE", 4) == 0;
+}
+RETRO_API bool retro_load_game_special(unsigned, const retro_game_info*, size_t) { return false; }
+RETRO_API void retro_unload_game() { rom.clear(); }
+RETRO_API unsigned retro_get_region() { return RETRO_REGION_NTSC; }
+RETRO_API void* retro_get_memory_data(unsigned id) { return id == RETRO_MEMORY_SAVE_RAM ? sram : nullptr; }
+RETRO_API size_t retro_get_memory_size(unsigned id) { return id == RETRO_MEMORY_SAVE_RAM ? sizeof sram : 0; }
+}

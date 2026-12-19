@@ -1,0 +1,211 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// The classic consoles' host (classic_core.*) against classic-fake-core.cpp, or against a real core
+// and game given on the command line: classic-core <core.so> [game] [frames].
+#include <cassert>
+#include <cstdio>
+#include <filesystem>
+#include <fstream>
+#include <iostream>
+#include "jadyx/classic/classic_core.h"
+#include "jadyx/classic/classic_systems.h"
+#include "jadyx/classic/classic_audio.h"
+#include "jadyx/classic/classic_states.h"
+#include "jadyx/classic/classic_menu.h"
+
+using namespace Jadyx::Classic;
+namespace fs = std::filesystem;
+
+#define CHECK(x) do { if (!(x)) { std::fprintf(stderr, "%s:%d: %s\n", __FILE__, __LINE__, #x); return 1; } } while (0)
+
+static std::unique_ptr<Core> Boot(const fs::path& core_file, const fs::path& root, std::map<std::string, std::string> chosen = {}) {
+    std::string error;
+    auto library = OpenLibrary(core_file, error);
+    if (!library) { std::cerr << error << "\n"; return nullptr; }
+    CoreSetup setup;
+    setup.system_dir = root / "system";
+    setup.save_dir = root / "saves";
+    setup.options = std::move(chosen);
+    setup.log = [](int level, const std::string& text) { std::cerr << "core[" << level << "] " << text << "\n"; };
+    auto core = Core::Open(std::move(library), std::move(setup), error);
+    if (!core) std::cerr << error << "\n";
+    return core;
+}
+
+static const wchar_t* Say(const wchar_t* en, const wchar_t*, const wchar_t*) { return en; }
+
+static int MenuChecks() {
+    using namespace Menu;
+    Model m;
+    CHECK(BuildPage(m, Say).rows.size() == RowCount);
+    m.row = SaveState;
+    CHECK(Choose(m) == Command::None && m.page == Page::Save && BuildPage(m, Say).rows.size() == 10);
+    CHECK(Choose(m) == Command::Save && m.ListSlot() == 1);            // an empty slot saves at once
+    m.slots[1].used = true;
+    CHECK(Choose(m) == Command::None && m.notice == Notice::ConfirmReplace && Choose(m) == Command::Save);
+    CHECK(Back(m) == Command::None && m.page == Page::Main && m.row == SaveState);
+    m.row = LoadState;
+    Choose(m);
+    CHECK(BuildPage(m, Say).rows.size() == SlotCount && BuildPage(m, Say).rows[0].label == L"Saved on exit");
+    CHECK(Choose(m) == Command::None && m.notice == Notice::Empty);   // nothing saved on exit yet
+    Move(m, 1);
+    CHECK(Choose(m) == Command::None && m.notice == Notice::ConfirmLoad && Choose(m) == Command::Load);
+    Back(m);
+    m.row = Picture;
+    CHECK(Change(m, 1) == Command::PictureChanged && m.picture == PictureMode::Smooth);
+    Change(m, -2);
+    CHECK(m.picture == PictureMode::Stretched && BuildPage(m, Say).sharp);
+    m.row = Reset;
+    CHECK(Choose(m) == Command::None && Choose(m) == Command::Reset);
+    Move(m, -1);
+    CHECK(m.row == Picture);
+    Move(m, -10);
+    CHECK(m.row == (Picture + RowCount * 2 - 10) % RowCount);
+    m.row = SaveAndExit;
+    CHECK(Choose(m) == Command::SaveAndExit);
+    m.row = Exit;
+    CHECK(Choose(m) == Command::Exit && Back(m) == Command::Resume);
+    return 0;
+}
+
+static int Real(int argc, char** argv) {
+    const fs::path root = fs::temp_directory_path() / "arara-classic-real";
+    fs::create_directories(root / "system");
+    auto core = Boot(argv[1], root);
+    CHECK(core);
+    std::cout << "core " << core->CoreName() << " " << core->CoreVersion() << ", " << core->Options().size() << " options\n";
+    if (argc < 3) return 0;
+    std::string error;
+    if (!core->LoadGame(argv[2], error)) { std::cerr << error << "\n"; return 1; }
+    const int frames = argc > 3 ? std::atoi(argv[3]) : 120;
+    std::size_t samples = 0;
+    for (int i = 0; i < frames; ++i) {
+        core->SetPad(0, {static_cast<std::uint16_t>(i % 60 < 5 ? Start : 0), {}});
+        core->RunFrame();
+        samples += core->TakeAudio().size() / 2;
+    }
+    const auto& f = core->LastFrame();
+    std::uint32_t mixed = 0;
+    for (auto p : f.pixels) mixed = mixed * 31 + p;
+    std::cout << "frame " << f.width << "x" << f.height << " serial " << f.serial << " hash " << std::hex << mixed << std::dec
+              << ", aspect " << core->DisplayAspect() << ", fps " << core->Av().fps << ", " << samples << " samples at "
+              << core->Av().sample_rate << "\n";
+    auto state = core->SaveState();
+    CHECK(state && !state->empty());
+    core->RunFrame();
+    CHECK(core->LoadState(*state));
+    std::cout << "state " << state->size() << " bytes, round trip ok\n";
+    if (argc > 4) { // Write the last frame as a PPM to look at.
+        std::ofstream out(argv[4], std::ios::binary);
+        out << "P6\n" << f.width << " " << f.height << "\n255\n";
+        for (auto p : f.pixels) { const char rgb[3] = {char(p >> 16), char(p >> 8), char(p)}; out.write(rgb, 3); }
+    }
+    return 0;
+}
+
+int main(int argc, char** argv) {
+    if (argc > 1 && std::string_view{argv[1]} != "--fake") return Real(argc, argv);
+    const fs::path fake = argc > 2 ? argv[2] : "./classic-fake-core.so";
+    const fs::path root = fs::temp_directory_path() / "arara-classic-test";
+    fs::remove_all(root);
+    fs::create_directories(root / "system");
+    const fs::path game = root / "Meu Jogo.nes";
+    { std::ofstream(game, std::ios::binary) << "FAKE rom"; }
+
+    // Systems table.
+    CHECK(ForPath("C:/x/Super Mario.NES") && ForPath("C:/x/Super Mario.NES")->id == "nes");
+    CHECK(ForPath("a/b.gba")->system == System::GameBoyAdvance);
+    CHECK(ForPath("a/b.cue")->id == "psx" && NeedsBios(*ForPath("a/b.cue")));
+    CHECK(!ForPath("a/b.chd") && !ForPath("a/b.iso") && !ForPath("a/b.xex") && !ForPath("a.b/c"));
+    CHECK(ForId("snes") && Info(System::GameGear).portable);
+    CHECK(AllExtensions().find(".sfc") != std::string::npos && AllExtensions().find(",,") == std::string::npos);
+
+    {
+        auto core = Boot(fake, root);
+        CHECK(core);
+        CHECK(core->CoreName() == "Fake");
+        CHECK(core->Options().size() == 1 && core->Options()[0].value == "blue" && core->Options()[0].category == "video");
+        std::string error;
+        CHECK(!Core::Open(nullptr, {}, error)); // one core at a time, and none without a library
+        CHECK(core->LoadGame(game, error));
+        CHECK(core->GameName() == "Meu Jogo");
+        core->RunFrame();
+        const auto& f = core->LastFrame();
+        CHECK(f.width == 4 && f.height == 2 && f.serial == 1);
+        CHECK(f.pixels[1] == 0xFF0000FFu); // blue in 565 -> 0xFF0000FF
+        CHECK(core->DisplayAspect() == 2.0f);
+        CHECK(core->TakeAudio().size() == 735 * 2 && core->TakeAudio().empty());
+        CHECK(core->SetOption("fake_color", "red") && !core->SetOption("fake_color", "green") && !core->SetOption("x", "red"));
+        core->SetPad(0, {static_cast<std::uint16_t>(A | Start), {}});
+        core->RunFrame();
+        CHECK(f.pixels[1] == 0xFF00FF00u); // A held: green
+        CHECK((f.pixels[0] & 0xFFFF) != 0);  // the bitmask reached the core
+        core->SetPad(0, {});
+        core->RunFrame();
+        CHECK(f.pixels[1] == 0xFFFF0000u); // red option
+        auto state = core->SaveState();
+        CHECK(state && state->size() == 4);
+        core->RunFrame();
+        core->RunFrame();
+        CHECK(core->LoadState(*state));
+        auto again = core->SaveState();
+        CHECK(again && *again == *state);
+        CHECK(core->FlushSaveRam());
+        CHECK(fs::exists(root / "saves" / "Meu Jogo.srm"));
+        CHECK(core->OptionValues().at("fake_color") == "red");
+    }
+    {
+        // A second session in the same process, its battery save put back and the option kept.
+        auto core = Boot(fake, root, {{"fake_color", "red"}});
+        CHECK(core);
+        CHECK(core->Options()[0].value == "red");
+        std::string error;
+        CHECK(core->LoadGame(game, error));
+        std::ifstream in(root / "saves" / "Meu Jogo.srm", std::ios::binary);
+        char first = 0;
+        in.get(first);
+        CHECK(first == 2); // Start was held on the second frame (counter 1)
+    }
+    {
+        // Sound: one second of each rate comes out as one second at 48 kHz, give or take the nudge.
+        for (const double rate : {32040.0, 44100.0, 131072.0}) {
+            Resampler resampler;
+            resampler.SetInputRate(rate);
+            std::vector<std::int16_t> out;
+            const std::size_t chunk = static_cast<std::size_t>(rate / 60);
+            std::vector<std::int16_t> in(chunk * 2, 1000);
+            for (int i = 0; i < 60; ++i) resampler.Process(in, 4800, 4800, out);
+            CHECK(out.size() % 2 == 0);
+            const double seconds = static_cast<double>(out.size() / 2) / 48000.0;
+            CHECK(seconds > 0.99 && seconds < 1.01);
+            CHECK(std::all_of(out.begin(), out.end(), [](std::int16_t v) { return v == 1000 || v == 0; }));
+            // An empty queue speeds up, a full one slows down.
+            std::vector<std::int16_t> fast, slow;
+            Resampler a, b;
+            a.SetInputRate(rate);
+            b.SetInputRate(rate);
+            for (int i = 0; i < 60; ++i) { a.Process(in, 0, 4800, fast); b.Process(in, 9600, 4800, slow); }
+            CHECK(fast.size() > out.size() && slow.size() < out.size());
+        }
+    }
+    {
+        // States with their pictures, written whole.
+        const auto folder = GameFolder(root, "nes", "Jogo: \"um\"?. ");
+        CHECK(folder.filename() == "Jogo_ _um__");
+        Frame frame{4, 2, std::vector<std::uint32_t>(8, 0xFF102030u), 1};
+        const auto thumb = Thumbnail(frame, 2.0f, 8);
+        CHECK(thumb.width == 4 && thumb.height == 2 && thumb.rgba[0] == 0x10 && thumb.rgba[2] == 0x30 && thumb.rgba[3] == 0xFF);
+        const std::vector<std::uint8_t> state{1, 2, 3};
+        CHECK(!ReadState(folder, 3) && !StateTime(folder, 3));
+        CHECK(WriteState(folder, 3, state, thumb));
+        CHECK(ReadState(folder, 3) == state && StateTime(folder, 3));
+        const auto picture = ReadPicture(folder, 3);
+        CHECK(picture.Valid() && picture.rgba == thumb.rgba);
+        CHECK(WriteState(folder, 3, state, {})); // a new state without a picture takes the old one away
+        CHECK(!ReadPicture(folder, 3).Valid());
+        CHECK(!WriteState(folder, SlotCount, state, thumb) && !WriteState(folder, 1, {}, thumb));
+        CHECK(RemoveState(folder, 3) && !ReadState(folder, 3));
+    }
+    if (MenuChecks()) return 1;
+    std::puts("classic core: ok");
+    return 0;
+}

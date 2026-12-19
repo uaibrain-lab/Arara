@@ -1,0 +1,861 @@
+// SPDX-FileCopyrightText: Copyright 2026 Jadyx Project
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+#include "jadyx/app/native_classic.h"
+
+#include <algorithm>
+#include <array>
+#include <chrono>
+#include <cmath>
+#include <cstring>
+#include <deque>
+#include <map>
+#include <filesystem>
+#include <future>
+#include <optional>
+#include <string>
+#include <tuple>
+#include <vector>
+
+#include <windows.h>
+#include <d2d1_1.h>
+#include <d3d11.h>
+#include <dxgi1_2.h>
+#include <wrl/client.h>
+#include <fileapifromapp.h>
+#include <xaudio2.h>
+#include <winrt/Windows.ApplicationModel.h>
+#include <winrt/Windows.Foundation.h>
+#include <winrt/Windows.Foundation.Collections.h>
+#include <winrt/Windows.Gaming.Input.h>
+#include <winrt/Windows.Graphics.Display.h>
+#include <winrt/Windows.Storage.h>
+#include <winrt/Windows.UI.Core.h>
+
+#include "jadyx/app/boot_diag.h"
+#include "jadyx/app/menu_shortcut_hold.h"
+#include "jadyx/classic/classic_audio.h"
+#include "jadyx/classic/classic_core.h"
+#include "jadyx/classic/classic_menu.h"
+#include "jadyx/classic/classic_states.h"
+#include "jadyx/game/game_menu_surface.h"
+#include "jadyx/i18n/localization.h"
+#include "jadyx/library/play_history.h"
+#include "jadyx/storage/atomic_file.h"
+#include "jadyx/storage/storage_path.h"
+#include "jadyx/storage/utf8.h"
+#include "jadyx/storage/uwp_rom_storage.h"
+#include "jadyx/ui/launch_splash.h"
+
+namespace Jadyx {
+
+using Microsoft::WRL::ComPtr;
+namespace fs = std::filesystem;
+
+namespace {
+
+const wchar_t* Say(const wchar_t* en, const wchar_t* pt, const wchar_t* es) {
+    const auto tag = I18n::CurrentUiLanguage().tag;
+    return tag.starts_with(L"pt") ? pt : tag.starts_with(L"es") ? es : en;
+}
+
+fs::path PackageRoot() {
+    try {
+        return fs::path{winrt::Windows::ApplicationModel::Package::Current().InstalledLocation().Path().c_str()};
+    } catch (...) { return {}; }
+}
+
+fs::path ClassicRoot() {
+    try {
+        return fs::path{winrt::Windows::Storage::ApplicationData::Current().LocalFolder().Path().c_str()} / L"classic";
+    } catch (...) { return {}; }
+}
+
+/// The core's place inside the package, as LoadPackagedLibrary takes it.
+fs::path CorePath(const Classic::SystemInfo& info) { return fs::path{L"classic"} / std::wstring{info.core}; }
+
+std::string Utf8(const fs::path& path) {
+    const auto text = path.u8string();
+    return {reinterpret_cast<const char*>(text.data()), text.size()};
+}
+
+/// The whole file, through the calls a UWP app may use on a USB drive.
+std::optional<std::vector<std::uint8_t>> ReadAppFile(const std::wstring& file) {
+    const HANDLE handle = CreateFile2FromAppW(file.c_str(), GENERIC_READ, FILE_SHARE_READ, OPEN_EXISTING, nullptr);
+    if (handle == INVALID_HANDLE_VALUE) return std::nullopt;
+    struct Close { HANDLE h; ~Close() { CloseHandle(h); } } close{handle};
+    LARGE_INTEGER size{};
+    // The largest cartridge of these consoles is 64 MiB (a PlayStation program reads its CD itself).
+    if (!GetFileSizeEx(handle, &size) || size.QuadPart <= 0 || size.QuadPart > (128ll << 20)) return std::nullopt;
+    std::vector<std::uint8_t> bytes(static_cast<std::size_t>(size.QuadPart));
+    std::size_t done = 0;
+    while (done < bytes.size()) {
+        DWORD read = 0;
+        const auto ask = static_cast<DWORD>(std::min<std::size_t>(bytes.size() - done, 1u << 24));
+        if (!ReadFile(handle, bytes.data() + done, ask, &read, nullptr) || !read) return std::nullopt;
+        done += read;
+    }
+    return bytes;
+}
+
+// ---------------------------------------------------------------------------------------------
+// The picture: Direct2D over a D3D11 swapchain on the window. The game's frame is one bitmap drawn
+// to fit the screen, the menu another over it. No shader of our own, nothing compiled at runtime.
+
+class Presenter {
+public:
+    bool Create(IUnknown* window, std::uint32_t width, std::uint32_t height) {
+        UINT flags = D3D11_CREATE_DEVICE_BGRA_SUPPORT;
+        const D3D_FEATURE_LEVEL levels[] = {D3D_FEATURE_LEVEL_11_1, D3D_FEATURE_LEVEL_11_0};
+        if (FAILED(D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_HARDWARE, nullptr, flags, levels,
+                                     static_cast<UINT>(std::size(levels)), D3D11_SDK_VERSION, &device, nullptr, &context)))
+            return false;
+        ComPtr<IDXGIDevice1> dxgi;
+        ComPtr<IDXGIAdapter> adapter;
+        ComPtr<IDXGIFactory2> factory;
+        if (FAILED(device.As(&dxgi)) || FAILED(dxgi->GetAdapter(&adapter)) || FAILED(adapter->GetParent(IID_PPV_ARGS(&factory))))
+            return false;
+        DXGI_SWAP_CHAIN_DESC1 desc{};
+        desc.Width = width;
+        desc.Height = height;
+        desc.Format = DXGI_FORMAT_B8G8R8A8_UNORM;
+        desc.SampleDesc.Count = 1;
+        desc.BufferUsage = DXGI_USAGE_RENDER_TARGET_OUTPUT;
+        desc.BufferCount = 2;
+        desc.SwapEffect = DXGI_SWAP_EFFECT_FLIP_SEQUENTIAL;
+        desc.Scaling = DXGI_SCALING_STRETCH;
+        if (FAILED(factory->CreateSwapChainForCoreWindow(device.Get(), window, &desc, nullptr, &swapchain))) return false;
+        dxgi->SetMaximumFrameLatency(1);
+        D2D1_FACTORY_OPTIONS options{};
+        if (FAILED(D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED, __uuidof(ID2D1Factory1), &options, &d2d)))
+            return false;
+        ComPtr<ID2D1Device> d2d_device;
+        if (FAILED(d2d->CreateDevice(dxgi.Get(), &d2d_device)) ||
+            FAILED(d2d_device->CreateDeviceContext(D2D1_DEVICE_CONTEXT_OPTIONS_NONE, &dc)))
+            return false;
+        size = {width, height};
+        return BindTarget();
+    }
+
+    bool Resize(std::uint32_t width, std::uint32_t height) {
+        if (!swapchain || (width == size.first && height == size.second) || !width || !height) return true;
+        dc->SetTarget(nullptr);
+        target.Reset();
+        if (FAILED(swapchain->ResizeBuffers(0, width, height, DXGI_FORMAT_UNKNOWN, 0))) return false;
+        size = {width, height};
+        return BindTarget();
+    }
+
+    [[nodiscard]] std::pair<std::uint32_t, std::uint32_t> Size() const { return size; }
+
+    /// One screen: the frame fitted with `aspect`, then the menu image (RGBA) over everything.
+    bool Present(const Classic::Frame& frame, float aspect, Classic::Menu::PictureMode mode,
+                 const D3D12::MenuImage* overlay, bool overlay_changed) {
+        if (!target) return false;
+        if (frame.width && frame.height && frame.serial != uploaded) {
+            if (!game || game_size != std::pair{frame.width, frame.height}) {
+                game.Reset();
+                const auto props = D2D1::BitmapProperties1(D2D1_BITMAP_OPTIONS_NONE,
+                    D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_IGNORE));
+                if (FAILED(dc->CreateBitmap({frame.width, frame.height}, nullptr, 0, props, &game))) return false;
+                game_size = {frame.width, frame.height};
+            }
+            game->CopyFromMemory(nullptr, frame.pixels.data(), frame.width * 4);
+            uploaded = frame.serial;
+        }
+        if (overlay && overlay_changed) {
+            menu.Reset();
+            if (overlay->width && overlay->height && overlay->pixels.size() >= std::size_t{overlay->width} * overlay->height * 4) {
+                // RGBA to premultiplied BGRA.
+                std::vector<std::uint8_t> bgra(overlay->pixels.size());
+                for (std::size_t i = 0; i + 3 < overlay->pixels.size(); i += 4) {
+                    const unsigned a = overlay->pixels[i + 3];
+                    bgra[i + 0] = static_cast<std::uint8_t>(overlay->pixels[i + 2] * a / 255);
+                    bgra[i + 1] = static_cast<std::uint8_t>(overlay->pixels[i + 1] * a / 255);
+                    bgra[i + 2] = static_cast<std::uint8_t>(overlay->pixels[i + 0] * a / 255);
+                    bgra[i + 3] = static_cast<std::uint8_t>(a);
+                }
+                const auto props = D2D1::BitmapProperties1(D2D1_BITMAP_OPTIONS_NONE,
+                    D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED));
+                if (FAILED(dc->CreateBitmap({overlay->width, overlay->height}, bgra.data(), overlay->width * 4, props, &menu)))
+                    menu.Reset();
+                menu_place = std::make_tuple(overlay->placed, overlay->x, overlay->y);
+            }
+        }
+        dc->BeginDraw();
+        dc->Clear(D2D1::ColorF(0, 0, 0, 1));
+        const float sw = static_cast<float>(size.first), sh = static_cast<float>(size.second);
+        if (game) {
+            D2D1_RECT_F dest{0, 0, sw, sh};
+            if (mode != Classic::Menu::PictureMode::Stretched && aspect > 0.1f) {
+                float w = sw, h = sw / aspect;
+                if (h > sh) { h = sh; w = sh * aspect; }
+                // Sharp pixels: a whole number of screen lines for each of the game's lines, when it fits.
+                if (mode == Classic::Menu::PictureMode::Sharp && game_size.second && h >= game_size.second) {
+                    const float lines = std::floor(h / static_cast<float>(game_size.second));
+                    if (lines >= 1 && lines * game_size.second >= h * 0.85f) {
+                        h = lines * game_size.second;
+                        w = h * aspect;
+                    }
+                }
+                dest = {(sw - w) / 2, (sh - h) / 2, (sw + w) / 2, (sh + h) / 2};
+            }
+            dc->DrawBitmap(game.Get(), dest, 1.0f,
+                           mode == Classic::Menu::PictureMode::Smooth ? D2D1_INTERPOLATION_MODE_HIGH_QUALITY_CUBIC
+                                                                      : D2D1_INTERPOLATION_MODE_NEAREST_NEIGHBOR);
+        }
+        if (overlay && menu) {
+            const auto ms = menu->GetPixelSize();
+            float x = std::get<0>(menu_place) ? static_cast<float>(std::get<1>(menu_place)) : (sw - ms.width) / 2;
+            float y = std::get<0>(menu_place) ? static_cast<float>(std::get<2>(menu_place)) : (sh - ms.height) / 2;
+            // A menu drawn for a smaller screen is stretched to this one.
+            D2D1_RECT_F rect{x, y, x + ms.width, y + ms.height};
+            if (!std::get<0>(menu_place) && (ms.width < size.first || ms.height < size.second)) rect = {0, 0, sw, sh};
+            dc->DrawBitmap(menu.Get(), rect, 1.0f, D2D1_INTERPOLATION_MODE_LINEAR);
+        }
+        if (FAILED(dc->EndDraw())) return false;
+        return SUCCEEDED(swapchain->Present(1, 0));
+    }
+
+    /// The window is free for the next swapchain once this returns and its events ran.
+    void Release() {
+        if (dc) dc->SetTarget(nullptr);
+        game.Reset();
+        menu.Reset();
+        target.Reset();
+        dc.Reset();
+        d2d.Reset();
+        swapchain.Reset();
+        if (context) {
+            context->ClearState();
+            context->Flush();
+        }
+        context.Reset();
+        device.Reset();
+    }
+
+    ~Presenter() { Release(); }
+
+private:
+    bool BindTarget() {
+        ComPtr<IDXGISurface> surface;
+        if (FAILED(swapchain->GetBuffer(0, IID_PPV_ARGS(&surface)))) return false;
+        const auto props = D2D1::BitmapProperties1(D2D1_BITMAP_OPTIONS_TARGET | D2D1_BITMAP_OPTIONS_CANNOT_DRAW,
+            D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_IGNORE));
+        if (FAILED(dc->CreateBitmapFromDxgiSurface(surface.Get(), &props, &target))) return false;
+        dc->SetTarget(target.Get());
+        dc->SetUnitMode(D2D1_UNIT_MODE_PIXELS);
+        return true;
+    }
+
+    ComPtr<ID3D11Device> device;
+    ComPtr<ID3D11DeviceContext> context;
+    ComPtr<IDXGISwapChain1> swapchain;
+    ComPtr<ID2D1Factory1> d2d;
+    ComPtr<ID2D1DeviceContext> dc;
+    ComPtr<ID2D1Bitmap1> target, game, menu;
+    std::pair<std::uint32_t, std::uint32_t> size{}, game_size{};
+    std::tuple<bool, std::uint32_t, std::uint32_t> menu_place{};
+    std::uint64_t uploaded{~0ull};
+};
+
+// ---------------------------------------------------------------------------------------------
+// The sound: one XAudio2 voice at 48 kHz, fed after each frame.
+
+class Speaker {
+public:
+    static constexpr std::uint32_t Rate = 48000;
+    static constexpr std::size_t Slots = 16;
+
+    bool Create() {
+        if (FAILED(XAudio2Create(&engine, 0, XAUDIO2_DEFAULT_PROCESSOR))) return false;
+        if (FAILED(engine->CreateMasteringVoice(&master, 2, Rate, 0, nullptr, nullptr, AudioCategory_GameEffects))) return false;
+        WAVEFORMATEX format{};
+        format.wFormatTag = WAVE_FORMAT_PCM;
+        format.nChannels = 2;
+        format.nSamplesPerSec = Rate;
+        format.wBitsPerSample = 16;
+        format.nBlockAlign = 4;
+        format.nAvgBytesPerSec = Rate * 4;
+        if (FAILED(engine->CreateSourceVoice(&voice, &format))) return false;
+        return SUCCEEDED(voice->Start());
+    }
+
+    /// Frames submitted and not yet played.
+    [[nodiscard]] std::size_t Queued() const {
+        if (!voice) return 0;
+        XAUDIO2_VOICE_STATE state{};
+        voice->GetState(&state);
+        return submitted > state.SamplesPlayed ? static_cast<std::size_t>(submitted - state.SamplesPlayed) : 0;
+    }
+
+    void Play(std::vector<std::int16_t> stereo) {
+        if (!voice || stereo.size() < 2) return;
+        XAUDIO2_VOICE_STATE state{};
+        voice->GetState(&state, XAUDIO2_VOICE_NOSAMPLESPLAYED);
+        if (state.BuffersQueued >= Slots - 1) return; // Far behind: drop rather than wait.
+        auto& slot = buffers[next];
+        next = (next + 1) % Slots;
+        slot = std::move(stereo);
+        XAUDIO2_BUFFER buffer{};
+        buffer.AudioBytes = static_cast<UINT32>(slot.size() * sizeof(std::int16_t));
+        buffer.pAudioData = reinterpret_cast<const BYTE*>(slot.data());
+        if (SUCCEEDED(voice->SubmitSourceBuffer(&buffer))) submitted += slot.size() / 2;
+    }
+
+    void Pause(bool paused) {
+        if (!voice) return;
+        if (paused) voice->Stop();
+        else voice->Start();
+    }
+
+    /// Drops what waits: after a state or the menu, the old sound must not play.
+    void Flush() {
+        if (!voice) return;
+        voice->Stop();
+        voice->FlushSourceBuffers();
+        XAUDIO2_VOICE_STATE state{};
+        voice->GetState(&state);
+        submitted = state.SamplesPlayed;
+        voice->Start();
+    }
+
+    ~Speaker() {
+        if (voice) voice->DestroyVoice();
+        if (master) master->DestroyVoice();
+        engine.Reset();
+    }
+
+private:
+    ComPtr<IXAudio2> engine;
+    IXAudio2MasteringVoice* master{};
+    IXAudio2SourceVoice* voice{};
+    std::array<std::vector<std::int16_t>, Slots> buffers;
+    std::size_t next{};
+    std::uint64_t submitted{};
+};
+
+// ---------------------------------------------------------------------------------------------
+// The controllers, as the RetroPad: the Xbox pad's bottom button is B, as on the Super Nintendo.
+
+Classic::PadState ReadPad(const winrt::Windows::Gaming::Input::GamepadReading& r, bool stick_moves_dpad) {
+    using winrt::Windows::Gaming::Input::GamepadButtons;
+    using namespace Classic;
+    const auto has = [&](GamepadButtons b) { return (r.Buttons & b) == b; };
+    PadState pad;
+    std::uint16_t bits = 0;
+    if (has(GamepadButtons::A)) bits |= B;
+    if (has(GamepadButtons::B)) bits |= A;
+    if (has(GamepadButtons::X)) bits |= Y;
+    if (has(GamepadButtons::Y)) bits |= X;
+    if (has(GamepadButtons::LeftShoulder)) bits |= L;
+    if (has(GamepadButtons::RightShoulder)) bits |= R;
+    if (r.LeftTrigger > 0.5) bits |= L2;
+    if (r.RightTrigger > 0.5) bits |= R2;
+    if (has(GamepadButtons::LeftThumbstick)) bits |= L3;
+    if (has(GamepadButtons::RightThumbstick)) bits |= R3;
+    if (has(GamepadButtons::Menu)) bits |= Start;
+    if (has(GamepadButtons::View)) bits |= Select;
+    if (has(GamepadButtons::DPadUp)) bits |= Up;
+    if (has(GamepadButtons::DPadDown)) bits |= Down;
+    if (has(GamepadButtons::DPadLeft)) bits |= Left;
+    if (has(GamepadButtons::DPadRight)) bits |= Right;
+    if (stick_moves_dpad) {
+        constexpr double dead = 0.5;
+        if (r.LeftThumbstickY > dead) bits |= Up;
+        if (r.LeftThumbstickY < -dead) bits |= Down;
+        if (r.LeftThumbstickX < -dead) bits |= Left;
+        if (r.LeftThumbstickX > dead) bits |= Right;
+    }
+    pad.buttons = bits;
+    const auto axis = [](double v) { return static_cast<std::int16_t>(std::clamp(v, -1.0, 1.0) * 32767.0); };
+    pad.analog = {axis(r.LeftThumbstickX), axis(-r.LeftThumbstickY), axis(r.RightThumbstickX), axis(-r.RightThumbstickY)};
+    return pad;
+}
+
+/// The settings a game keeps: how its picture fills the screen and the core's own options.
+struct GameSettings {
+    Classic::Menu::PictureMode picture{Classic::Menu::PictureMode::Sharp};
+    std::map<std::string, std::string> options;
+};
+
+GameSettings ReadSettings(const fs::path& file) {
+    GameSettings out;
+    const auto bytes = ReadWholeFile(file);
+    if (!bytes) return out;
+    std::size_t start = 0;
+    while (start < bytes->size()) {
+        auto end = bytes->find('\n', start);
+        if (end == std::string::npos) end = bytes->size();
+        const std::string line = bytes->substr(start, end - start);
+        start = end + 1;
+        const auto eq = line.find('=');
+        if (eq == std::string::npos) continue;
+        const auto key = line.substr(0, eq), value = line.substr(eq + 1);
+        if (key == "picture") {
+            if (value == "smooth") out.picture = Classic::Menu::PictureMode::Smooth;
+            else if (value == "stretched") out.picture = Classic::Menu::PictureMode::Stretched;
+        } else if (key.starts_with("core.")) out.options[key.substr(5)] = value;
+    }
+    return out;
+}
+
+void WriteSettings(const fs::path& file, const GameSettings& settings) {
+    std::string text = "picture=";
+    text += settings.picture == Classic::Menu::PictureMode::Smooth ? "smooth" :
+            settings.picture == Classic::Menu::PictureMode::Stretched ? "stretched" : "sharp";
+    text += '\n';
+    for (const auto& [key, value] : settings.options)
+        if (key.find_first_of("=\n") == std::string::npos && value.find('\n') == std::string::npos)
+            text += "core." + key + "=" + value + "\n";
+    if (!WriteFileAtomically(file, text)) WriteDiag("Classic: game settings could not be saved");
+}
+
+} // namespace
+
+const Classic::SystemInfo* NativeClassicSystem(std::string_view path) {
+    return ClassifyMediaPath(path) == MediaKind::ClassicRom ? Classic::ForMediaPath(path) : nullptr;
+}
+
+bool NativeClassicStaged(std::string_view path) {
+    const auto* info = NativeClassicSystem(path);
+    if (!info) return false;
+    std::error_code ec;
+    const auto root = PackageRoot();
+    return !root.empty() && fs::is_regular_file(root / CorePath(*info), ec);
+}
+
+std::wstring NativeClassicSystemFolder() {
+    const auto root = ClassicRoot();
+    return root.empty() ? std::wstring{} : (root / L"system").wstring();
+}
+
+bool NativeClassicBiosMissingFor(std::string_view path) {
+    const auto* info = NativeClassicSystem(path);
+    if (!info || !Classic::NeedsBios(*info)) return false;
+    const fs::path system{NativeClassicSystemFolder()};
+    std::error_code ec;
+    for (const auto& bios : info->bios)
+        if (!bios.name.empty() && fs::is_regular_file(system / fs::path{std::string{bios.name}}, ec)) return false;
+    return true;
+}
+
+std::wstring NativeClassicBiosText(std::string_view path) {
+    const auto* info = NativeClassicSystem(path);
+    if (!info) return {};
+    std::wstring files;
+    for (const auto& bios : info->bios) {
+        if (bios.name.empty()) continue;
+        if (!files.empty()) files += L", ";
+        files += std::wstring{bios.name.begin(), bios.name.end()};
+    }
+    std::wstring text = Say(L"The ", L"O ", L"La ");
+    text += info->name;
+    text += Say(L" needs its console's BIOS (", L" precisa da BIOS do console (", L" necesita la BIOS de la consola (");
+    text += files;
+    text += Say(L"). Send it from the Portal, in System › ", L"). Envie pelo Portal, em Sistema › ", L"). Envíala desde el Portal, en Sistema › ");
+    text += info->name;
+    text += L".";
+    return text;
+}
+
+int RunNativeClassic(const winrt::Windows::UI::Core::CoreWindow& window, const BootSurface& surface,
+                     const std::string& path) {
+    struct EndSplash { ~EndSplash() { ReleaseLaunchSplash(); } } end_splash;
+    using namespace winrt::Windows::UI::Core;
+    using namespace winrt::Windows::Gaming::Input;
+    using Clock = std::chrono::steady_clock;
+    const auto* info = NativeClassicSystem(path);
+    if (!info || !NativeClassicStaged(path)) return NativeClassicUnavailable;
+    if (NativeClassicBiosMissingFor(path)) return NativeClassicBiosMissing;
+
+    bool closed = false, focused = true;
+    CoreWindow::Closed_revoker close;
+    CoreWindow::Activated_revoker activation;
+    std::wstring file;
+    std::optional<std::vector<std::uint8_t>> bytes;
+    try {
+        close = window.Closed(winrt::auto_revoke, [&](auto&&, auto&&) { closed = true; });
+        activation = window.Activated(winrt::auto_revoke, [&](auto&&, const WindowActivatedEventArgs& args) {
+            focused = args.WindowActivationState() != CoreWindowActivationState::Deactivated;
+        });
+        // The drive and the file are slow: off this thread, with the window still answering.
+        auto task = std::async(std::launch::async, [path]() -> std::pair<std::wstring, std::optional<std::vector<std::uint8_t>>> {
+            winrt::init_apartment(winrt::apartment_type::multi_threaded);
+            struct Apartment { ~Apartment() { winrt::uninit_apartment(); } } apartment;
+            std::wstring native = IsStoragePath(path) ? ResolveDirectExternalGame(path) : std::wstring{winrt::to_hstring(path)};
+            if (native.empty()) return {};
+            auto data = ReadAppFile(native);
+            return {std::move(native), std::move(data)};
+        });
+        while (task.wait_for(std::chrono::milliseconds(0)) != std::future_status::ready) {
+            if (closed) { task.wait(); return 0; }
+            window.Dispatcher().ProcessEvents(CoreProcessEventsOption::ProcessAllIfPresent);
+            ::Sleep(16);
+        }
+        auto [native, data] = task.get();
+        file = std::move(native);
+        bytes = std::move(data);
+    } catch (...) { WriteDiag("Classic: the game could not be read"); return 16; }
+    if (file.empty()) return 16;
+
+    const auto root = ClassicRoot();
+    if (root.empty()) return 16;
+    const fs::path game_file{file};
+    std::string game_stem = Utf8(game_file.stem());
+    const auto game_folder = Classic::GameFolder(root, info->id, game_stem);
+    const auto settings_file = game_folder / L"settings.txt";
+    const auto resume_mark = game_folder / L"resume";
+    auto settings = ReadSettings(settings_file);
+
+    std::string error;
+    auto library = Classic::OpenLibrary(CorePath(*info), error);
+    if (!library) { WriteDiag("Classic: " + error); return NativeClassicUnavailable; }
+    Classic::CoreSetup setup;
+    setup.system_dir = root / L"system";
+    setup.save_dir = root / L"saves" / fs::path{std::u8string{info->id.begin(), info->id.end()}};
+    {
+        const auto tag = I18n::CurrentUiLanguage().tag;
+        setup.language = winrt::to_string(winrt::hstring{tag});
+    }
+    setup.options = settings.options;
+    setup.log = [core = std::string{info->core_name}](int level, const std::string& text) {
+        if (level >= 2) WriteDiag("Classic (" + core + "): " + text);
+    };
+    std::error_code ec;
+    fs::create_directories(setup.system_dir, ec);
+    auto core = Classic::Core::Open(std::move(library), std::move(setup), error);
+    if (!core) { WriteDiag("Classic: " + error); return NativeClassicUnavailable; }
+    WriteDiag("Classic: " + core->CoreName() + " " + core->CoreVersion() + " for " + std::string{info->id});
+    if (core->NeedsPath()) bytes.reset();
+    else if (!bytes) { WriteDiag("Classic: the game file could not be read"); return 16; }
+    const bool loaded = bytes ? core->LoadGame(game_file, std::move(*bytes), error) : core->LoadGame(game_file, error);
+    if (!loaded) { WriteDiag("Classic: " + error); return 2; }
+
+    // Back where the player left: the state saved on leaving, while its mark says it is current.
+    if (fs::exists(resume_mark, ec)) {
+        if (auto state = Classic::ReadState(game_folder, Classic::ExitSlot); state && core->LoadState(*state))
+            WriteDiag("Classic: resumed from the state saved on exit");
+        else WriteDiag("Classic: the state saved on exit could not be loaded; the game starts over");
+    }
+
+    window.Dispatcher().ProcessEvents(CoreProcessEventsOption::ProcessAllIfPresent);
+    if (closed) return 0;
+    uint32_t width = surface.width, height = surface.height;
+    try {
+        const auto bounds = window.Bounds();
+        const auto scale = winrt::Windows::Graphics::Display::DisplayInformation::GetForCurrentView().RawPixelsPerViewPixel();
+        if (bounds.Width > 0 && bounds.Height > 0 && scale > 0) {
+            width = static_cast<uint32_t>(bounds.Width * scale + 0.5);
+            height = static_cast<uint32_t>(bounds.Height * scale + 0.5);
+        }
+    } catch (...) {}
+    ReleaseLaunchSplash();
+    window.Dispatcher().ProcessEvents(CoreProcessEventsOption::ProcessAllIfPresent);
+
+    int result = RETURN_TO_LIBRARY;
+    {
+        Presenter presenter;
+        if (!presenter.Create(static_cast<IUnknown*>(surface.core_window), std::max(1u, width), std::max(1u, height))) {
+            WriteDiag("Classic: the screen could not be created");
+            return 15;
+        }
+        Speaker speaker;
+        if (!speaker.Create()) WriteDiag("Classic: no sound device; the game plays silent");
+        Classic::Resampler resampler{Speaker::Rate};
+        resampler.SetInputRate(core->Av().sample_rate);
+        std::optional<PlaySession> play;
+        try { play.emplace(PlayLaunch{path}); } catch (...) { WriteDiag("Classic: play history unavailable"); }
+
+        const bool stick_dpad = info->system != Classic::System::PlayStation;
+        const float aspect = info->aspect;
+        const std::wstring title = Utf8ToUtf16(game_stem);
+        const std::wstring console{info->name};
+
+        // Menu state.
+        bool menu_open = false, menu_dirty = false, leave = false, save_on_leave = false;
+        Classic::Menu::Model model;
+        model.picture = settings.picture;
+        std::optional<GameMenuSurface> menu_surface;
+        D3D12::MenuImage menu_image;
+        Classic::StatePicture menu_moment; // The frame when the menu opened: a saved state's picture.
+        Gamepad menu_pad{nullptr};
+        struct Seen { Gamepad pad; GamepadButtons previous; bool armed; Clock::time_point since; unsigned nav{}; GamepadButtons blocked{}; };
+        std::vector<Seen> seen;
+        auto repeat_at = Clock::time_point::max();
+        int repeat_delta = 0;
+
+        const auto refresh_slots = [&] {
+            for (unsigned i = 0; i < Classic::SlotCount; ++i) {
+                auto& slot = model.slots[i];
+                const auto when = Classic::StateTime(game_folder, i);
+                slot.used = when.has_value();
+                slot.when = when ? Classic::Menu::When(*when) : std::wstring{};
+                const auto picture = slot.used ? Classic::ReadPicture(game_folder, i) : Classic::StatePicture{};
+                slot.picture = {picture.width, picture.height, picture.rgba};
+            }
+        };
+        const auto draw_menu = [&] {
+            if (!menu_surface) return;
+            const auto [w, h] = presenter.Size();
+            const GameMenuScene scene{title, console, L"", L"", false, false, console};
+            menu_image = menu_surface->DrawEngineMenu(Classic::Menu::BuildPage(model, &Say), scene, {w, h});
+            menu_dirty = true;
+        };
+        const auto open_menu = [&](Gamepad pad) {
+            menu_open = true;
+            menu_pad = pad;
+            model.page = Classic::Menu::Page::Main;
+            model.row = Classic::Menu::Continue;
+            model.notice = Classic::Menu::Notice::None;
+            speaker.Pause(true);
+            core->FlushSaveRam();
+            menu_moment = Classic::Thumbnail(core->LastFrame(), aspect);
+            refresh_slots();
+            try {
+                menu_surface.emplace();
+                // The paused frame, behind the menu, as RGBA.
+                const auto& f = core->LastFrame();
+                D3D12::MenuImage backdrop{f.width, f.height, std::vector<u8>(std::size_t{f.width} * f.height * 4)};
+                for (std::size_t i = 0; i < f.pixels.size(); ++i) {
+                    const auto p = f.pixels[i];
+                    backdrop.pixels[i * 4 + 0] = static_cast<u8>(p >> 16);
+                    backdrop.pixels[i * 4 + 1] = static_cast<u8>(p >> 8);
+                    backdrop.pixels[i * 4 + 2] = static_cast<u8>(p);
+                    backdrop.pixels[i * 4 + 3] = 0xFF;
+                }
+                menu_surface->SetBackdrop(backdrop);
+            } catch (...) { menu_surface.reset(); }
+            if (!menu_surface) { menu_open = false; speaker.Pause(false); WriteDiag("Classic: the menu could not be drawn"); return; }
+            draw_menu();
+        };
+        const auto close_menu = [&] {
+            menu_open = false;
+            menu_surface.reset();
+            menu_image = {};
+            menu_dirty = true;
+            speaker.Flush();
+            seen.clear(); // The buttons that closed it must not reach the game.
+        };
+        const auto save_exit_state = [&](bool mark) {
+            auto state = core->SaveState();
+            if (!state) return false;
+            const auto picture = Classic::Thumbnail(core->LastFrame(), aspect);
+            if (!Classic::WriteState(game_folder, Classic::ExitSlot, *state, picture)) return false;
+            if (mark) WriteFileAtomically(resume_mark, "1\n");
+            return true;
+        };
+        const auto run_command = [&](Classic::Menu::Command command) {
+            using Classic::Menu::Command;
+            using Classic::Menu::Notice;
+            switch (command) {
+            case Command::Resume: close_menu(); return;
+            case Command::Save: {
+                auto state = core->SaveState();
+                const bool ok = state && Classic::WriteState(game_folder, model.ListSlot(), *state, menu_moment);
+                model.notice = ok ? Notice::Saved : Notice::Failed;
+                if (!ok) WriteDiag("Classic: a state could not be saved");
+                refresh_slots();
+                break;
+            }
+            case Command::Load: {
+                auto state = Classic::ReadState(game_folder, model.ListSlot());
+                if (state && core->LoadState(*state)) {
+                    model.page = Classic::Menu::Page::Main;
+                    model.row = Classic::Menu::Continue;
+                    close_menu();
+                    core->RunFrame(); // The loaded moment on the screen at once.
+                    (void)core->TakeAudio();
+                    return;
+                }
+                model.notice = Notice::Failed;
+                WriteDiag("Classic: a state could not be loaded");
+                break;
+            }
+            case Command::Reset:
+                core->Reset();
+                close_menu();
+                return;
+            case Command::SaveAndExit:
+                save_on_leave = true;
+                leave = true;
+                return;
+            case Command::Exit:
+                fs::remove(resume_mark, ec);
+                leave = true;
+                return;
+            case Command::PictureChanged:
+                settings.picture = model.picture;
+                WriteSettings(settings_file, settings);
+                break;
+            default: break;
+            }
+            draw_menu();
+        };
+
+        auto dispatcher = window.Dispatcher();
+        auto last_flush = Clock::now();
+        auto last_present = Clock::now();
+        double refresh = 1.0 / 60.0; // Seconds between presents, measured.
+        double owed = 0;             // Frames of the game due and not yet run.
+        bool was_focused = true;
+        const auto chord = GamepadButtons::Menu | GamepadButtons::View;
+        while (!leave) {
+            dispatcher.ProcessEvents(CoreProcessEventsOption::ProcessAllIfPresent);
+            if (closed) {
+                // The console closes the app: keep the moment, as Quick Resume would.
+                core->FlushSaveRam();
+                save_exit_state(true);
+                result = 0;
+                break;
+            }
+            if (focused != was_focused) {
+                was_focused = focused;
+                if (!focused) {
+                    // To the console's home: the game waits, and is kept in case the app is closed there.
+                    speaker.Pause(true);
+                    core->FlushSaveRam();
+                    save_exit_state(true);
+                    seen.clear();
+                } else {
+                    fs::remove(resume_mark, ec);
+                    if (!menu_open) speaker.Flush();
+                }
+            }
+            if (!focused) {
+                ::Sleep(50);
+                last_present = Clock::now();
+                continue;
+            }
+            // Size changes of the window (resolution changes of the console).
+            try {
+                const auto bounds = window.Bounds();
+                const auto scale = winrt::Windows::Graphics::Display::DisplayInformation::GetForCurrentView().RawPixelsPerViewPixel();
+                const auto w = static_cast<uint32_t>(bounds.Width * scale + 0.5), h = static_cast<uint32_t>(bounds.Height * scale + 0.5);
+                if (w && h && std::pair{w, h} != presenter.Size()) {
+                    if (!presenter.Resize(w, h)) { result = 15; break; }
+                    if (menu_open) draw_menu();
+                }
+            } catch (...) {}
+
+            // Controllers: the first is player 1, the second player 2. Menu + View held opens the menu.
+            const auto pads = Gamepad::Gamepads();
+            std::erase_if(seen, [&](const Seen& s) {
+                for (const auto& pad : pads) if (pad == s.pad) return false;
+                return true;
+            });
+            std::array<Classic::PadState, 2> players{};
+            unsigned player = 0;
+            const auto now = Clock::now();
+            for (const auto& pad : pads) {
+                GamepadReading reading{};
+                try { reading = pad.GetCurrentReading(); } catch (...) { continue; }
+                auto known = std::find_if(seen.begin(), seen.end(), [&](const Seen& s) { return s.pad == pad; });
+                if (known == seen.end()) {
+                    // Buttons held when a pad appears (or the menu closed) do nothing until let go.
+                    seen.push_back({pad, reading.Buttons, (reading.Buttons & chord) != chord, now, ~0u, reading.Buttons});
+                    if (player < players.size()) ++player;
+                    continue;
+                }
+                const auto previous = known->previous;
+                known->previous = reading.Buttons;
+                known->blocked = known->blocked & reading.Buttons; // Free once let go.
+                const bool chord_down = (reading.Buttons & chord) == chord;
+                if (!chord_down) { known->armed = true; known->since = now; }
+                else if ((previous & chord) != chord) known->since = now;
+                const bool chord_edge = chord_down && known->armed && (menu_open || now - known->since >= MenuShortcutHold);
+                if (chord_edge) known->armed = false;
+                if (!menu_open) {
+                    if (chord_edge) { open_menu(pad); continue; }
+                    if (player < players.size()) {
+                        auto game_reading = reading;
+                        game_reading.Buttons = reading.Buttons & ~known->blocked;
+                        auto state = ReadPad(game_reading, stick_dpad);
+                        // Both held: neither reaches the game (some games reset on Start + Select).
+                        if (chord_down) state.buttons &= ~(Classic::Start | Classic::Select);
+                        players[player] = state;
+                    }
+                    ++player;
+                    continue;
+                }
+                if (menu_pad && pad != menu_pad) continue;
+                if (!menu_pad) menu_pad = pad;
+                // The menu moves with the D-pad or the left stick, the same as the library.
+                enum : unsigned { NavUp = 1, NavDown = 2, NavLeft = 4, NavRight = 8, NavA = 16, NavB = 32 };
+                const auto has = [&](GamepadButtons b) { return (reading.Buttons & b) == b; };
+                unsigned nav = 0;
+                if (has(GamepadButtons::DPadUp) || reading.LeftThumbstickY > 0.6) nav |= NavUp;
+                if (has(GamepadButtons::DPadDown) || reading.LeftThumbstickY < -0.6) nav |= NavDown;
+                if (has(GamepadButtons::DPadLeft) || reading.LeftThumbstickX < -0.6) nav |= NavLeft;
+                if (has(GamepadButtons::DPadRight) || reading.LeftThumbstickX > 0.6) nav |= NavRight;
+                if (has(GamepadButtons::A)) nav |= NavA;
+                if (has(GamepadButtons::B)) nav |= NavB;
+                const unsigned edge = nav & ~known->nav;
+                known->nav = nav;
+                int delta = edge & NavUp ? -1 : edge & NavDown ? 1 : 0;
+                if (delta) { repeat_delta = delta; repeat_at = now + std::chrono::milliseconds(400); }
+                else if (repeat_delta && (nav & (repeat_delta < 0 ? NavUp : NavDown))) {
+                    if (now >= repeat_at) { delta = repeat_delta; repeat_at = now + std::chrono::milliseconds(90); }
+                } else { repeat_delta = 0; repeat_at = Clock::time_point::max(); }
+                if (delta) { Classic::Menu::Move(model, delta); draw_menu(); }
+                if (edge & NavLeft) run_command(Classic::Menu::Change(model, -1));
+                if (edge & NavRight) run_command(Classic::Menu::Change(model, 1));
+                if (edge & NavA) run_command(Classic::Menu::Choose(model));
+                else if ((edge & NavB) || chord_edge) {
+                    const auto command = chord_edge ? Classic::Menu::Command::Resume : Classic::Menu::Back(model);
+                    run_command(command);
+                    if (command == Classic::Menu::Command::None) draw_menu();
+                }
+                if (!menu_open || leave) break;
+            }
+            if (leave) break;
+
+            if (!menu_open) {
+                for (unsigned i = 0; i < players.size(); ++i) core->SetPad(i, players[i]);
+                // One game frame per screen refresh when the two agree (60.1 against 60 Hz); else by time.
+                const double ratio = core->Av().fps * refresh;
+                int frames = 1;
+                if (std::abs(ratio - 1.0) > 0.03) {
+                    owed += ratio;
+                    frames = static_cast<int>(std::floor(owed));
+                    owed -= frames;
+                    frames = std::clamp(frames, 0, 3);
+                }
+                for (int i = 0; i < frames; ++i) core->RunFrame();
+                resampler.SetInputRate(core->Av().sample_rate);
+                std::vector<std::int16_t> out;
+                const auto in = core->TakeAudio();
+                resampler.Process(in, speaker.Queued(), Speaker::Rate / 15, out);
+                speaker.Play(std::move(out));
+                if (auto text = core->TakeMessage()) WriteDiag("Classic message: " + *text);
+                if (now - last_flush > std::chrono::seconds(5)) {
+                    if (!core->FlushSaveRam()) WriteDiag("Classic: the game's save could not be written");
+                    last_flush = now;
+                }
+            }
+            if (play) play->Tick(!menu_open);
+            const bool changed = std::exchange(menu_dirty, false);
+            if (!presenter.Present(core->LastFrame(), aspect, model.picture, menu_open ? &menu_image : nullptr, changed)) {
+                WriteDiag("Classic: the screen was lost");
+                result = 15;
+                break;
+            }
+            const auto presented = Clock::now();
+            const double interval = std::chrono::duration<double>(presented - last_present).count();
+            last_present = presented;
+            if (interval > 0.004 && interval < 0.05) refresh = refresh * 0.95 + interval * 0.05;
+        }
+        if (save_on_leave && !save_exit_state(true)) WriteDiag("Classic: the state on exit could not be saved");
+        if (!core->FlushSaveRam()) WriteDiag("Classic: the game's save could not be written on exit");
+        if (play) play->Finish();
+        menu_surface.reset();
+        presenter.Release();
+    }
+    core.reset();
+    // DXGI lets the window go through this thread's events: the library binds its own swapchain next.
+    window.Dispatcher().ProcessEvents(CoreProcessEventsOption::ProcessAllIfPresent);
+    WriteDiag("Classic: session ended");
+    return result;
+}
+
+} // namespace Jadyx

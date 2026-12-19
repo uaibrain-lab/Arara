@@ -20,7 +20,7 @@
 #include <utility>
 #include <vector>
 namespace Jadyx::AchievementView {
-enum class PlayPlatform { Switch, Ps2, Xbox360, Gow3 };
+enum class PlayPlatform { Switch, Ps2, Xbox360, Gow3, Classic };
 // The identity of a game outlives its file: renaming, moving or removing it keeps the history.
 // Only a file that names no title id nor serial falls back to its own name.
 inline arara::achievements::Game PlayedGame(PlayPlatform platform,std::uint64_t program_id,
@@ -39,6 +39,8 @@ inline arara::achievements::Game PlayedGame(PlayPlatform platform,std::uint64_t 
     case PlayPlatform::Ps2: game.platform="ps2";key=serial;break;
     case PlayPlatform::Xbox360: game.platform="xbox360";key=serial;break;
     case PlayPlatform::Gow3: game.platform="ps4";key="gow3";break;
+    // The console's id (classic_systems.h) in place of a serial: a cartridge has none to read.
+    case PlayPlatform::Classic: game.platform=serial.empty()?std::string{"classic"}:std::string{serial};break;
     }
     if(key.empty()){
         // 512 bytes is the store's limit for an identifier; cut on a character boundary.

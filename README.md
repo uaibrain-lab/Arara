@@ -38,6 +38,17 @@ The project evolves from the original Jadyx/Eden Xbox port, but its scope is now
 | PlayStation 2 | [XBSX2](https://github.com/XboxEmulationHub/XBSX2), the Xbox version of [PCSX2](https://github.com/PCSX2/pcsx2) | Games run on console; memory cards, save import, per-game settings and reopening games are being tested. |
 | Xbox 360 | [Xenia Canary](https://github.com/xenia-canary/xenia-canary), from [Xenia](https://github.com/xenia-project/xenia) | Integrated, with package games, title updates and DLC; gameplay inside Arara is not yet confirmed on console. |
 | God of War III Remastered (PS4) | [SpartanPort](https://github.com/FelipePrado0/SpartanPort), through its Xbox port [gow3_xbox](https://github.com/Cosmo/gow3_xbox) | Runs on console from the player's own dump, also from a USB drive; leaving and reopening the game are being tested. A runtime for this one game, not a PlayStation emulator. |
+| Classic consoles: NES, Game Boy, Game Boy Color, Game Boy Advance | [libretro](https://www.libretro.com/) cores loaded by Arara itself: [Mesen](https://github.com/libretro/Mesen) and [mGBA](https://github.com/libretro/mgba) | In development. The picture, sound, controllers, saves, save states with pictures and the Menu + View menu are Arara's own; no other program or window opens. SNES, Mega Drive, Master System, Game Gear and PlayStation come next. Not yet tested on console. |
+
+## Tested versions of single-game ports
+
+A port made for one game runs only the release it was built for. These are the copies that have been seen running:
+
+| Game | Copy | Where it ran | Arara version | Date |
+| --- | --- | --- | --- | --- |
+| God of War III Remastered | CUSA01715 | Xbox Series S | 0.4.7.0 (test build) | 2026-12-17 |
+
+The original port, [SpartanPort](https://github.com/FelipePrado0/SpartanPort), was tested on PC with CUSA01623 and CUSA01715, versions 01.00 and 01.02.
 
 ## The Arara experience
 
@@ -118,6 +129,12 @@ Arara is an independent project by [uaibrain-lab](https://github.com/uaibrain-la
 - [bloodborne_pc](https://github.com/Supermedo/bloodborne_pc) by Supermedo, based on deadinside28's work — what SpartanPort started from.
 - [shadPS4](https://github.com/shadps4-emu/shadPS4) — the PS4 graphics emulation, shader recompiler and Vulkan renderer.
 - Game patches by cuesta4 and kvicken, some building on illusion0001's.
+
+**Classic consoles**
+
+- [libretro](https://github.com/libretro/libretro-common) — the API Arara speaks to the cores (`libretro.h`, MIT).
+- [Mesen](https://github.com/libretro/Mesen) by Sour and contributors (GPL-3.0) — NES.
+- [mGBA](https://github.com/libretro/mgba) by endrift and contributors (MPL-2.0) — Game Boy, Game Boy Color and Game Boy Advance.
 
 **Shared technology**
 

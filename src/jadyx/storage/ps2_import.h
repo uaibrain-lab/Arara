@@ -22,10 +22,12 @@ inline bool IsPs2CardEditTag(std::string_view tag) {
         tag.substr(8).find_first_not_of("0123456789abcdef")==std::string_view::npos;
 }
 inline bool IsPs2ImportTag(std::string_view tag) {
-    return tag == "ps2bios" || tag == "ps2card" || tag == "ps2hdd" || tag == "ps2usb" || IsPs2CardEditTag(tag);
+    // "psxbios": the PlayStation's BIOS, for the classic consoles (native_classic.h). It travels the
+    // same way and lands in their system folder (FinalizeContent).
+    return tag == "ps2bios" || tag == "psxbios" || tag == "ps2card" || tag == "ps2hdd" || tag == "ps2usb" || IsPs2CardEditTag(tag);
 }
 inline constexpr std::uint64_t Ps2ImportLimit(std::string_view tag) {
-    return tag == "ps2bios" ? 8ull*1024*1024 : tag == "ps2card" ? 72ull*1024*1024 :
+    return tag == "ps2bios" ? 8ull*1024*1024 : tag == "psxbios" ? 512ull*1024 : tag == "ps2card" ? 72ull*1024*1024 :
         (tag == "ps2hdd" || tag == "ps2usb") ? (1ull << 40) : 0;
 }
 // Structural screening only. The XBSX2 BIOS loader still performs its own

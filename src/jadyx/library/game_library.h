@@ -15,6 +15,7 @@
 #include <string_view>
 #include <vector>
 #include <utility>
+#include "jadyx/classic/classic_systems.h"
 #include "jadyx/library/gow3_dump.h"
 
 namespace Jadyx {
@@ -22,9 +23,9 @@ namespace Jadyx {
 inline constexpr std::string_view MiiEditorLaunch = "jadyx:mii-editor";
 
 // Stable platform tags for catalog and storage routing, independent of guest title IDs.
-enum class GamePlatform : std::uint8_t { Switch = 0, PS2 = 1, Xbox360 = 2, NativePort = 3 };
+enum class GamePlatform : std::uint8_t { Switch = 0, PS2 = 1, Xbox360 = 2, NativePort = 3, Classic = 4 };
 
-enum class MediaKind : std::uint8_t { Unknown, SwitchPackage, PS2Disc, Xbox360Executable, AmbiguousDisc, Xbox360Disc, NativePortExecutable, Xbox360Package };
+enum class MediaKind : std::uint8_t { Unknown, SwitchPackage, PS2Disc, Xbox360Executable, AmbiguousDisc, Xbox360Disc, NativePortExecutable, Xbox360Package, ClassicRom };
 
 // Extension-only recognition is a candidate, never a claim that a file is valid or playable.
 constexpr MediaKind ClassifyMediaExtension(std::string_view ext) {
@@ -34,6 +35,7 @@ constexpr MediaKind ClassifyMediaExtension(std::string_view ext) {
     if (ext == ".xex") return MediaKind::Xbox360Executable;
     if (ext == ".x360") return MediaKind::Xbox360Package; // One package, named by the player or the portal.
     if (ext == ".iso") return MediaKind::AmbiguousDisc;
+    if (Classic::ForExtension(ext)) return MediaKind::ClassicRom; // NES, SNES, Game Boy... (classic_systems.h)
     return MediaKind::Unknown;
 }
 
@@ -68,6 +70,7 @@ inline MediaKind ClassifyMediaPath(std::string_view path) {
     std::transform(ext.begin(), ext.end(), ext.begin(),
                    [](unsigned char ch) { return static_cast<char>(std::tolower(ch)); });
     const auto kind = ClassifyMediaExtension(ext);
+    if (kind == MediaKind::PS2Disc && ext == ".chd" && Classic::IsPlayStationChd(path)) return MediaKind::ClassicRom;
     if (kind != MediaKind::AmbiguousDisc) return kind;
     // An explicit filename suffix persists the user's platform choice across
     // internal/USB scans. Bare .iso is never guessed from the file extension.
@@ -86,6 +89,7 @@ inline GamePlatform PlatformForMedia(MediaKind kind) {
     case MediaKind::Xbox360Disc:
     case MediaKind::Xbox360Package:
     case MediaKind::Xbox360Executable: return GamePlatform::Xbox360;
+    case MediaKind::ClassicRom: return GamePlatform::Classic;
     default: return GamePlatform::Switch;
     }
 }
@@ -93,7 +97,8 @@ inline GamePlatform PlatformForMedia(MediaKind kind) {
 inline bool IsForeignMedia(MediaKind kind) {
     return kind == MediaKind::PS2Disc || kind == MediaKind::Xbox360Executable ||
            kind == MediaKind::Xbox360Disc || kind == MediaKind::AmbiguousDisc ||
-           kind == MediaKind::NativePortExecutable || kind == MediaKind::Xbox360Package;
+           kind == MediaKind::NativePortExecutable || kind == MediaKind::Xbox360Package ||
+           kind == MediaKind::ClassicRom;
 }
 
 inline bool IsXbox360Media(MediaKind kind) { return PlatformForMedia(kind) == GamePlatform::Xbox360; }
@@ -122,7 +127,8 @@ struct LibraryEntry {
 // Presentation only: never use this label as a storage, save, cover or launch key.
 inline std::wstring LibraryDisplayTitle(const LibraryEntry& entry) {
     std::wstring title = entry.name;
-    if (entry.platform != GamePlatform::PS2 && entry.platform != GamePlatform::Xbox360)
+    if (entry.platform != GamePlatform::PS2 && entry.platform != GamePlatform::Xbox360 &&
+        entry.platform != GamePlatform::Classic)
         return title;
     const auto trim = [](std::wstring& s) {
         while (!s.empty() && (s.back() == L' ' || s.back() == L'\t')) s.pop_back();
@@ -145,7 +151,9 @@ inline std::wstring LibraryDisplayTitle(const LibraryEntry& entry) {
         if (!strip_suffix(L".ps2.iso")) {
             strip_suffix(L".iso"); strip_suffix(L".ps2"); strip_suffix(L".chd");
         }
-    } else {
+    } else if (entry.platform == GamePlatform::Classic) {
+        strip_suffix(L".ps1"); strip_suffix(L".psx"); // The stem of "<game>.ps1.chd".
+    } else if (entry.platform == GamePlatform::Xbox360) {
         if (!strip_suffix(L".x360.iso")) {
             strip_suffix(L".iso"); strip_suffix(L".x360"); strip_suffix(L".xex");
         }
@@ -173,8 +181,17 @@ inline constexpr std::wstring_view LibraryPlatformLabel(GamePlatform platform) {
     case GamePlatform::Xbox360: return L"Xbox 360";
     case GamePlatform::NativePort: return L"PlayStation 4"; // What the player owns, not how it runs.
     case GamePlatform::Switch: return L"Nintendo Switch";
+    case GamePlatform::Classic: return L"Clássicos";
     }
     return {};
+}
+
+/// The platform under a game's cover: a classic game's own console ("SNES", "Game Boy").
+inline std::wstring_view LibraryPlatformLabel(const LibraryEntry& entry) {
+    if (entry.platform == GamePlatform::Classic)
+        if (const auto* info = Classic::ForMediaPath(entry.launch_path.empty() ? entry.relative_path.generic_string() : entry.launch_path))
+            return info->short_name;
+    return LibraryPlatformLabel(entry.platform);
 }
 
 /// The extensions the library lists, lower case with the dot: packages (also compressed),
@@ -188,12 +205,12 @@ inline bool IsGameExtension(std::string_view ext) {
 inline bool IsCatalogExtension(std::string_view ext) {
     const auto kind = ClassifyMediaExtension(ext);
     return kind == MediaKind::SwitchPackage || kind == MediaKind::PS2Disc ||
-           kind == MediaKind::Xbox360Executable;
+           kind == MediaKind::Xbox360Executable || kind == MediaKind::ClassicRom;
 }
 
 inline bool IsCatalogMedia(MediaKind kind) {
     return kind == MediaKind::SwitchPackage || kind == MediaKind::PS2Disc ||
-           IsXbox360Media(kind);
+           IsXbox360Media(kind) || kind == MediaKind::ClassicRom;
 }
 
 inline void SetCatalogPlatform(LibraryEntry& entry, MediaKind kind) {
@@ -201,6 +218,14 @@ inline void SetCatalogPlatform(LibraryEntry& entry, MediaKind kind) {
     if (kind == MediaKind::NativePortExecutable) {
         entry.name = L"God of War III Remastered";
         entry.developer = L"Santa Monica Studio";
+        entry.title_loaded = true;
+        return;
+    }
+    if (kind == MediaKind::ClassicRom) {
+        // The file's name is the game's: these cartridges have no title of their own to read.
+        const auto encoded = entry.relative_path.generic_u8string();
+        if (const auto* info = Classic::ForMediaPath(std::string{encoded.begin(), encoded.end()}))
+            entry.developer = std::wstring{info->name};
         entry.title_loaded = true;
         return;
     }

@@ -12,6 +12,7 @@ std::string_view PlatformKey(GamePlatform platform){
     case GamePlatform::PS2:return "ps2";
     case GamePlatform::Xbox360:return "xbox360";
     case GamePlatform::NativePort:return "ps4";
+    case GamePlatform::Classic:return "classic";
     default:return "switch";
     }
 }
@@ -54,7 +55,7 @@ std::vector<LibraryGame> LibrarySession::GamesForProfile(){
     for(const auto& entry:scan.entries){
         LibraryGame game;
         const bool switch_game=entry.platform==GamePlatform::Switch;
-        game.identified=entry.platform==GamePlatform::NativePort||
+        game.identified=entry.platform==GamePlatform::NativePort||entry.platform==GamePlatform::Classic||
             (switch_game?entry.title_loaded:!entry.disc_serial.empty());
         if(entry.platform==GamePlatform::PS2||entry.platform==GamePlatform::Xbox360)
             game.game=PlayedGameFor(entry.launch_path,0,{},entry.disc_serial);

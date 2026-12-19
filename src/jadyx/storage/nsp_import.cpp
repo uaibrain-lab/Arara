@@ -1,5 +1,6 @@
 // SPDX-FileCopyrightText: Copyright 2026 Jadyx Project
 // SPDX-License-Identifier: GPL-3.0-or-later
+#include "jadyx/classic/classic_systems.h"
 #include "jadyx/library/x360_content.h"
 #include "jadyx/storage/nsp_import.h"
 #include <algorithm>
@@ -223,6 +224,17 @@ std::string ValidateUploadedGame(const std::filesystem::path& path, const std::s
             }
         }
         return "file";
+    }
+    if (const auto* classic = Classic::ForPath(lower)) {
+        // A cartridge or a PlayStation program: catalogued by its name, the core checks the rest.
+        const auto size = file->GetSize();
+        if (!size) return "file";
+        if (classic->system == Classic::System::PlayStation) {
+            if (lower.ends_with(".pbp")) return Magic(file, 0, std::string_view{"\0PBP", 4}) ? std::string{} : "file";
+            // A .cue or .m3u names its other files, which one upload cannot bring.
+            return "psx_single_file";
+        }
+        return size <= 128ull * 1024 * 1024 ? std::string{} : "file";
     }
     if (lower.ends_with(".chd") || lower.ends_with(".xex")) {
         const auto header = file->ReadBytes(24);

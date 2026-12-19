@@ -101,3 +101,13 @@ Responsabilidades: Integração central possui cabeçalho, navegação, bibliote
   - Visual: controle com o botão aceso no mapeamento, uma linha de ajuda por opção gráfica, menu do PS2 que surge e some aos poucos, o mesmo cartão de aviso em todos os motores (canto superior direito, 380 de largura).
   - God of War III: entrada e saída no visual do Arara, com a imagem da própria cópia do jogador ao fundo da entrada.
   - Abertura: som novo, sintetizado no app, preparado fora da linha de desenho.
+
+## Pedidos do usuário — 17/12 e 19/12/2026
+
+- [x] Código (falta ver no Xbox): consoles clássicos dentro do Arara, por núcleos libretro carregados pelo próprio app, sem RetroArch nem janela de outro programa. Imagem, som, controle, saves do jogo, estados com imagem (10 slots e o de saída), retomada ao reabrir, menu Menu + View igual aos outros motores, imagem nítida/suave/tela inteira por jogo. Biblioteca, Portal (jogos e BIOS do PS1) e cópia dos saves no pendrive. Detalhes em `docs/xbox/classic-consoles.md`.
+  - Primeiros núcleos: Mesen (NES) e mGBA (Game Boy, Color e Advance), compilados para UWP na CI a partir das revisões em `tools/xbox/classic-cores.txt`.
+  - Rodou no PC com os núcleos reais e ROMs de teste; no console, ainda não.
+- [ ] Clássicos: bsnes (SNES), clownmdemu (Mega Drive), Gearsystem (Master System e Game Gear), SwanStation (PlayStation, com BIOS).
+- [ ] Dreamcast (Flycast): conferir a licença (GPL-2.0) e o desenho por hardware antes de começar.
+- [ ] Depois do bloco clássico: GameCube e Wii pelo Dolphin; PSP pelo PPSSPP.
+- [x] README: tabela da versão testada de cada port de um jogo só. God of War III: CUSA01715, Xbox Series S.

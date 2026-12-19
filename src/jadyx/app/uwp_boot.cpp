@@ -45,6 +45,7 @@
 #include "jadyx/app/boot_media_route.h"
 #include "jadyx/app/native_ps2.h"
 #include "jadyx/app/native_xenia.h"
+#include "jadyx/app/native_classic.h"
 #include "jadyx/app/native_gow3.h"
 #include "jadyx/app/boot_state.h"
 #include "jadyx/app/user_data_seed.h"
@@ -698,6 +699,29 @@ struct BootView : implements<BootView, IFrameworkViewSource, IFrameworkView> {
                 if (host_closed || status == NativeXeniaReleaseFailed || !choice.show_library) return;
                 if (status == RETURN_TO_LIBRARY) {
                     library_error.clear();
+                    continue;
+                }
+                if (auto notice = LibraryNotice(status)) {
+                    library_error = std::move(*notice);
+                    continue;
+                }
+                return;
+            }
+
+            if (native_game && NativeClassicCandidate(*native_game)) {
+                library_active = true; // Arara reads the controllers for the core.
+                window.Dispatcher().ProcessEvents(CoreProcessEventsOption::ProcessAllIfPresent);
+                if (host_closed) return;
+                const int status = run_native(RunNativeClassic, choice, *native_game, NativeClassicReleaseFailed);
+                library_active = false;
+                WriteDiag("Classic: session returned " + std::to_string(status));
+                if (host_closed || !choice.show_library) return;
+                if (status == RETURN_TO_LIBRARY) {
+                    library_error.clear();
+                    continue;
+                }
+                if (status == Jadyx::NativeClassicBiosMissing) {
+                    library_error = Jadyx::I18n::ToUtf8(Jadyx::NativeClassicBiosText(*native_game));
                     continue;
                 }
                 if (auto notice = LibraryNotice(status)) {

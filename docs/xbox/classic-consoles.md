@@ -1,0 +1,56 @@
+# Consoles clássicos no Arara
+
+Os consoles clássicos rodam por núcleos libretro que vêm dentro do pacote do Arara. O Arara carrega o
+núcleo como uma biblioteca e faz o resto ele mesmo: desenha a imagem (Direct2D sobre uma swapchain
+D3D11), toca o som (XAudio2 a 48 kHz), lê os controles e mostra o mesmo menu Menu + View dos outros
+motores. Nenhum programa ou janela do RetroArch é aberto.
+
+## Onde está o código
+
+| Parte | Arquivo |
+| --- | --- |
+| Consoles, extensões, núcleo de cada um, BIOS | `src/jadyx/classic/classic_systems.h` |
+| Anfitrião libretro (ambiente, imagem, som, controle, battery save, estados, opções) | `src/jadyx/classic/classic_core.*` |
+| Som levado a 48 kHz com ritmo ajustado pela fila | `src/jadyx/classic/classic_audio.h` |
+| Estados com imagem (slot 0 ao sair, 1 a 10 do jogador) | `src/jadyx/classic/classic_states.h` |
+| Menu (páginas, cursor, confirmações) | `src/jadyx/classic/classic_menu.h` |
+| Sessão no console (janela, tela, som, controles, retomada) | `src/jadyx/app/native_classic.*` |
+| BIOS pelo Portal ou pendrive | `src/jadyx/classic/classic_bios.h` |
+| Núcleos pinados, receita e compilação UWP | `tools/xbox/classic-cores.txt`, `tools/xbox/classic/`, `tools/xbox/build-classic-cores.ps1` |
+| Teste no PC (núcleo de teste e núcleos reais) | `tools/xbox/tests/classic-core.cpp` |
+
+## Licenças
+
+O Arara é GPL-3.0. Só entram núcleos com licença compatível:
+
+| Console | Núcleo | Licença | Estado |
+| --- | --- | --- | --- |
+| NES | Mesen | GPL-3.0 | No pacote (CI) |
+| Game Boy, Color, Advance | mGBA | MPL-2.0 | No pacote (CI) |
+| SNES | bsnes | GPL-3.0 | Próximo |
+| Mega Drive | clownmdemu | AGPL-3.0 | Próximo |
+| Master System, Game Gear | Gearsystem | GPL-3.0 | Próximo |
+| PlayStation | SwanStation | GPL-3.0 | Próximo; precisa da BIOS |
+| Dreamcast | Flycast | GPL-2.0 (a maioria dos arquivos "ou posterior") | Em aberto: licença e imagem por hardware |
+
+Genesis Plus GX, PicoDrive e Snes9x proíbem uso comercial e não podem ser juntados a GPL.
+
+## Comportamento
+
+- **Jogos:** reconhecidos pela extensão. Um `.chd` é de PlayStation quando está numa pasta `ps1`, `psx`
+  ou `PlayStation`, ou se chama `<jogo>.ps1.chd`; fora disso continua sendo do PS2.
+- **Saves do jogo:** `LocalState/classic/saves/<console>/<jogo>.srm`, gravados a cada 5 s se mudaram, ao
+  abrir o menu, ao ir para a tela inicial do console e ao sair. Copiados para o pendrive como os do PS2.
+- **Estados:** `LocalState/classic/games/<console>/<jogo>/state-<n>.bin` com a imagem `state-<n>.pic`.
+- **Retomada:** "Salvar estado e sair", ir para a tela inicial do console ou fechar o app guardam o slot 0
+  e a marca `resume`; a próxima abertura volta a esse ponto. "Sair sem salvar estado" tira a marca.
+- **Imagem:** pixels nítidos (linhas inteiras quando cabem), suave ou tela inteira, por jogo.
+- **Controle:** RetroPad no layout do Super Nintendo (A do Xbox = B); o analógico esquerdo também move
+  o direcional, menos no PlayStation. Menu + View por 1 s abre o menu e nunca chega ao jogo.
+- **BIOS do PlayStation:** `scph5501.bin`, `scph5500.bin` ou `scph5502.bin`, 512 KiB, pelo Portal
+  (tipo "PlayStation 1 BIOS") ou junto da BIOS do PS2 no pendrive.
+
+## O que falta provar
+
+Nada disso foi testado no Xbox. No PC, o anfitrião rodou o Mesen e o mGBA reais com ROMs de teste feitas
+para isso: imagem, som, estados e saves conferidos.

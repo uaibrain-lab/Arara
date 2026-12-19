@@ -1,5 +1,6 @@
 // SPDX-FileCopyrightText: Copyright 2026 Jadyx Project
 // SPDX-License-Identifier: GPL-3.0-or-later
+#include "jadyx/classic/classic_systems.h"
 #include "jadyx/storage/nsp_upload.h"
 #include "jadyx/storage/storage_location.h"
 #include <windows.h>
@@ -79,6 +80,7 @@ bool ValidName(const std::string& name, bool system_files = false, const std::st
     std::transform(lower.begin(), lower.end(), lower.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
     const bool allowed = package ? true : system_files ? lower.ends_with(".zip") || lower.ends_with(".nca") || lower=="prod.keys" || lower=="title.keys"
                          : tag == "ps2bios" ? lower.ends_with(".bin") || lower.ends_with(".rom")
+                         : tag == "psxbios" ? Classic::IsBiosName(Classic::System::PlayStation, lower)
                          : (tag == "ps2card" || tag.starts_with("ps2edit:")) ? lower.ends_with(".ps2") || lower.ends_with(".zip") || lower.ends_with(".mcr") || lower.ends_with(".mcd") || lower.ends_with(".mc2") || lower.ends_with(".bin")
                          : tag == "ps2hdd" ? lower.ends_with(".raw")
                          : tag == "ps2usb" ? lower.ends_with(".raw") || lower.ends_with(".img") || lower.ends_with(".bin")
@@ -86,6 +88,7 @@ bool ValidName(const std::string& name, bool system_files = false, const std::st
                                         : lower.ends_with(".nsp") || lower.ends_with(".xci") || lower.ends_with(".nro") ||
                                           lower.ends_with(".nsz") || lower.ends_with(".xcz") || lower.ends_with(".nca") ||
                                           (tag.empty() && (lower.ends_with(".chd") || lower.ends_with(".xex") || lower.ends_with(".x360") ||
+                                              Classic::ForPath(lower) ||
                                               (lower.size() > 8 && lower.ends_with(".ps2.iso")) ||
                                               (lower.size() > 9 && lower.ends_with(".x360.iso"))));
     if (!allowed) return false;

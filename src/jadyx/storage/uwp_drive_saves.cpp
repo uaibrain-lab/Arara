@@ -178,6 +178,16 @@ std::optional<Unit> UnitOf(const Launch& launch) {
     case MediaKind::PS2Disc:
         unit = Unit{"ps2/memory-cards", Ps2GlobalSettingsPath().parent_path() / L"memcards", "PlayStation 2", ".arara-backups"};
         break;
+    case MediaKind::ClassicRom: {
+        // Every battery save of that console in one folder, as the PS2's memory cards.
+        const auto* info = Classic::ForMediaPath(launch.path);
+        if (!info) return std::nullopt;
+        const std::string id{info->id};
+        unit = Unit{"classic/" + id, std::filesystem::path{ApplicationData::Current().LocalFolder().Path().c_str()} / L"classic" / L"saves" /
+                        std::filesystem::path{std::u8string{id.begin(), id.end()}},
+                    Utf16ToUtf8(std::wstring{info->name})};
+        break;
+    }
     case MediaKind::NativePortExecutable:
         unit = Unit{"gow3", std::filesystem::path{ApplicationData::Current().LocalFolder().Path().c_str()} / L"gow3" / L"user" / L"savedata",
                     "God of War III Remastered"};

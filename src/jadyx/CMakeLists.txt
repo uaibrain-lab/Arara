@@ -30,6 +30,15 @@ add_executable(jadyx WIN32
     app/user_data_seed.cpp
     app/user_data_seed.h
     app/uwp_boot.cpp
+    app/native_classic.cpp
+    app/native_classic.h
+    classic/classic_audio.h
+    classic/classic_core.cpp
+    classic/classic_core.h
+    classic/classic_menu.h
+    classic/classic_states.h
+    classic/classic_systems.h
+    classic/libretro.h
     pulse/pulse_gate.cpp
     pulse/pulse_gate.h
     pulse/pulse_sessions.cpp

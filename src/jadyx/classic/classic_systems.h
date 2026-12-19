@@ -1,0 +1,155 @@
+// SPDX-FileCopyrightText: Copyright 2026 Jadyx Project
+// SPDX-License-Identifier: GPL-3.0-or-later
+#pragma once
+
+// The classic consoles Arara plays through libretro cores that ship inside its own package. One row
+// a console: how its games are recognized, which core plays them, how it is called on screen and
+// what it needs besides the game. Only cores whose licence can sit with the app's GPL-3 are listed
+// (docs/xbox/classic-consoles.md); nothing here opens RetroArch or any window of a core's own.
+
+#include <algorithm>
+#include <array>
+#include <cctype>
+#include <cstdint>
+#include <string>
+#include <string_view>
+
+namespace Jadyx::Classic {
+
+enum class System : std::uint8_t {
+    Nes, Snes, MegaDrive, MasterSystem, GameGear, GameBoy, GameBoyColor, GameBoyAdvance, PlayStation
+};
+
+/// A file the console's core needs before any game starts (a BIOS), looked for in the system folder.
+struct BiosFile {
+    std::string_view name;    ///< As the core asks for it, lower case.
+    std::wstring_view region; ///< Shown to the player: which consoles it came from.
+};
+
+struct SystemInfo {
+    System system;
+    std::string_view id;          ///< Stable: folders, saves, achievements, the portal. Never change one.
+    std::wstring_view name;       ///< As players call it (the same in every language).
+    std::wstring_view short_name; ///< Under a cover.
+    std::array<std::string_view, 6> extensions; ///< Lower case, with the dot; empty ones end the list.
+    std::wstring_view core;       ///< The core's DLL in the package.
+    std::string_view core_name;   ///< The project it comes from, for the credits and the logs.
+    float aspect;                 ///< The screen the console was made for, width over height.
+    bool portable;                ///< A screen of its own: drawn whole, never stretched to the TV.
+    std::array<BiosFile, 3> bios; ///< Any one of them is enough; none at all: no BIOS needed.
+};
+
+inline constexpr std::array Systems{
+    SystemInfo{System::Nes, "nes", L"Nintendo Entertainment System", L"NES", {".nes", ".fds", ".unf", ".unif"},
+               L"mesen_libretro.dll", "Mesen", 4.0f / 3.0f, false, {}},
+    SystemInfo{System::Snes, "snes", L"Super Nintendo", L"SNES", {".sfc", ".smc", ".bs"},
+               L"bsnes_libretro.dll", "bsnes", 4.0f / 3.0f, false, {}},
+    // Not ".md" yet: every README.md in a games folder would be listed as a Mega Drive game.
+    SystemInfo{System::MegaDrive, "megadrive", L"Mega Drive", L"Mega Drive", {".gen", ".smd", ".68k"},
+               L"clownmdemu_libretro.dll", "clownmdemu", 4.0f / 3.0f, false, {}},
+    SystemInfo{System::MasterSystem, "mastersystem", L"Master System", L"Master System", {".sms", ".sg"},
+               L"gearsystem_libretro.dll", "Gearsystem", 4.0f / 3.0f, false, {}},
+    SystemInfo{System::GameGear, "gamegear", L"Game Gear", L"Game Gear", {".gg"},
+               L"gearsystem_libretro.dll", "Gearsystem", 10.0f / 9.0f, true, {}},
+    SystemInfo{System::GameBoy, "gb", L"Game Boy", L"Game Boy", {".gb"},
+               L"mgba_libretro.dll", "mGBA", 10.0f / 9.0f, true, {}},
+    SystemInfo{System::GameBoyColor, "gbc", L"Game Boy Color", L"Game Boy Color", {".gbc"},
+               L"mgba_libretro.dll", "mGBA", 10.0f / 9.0f, true, {}},
+    SystemInfo{System::GameBoyAdvance, "gba", L"Game Boy Advance", L"GBA", {".gba"},
+               L"mgba_libretro.dll", "mGBA", 3.0f / 2.0f, true, {}},
+    SystemInfo{System::PlayStation, "psx", L"PlayStation", L"PlayStation", {".cue", ".pbp", ".m3u", ".ccd"},
+               L"swanstation_libretro.dll", "SwanStation", 4.0f / 3.0f, false,
+               {BiosFile{"scph5501.bin", L"América do Norte"}, BiosFile{"scph5500.bin", L"Japão"},
+                BiosFile{"scph5502.bin", L"Europa"}}},
+};
+
+inline std::string Lower(std::string_view text) {
+    std::string out{text};
+    std::transform(out.begin(), out.end(), out.begin(),
+                   [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    return out;
+}
+
+/// The console a file's extension belongs to; nothing for any other file.
+inline const SystemInfo* ForExtension(std::string_view extension) {
+    const auto ext = Lower(extension);
+    for (const auto& info : Systems)
+        for (const auto known : info.extensions)
+            if (!known.empty() && known == ext) return &info;
+    return nullptr;
+}
+
+inline std::string_view ExtensionOf(std::string_view path) {
+    const auto slash = path.find_last_of("/\\"), dot = path.find_last_of('.');
+    if (dot == std::string_view::npos || (slash != std::string_view::npos && dot < slash)) return {};
+    return path.substr(dot);
+}
+
+inline const SystemInfo* ForPath(std::string_view path) { return ForExtension(ExtensionOf(path)); }
+
+/// A CD image (.chd) is a PlayStation game in a folder named for the console (ps1, psx, playstation),
+/// anywhere above it; elsewhere a .chd is a PlayStation 2 disc, as it always was in this library.
+inline bool InPlayStationFolder(std::string_view path) {
+    std::size_t start = 0;
+    while (start < path.size()) {
+        auto end = path.find_first_of("/\\", start);
+        if (end == std::string_view::npos) break; // The file's own name is not a folder.
+        const auto folder = Lower(path.substr(start, end - start));
+        if (folder == "ps1" || folder == "psx" || folder == "playstation" || folder == "playstation 1") return true;
+        start = end + 1;
+    }
+    return false;
+}
+
+/// A .chd that is a PlayStation game: in such a folder, or named "<game>.ps1.chd" (as a PS2 disc
+/// may be named "<game>.ps2.iso"), which a single file sent from the Portal can carry.
+inline bool IsPlayStationChd(std::string_view path) {
+    const auto lower = Lower(path);
+    if (!lower.ends_with(".chd")) return false;
+    return lower.ends_with(".ps1.chd") || lower.ends_with(".psx.chd") || InPlayStationFolder(path);
+}
+
+/// The console of a file by its whole path: ForPath, and a PlayStation .chd.
+inline const SystemInfo* ForMediaPath(std::string_view path);
+
+inline const SystemInfo& Info(System system) { return Systems[static_cast<std::size_t>(system)]; }
+
+inline const SystemInfo* ForId(std::string_view id) {
+    for (const auto& info : Systems)
+        if (info.id == id) return &info;
+    return nullptr;
+}
+
+inline const SystemInfo* ForMediaPath(std::string_view path) {
+    if (Lower(ExtensionOf(path)) == ".chd") return IsPlayStationChd(path) ? &Info(System::PlayStation) : nullptr;
+    return ForPath(path);
+}
+
+inline bool NeedsBios(const SystemInfo& info) { return !info.bios.front().name.empty(); }
+
+/// One of the BIOS files the console's core looks for, by its file name (any case).
+inline bool IsBiosName(System system, std::string_view name) {
+    const auto lower = Lower(name);
+    for (const auto& bios : Info(system).bios)
+        if (!bios.name.empty() && bios.name == lower) return true;
+    return false;
+}
+
+/// The size every PlayStation BIOS has: 512 KiB.
+inline constexpr std::uint64_t PlayStationBiosSize = 512 * 1024;
+
+/// Every extension of every console, for the portal's file picker and the drive scan.
+inline std::string AllExtensions(char separator = ',') {
+    std::string out;
+    for (const auto& info : Systems)
+        for (const auto ext : info.extensions) {
+            if (ext.empty()) continue;
+            if (out.find(std::string{ext} + separator) != std::string::npos) continue;
+            out += ext;
+            out += separator;
+        }
+    if (!out.empty()) out.pop_back();
+    return out;
+}
+
+} // namespace Jadyx::Classic

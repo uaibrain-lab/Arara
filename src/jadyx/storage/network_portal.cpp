@@ -1,5 +1,6 @@
 // SPDX-FileCopyrightText: Copyright 2026 Jadyx Project
 // SPDX-License-Identifier: GPL-3.0-or-later
+#include "jadyx/classic/classic_bios.h"
 #include "jadyx/storage/network_portal.h"
 #include "jadyx/library/ps2_bios.h"
 #include "jadyx/storage/log_export.h"
@@ -1772,6 +1773,7 @@ std::string NetworkPortal::FinalizeContent(const ContentValidator& validate) {
             if (developer) return "destination";
             const auto local = winrt::Windows::Storage::ApplicationData::Current().LocalFolder().Path();
             const auto root=std::filesystem::path{local.c_str()};
+            if(snapshot.tag=="psxbios")return Classic::ImportBios(path,root/L"classic"/L"system",snapshot.name,stop);
             if(IsPs2CardEditTag(snapshot.tag))
                 return ReplacePs2CardWithImportedSaves(root/L"memcards",path,snapshot.name,std::string_view(snapshot.tag).substr(8),stop);
             const auto imported=ImportPs2File(path,root,snapshot.name,snapshot.tag,stop);

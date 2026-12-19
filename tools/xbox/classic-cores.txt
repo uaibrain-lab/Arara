@@ -1,0 +1,6 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# The libretro cores Arara ships for the classic consoles (src/jadyx/classic/classic_systems.h), one a
+# line: name, repository, the exact revision, how it is built, its licence. Changing a revision is a
+# change to the app: the CI builds that one, never a branch.
+mesen https://github.com/libretro/Mesen db07fcfce64cb09e95b4c61bff39d94c457eeddb recipe GPL-3.0-or-later
+mgba https://github.com/libretro/mgba 0756cfb071bf1031b60777cfa02efa360a015c32 mgba-cmake MPL-2.0

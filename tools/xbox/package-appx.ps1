@@ -40,6 +40,9 @@ param(
     [switch] $BuildXenia,
     [string] $Gow3RuntimeDir,
     [string] $Gow3ForkSourceDir,
+    # The classic consoles' libretro cores (tools/xbox/build-classic-cores.ps1): their DLLs, licences
+    # and Classic-Cores.json, staged into classic\ of the package.
+    [string] $ClassicRuntimeDir,
     [ValidateSet("Visual Studio 18 2026", "Visual Studio 17 2022")]
     [string] $XeniaGenerator = "Visual Studio 18 2026",
     # Folder library for PC/Series; game files live under the app's LocalState\games.
@@ -408,6 +411,11 @@ if ($Ps2RuntimeDir) {
 if ($Gow3RuntimeDir) {
     & python (Join-Path $repo "tools\xbox\stage-embedded-gow3.py") $Gow3RuntimeDir $layout $Gow3ForkSourceDir
     if ($LASTEXITCODE -ne 0) { throw "Native GoW III staging failed ($LASTEXITCODE)" }
+}
+
+if ($ClassicRuntimeDir) {
+    & python (Join-Path $repo "tools\xbox\stage-classic-cores.py") $ClassicRuntimeDir $layout
+    if ($LASTEXITCODE -ne 0) { throw "Classic cores staging failed ($LASTEXITCODE)" }
 }
 
 # --- 3. pack -----------------------------------------------------------------------------

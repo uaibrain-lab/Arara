@@ -38,6 +38,11 @@ jobs:
       - run: g++ -std=c++20 -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all -Isrc tools/xbox/tests/xenia-display-settings.cpp -o /tmp/xenia-display && /tmp/xenia-display
       - run: g++ -std=c++20 -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all -Isrc tools/xbox/tests/x360-content.cpp src/jadyx/library/x360_content.cpp -o /tmp/x360-content && /tmp/x360-content
       - run: g++ -std=c++20 -Isrc tools/xbox/tests/x360-cover-lookup.cpp -o /tmp/x360-cover && /tmp/x360-cover
+      - name: Classic consoles' host against a test core
+        run: |
+          g++ -std=c++20 -O1 -g -fPIC -shared -Isrc tools/xbox/tests/classic-fake-core.cpp -o /tmp/classic-fake-core.so
+          g++ -std=c++20 -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all -include tools/xbox/tests/posix-localtime.h -Isrc tools/xbox/tests/classic-core.cpp src/jadyx/classic/classic_core.cpp -ldl -o /tmp/classic-core
+          /tmp/classic-core --fake /tmp/classic-fake-core.so
       - run: python3 tools/xbox/tests/test-xenia-staging.py && python3 tools/xbox/tests/native-pe-exports.py
       - name: Play history against the pinned achievement core
         run: |
@@ -345,9 +350,37 @@ jobs:
           path: ${{ runner.temp }}\xenia-runtime\
           if-no-files-found: error
           retention-days: 7
+  classic:
+    name: Classic consoles' cores
+    runs-on: windows-2025
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Restore
+        id: cache
+        uses: actions/cache@v6
+        with:
+          path: classic-out
+          key: classic-cores-${{ hashFiles('tools/xbox/classic-cores.txt', 'tools/xbox/classic/**', 'tools/xbox/build-classic-cores.ps1') }}
+      - name: Build the pinned cores for UWP
+        if: steps.cache.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          try { & tools/xbox/build-classic-cores.ps1 -WorkDir (Join-Path $env:RUNNER_TEMP 'classic') -OutDir classic-out }
+          catch { Write-Host "::error title=classic cores::$($_ -replace "`r",'' -replace "`n",'%0A')"; exit 1 }
+      - uses: actions/upload-artifact@v7
+        with:
+          name: classic-runtime
+          path: classic-out
+          if-no-files-found: error
+          retention-days: 14
+
   stage:
     name: Host and engines together
-    needs: [host, engine, xenia]
+    needs: [host, engine, xenia, classic]
     runs-on: windows-2025
     timeout-minutes: 20
     steps:
@@ -387,6 +420,10 @@ jobs:
         with:
           name: gow3-runtime
           path: runtime
+      - uses: actions/download-artifact@v8
+        with:
+          name: classic-runtime
+          path: classic
       - name: Verify exports, dependencies, collisions and the stack contract
         shell: pwsh
         run: |
@@ -395,6 +432,9 @@ jobs:
           if ($LASTEXITCODE) { Write-Host "::error title=staging::$($out -replace "`r",'' -replace "`n",'%0A')"; exit 1 }
           $out = & python tools/xbox/stage-embedded-xenia.py xenia layout _xenia 2>&1 | Out-String
           if ($LASTEXITCODE) { Write-Host "::error title=xenia staging::$($out -replace "`r",'' -replace "`n",'%0A')"; exit 1 }
+          $out = & python tools/xbox/stage-classic-cores.py classic layout 2>&1 | Out-String
+          if ($LASTEXITCODE) { Write-Host "::error title=classic staging::$($out -replace "`r",'' -replace "`n",'%0A')"; exit 1 }
+          Write-Host "::notice title=classic::$($out -replace "`r",'' -replace "`n",' | ')"
           # The guest packs stack addresses in 40 bits; the executable decides.
           $bytes = [IO.File]::ReadAllBytes((Resolve-Path layout/jadyx.exe))
           $pe = [BitConverter]::ToInt32($bytes, 0x3c)

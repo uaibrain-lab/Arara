@@ -284,6 +284,10 @@ void ReadLibraryMetadata(const std::filesystem::path& root, std::vector<LibraryE
                 if (record) entry.icon = std::move(record->icon);
                 continue;
             }
+            if (media == MediaKind::ClassicRom) {
+                SetCatalogPlatform(entry, media); // The console's name; the file's is the game's.
+                continue;
+            }
             entry.developer.clear();
             entry.title_loaded = true;
             continue; // Never open a foreign image in the Eden loader or its metadata cache.

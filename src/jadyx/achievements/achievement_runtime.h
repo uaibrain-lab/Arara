@@ -105,6 +105,14 @@ inline arara::achievements::Game PlayedGameFor(std::string_view launch_path,std:
     auto name=launch_path.substr(launch_path.find_last_of("/\\")+1);
     if(media==MediaKind::NativePortExecutable)
         return PlayedGame(PlayPlatform::Gow3,0,{},name,title.empty()?std::string_view{"God of War III Remastered"}:title);
+    if(media==MediaKind::ClassicRom){
+        const auto* info=Classic::ForMediaPath(launch_path);
+        LibraryEntry entry;
+        entry.platform=GamePlatform::Classic;
+        entry.name=Utf8ToUtf16(name.substr(0,name.find_last_of('.')));
+        const auto shown=Utf16ToUtf8(LibraryDisplayTitle(entry));
+        return PlayedGame(PlayPlatform::Classic,0,info?info->id:std::string_view{},shown,title);
+    }
     const auto platform=media==MediaKind::PS2Disc?PlayPlatform::Ps2:
         IsXbox360Media(media)?PlayPlatform::Xbox360:PlayPlatform::Switch;
     if(platform==PlayPlatform::Ps2&&serial.empty())serial=Ps2Cover::SerialFromText(name);

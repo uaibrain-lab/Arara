@@ -1,0 +1,161 @@
+// SPDX-FileCopyrightText: Copyright 2026 Jadyx Project
+// SPDX-License-Identifier: GPL-3.0-or-later
+#pragma once
+
+// One libretro core playing one game, with nothing of the platform in it: the window, the sound
+// device and the controller belong to the caller (native_classic.h on the console, a test on a
+// computer). The core is a library of the package; this side answers its questions, keeps its
+// picture, its sound and its saves.
+//
+// libretro calls back through plain functions with no user pointer, so one Core is alive at a
+// time in a process. Every call into the core happens on the thread that made the Core.
+
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <filesystem>
+#include <functional>
+#include <map>
+#include <memory>
+#include <optional>
+#include <span>
+#include <string>
+#include <vector>
+
+namespace Jadyx::Classic {
+
+/// The core's library: symbols by name. Close on destruction.
+class Library {
+public:
+    virtual ~Library() = default;
+    virtual void* Symbol(const char* name) = 0;
+};
+
+/// dlopen on a computer, LoadPackagedLibrary on the console (only files inside the package load).
+std::unique_ptr<Library> OpenLibrary(const std::filesystem::path& file, std::string& error);
+
+/// The picture the core drew last, as 0xFFRRGGBB words, top row first, `width` words a row.
+struct Frame {
+    std::uint32_t width{}, height{};
+    std::vector<std::uint32_t> pixels;
+    std::uint64_t serial{}; ///< Grows with each new picture; a repeated frame keeps it.
+};
+
+/// Joypad buttons as libretro numbers them (RETRO_DEVICE_ID_JOYPAD_*), one bit each.
+enum Button : std::uint16_t {
+    B = 1 << 0, Y = 1 << 1, Select = 1 << 2, Start = 1 << 3, Up = 1 << 4, Down = 1 << 5, Left = 1 << 6,
+    Right = 1 << 7, A = 1 << 8, X = 1 << 9, L = 1 << 10, R = 1 << 11, L2 = 1 << 12, R2 = 1 << 13,
+    L3 = 1 << 14, R3 = 1 << 15,
+};
+
+struct PadState {
+    std::uint16_t buttons{};
+    std::array<std::int16_t, 4> analog{}; ///< Left x, y, right x, y; y grows downward.
+};
+
+/// One setting the core offers, as it named it, and the value in use.
+struct CoreOption {
+    std::string key, label, info, category;
+    std::vector<std::pair<std::string, std::string>> values; ///< Value and its label.
+    std::string value;
+};
+
+struct CoreSetup {
+    std::filesystem::path system_dir; ///< BIOS files; read only for the core.
+    std::filesystem::path save_dir;   ///< The game's battery save and anything the core keeps.
+    std::string language{"en"};       ///< The interface language, "pt" etc.
+    std::map<std::string, std::string> options; ///< Values chosen before; others start as the core says.
+    std::function<void(int level, const std::string&)> log; ///< 0 debug ... 3 error.
+};
+
+struct AvInfo {
+    std::uint32_t base_width{}, base_height{}, max_width{}, max_height{};
+    float aspect{};        ///< What the core says; 0: width over height.
+    double fps{60.0};
+    double sample_rate{44100.0};
+};
+
+class Core {
+public:
+    /// The core is initialized but plays nothing yet. Null with `error` set when it cannot be used.
+    static std::unique_ptr<Core> Open(std::unique_ptr<Library> core_library, CoreSetup config, std::string& error);
+    ~Core();
+    Core(const Core&) = delete;
+    Core& operator=(const Core&) = delete;
+
+    /// Loads the game: the core reads the file itself when it asks for a path, else the bytes are
+    /// read here. The battery save beside it in `save_dir` is put back before the first frame.
+    bool LoadGame(const std::filesystem::path& file, std::string& error);
+    /// The same with the file already read (the console reads a USB drive's file through its own
+    /// calls); a core that asks for a path still gets `file`.
+    bool LoadGame(const std::filesystem::path& file, std::vector<std::uint8_t> bytes, std::string& error);
+    /// The core reads the file itself (CD images, several files): the caller need not read it.
+    [[nodiscard]] bool NeedsPath() const { return need_fullpath; }
+    /// The game's name inside its folders (saves, states): the file's stem.
+    [[nodiscard]] const std::string& GameName() const { return game_name; }
+
+    void SetPad(unsigned port, const PadState& state);
+    /// One frame of the game: input read, picture and sound produced.
+    void RunFrame();
+    void Reset();
+
+    [[nodiscard]] const Frame& LastFrame() const { return frame; }
+    [[nodiscard]] const AvInfo& Av() const { return av; }
+    [[nodiscard]] float DisplayAspect() const;
+    /// Stereo samples (left, right) the core produced since the last call, at Av().sample_rate.
+    std::vector<std::int16_t> TakeAudio();
+
+    /// A save state of the running game; nothing when the core cannot make one now.
+    std::optional<std::vector<std::uint8_t>> SaveState();
+    bool LoadState(std::span<const std::uint8_t> state);
+
+    /// Writes the battery save when it changed since the last write. False only on a failed write.
+    bool FlushSaveRam();
+
+    [[nodiscard]] const std::vector<CoreOption>& Options() const { return options; }
+    /// Changes one setting; the core reads it at its next frame. False for an unknown key or value.
+    bool SetOption(const std::string& key, const std::string& value);
+    [[nodiscard]] std::map<std::string, std::string> OptionValues() const;
+
+    [[nodiscard]] const std::string& CoreName() const { return core_name; }
+    [[nodiscard]] const std::string& CoreVersion() const { return core_version; }
+    [[nodiscard]] bool Loaded() const { return loaded; }
+    /// The message the core last asked to show ("Disk 2 inserted"), taken once.
+    std::optional<std::string> TakeMessage();
+
+private:
+    Core() = default;
+    struct Api;
+    friend struct Callbacks;
+
+    bool Environment(unsigned command, void* data);
+    void Video(const void* data, unsigned width, unsigned height, std::size_t pitch);
+    std::int16_t Input(unsigned port, unsigned device, unsigned index, unsigned id) const;
+    void ReadAvInfo();
+    std::filesystem::path SaveRamPath() const;
+    void LoadSaveRam();
+    void Log(int level, const std::string& text) const;
+
+    std::unique_ptr<Library> library;
+    std::unique_ptr<Api> api;
+    CoreSetup setup;
+    std::string system_dir_utf8, save_dir_utf8;
+    std::string core_name, core_version;
+    bool need_fullpath{};
+    bool initialized{}, loaded{};
+    unsigned pixel_format{}; ///< retro_pixel_format
+    AvInfo av;
+    float geometry_aspect{};
+    Frame frame;
+    std::vector<std::int16_t> audio;
+    std::array<PadState, 4> pads{};
+    std::vector<CoreOption> options;
+    bool options_changed{};
+    std::vector<std::uint8_t> content; ///< Must outlive the game when the core reads from memory.
+    std::string content_path;
+    std::string game_name;
+    std::vector<std::uint8_t> saved_ram; ///< What the battery save file holds now.
+    std::optional<std::string> message;
+};
+
+} // namespace Jadyx::Classic
