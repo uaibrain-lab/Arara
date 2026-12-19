@@ -27,10 +27,10 @@ O Arara é GPL-3.0. Só entram núcleos com licença compatível:
 | --- | --- | --- | --- |
 | NES | Mesen | GPL-3.0 | No pacote (CI) |
 | Game Boy, Color, Advance | mGBA | MPL-2.0 | No pacote (CI) |
-| SNES | bsnes | GPL-3.0 | Próximo |
-| Mega Drive | clownmdemu | AGPL-3.0 | Próximo |
-| Master System, Game Gear | Gearsystem | GPL-3.0 | Próximo |
-| PlayStation | SwanStation | GPL-3.0 | Próximo; precisa da BIOS |
+| SNES | bsnes | GPL-3.0 | Próximo: o código do Super Game Boy dentro dele usa extensões do GCC que o MSVC não compila; falta tentar com clang-cl |
+| Mega Drive | clownmdemu | AGPL-3.0 | No pacote (CI) |
+| Master System, Game Gear | Gearsystem | GPL-3.0 | No pacote (CI) |
+| PlayStation | SwanStation | GPL-3.0 | Próximo: precisa adaptar a memória do recompilador para UWP (VirtualAllocFromApp); precisa da BIOS |
 | Dreamcast | Flycast | GPL-2.0 (a maioria dos arquivos "ou posterior") | Em aberto: licença e imagem por hardware |
 
 Genesis Plus GX, PicoDrive e Snes9x proíbem uso comercial e não podem ser juntados a GPL.

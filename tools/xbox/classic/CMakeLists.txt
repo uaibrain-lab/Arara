@@ -18,16 +18,25 @@ include("${CMAKE_CURRENT_SOURCE_DIR}/cores/${CLASSIC_CORE}.cmake")
 
 list(TRANSFORM CORE_SOURCES PREPEND "${CLASSIC_CORE_SOURCE}/")
 list(TRANSFORM CORE_INCLUDES PREPEND "${CLASSIC_CORE_SOURCE}/")
-add_library(${CORE_OUTPUT} SHARED ${CORE_SOURCES})
+# CORE_EXTRA_SOURCES and CORE_EXTRA_INCLUDES are files of this folder (generated headers a core's own
+# build would make), CORE_COMPILE_OPTIONS what its own MSVC build passes, CORE_PATCH a patch in
+# patches/ that build-classic-cores.ps1 applies to the checkout first.
+add_library(${CORE_OUTPUT} SHARED ${CORE_SOURCES} ${CORE_EXTRA_SOURCES})
 set_target_properties(${CORE_OUTPUT} PROPERTIES PREFIX "" OUTPUT_NAME ${CORE_OUTPUT})
 if(DEFINED CORE_CXX_STANDARD)
     set_target_properties(${CORE_OUTPUT} PROPERTIES CXX_STANDARD ${CORE_CXX_STANDARD} CXX_STANDARD_REQUIRED ON)
 endif()
-target_include_directories(${CORE_OUTPUT} PRIVATE ${CORE_INCLUDES})
+target_include_directories(${CORE_OUTPUT} PRIVATE ${CORE_EXTRA_INCLUDES} ${CORE_INCLUDES})
 target_compile_definitions(${CORE_OUTPUT} PRIVATE ${CORE_DEFINES} _CRT_SECURE_NO_WARNINGS _CRT_NONSTDC_NO_WARNINGS NOMINMAX)
+if(NOT MSVC)
+    target_link_libraries(${CORE_OUTPUT} PRIVATE m) # Only for trying a recipe on a computer.
+endif()
 if(MSVC)
     # The core's own code, as its authors build it: no warnings of ours turned into errors.
-    target_compile_options(${CORE_OUTPUT} PRIVATE /O2 /W0 /MP /EHsc /utf-8 /bigobj)
+    target_compile_options(${CORE_OUTPUT} PRIVATE /O2 /W0 /MP /EHsc /utf-8 /bigobj /sdl- ${CORE_COMPILE_OPTIONS})
+    foreach(header IN LISTS CORE_CXX_FORCE_INCLUDES)
+        target_compile_options(${CORE_OUTPUT} PRIVATE $<$<COMPILE_LANGUAGE:CXX>:/FI${header}>)
+    endforeach()
     # A UWP app's library: no Windows Runtime metadata, only what the app container allows.
     target_link_options(${CORE_OUTPUT} PRIVATE /APPCONTAINER /OPT:REF /OPT:ICF)
 endif()

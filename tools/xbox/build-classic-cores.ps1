@@ -57,6 +57,12 @@ foreach ($line in Get-Content (Join-Path $repo 'tools\xbox\classic-cores.txt')) 
     git -C $source submodule update -q --init --depth 1 --recursive
     $head = (git -C $source rev-parse HEAD).Trim()
     if ($head -ne $revision) { throw "$name : checked out $head, not $revision" }
+    # What a UWP build needs changed in the core's own code, kept beside its recipe.
+    $patch = Join-Path $repo "tools\xbox\classic\patches\$name.patch"
+    if (Test-Path $patch) {
+        git -C $source apply --whitespace=nowarn $patch
+        if ($LASTEXITCODE) { throw "$name : the patch does not apply" }
+    }
 
     $build = Join-Path $WorkDir "build-$name"
     $common = @('-G', $Generator, '-A', 'x64', '-DCMAKE_SYSTEM_NAME=WindowsStore', '-DCMAKE_SYSTEM_VERSION=10.0')
@@ -65,7 +71,7 @@ foreach ($line in Get-Content (Join-Path $repo 'tools\xbox\classic-cores.txt')) 
             cmake -S (Join-Path $repo 'tools\xbox\classic') -B $build @common "-DCLASSIC_CORE=$name" "-DCLASSIC_CORE_SOURCE=$source"
             $target = "${name}_libretro"
         }
-        'mgba-cmake' {
+        'mgba-cmake' { # mGBA's own CMake; kept for comparing with the recipe.
             # mGBA builds with MSVC by itself; only the libretro core, with nothing optional.
             $off = 'BUILD_QT', 'BUILD_SDL', 'BUILD_GL', 'BUILD_GLES2', 'BUILD_GLES3', 'BUILD_SHARED', 'BUILD_STATIC',
                 'USE_FFMPEG', 'USE_ZLIB', 'USE_MINIZIP', 'USE_PNG', 'USE_LIBZIP', 'USE_SQLITE3', 'USE_ELF', 'USE_LUA',

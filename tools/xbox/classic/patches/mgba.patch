@@ -1,0 +1,32 @@
+diff --git a/src/core/config.c b/src/core/config.c
+index 0388c9f..f92f408 100644
+--- a/src/core/config.c
++++ b/src/core/config.c
+@@ -239,7 +239,12 @@ void mCoreConfigDirectory(char* out, size_t outLength) {
+ 		strlcpy(out, portableDir, outLength);
+ 		return;
+ 	}
+-#ifdef _WIN32
++#if defined(_WIN32) && defined(WINAPI_FAMILY) && WINAPI_FAMILY == WINAPI_FAMILY_APP
++	// A UWP app has no roaming folder to look up: the frontend gives every directory it needs.
++	if (outLength) {
++		out[0] = '\0';
++	}
++#elif defined(_WIN32)
+ 	WCHAR wpath[MAX_PATH];
+ 	WCHAR wprojectName[MAX_PATH];
+ 	WCHAR* home;
+@@ -285,7 +290,12 @@ void mCoreConfigDirectory(char* out, size_t outLength) {
+ }
+ 
+ void mCoreConfigPortableIniPath(char* out, size_t outLength) {
+-#ifdef _WIN32
++#if defined(_WIN32) && defined(WINAPI_FAMILY) && WINAPI_FAMILY == WINAPI_FAMILY_APP
++	// Nothing is portable inside a UWP package.
++	if (outLength) {
++		out[0] = '\0';
++	}
++#elif defined(_WIN32)
+ 	wchar_t wpath[MAX_PATH];
+ 	GetModuleFileNameW(NULL, wpath, MAX_PATH);
+ 	PathRemoveFileSpecW(wpath);

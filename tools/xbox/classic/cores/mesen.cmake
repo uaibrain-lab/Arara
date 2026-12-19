@@ -2,6 +2,8 @@
 set(CORE_OUTPUT mesen_libretro)
 set(CORE_DEFINES LIBRETRO)
 set(CORE_CXX_STANDARD 14)
+# AutoResetEvent.cpp uses std::chrono without including it; GCC brings it through <thread>.
+set(CORE_CXX_FORCE_INCLUDES chrono)
 set(CORE_INCLUDES "")
 set(CORE_SOURCES
     SevenZip/7zAlloc.c
