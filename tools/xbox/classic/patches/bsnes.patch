@@ -37,6 +37,23 @@ index 21fe4ca..92134a1 100755
    #if defined(__i386__)
      #include "x86.c"
    #elif defined(__amd64__)
+diff --git a/nall/function.hpp b/nall/function.hpp
+index 3b59e05..c1e30a3 100755
+--- a/nall/function.hpp
++++ b/nall/function.hpp
+@@ -37,6 +37,12 @@ template<typename R, typename... P> struct function<auto (P...) -> R> {
+     return *this;
+   }
+ 
++  //a lambda directly: with Microsoft's conversions (clang-cl), a lambda also converts to void*, and
++  //assigning one would otherwise be ambiguous
++  template<typename L, typename = enable_if_t<is_compatible<L>::value>> auto operator=(const L& object) -> function& {
++    return operator=(function(object));
++  }
++
+   auto operator=(void* source) -> function& {
+     if(callback) { delete callback; callback = nullptr; }
+     callback = new global((auto (*)(P...) -> R)source);
 diff --git a/nall/platform.hpp b/nall/platform.hpp
 index c4f9479..9be86a8 100755
 --- a/nall/platform.hpp
