@@ -6,11 +6,13 @@
 set(CORE_OUTPUT swanstation_libretro)
 set(CORE_CXX_STANDARD 17)
 set(CORE_DEFINES __LIBRETRO__ WITH_RECOMPILER=1 XXH_X86DISPATCH_ALLOW_AVX VIXL_CODE_BUFFER_MALLOC
-    "GIT_VERSION=\"arara\"" "GIT_HASH=\"c79458a\"" "BUILD_DATE=\"pinned\"" VFS_HYBRID_SANDBOXED=1)
+    "GIT_VERSION=\"arara\"" "GIT_HASH=\"c79458a\"" "BUILD_DATE=\"pinned\"" VFS_HYBRID_SANDBOXED=1 RETRO_ATOMIC_FORCE_MSVC)
 set(CORE_INCLUDES src dep/libretro-common/include dep/libchdr/include dep/libchdr/deps/lzma-25.01/include
     dep/libchdr/deps/miniz-3.1.1 dep/libchdr/deps/zstd-1.5.7 dep/glad/include dep/vulkan-loader/include
     dep/stb/include dep/xxhash/include dep/openbios dep/xbyak/xbyak)
 set(CORE_LINK_LIBRARIES d3d11 dxgi d3dcompiler)
+# Its Windows header on every C++ file: Windows 10's declarations, and VirtualProtect as a UWP app has it.
+set(CORE_CXX_FORCE_INCLUDES ${CLASSIC_CORE_SOURCE}/src/common/windows_headers.h)
 set(CORE_SOURCES
     src/common/byte_stream.cpp
     src/common/cd_image.cpp
