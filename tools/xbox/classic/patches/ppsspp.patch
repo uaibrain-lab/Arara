@@ -84,29 +84,19 @@ index 0eeeb83..58b8442 100644
     hwInterface_.context->QueryInterface(__uuidof(ID3D11DeviceContext1), (void **)&context1_);
  
 diff --git a/libretro/Makefile b/libretro/Makefile
-index 3560373..67f7e6c 100644
+index 3560373..74e6412 100644
 --- a/libretro/Makefile
 +++ b/libretro/Makefile
-@@ -335,7 +335,8 @@ else ifneq (,$(findstring windows_msvc2019,$(platform)))
+@@ -335,7 +335,7 @@ else ifneq (,$(findstring windows_msvc2019,$(platform)))
  		LIBS += kernel32.lib user32.lib gdi32.lib winspool.lib comdlg32.lib advapi32.lib
  	else ifneq (,$(findstring uwp,$(PlatformSuffix)))
  		WinPartition = uwp
 -		MSVCCompileFlags = -DWINAPI_FAMILY=WINAPI_FAMILY_APP -DWINDLL -D_UNICODE -DUNICODE -DWRL_NO_DEFAULT_LIB
 +		MSVCCompileFlags = -DWINAPI_FAMILY=WINAPI_FAMILY_APP -DWINDLL -D_UNICODE -DUNICODE -DWRL_NO_DEFAULT_LIB -FIwinapifamily.h
-+		MSVCCxxFlags = -DNOMINMAX -FI../UWP/CommonUWP/pch.h
  		LDFLAGS += -APPCONTAINER -NXCOMPAT -DYNAMICBASE -MANIFEST:NO -OPT:REF -SUBSYSTEM:CONSOLE -MANIFESTUAC:NO -OPT:ICF -ERRORREPORT:PROMPT -NOLOGO -TLBID:1 -DEBUG:FULL -WINMD:NO
  		LIBS += WindowsApp.lib
  	endif
-@@ -345,7 +346,7 @@ else ifneq (,$(findstring windows_msvc2019,$(platform)))
- 	endif
- 
- 	CFLAGS += $(MSVCCompileFlags) -nologo
--	CXXFLAGS += $(MSVCCompileFlags) -nologo -EHsc -DARMIPS_USE_STD_FILESYSTEM
-+	CXXFLAGS += $(MSVCCompileFlags) $(MSVCCxxFlags) -nologo -EHsc -DARMIPS_USE_STD_FILESYSTEM
- 
- 	TargetArchMoniker = $(subst $(WinPartition)_,,$(PlatformSuffix))
- 
-@@ -413,7 +414,11 @@ else ifneq (,$(findstring windows_msvc2019,$(platform)))
+@@ -413,7 +413,11 @@ else ifneq (,$(findstring windows_msvc2019,$(platform)))
  	LDFLAGS += -DLL
  	PLATFORM_EXT = win32
  	GL_LIB := opengl32.lib
@@ -119,6 +109,19 @@ index 3560373..67f7e6c 100644
  
  # Windows
  else ifneq (,$(findstring win,$(platform)))
+@@ -430,6 +434,12 @@ endif
+ 
+ include Makefile.common
+ 
++# PPSSPP's own code in UWP starts, as its UWP projects have it, with their first header: Windows 10's
++# declarations (the FromApp calls). The libraries in ext keep theirs, without windows.h's macros.
++ifeq ($(WinPartition),uwp)
++../Common/%.o ../Core/%.o ../GPU/%.o ../UI/%.o ../libretro/%.o: CXXFLAGS += -DNOMINMAX -FI../UWP/CommonUWP/pch.h
++endif
++
+ ifeq ($(GLES), 1)
+ 	GLFLAGS += -DGLES -DUSING_GLES2
+ else
 diff --git a/libretro/Makefile.common b/libretro/Makefile.common
 index e9898c2..36c20d5 100644
 --- a/libretro/Makefile.common
