@@ -1,13 +1,155 @@
+diff --git a/Common/GPU/Vulkan/VulkanContext.cpp b/Common/GPU/Vulkan/VulkanContext.cpp
+index 2b4cee7..0983b40 100644
+--- a/Common/GPU/Vulkan/VulkanContext.cpp
++++ b/Common/GPU/Vulkan/VulkanContext.cpp
+@@ -1749,7 +1749,9 @@ bool VulkanContext::InitSwapchain(VkPresentModeKHR desiredPresentMode) {
+ 	if (extensionsLookup_.EXT_full_screen_exclusive) {
+ 		fullScreenInfo.fullScreenExclusive = fullScreenExclusiveMode_;
+ 		if (fullScreenExclusiveMode_ == VK_FULL_SCREEN_EXCLUSIVE_ALLOWED_EXT) {
++#if !PPSSPP_PLATFORM(UWP)
+ 			win32ExclusiveInfo.hmonitor = MonitorFromWindow((HWND)winsysData2_, MONITOR_DEFAULTTONEAREST);
++#endif
+ 			fullScreenInfo.pNext = &win32ExclusiveInfo;
+ 		}
+ 		swap_chain_info.pNext = &fullScreenInfo;
+diff --git a/Common/GPU/Vulkan/VulkanDebug.cpp b/Common/GPU/Vulkan/VulkanDebug.cpp
+index 8867ff0..e223cec 100644
+--- a/Common/GPU/Vulkan/VulkanDebug.cpp
++++ b/Common/GPU/Vulkan/VulkanDebug.cpp
+@@ -153,7 +153,9 @@ VKAPI_ATTR VkBool32 VKAPI_CALL VulkanDebugUtilsCallback(
+ 			DebugBreak();
+ 		}
+ 		if (options->msgBoxOnError) {
++#if !PPSSPP_PLATFORM(UWP)
+ 			MessageBoxA(NULL, pMessage, "Alert", MB_OK);
++#endif
+ 		}
+ 	} else if (messageSeverity & VK_DEBUG_UTILS_MESSAGE_SEVERITY_WARNING_BIT_EXT) {
+ 		// Don't break on perf warnings for now, even with a debugger. We log them at least.
+diff --git a/Core/Instance.cpp b/Core/Instance.cpp
+index 67d2586..69951e2 100644
+--- a/Core/Instance.cpp
++++ b/Core/Instance.cpp
+@@ -130,7 +130,7 @@ static int ReleaseDeadInstances(volatile InstanceInfo *buf) {
+ #define ID_SHM_NAME "/PPSSPP_ID"
+ 
+ static bool UpdateInstanceCounter(void (*callback)(volatile InstanceInfo *)) {
+-#if PPSSPP_PLATFORM(WINDOWS)
++#if PPSSPP_PLATFORM(WINDOWS) && !defined(__LIBRETRO__)
+ 	if (!hIDMapFile) {
+ 		return false;
+ 	}
+@@ -200,7 +200,7 @@ int GetInstancePeerCount() {
+ // Get current number of instance of PPSSPP running.
+ // Must be called only once during init.
+ void InitInstanceCounter() {
+-#if PPSSPP_PLATFORM(WINDOWS)
++#if PPSSPP_PLATFORM(WINDOWS) && !defined(__LIBRETRO__)
+ 	uint32_t BUF_SIZE = 4096;
+ 	SYSTEM_INFO sysInfo;
+ 
+@@ -294,7 +294,7 @@ void ShutdownInstanceCounter() {
+ 		lastInstance = buf->total == 0;
+ 	});
+ 
+-#if PPSSPP_PLATFORM(WINDOWS)
++#if PPSSPP_PLATFORM(WINDOWS) && !defined(__LIBRETRO__)
+ 	if (hIDMapFile) {
+ 		CloseHandle(hIDMapFile); // If program exited(or crashed?) or the last handle reference closed the shared memory object will be deleted.
+ 		hIDMapFile = nullptr;
+diff --git a/libretro/LibretroD3D11Context.cpp b/libretro/LibretroD3D11Context.cpp
+index 0eeeb83..58b8442 100644
+--- a/libretro/LibretroD3D11Context.cpp
++++ b/libretro/LibretroD3D11Context.cpp
+@@ -6,7 +6,11 @@
+ #include "Core/Config.h"
+ #include "Core/ConfigValues.h"
+ #include "libretro/LibretroD3D11Context.h"
++#if !PPSSPP_PLATFORM(UWP)
+ #include "Common/GPU/D3D11/D3D11Loader.h"
++#else
++#include <d3d11_1.h>
++#endif
+ 
+ #include <d3d11_1.h>
+ 
+@@ -179,7 +183,9 @@ void LibretroD3D11Context::CreateDrawContext() {
+       return;
+    }
+ 
++#if !PPSSPP_PLATFORM(UWP)
+    ptr_D3DCompile = hwInterface_.D3DCompile;
++#endif
+    hwInterface_.device->QueryInterface(__uuidof(ID3D11Device1), (void **)&device1_);
+    hwInterface_.context->QueryInterface(__uuidof(ID3D11DeviceContext1), (void **)&context1_);
+ 
 diff --git a/libretro/Makefile b/libretro/Makefile
-index 3560373..54b7699 100644
+index 3560373..ee64891 100644
 --- a/libretro/Makefile
 +++ b/libretro/Makefile
-@@ -335,7 +335,7 @@ else ifneq (,$(findstring windows_msvc2019,$(platform)))
+@@ -335,7 +335,8 @@ else ifneq (,$(findstring windows_msvc2019,$(platform)))
  		LIBS += kernel32.lib user32.lib gdi32.lib winspool.lib comdlg32.lib advapi32.lib
  	else ifneq (,$(findstring uwp,$(PlatformSuffix)))
  		WinPartition = uwp
 -		MSVCCompileFlags = -DWINAPI_FAMILY=WINAPI_FAMILY_APP -DWINDLL -D_UNICODE -DUNICODE -DWRL_NO_DEFAULT_LIB
 +		MSVCCompileFlags = -DWINAPI_FAMILY=WINAPI_FAMILY_APP -DWINDLL -D_UNICODE -DUNICODE -DWRL_NO_DEFAULT_LIB -FIwinapifamily.h
++		MSVCCxxFlags = -FI../UWP/CommonUWP/pch.h
  		LDFLAGS += -APPCONTAINER -NXCOMPAT -DYNAMICBASE -MANIFEST:NO -OPT:REF -SUBSYSTEM:CONSOLE -MANIFESTUAC:NO -OPT:ICF -ERRORREPORT:PROMPT -NOLOGO -TLBID:1 -DEBUG:FULL -WINMD:NO
  		LIBS += WindowsApp.lib
  	endif
+@@ -345,7 +346,7 @@ else ifneq (,$(findstring windows_msvc2019,$(platform)))
+ 	endif
+ 
+ 	CFLAGS += $(MSVCCompileFlags) -nologo
+-	CXXFLAGS += $(MSVCCompileFlags) -nologo -EHsc -DARMIPS_USE_STD_FILESYSTEM
++	CXXFLAGS += $(MSVCCompileFlags) $(MSVCCxxFlags) -nologo -EHsc -DARMIPS_USE_STD_FILESYSTEM
+ 
+ 	TargetArchMoniker = $(subst $(WinPartition)_,,$(PlatformSuffix))
+ 
+@@ -413,7 +414,11 @@ else ifneq (,$(findstring windows_msvc2019,$(platform)))
+ 	LDFLAGS += -DLL
+ 	PLATFORM_EXT = win32
+ 	GL_LIB := opengl32.lib
+-	LDFLAGS += ws2_32.lib user32.lib shell32.lib advapi32.lib winmm.lib gdi32.lib Iphlpapi.lib
++	ifeq ($(WinPartition),uwp)
++		LDFLAGS += ws2_32.lib d3dcompiler.lib
++	else
++		LDFLAGS += ws2_32.lib user32.lib shell32.lib advapi32.lib winmm.lib gdi32.lib Iphlpapi.lib
++	endif
+ 
+ # Windows
+ else ifneq (,$(findstring win,$(platform)))
+diff --git a/libretro/Makefile.common b/libretro/Makefile.common
+index e9898c2..36c20d5 100644
+--- a/libretro/Makefile.common
++++ b/libretro/Makefile.common
+@@ -166,7 +166,6 @@ ifeq ($(PLATFORM_EXT), win32)
+ 		$(EXTDIR)/libzip/zip_source_file_win32_named.c \
+ 		$(EXTDIR)/libzip/zip_source_file_win32_utf16.c \
+ 		$(EXTDIR)/libzip/zip_source_file_win32_utf8.c \
+-		$(EXTDIR)/libzip/zip_source_file_win32_ansi.c \
+ 		$(EXTDIR)/libzip/zip_random_win32.c
+ else
+ 	SOURCES_C += \
+@@ -174,6 +173,9 @@ else
+ 		$(EXTDIR)/libzip/zip_source_file_stdio_named.c \
+ 		$(EXTDIR)/libzip/zip_random_unix.c
+ endif
++ifneq ($(WinPartition),uwp)
++SOURCES_C += $(EXTDIR)/libzip/zip_source_file_win32_ansi.c
++endif
+ 
+ ifneq (,$(filter libnx libounce,$(platform)))
+ # No glew on the Switch: entry points get resolved through eglGetProcAddress
+@@ -1124,8 +1126,10 @@ SOURCES_CXX += \
+    $(LIBRETRODIR)/LibretroD3D11Context.cpp
+ 
+ SOURCES_CXX += \
+-	$(COMMONDIR)/GPU/D3D11/D3D11Loader.cpp \
+ 	$(COMMONDIR)/GPU/D3D11/thin3d_d3d11.cpp
++ifneq ($(WinPartition),uwp)
++SOURCES_CXX += $(COMMONDIR)/GPU/D3D11/D3D11Loader.cpp
++endif
+ endif
+ 
+ SOURCES_CXX += \
