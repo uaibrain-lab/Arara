@@ -74,8 +74,13 @@ foreach ($line in Get-Content (Join-Path $repo 'tools\xbox\classic-cores.txt')) 
             $recipe = Get-Content (Join-Path $repo "tools\xbox\classic\cores\$name.cmake") -Raw
             $target = "${name}_libretro"
             if ($recipe -match '(?m)^# toolset: ClangCL') {
-                $clang = Get-Command clang-cl -ErrorAction SilentlyContinue
-                $clang = if ($clang) { $clang.Source } else { Join-Path $env:ProgramFiles 'LLVM\bin\clang-cl.exe' }
+                # Visual Studio's own clang-cl first: its STL expects that version.
+                $clang = Join-Path $vs 'VC\Tools\Llvm\x64\bin\clang-cl.exe'
+                if (!(Test-Path $clang)) {
+                    $found = Get-Command clang-cl -ErrorAction SilentlyContinue
+                    $clang = if ($found) { $found.Source } else { Join-Path $env:ProgramFiles 'LLVM\bin\clang-cl.exe' }
+                }
+                Write-Host "classic: $name with $clang"
                 if (!(Test-Path $clang)) { throw "$name : clang-cl not found" }
                 $vcvars = Join-Path $vs 'VC\Auxiliary\Build\vcvarsall.bat'
                 $classic = Join-Path $repo 'tools\xbox\classic'

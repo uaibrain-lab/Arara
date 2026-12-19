@@ -40,6 +40,14 @@ if(MSVC)
     # The core's own code, as its authors build it: no warnings of ours turned into errors.
     target_compile_options(${CORE_OUTPUT} PRIVATE /O2 /W0 /MP /EHsc /utf-8 /bigobj /sdl- ${CORE_COMPILE_OPTIONS})
     # On the C++ files only: the Visual Studio generator gives a language expression to both languages.
+    # On the C files only, likewise.
+    if(CORE_C_FORCE_INCLUDES)
+        set(c_sources ${CORE_SOURCES})
+        list(FILTER c_sources INCLUDE REGEX "\\.c$")
+        foreach(header IN LISTS CORE_C_FORCE_INCLUDES)
+            set_property(SOURCE ${c_sources} APPEND PROPERTY COMPILE_OPTIONS /FI${header})
+        endforeach()
+    endif()
     if(CORE_CXX_FORCE_INCLUDES)
         set(cxx_sources ${CORE_SOURCES})
         list(FILTER cxx_sources INCLUDE REGEX "\\.(cpp|cc|cxx)$")
@@ -54,6 +62,8 @@ endif()
 # what such a project would set, by hand. WindowsApp.lib takes kernel32's place, so the library
 # imports only what a UWP app may.
 if(CLASSIC_UWP_BY_HAND)
-    target_compile_definitions(${CORE_OUTPUT} PRIVATE WINAPI_FAMILY=WINAPI_FAMILY_APP _UNICODE UNICODE)
+    # The STL checks clang-cl's version; Visual Studio's own clang-cl is used when it is there.
+    target_compile_definitions(${CORE_OUTPUT} PRIVATE WINAPI_FAMILY=WINAPI_FAMILY_APP _UNICODE UNICODE
+                               _ALLOW_COMPILER_AND_STL_VERSION_MISMATCH)
     target_link_options(${CORE_OUTPUT} PRIVATE /NODEFAULTLIB:kernel32.lib WindowsApp.lib)
 endif()

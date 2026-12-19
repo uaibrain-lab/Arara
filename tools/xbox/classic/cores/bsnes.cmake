@@ -46,3 +46,4 @@ set(CORE_SOURCES
     bsnes/processor/wdc65816/wdc65816.cpp
 )
 set(CORE_COMPILE_OPTIONS -Wno-everything)
+set(CORE_C_FORCE_INCLUDES ${CMAKE_CURRENT_LIST_DIR}/../bsnes/c-compat.h)

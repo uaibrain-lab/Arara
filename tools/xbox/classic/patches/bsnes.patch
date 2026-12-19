@@ -22,3 +22,17 @@ index 21fe4ca..92134a1 100755
    #if defined(__i386__)
      #include "x86.c"
    #elif defined(__amd64__)
+diff --git a/nall/windows/utf8.hpp b/nall/windows/utf8.hpp
+index 98d98fe..40d4db8 100755
+--- a/nall/windows/utf8.hpp
++++ b/nall/windows/utf8.hpp
+@@ -76,6 +76,9 @@ namespace nall {
+   };
+ 
+   inline auto utf8_arguments(int& argc, char**& argv) -> void {
++    #if defined(WINAPI_FAMILY) && WINAPI_FAMILY != WINAPI_FAMILY_DESKTOP_APP
++    return;  //a UWP app has no command line to read; the arguments stay as they are
++    #endif
+     wchar_t** wargv = CommandLineToArgvW(GetCommandLineW(), &argc);
+     argv = new char*[argc + 1]();
+     for(uint i = 0; i < argc; i++) {
