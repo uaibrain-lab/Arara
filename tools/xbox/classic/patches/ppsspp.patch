@@ -83,8 +83,36 @@ index 0eeeb83..58b8442 100644
     hwInterface_.device->QueryInterface(__uuidof(ID3D11Device1), (void **)&device1_);
     hwInterface_.context->QueryInterface(__uuidof(ID3D11DeviceContext1), (void **)&context1_);
  
+diff --git a/libretro/LibretroUWPStorage.cpp b/libretro/LibretroUWPStorage.cpp
+new file mode 100644
+index 0000000..81f2f4b
+--- /dev/null
++++ b/libretro/LibretroUWPStorage.cpp
+@@ -0,0 +1,22 @@
++// What UWP/UWPHelpers/StorageManager.cpp gives PPSSPP's own UWP app through the Windows Runtime.
++// A libretro core has the frontend's folders and its own files only: nothing more to list, open or
++// measure, and the calls answer that they did not.
++#include "ppsspp_config.h"
++#if PPSSPP_PLATFORM(UWP)
++#include <cstdint>
++#include <set>
++#include <string>
++#include <vector>
++#include "Common/File/DirListing.h"
++#include "Common/File/Path.h"
++
++bool GetFakeFolders(Path path, std::vector<File::FileInfo> *files, const char *filter, std::set<std::string> filters) {
++	return false;
++}
++bool OpenFile(std::string path) {
++	return false;
++}
++bool GetDriveFreeSpace(Path path, int64_t &space) {
++	return false;
++}
++#endif
 diff --git a/libretro/Makefile b/libretro/Makefile
-index 3560373..74e6412 100644
+index 3560373..826beb0 100644
 --- a/libretro/Makefile
 +++ b/libretro/Makefile
 @@ -335,7 +335,7 @@ else ifneq (,$(findstring windows_msvc2019,$(platform)))
@@ -96,20 +124,25 @@ index 3560373..74e6412 100644
  		LDFLAGS += -APPCONTAINER -NXCOMPAT -DYNAMICBASE -MANIFEST:NO -OPT:REF -SUBSYSTEM:CONSOLE -MANIFESTUAC:NO -OPT:ICF -ERRORREPORT:PROMPT -NOLOGO -TLBID:1 -DEBUG:FULL -WINMD:NO
  		LIBS += WindowsApp.lib
  	endif
-@@ -413,7 +413,11 @@ else ifneq (,$(findstring windows_msvc2019,$(platform)))
+@@ -412,8 +412,15 @@ else ifneq (,$(findstring windows_msvc2019,$(platform)))
+ 	PSS_STYLE :=2
  	LDFLAGS += -DLL
  	PLATFORM_EXT = win32
- 	GL_LIB := opengl32.lib
+-	GL_LIB := opengl32.lib
 -	LDFLAGS += ws2_32.lib user32.lib shell32.lib advapi32.lib winmm.lib gdi32.lib Iphlpapi.lib
++	ifneq ($(WinPartition),uwp)
++		GL_LIB := opengl32.lib
++	endif
 +	ifeq ($(WinPartition),uwp)
-+		LDFLAGS += ws2_32.lib d3dcompiler.lib
++		LDFLAGS += ws2_32.lib d3dcompiler.lib WindowsApp.lib
++		CFLAGS += -DMS_UWP
 +	else
 +		LDFLAGS += ws2_32.lib user32.lib shell32.lib advapi32.lib winmm.lib gdi32.lib Iphlpapi.lib
 +	endif
  
  # Windows
  else ifneq (,$(findstring win,$(platform)))
-@@ -430,6 +434,12 @@ endif
+@@ -430,6 +437,12 @@ endif
  
  include Makefile.common
  
@@ -122,19 +155,29 @@ index 3560373..74e6412 100644
  ifeq ($(GLES), 1)
  	GLFLAGS += -DGLES -DUSING_GLES2
  else
+@@ -440,7 +453,7 @@ COREFLAGS += -D__LIBRETRO__ -DPPSSPP
+ 
+ # The Switch builds neither miniupnp nor glew (see Makefile.common), so the
+ # defines that go with them would only promise something that is not there.
+-ifeq (,$(filter libnx libounce,$(platform)))
++ifeq (,$(filter libnx libounce,$(platform))$(filter uwp,$(WinPartition)))
+ 	COREFLAGS += -DWITH_UPNP -DGLEW_STATIC -DGLEW_NO_GLU -DMINIUPNP_STATICLIB
+ endif
+ 
 diff --git a/libretro/Makefile.common b/libretro/Makefile.common
-index e9898c2..36c20d5 100644
+index e9898c2..cf6c82e 100644
 --- a/libretro/Makefile.common
 +++ b/libretro/Makefile.common
-@@ -166,7 +166,6 @@ ifeq ($(PLATFORM_EXT), win32)
+@@ -166,14 +166,16 @@ ifeq ($(PLATFORM_EXT), win32)
  		$(EXTDIR)/libzip/zip_source_file_win32_named.c \
  		$(EXTDIR)/libzip/zip_source_file_win32_utf16.c \
  		$(EXTDIR)/libzip/zip_source_file_win32_utf8.c \
 -		$(EXTDIR)/libzip/zip_source_file_win32_ansi.c \
- 		$(EXTDIR)/libzip/zip_random_win32.c
+-		$(EXTDIR)/libzip/zip_random_win32.c
++		$(if $(filter uwp,$(WinPartition)),$(EXTDIR)/libzip/zip_random_uwp.c,$(EXTDIR)/libzip/zip_random_win32.c)
  else
  	SOURCES_C += \
-@@ -174,6 +173,9 @@ else
+ 		$(EXTDIR)/libzip/zip_mkstempm.c \
  		$(EXTDIR)/libzip/zip_source_file_stdio_named.c \
  		$(EXTDIR)/libzip/zip_random_unix.c
  endif
@@ -144,12 +187,24 @@ index e9898c2..36c20d5 100644
  
  ifneq (,$(filter libnx libounce,$(platform)))
  # No glew on the Switch: entry points get resolved through eglGetProcAddress
-@@ -1124,8 +1126,10 @@ SOURCES_CXX += \
+@@ -1075,7 +1077,7 @@ SOURCES_C += $(EXTDIR)/udis86/decode.c \
+ 			 $(EXTDIR)/udis86/syn.c \
+ 			 $(EXTDIR)/udis86/udis86.c
+ 
+-ifeq (,$(filter libnx libounce,$(platform)))
++ifeq (,$(filter libnx libounce,$(platform))$(filter uwp,$(WinPartition)))
+ INCFLAGS += -I$(EXTDIR)/miniupnp-build -I$(EXTDIR)/miniupnp/miniupnpc/include -I$(EXTDIR)/miniupnp/miniupnpc/src
+ SOURCES_C += \
+     $(EXTDIR)/miniupnp/miniupnpc/src/addr_is_reserved.c \
+@@ -1124,8 +1126,13 @@ SOURCES_CXX += \
     $(LIBRETRODIR)/LibretroD3D11Context.cpp
  
  SOURCES_CXX += \
 -	$(COMMONDIR)/GPU/D3D11/D3D11Loader.cpp \
  	$(COMMONDIR)/GPU/D3D11/thin3d_d3d11.cpp
++ifeq ($(WinPartition),uwp)
++SOURCES_CXX += $(LIBRETRODIR)/LibretroUWPStorage.cpp
++endif
 +ifneq ($(WinPartition),uwp)
 +SOURCES_CXX += $(COMMONDIR)/GPU/D3D11/D3D11Loader.cpp
 +endif
