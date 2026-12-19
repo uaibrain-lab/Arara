@@ -1134,7 +1134,8 @@ struct NetworkPortal::Impl {
                 for (const auto& game : games)
                     list.push_back({{"id", Hex16(game.program_id)}, {"name", game.name},
                         {"developer", game.developer}, {"version", game.version}, {"removable", game.removable},
-                        {"platform", game.ps2 ? "ps2" : game.native ? "native" : game.x360 ? "xbox360" : "switch"}});
+                        {"platform", game.ps2 ? "ps2" : game.native ? "native" : game.x360 ? "xbox360" : game.classic ? "classic" : "switch"},
+                        {"system", game.system}});
                 Reply(response, 200, {{"revision", revision}, {"games", std::move(list)}});
             } catch (...) { Reply(response, 500, {{"error", "library"}}); }
         });
@@ -1323,7 +1324,7 @@ struct NetworkPortal::Impl {
         try {
             const auto games = library.games().second;
             return std::any_of(games.begin(), games.end(), [&](const auto& game) {
-                return game.program_id == id && (game.ps2 || game.native || game.x360 ? any_platform && game.removable : true);
+                return game.program_id == id && (game.ps2 || game.native || game.x360 || game.classic ? any_platform && game.removable : true);
             });
         } catch (...) { return false; }
     }

@@ -47,6 +47,28 @@ inline std::string RemoveDiscImage(const std::filesystem::path& root, const std:
     return {};
 }
 
+/// A classic game that is one file: a cartridge, a PBP or a CHD. A CUE, CCD or M3U names other
+/// files (its tracks, its discs), so the portal does not delete those.
+inline bool ClassicSingleFile(std::string_view path) {
+    const auto ext = Classic::Lower(Classic::ExtensionOf(path));
+    return Classic::ForMediaPath(path) && ext != ".cue" && ext != ".ccd" && ext != ".m3u";
+}
+
+/// Deletes one classic game's file (ClassicSingleFile); its saves and states stay. Returns an error word.
+inline std::string RemoveClassicRom(const std::filesystem::path& root, const std::filesystem::path& relative) {
+    namespace fs = std::filesystem;
+    if (!InsideGames(relative)) return "game";
+    const auto file = root / relative;
+    // A PlayStation CHD is told by its folder, so ask with the whole path.
+    const auto whole = relative.generic_u8string();
+    const std::string path{whole.begin(), whole.end()};
+    if (!ClassicSingleFile(path) || !Classic::ForMediaPath(path)) return "game";
+    std::error_code ec;
+    if (!fs::is_regular_file(fs::symlink_status(file, ec)) || ec || !fs::remove(file, ec)) return "game";
+    RemoveEmptyParents(root, file.parent_path());
+    return {};
+}
+
 /// Deletes the dump folder that holds `eboot` (relative to `root`). Refuses the games folder itself
 /// ("dump_root") and a folder that also holds another game ("dump_shared"). The folder is renamed
 /// into `trash` first: a locked file stops the deletion before anything is lost, and the library

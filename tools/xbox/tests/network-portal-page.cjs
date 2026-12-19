@@ -31,6 +31,10 @@ assert.ok(script.includes('/api/v1/ps2/cards/archive?name='));
 for(const word of ['remove_x360','x360_package','x360_is_game','x360_kind','x360_other','x360_incomplete','x360_split','x360_title','x360_save','x360_save_other','x360_is_content','x360_folder','dump_package','dump_exists'])
  assert.equal((script.match(new RegExp('[ ,{]'+word+":'",'g'))||[]).length,3,word);
 assert.ok(header.includes('id="cat-ps2"')&&header.includes('id="ps2-wizard-import"')&&header.includes('id="dump-box"')&&header.includes('id="save-batch"'));
+// The library's search folds accents, case and punctuation as the console's Library tab does.
+const shelfFold=vm.runInNewContext('('+script.match(/const shelfFold=(text=>[^;]*);/)[1]+')');
+assert.equal(shelfFold('Pokémon: Spider-Man 2'),'pokemonspiderman2');
+assert.ok(script.includes("game.platform==='classic'?game.system")&&header.includes('id="library-search"'));
 const formatDuration=vm.runInNewContext('('+script.match(/function formatDuration\(value\)\{[\s\S]*?\n\}/)[0]+')');
 for(const [seconds,expected] of [[0,'0 s'],[59.1,'1 min 0 s'],[890,'14 min 50 s'],[3661,'1 h 1 min 1 s'],[90061,'25 h 1 min 1 s'],[Infinity,'—']]){
  assert.equal(formatDuration(seconds),expected);

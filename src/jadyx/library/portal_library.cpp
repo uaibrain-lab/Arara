@@ -135,14 +135,15 @@ void PortalLibrarySource::Publish(const std::vector<LibraryEntry>& entries, std:
                         .launch_path = entry.launch_path, .relative_path = entry.relative_path,
                         .files = std::move(files)});
     }
-    // PS2 discs and God of War III have no Switch title ID. Keep one portal card per actual launch path,
-    // using a portal-only ID in a separate range; never pass that ID to Eden.
+    // PS2 discs, God of War III, Xbox 360 and classic games have no Switch title ID. Keep one portal
+    // card per actual launch path, using a portal-only ID in a separate range; never pass that ID to Eden.
     for (const auto& entry : entries) {
         const auto media = ClassifyMediaPath(entry.launch_path);
         const bool native = media == MediaKind::NativePortExecutable, x360 = IsXbox360Media(media);
-        if (entry.launch_path.empty() || (media != MediaKind::PS2Disc && !native && !x360)) continue;
+        const auto* classic = entry.platform == GamePlatform::Classic ? Classic::ForMediaPath(entry.launch_path) : nullptr;
+        if (entry.launch_path.empty() || (media != MediaKind::PS2Disc && !native && !x360 && !classic)) continue;
         if (std::any_of(next.begin(), next.end(), [&](const auto& g) {
-                return (g.info.ps2 || g.info.native || g.info.x360) && g.launch_path == entry.launch_path;
+                return (g.info.ps2 || g.info.native || g.info.x360 || g.info.classic) && g.launch_path == entry.launch_path;
             })) continue;
         std::uint64_t hash = 14695981039346656037ull;
         for (unsigned char byte : entry.launch_path) { hash ^= byte; hash *= 1099511628211ull; }
@@ -152,11 +153,15 @@ void PortalLibrarySource::Publish(const std::vector<LibraryEntry>& entries, std:
         const auto known = std::find_if(previous.begin(), previous.end(), [&](const auto& g) {
             return g.info.ps2 && g.launch_path == entry.launch_path;
         });
-        const bool removable = !IsStoragePath(entry.launch_path) && (!x360 || X360::WholeGameFile(root / entry.relative_path));
+        // A classic game is removable when it is one file (a cartridge, a PBP or a CHD), not a CUE and its tracks.
+        const bool removable = !IsStoragePath(entry.launch_path) && (!x360 || X360::WholeGameFile(root / entry.relative_path)) &&
+                               (!classic || ClassicSingleFile(entry.launch_path));
         const bool cover_ready = !entry.icon.empty() || (known != previous.end() && known->ps2_cover_ready);
         next.push_back({.info = {.program_id = id, .name = Utf16ToUtf8(LibraryDisplayTitle(entry)),
-                                 .developer = native ? Utf16ToUtf8(entry.developer) : x360 ? "Xbox 360" : "PlayStation 2", .version = {},
-                                 .removable = removable, .ps2 = !native && !x360, .native = native, .x360 = x360},
+                                 .developer = native ? Utf16ToUtf8(entry.developer) : x360 ? "Xbox 360"
+                                            : classic ? Utf16ToUtf8(classic->name) : "PlayStation 2", .version = {},
+                                 .removable = removable, .ps2 = !native && !x360 && !classic, .native = native, .x360 = x360,
+                                 .classic = classic != nullptr, .system = classic ? Utf16ToUtf8(classic->short_name) : std::string{}},
                         .launch_path = entry.launch_path, .relative_path = entry.relative_path, .files = {},
                         .x360_title = x360 ? X360::ParseTitleHex(entry.disc_serial).value_or(0) : 0, .ps2_cover_ready = cover_ready});
     }
@@ -179,7 +184,7 @@ PortalLibrary PortalLibrarySource::View() {
         .cover = [this](std::uint64_t application) { return Cover(application); },
         .contents = [this](std::uint64_t application) {
             const auto game = Find(application);
-            if (!game || game->info.ps2 || game->info.native) return std::vector<PortalContent>{};
+            if (!game || game->info.ps2 || game->info.native || game->info.classic) return std::vector<PortalContent>{};
             if (game->info.x360) {
                 const PortalApartment apartment;
                 std::vector<PortalContent> list;
@@ -208,7 +213,7 @@ PortalLibrary PortalLibrarySource::View() {
         .progress = [this] { return std::pair{installed.load() >> 20, install_total.load() >> 20}; },
         .save_export = [this](std::uint64_t application, std::string& zip) -> std::string {
             const auto game = Find(application);
-            if (!game || game->info.ps2 || game->info.native) return "game";
+            if (!game || game->info.ps2 || game->info.native || game->info.classic) return "game";
             if (game->info.x360) {
                 const PortalApartment apartment;
                 const auto title = Xbox360Title(*game);
@@ -257,7 +262,7 @@ std::string PortalLibrarySource::Install(const std::filesystem::path& package, c
     const auto application = ContentTagApplication(tag);
     if (!application) return "file";
     const auto game = Find(application);
-    if (!game || game->info.ps2 || game->info.native) return "game";
+    if (!game || game->info.ps2 || game->info.native || game->info.classic) return "game";
     const bool for_x360 = tag.starts_with("x360");
     if (for_x360 != game->info.x360) return "game";
     const auto report = [&](std::uint64_t done, std::uint64_t total) {
@@ -293,7 +298,7 @@ std::string PortalLibrarySource::Remove(const PortalRemoval& removal, std::stop_
         const auto title = removal.destination.empty() ? Xbox360Title(*game) : std::nullopt;
         return title ? X360::Store().Remove(title->id, removal.content) : "game";
     }
-    if (game->info.ps2 || game->info.native || game->info.x360) {
+    if (game->info.ps2 || game->info.native || game->info.x360 || game->info.classic) {
         if (!game->info.removable || !removal.content.empty()) return "game";
         // Dumps in Dev Mode's storage are named by their absolute path.
         const bool developer = game->relative_path.is_absolute();
@@ -305,7 +310,8 @@ std::string PortalLibrarySource::Remove(const PortalRemoval& removal, std::stop_
                                        root.parent_path() / L"jadyx" / L"transfers" / L"removed";
         EmptyDumpTrash(trash);
         const auto error = game->info.native ? RemoveDumpFolder(base, relative, trash) :
-                           game->info.x360 ? X360::RemoveGameFile(base, relative) : RemoveDiscImage(base, relative);
+                           game->info.x360 ? X360::RemoveGameFile(base, relative) :
+                           game->info.classic ? RemoveClassicRom(base, relative) : RemoveDiscImage(base, relative);
         // Its Pulse sessions stay with the saves: sending the same game again finds them.
         if (!error.empty()) LOG_WARNING(Frontend, "Portal: {} not deleted: {}", game->info.name, error);
         return error;
@@ -323,6 +329,7 @@ std::optional<std::string> PortalLibrarySource::Cover(std::uint64_t application)
     const auto found = Find(application);
     if (!found) return std::nullopt;
     const auto& game = *found;
+    if (game.info.classic) return std::nullopt; // No covers for classic games yet.
     if (game.info.native && !IsStoragePath(game.launch_path))
         if (auto icon = DumpIcon(root / game.relative_path)) return icon;
     if (game.info.ps2 || game.info.native || (game.info.x360 && game.x360_title)) {

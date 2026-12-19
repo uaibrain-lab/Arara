@@ -111,7 +111,12 @@ button.tile:hover:not(:disabled){background:none}.tile:hover .art{transform:tran
 .art{display:grid;place-items:center;aspect-ratio:1;width:100%;margin-bottom:4px;border-radius:14px;border:1px solid var(--line);background:var(--row) center/cover no-repeat;
  font-size:34px;font-weight:600;color:var(--muted);transition:transform .15s,border-color .15s,box-shadow .15s}
 .tile b{font-size:14px;line-height:19px;font-weight:600;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}.tile small{font-size:12px;line-height:16px}
-#library-empty{padding:40px 0;text-align:center}#library-note{margin:-8px 0 20px;color:var(--cyan);font-weight:500}#library-note:empty{display:none}
+#library-empty,#library-filtered{padding:40px 0;text-align:center}
+.library-tools{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin:0 0 22px}.library-tools .search{position:relative;flex:1 1 240px;display:flex;align-items:center;min-width:0}
+.library-tools .search .ico{position:absolute;left:15px;width:18px;height:18px;color:var(--muted);pointer-events:none}
+#library-search{width:100%;height:44px;padding:0 16px 0 44px;font:inherit;background:var(--canvas);color:var(--text);border:1px solid var(--field);border-radius:999px;transition:border-color .15s}
+#library-search:focus{outline:none;border-color:var(--text);box-shadow:0 0 0 5px rgba(255,255,255,.06)}#library-search::placeholder{color:var(--muted)}
+.library-tools .seg.minor{margin:0}.library-tools .seg.minor button{height:44px}.library-tools .seg.minor button small{margin-left:6px;font-size:12px;color:inherit;opacity:.65;font-variant-numeric:tabular-nums}#library-note{margin:-8px 0 20px;color:var(--cyan);font-weight:500}#library-note:empty{display:none}
 button.back{height:34px;padding:0 14px;margin-bottom:20px;font-size:13px;color:var(--hint)}
 .hero{display:grid;grid-template-columns:96px minmax(0,1fr) auto;gap:20px;align-items:center;margin-bottom:8px}.hero .art{width:96px;margin:0}
 .hero{margin-bottom:24px}.hero p{margin-top:4px}
@@ -259,7 +264,8 @@ a.pill#nx-open{color:var(--canvas);background:var(--text);border-color:transpare
 <p id="dump-note" role="status" aria-live="polite"></p></div></section>
 <section id="library" class="card" hidden><p id="library-note" role="status" aria-live="polite"></p>
 <div id="library-list"><div class="head-row"><div class="head"><h2 id="library-title">Your library</h2><p id="library-intro">Open a game to manage its updates, DLC and save, or to delete it.</p></div><div class="head-actions"><button id="guide-open" type="button" hidden></button><button class="primary" id="library-add" hidden></button></div></div>
-<div class="grid" id="games"></div><p id="library-empty" hidden>No games yet.</p>
+<div class="library-tools" id="library-tools" hidden><label class="search"><svg class="ico" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input id="library-search" type="search" autocomplete="off" spellcheck="false"></label><nav class="seg minor" id="library-platforms" role="tablist"></nav></div>
+<div class="grid" id="games"></div><p id="library-empty" hidden>No games yet.</p><p id="library-filtered" hidden></p>
 <details class="panel" id="save-batch"><summary id="save-batch-title"></summary>
 <p id="save-batch-hint"></p><label class="folder"><input id="save-batch-folder" type="file" webkitdirectory multiple><span id="save-batch-pick"></span></label>
 <div id="save-batch-review" hidden><ul class="items" id="save-batch-list"></ul><p id="save-batch-summary"></p>
@@ -803,7 +809,7 @@ $('iso-platform-empty').textContent=pt?'Selecione a plataforma':es?'Selecciona l
 const isPs2GameName=name=>/(?:\.chd|\.ps2\.iso)$/i.test(name);
 let ps2GameMode=false;
 const allGameTypes=''; // An Xbox 360 package has no extension: a filter here would hide it.
-const allFormats=pt?'Switch: NSP, NSZ, XCI, XCZ, NCA, NRO · PS2: CHD ou ISO · Xbox 360: ISO, XEX ou pacote (Arcade e GOD)':es?'Switch: NSP, NSZ, XCI, XCZ, NCA, NRO · PS2: CHD o ISO · Xbox 360: ISO, XEX o paquete (Arcade y GOD)':'Switch: NSP, NSZ, XCI, XCZ, NCA, NRO · PS2: CHD or ISO · Xbox 360: ISO, XEX or package (Arcade and GOD)';
+const allFormats=pt?'Switch: NSP, NSZ, XCI, XCZ, NCA, NRO · PS2: CHD ou ISO · Xbox 360: ISO, XEX ou pacote (Arcade e GOD) · Clássicos: NES, SMS, GG, GEN, GB, GBC, GBA':es?'Switch: NSP, NSZ, XCI, XCZ, NCA, NRO · PS2: CHD o ISO · Xbox 360: ISO, XEX o paquete (Arcade y GOD) · Clásicos: NES, SMS, GG, GEN, GB, GBC, GBA':'Switch: NSP, NSZ, XCI, XCZ, NCA, NRO · PS2: CHD or ISO · Xbox 360: ISO, XEX or package (Arcade and GOD) · Classics: NES, SMS, GG, GEN, GB, GBC, GBA';
 const x360GameTypes=[0x7000,0x4000,0xD0000,0x80000];
 /// What an Xbox 360 package says of itself, or nothing when the file is not one.
 async function x360Package(file){
@@ -891,7 +897,7 @@ const dumpWords=pt?{
  dump_files:'Essa pasta não é um jogo completo: faltam eboot.bin, sce_sys/param.sfo ou os módulos de sce_module.',dump_multiple:'Há mais de um jogo nessa pasta. Selecione a pasta de um só.',dump_path:'Há um arquivo com nome que o console não aceita.',dump_limit:'A pasta tem arquivos demais.',
  dump_title:'Esse não é o God of War III Remastered (CUSA01623, CUSA01715 ou CUSA01720).',dump_encrypted:'O eboot.bin está criptografado. É preciso um dump descriptografado do seu jogo.',dump_damaged:'Um arquivo chegou incompleto ao disco. Descarte e envie de novo.',dump_other:'Há um envio pendente de outra pasta. Continue com ela ou descarte.',
  exists:'O God of War III já está neste armazenamento. Apague-o da biblioteca antes de enviar de novo.',
- remove_ps2:'Apaga só o arquivo do jogo. Os memory cards e os saves ficam. Não pode ser desfeito.',remove_native:'Apaga só os arquivos do jogo. Seus saves ficam no console. Não pode ser desfeito.',remove_x360:'Apaga só o jogo. Atualizações, DLC, saves e conquistas ficam guardados. Não pode ser desfeito.',
+ remove_ps2:'Apaga só o arquivo do jogo. Os memory cards e os saves ficam. Não pode ser desfeito.',remove_classic:'Apaga só o arquivo do jogo. Os saves e os estados salvos ficam no console. Não pode ser desfeito.',classic_tracks:'Este jogo tem várias faixas (CUE); apague-o pelo gerenciador de arquivos do Arara.',remove_native:'Apaga só os arquivos do jogo. Seus saves ficam no console. Não pode ser desfeito.',remove_x360:'Apaga só o jogo. Atualizações, DLC, saves e conquistas ficam guardados. Não pode ser desfeito.',
  saves:'Saves',none:'Nenhum save gravado ainda.',loading:'Lendo os saves…',failed:'Não foi possível ler os saves.',note:'Só aparecem saves concluídos. Baixe uma cópia em ZIP para guardar.',download:'Baixar',
  dump_root:'O jogo está solto na pasta de jogos; mova-o para uma subpasta para poder apagá-lo.',dump_shared:'Há outros jogos dentro da pasta do God of War III; nada foi apagado.',refused:'O console recusou o envio.'
 }:es?{
@@ -900,7 +906,7 @@ const dumpWords=pt?{
  dump_files:'Esa carpeta no es un juego completo: faltan eboot.bin, sce_sys/param.sfo o los módulos de sce_module.',dump_multiple:'Hay más de un juego en esa carpeta. Selecciona la carpeta de uno solo.',dump_path:'Hay un archivo con un nombre que la consola no admite.',dump_limit:'La carpeta tiene demasiados archivos.',
  dump_title:'Ese no es God of War III Remastered (CUSA01623, CUSA01715 o CUSA01720).',dump_encrypted:'El eboot.bin está cifrado. Hace falta un volcado descifrado de tu juego.',dump_damaged:'Un archivo llegó incompleto al disco. Descártalo y súbelo de nuevo.',dump_other:'Hay una subida pendiente de otra carpeta. Continúa con ella o descártala.',
  exists:'God of War III ya está en este almacenamiento. Elimínalo de la biblioteca antes de subirlo otra vez.',
- remove_ps2:'Borra solo el archivo del juego. Las tarjetas de memoria y las partidas se conservan. No se puede deshacer.',remove_native:'Borra solo los archivos del juego. Tus partidas se quedan en la consola. No se puede deshacer.',remove_x360:'Borra solo el juego. Las actualizaciones, los DLC, las partidas y los logros se conservan. No se puede deshacer.',
+ remove_ps2:'Borra solo el archivo del juego. Las tarjetas de memoria y las partidas se conservan. No se puede deshacer.',remove_classic:'Borra solo el archivo del juego. Las partidas y los estados guardados se quedan en la consola. No se puede deshacer.',classic_tracks:'Este juego tiene varias pistas (CUE); bórralo desde el gestor de archivos de Arara.',remove_native:'Borra solo los archivos del juego. Tus partidas se quedan en la consola. No se puede deshacer.',remove_x360:'Borra solo el juego. Las actualizaciones, los DLC, las partidas y los logros se conservan. No se puede deshacer.',
  saves:'Partidas',none:'Todavía no hay partidas guardadas.',loading:'Leyendo las partidas…',failed:'No se pudieron leer las partidas.',note:'Solo aparecen partidas completas. Descarga una copia en ZIP para guardarla.',download:'Descargar',
  dump_root:'El juego está suelto en la carpeta de juegos; muévelo a una subcarpeta para poder borrarlo.',dump_shared:'Hay otros juegos dentro de la carpeta de God of War III; no se borró nada.',refused:'La consola rechazó el envío.'
 }:{
@@ -909,7 +915,7 @@ const dumpWords=pt?{
  dump_files:'That folder is not a whole game: eboot.bin, sce_sys/param.sfo or the sce_module files are missing.',dump_multiple:'There is more than one game in that folder. Choose the folder of one.',dump_path:'A file has a name the console cannot hold.',dump_limit:'The folder has too many files.',
  dump_title:'That is not God of War III Remastered (CUSA01623, CUSA01715 or CUSA01720).',dump_encrypted:'eboot.bin is encrypted. A decrypted dump of your game is needed.',dump_damaged:'A file reached the disk incomplete. Discard it and upload again.',dump_other:'An upload of another folder is pending. Continue with that one or discard it.',
  exists:'God of War III is already in this storage. Delete it from the library before uploading again.',
- remove_ps2:'Deletes only the game file. Memory cards and saves stay. This cannot be undone.',remove_native:'Deletes only the game files. Your saves stay on the console. This cannot be undone.',remove_x360:'Deletes only the game. Updates, DLC, saves and achievements are kept. This cannot be undone.',
+ remove_ps2:'Deletes only the game file. Memory cards and saves stay. This cannot be undone.',remove_classic:'Deletes only the game file. Its saves and save states stay on the console. This cannot be undone.',classic_tracks:'This game has several tracks (CUE); delete it from Arara\'s file manager.',remove_native:'Deletes only the game files. Your saves stay on the console. This cannot be undone.',remove_x360:'Deletes only the game. Updates, DLC, saves and achievements are kept. This cannot be undone.',
  saves:'Saves',none:'No saves yet.',loading:'Reading the saves…',failed:'The saves could not be read.',note:'Only finished saves are listed. Download a ZIP copy to keep.',download:'Download',
  dump_root:'The game sits loose in the games folder; move it into a subfolder to delete it.',dump_shared:'Other games are inside the God of War III folder; nothing was deleted.',refused:'The console refused the upload.'
 };
@@ -1332,26 +1338,49 @@ async function loadLibrary(){
   }
  }catch(error){if(session===token&&request>=libraryApplied)$('message').textContent=libraryReason(error);}
 }
-const platformName=game=>({ps2:'PlayStation 2',native:'PlayStation 4',xbox360:'Xbox 360'})[game.platform]||'Nintendo Switch';
+const platformName=game=>game.platform==='classic'?game.system||(pt?'Clássicos':es?'Clásicos':'Classics'):({ps2:'PlayStation 2',native:'PlayStation 4',xbox360:'Xbox 360'})[game.platform]||'Nintendo Switch';
 function renderGames(){
- const shown=games.filter(g=>!gone.has(g.id));
+ const present=games.filter(g=>!gone.has(g.id));renderShelfTools(present);
+ const search=shelfFold($('library-search').value);
+ const shown=present.filter(g=>(!shelfPlatform||platformName(g)===shelfPlatform)&&(!search||shelfFold(g.name).includes(search)));
+ $('library-filtered').hidden=!present.length||shown.length>0;$('library-filtered').textContent=shelfWords.none;
  $('games').replaceChildren(...shown.map(game=>{
   const tile=node('button','tile'),art=node('div','art');tile.type='button';showCover(art,game.id);
   tile.append(art,node('b','',game.name),node('small','',[platformName(game),game.version].filter(Boolean).join(' · ')));
   tile.addEventListener('click',()=>{if(!batchRunning)openGame(game.id,true);});return tile;
  }));
- $('library-empty').hidden=shown.length>0;
+ $('library-empty').hidden=present.length>0;
 }
+// The library's search and platform: the same as on the console's Library tab, by name and by console.
+const shelfWords=pt?{search:'Buscar pelo nome',all:'Todas',none:'Nenhum jogo com esse nome nesta plataforma.'}:
+ es?{search:'Buscar por nombre',all:'Todas',none:'Ningún juego con ese nombre en esta plataforma.'}:
+ {search:'Search by name',all:'All',none:'No game with that name on this platform.'};
+const shelfFold=text=>text.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,'');
+let shelfPlatform='';
+function renderShelfTools(present){
+ const platforms=[...new Set(present.map(platformName))];
+ if(shelfPlatform&&!platforms.includes(shelfPlatform))shelfPlatform='';
+ $('library-tools').hidden=present.length<2;
+ const nav=$('library-platforms');nav.hidden=platforms.length<2;
+ nav.replaceChildren(...['',...platforms].map(name=>{
+  const button=node('button','',name||shelfWords.all);button.type='button';button.setAttribute('role','tab');
+  button.setAttribute('aria-selected',String(name===shelfPlatform));
+  button.append(node('small','',String(name?present.filter(g=>platformName(g)===name).length:present.length)));
+  button.addEventListener('click',()=>{shelfPlatform=name;renderGames();});return button;
+ }));
+}
+$('library-search').placeholder=$('library-search').ariaLabel=shelfWords.search;
+$('library-search').addEventListener('input',renderGames);
 async function loadContents(){
  const id=gameId;if(!id)return;
- const platform=games.find(g=>g.id===id)?.platform;if(platform==='native')return loadNativeSaves(id);if(platform==="ps2")return;
+ const platform=games.find(g=>g.id===id)?.platform;if(platform==='native')return loadNativeSaves(id);if(platform==="ps2"||platform==='classic')return;
  try{const data=await(await api('/api/v1/library/'+id+'/content')).json();if(id===gameId){contents=data.contents;renderItems();}}
  catch(error){$('message').textContent=libraryReason(error);}
 }
 function openGame(id,fresh){
  const game=games.find(g=>g.id===id);
  if(!game||gone.has(id)){gameId='';render();return;}
- if(fresh){gameId=id;contents=null;armed='';if(game.platform!=='ps2'&&game.platform!=='native')chooseKind('update');nativeSaves=null;$('library-note').textContent='';$('content-files').value='';$('content-picked').textContent='';
+ if(fresh){gameId=id;contents=null;armed='';if(game.platform!=='ps2'&&game.platform!=='native'&&game.platform!=='classic')chooseKind('update');nativeSaves=null;$('library-note').textContent='';$('content-files').value='';$('content-picked').textContent='';
   $('save-file').value='';$('save-picked').textContent='';resetSaveFolder();clearSaveError();showSaveHelp(false);}
  $('game-name').textContent=game.name;$('game-meta').textContent=[platformName(game),game.developer===platformName(game)?'':game.developer,game.version].filter(Boolean).join(' · ');
  showCover($('game-art'),id);loadContents();render();
@@ -1359,19 +1388,19 @@ function openGame(id,fresh){
 // First steps, the portal's side of the console's assistant: what each platform needs, what is
 // already there and where to send the rest. Nothing is required: each player uses some of it.
 const guideWords=pt?{title:'Primeiros passos',intro:'Você só precisa do que vai jogar. Pule o resto quando quiser.',skip:'Pular por agora',open:'Primeiros passos',done:'Pronto',
- games:['Jogos','Envie jogos de Switch, PS2 e Xbox 360 (ISO, XEX ou pacote) ou conecte um pendrive no console: no Arara, abra Configurações › Gerenciador de arquivos › Adicionar uma pasta de jogos. Os jogos rodam direto do pendrive.','Adicionar jogos'],
+ games:['Jogos','Envie jogos de Switch, PS2, Xbox 360 (ISO, XEX ou pacote) e consoles clássicos (NES, Mega Drive, Master System, Game Boy) ou conecte um pendrive no console: no Arara, abra Configurações › Gerenciador de arquivos › Adicionar uma pasta de jogos. Os jogos rodam direto do pendrive.','Adicionar jogos'],
  keys:['Nintendo Switch','Os jogos de Switch precisam das chaves (prod.keys) do seu próprio console. Envie também o firmware: alguns jogos pedem.','Enviar chaves'],
  firmware:['Nintendo Switch · firmware','As chaves já estão no console. Falta o firmware, que alguns jogos pedem.','Enviar firmware'],
  ps2:['PlayStation 2','Os jogos de PS2 precisam da BIOS do seu próprio PlayStation 2.','Enviar BIOS'],
  gow3:['God of War III Remastered','Não precisa de BIOS nem de chaves. Envie a pasta inteira do seu jogo, a que tem o eboot.bin.','Enviar pasta']}:
 es?{title:'Primeros pasos',intro:'Solo necesitas lo que vas a jugar. Omite el resto cuando quieras.',skip:'Omitir por ahora',open:'Primeros pasos',done:'Listo',
- games:['Juegos','Envía juegos de Switch, PS2 y Xbox 360 (ISO, XEX o paquete) o conecta un USB a la consola: en Arara, abre Ajustes › Gestor de archivos y añade la carpeta. Los juegos funcionan directamente desde el USB.','Añadir juegos'],
+ games:['Juegos','Envía juegos de Switch, PS2, Xbox 360 (ISO, XEX o paquete) y consolas clásicas (NES, Mega Drive, Master System, Game Boy) o conecta un USB a la consola: en Arara, abre Ajustes › Gestor de archivos y añade la carpeta. Los juegos funcionan directamente desde el USB.','Añadir juegos'],
  keys:['Nintendo Switch','Los juegos de Switch necesitan las claves (prod.keys) de tu propia consola. Envía también el firmware: algunos juegos lo piden.','Enviar claves'],
  firmware:['Nintendo Switch · firmware','Las claves ya están en la consola. Falta el firmware, que algunos juegos piden.','Enviar firmware'],
  ps2:['PlayStation 2','Los juegos de PS2 necesitan la BIOS de tu propia PlayStation 2.','Enviar BIOS'],
  gow3:['God of War III Remastered','No necesita BIOS ni claves. Envía la carpeta entera de tu juego, la que tiene eboot.bin.','Enviar carpeta']}:
 {title:'First steps',intro:'You only need what you are going to play. Skip the rest at any time.',skip:'Skip for now',open:'First steps',done:'Done',
- games:['Games','Send Switch, PS2 and Xbox 360 games (ISO, XEX or package), or plug a USB drive into the console: in Arara, open Settings › File manager and add its folder. Games run straight from the drive.','Add games'],
+ games:['Games','Send Switch, PS2, Xbox 360 (ISO, XEX or package) and classic console games (NES, Mega Drive, Master System, Game Boy), or plug a USB drive into the console: in Arara, open Settings › File manager and add its folder. Games run straight from the drive.','Add games'],
  keys:['Nintendo Switch','Switch games need the keys (prod.keys) from your own console. Send its firmware too: some games ask for it.','Send keys'],
  firmware:['Nintendo Switch · firmware','The keys are on the console. The firmware is missing, and some games ask for it.','Send firmware'],
  ps2:['PlayStation 2','PS2 games need the BIOS from your own PlayStation 2.','Send BIOS'],
@@ -1582,12 +1611,13 @@ function renderLibrary(){
  if(r.phase==='pending'||r.phase==='running')$('library-note').textContent=r.destination?libraryWords.moving:libraryWords.removing;
  renderSaveBatch();
  if(!game)return;
- const ps2=game.platform==='ps2',native=game.platform==='native',x360=game.platform==='xbox360';
- $('switch-game-tools').hidden=ps2||native;$('ps2-game-tools').hidden=!ps2;$('native-game-tools').hidden=!native;
+ const ps2=game.platform==='ps2',native=game.platform==='native',x360=game.platform==='xbox360',classic=game.platform==='classic';
+ $('switch-game-tools').hidden=ps2||native||classic;$('ps2-game-tools').hidden=!ps2;$('native-game-tools').hidden=!native;
  $('game-remove').hidden=!game.removable;$('game-remove').disabled=libraryBusy();
  $('game-remove').textContent=armed==='game'?libraryWords.confirm:libraryWords.remove_game;
- const warning=ps2||native||x360?game.removable?dumpWords[ps2?'remove_ps2':x360?'remove_x360':'remove_native']:x360?x360Words.external:libraryWords.external:'';
+ const warning=ps2||native||x360||classic?game.removable?dumpWords[ps2?'remove_ps2':x360?'remove_x360':classic?'remove_classic':'remove_native']:x360?x360Words.external:classic?dumpWords.classic_tracks:libraryWords.external:'';
  if(warning)$('game-warning').textContent=warning;
+ if(classic)return;
  $('ps2-game-cards').hidden=false;
  if(native){renderNativeSaves();return;}
  if(ps2){

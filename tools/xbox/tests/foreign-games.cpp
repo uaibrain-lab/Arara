@@ -241,6 +241,14 @@ static void Removals(const fs::path& root) {
     CHECK(RemoveDiscImage(games, "ps2/a.ps2.iso").empty() && fs::exists(games / "ps2/b.chd"));
     CHECK(RemoveDiscImage(games, "ps2/b.chd").empty() && !fs::exists(games / "ps2") && fs::exists(games));
     CHECK(RemoveDiscImage(games, "c.nsp") == "game" && RemoveDiscImage(games, "../removal/c.nsp") == "game" && fs::exists(games / "c.nsp"));
+    // Classic games: one file goes, a CUE with its tracks stays, another kind of file is refused.
+    Write(games / "nes/mario.nes", "x"); Write(games / "ps1/game.cue", "x"); Write(games / "ps1/game.bin", "x");
+    Write(games / "ps1/other.chd", "x");
+    CHECK(ClassicSingleFile("nes/mario.nes") && !ClassicSingleFile("ps1/game.cue") && ClassicSingleFile("ps1/other.chd"));
+    CHECK(RemoveClassicRom(games, "nes/mario.nes").empty() && !fs::exists(games / "nes"));
+    CHECK(RemoveClassicRom(games, "ps1/game.cue") == "game" && fs::exists(games / "ps1/game.bin"));
+    CHECK(RemoveClassicRom(games, "c.nsp") == "game" && RemoveClassicRom(games, "../removal/ps1/other.chd") == "game");
+    CHECK(RemoveClassicRom(games, "ps1/other.chd").empty() && fs::exists(games / "ps1/game.cue"));
     dump(games / "gow"); dump(games / "mixed"); dump(games);
     Write(games / "mixed/other.chd", "x");
     CHECK(RemoveDumpFolder(games, "gow/eboot.bin", trash).empty() && !fs::exists(games / "gow") && !fs::exists(trash / "removed-0"));
