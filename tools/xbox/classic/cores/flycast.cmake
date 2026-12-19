@@ -13,6 +13,7 @@ set(CORE_LINK_LIBRARIES d3d11 dxgi dxguid)
 # by CPUID are enabled for the compiler as GCC's target attributes would.
 set(CORE_COMPILE_OPTIONS -Wno-everything /clang:-ffp-contract=off /clang:-masm=att
     /clang:-mpclmul /clang:-mcrc32 /clang:-mwaitpkg /clang:-mmwaitx)
+set(CORE_EXTRA_SOURCES ${CMAKE_CURRENT_LIST_DIR}/../flycast/compat/posix_string.c)
 set(CORE_EXTRA_INCLUDES ${CMAKE_CURRENT_LIST_DIR}/../flycast/compat)
 set(CORE_C_FORCE_INCLUDES ${CMAKE_CURRENT_LIST_DIR}/../flycast/uwp.h)
 set(CORE_SOURCES
@@ -131,6 +132,7 @@ set(CORE_SOURCES
     core/deps/picotcp/modules/pico_ethernet.c
     core/deps/picotcp/modules/pico_fragments.c
     core/deps/picotcp/modules/pico_ipv4.c
+    core/deps/picotcp/modules/pico_icmp4.c
     core/deps/picotcp/modules/pico_socket_tcp.c
     core/deps/picotcp/modules/pico_socket_udp.c
     core/deps/picotcp/modules/pico_tcp.c

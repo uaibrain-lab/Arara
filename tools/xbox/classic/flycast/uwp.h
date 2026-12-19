@@ -11,7 +11,12 @@
 #ifndef NTDDI_VERSION
 #define NTDDI_VERSION 0x0A000006 /* Windows 10 1803: MapViewOfFile3FromApp */
 #endif
+/* C's COM macros (IUnknown_Release...), which its renderer uses, defined with the headers' first read. */
+#ifndef COBJMACROS
+#define COBJMACROS
+#endif
 #include <windows.h>
+#include <fileapifromapp.h>
 /* Old 16-bit words the Windows headers keep as macros, which parallel-dc uses as names. */
 #undef far
 #undef near
@@ -69,6 +74,18 @@ static __inline LPVOID arara_map_view(HANDLE file, DWORD access, DWORD high, DWO
 #define CreateFileMapping(file, security, protect, high, low, name) \
    CreateFileMappingFromApp((file), (security), (protect), ((ULONG64)(high) << 32) | (DWORD)(low), (name))
 #define MapViewOfFileEx arara_map_view
+/* A NAOMI romset's pieces, opened by their UTF-8 names as CreateFileA would. */
+static __inline HANDLE arara_create_file(const char *name, DWORD access, DWORD share, DWORD disposition)
+{
+   WCHAR wide[MAX_PATH * 2];
+   if (!MultiByteToWideChar(CP_UTF8, 0, name, -1, wide, (int)(sizeof(wide) / sizeof(wide[0]))))
+      return INVALID_HANDLE_VALUE;
+   return CreateFile2FromAppW(wide, access, share, disposition, NULL);
+}
+#undef CreateFile
+#define CreateFile(name, access, share, security, disposition, flags, model) \
+   arara_create_file((name), (access), (share), (disposition))
+
 /* Only to find D3DCompile when the frontend gives none: Arara gives it. */
 #define LoadLibraryA(name) ((HMODULE)NULL)
 #endif
@@ -76,3 +93,7 @@ static __inline LPVOID arara_map_view(HANDLE file, DWORD access, DWORD high, DWO
 /* Read once before the core's own headers: sh4_if.h names registers with one-letter macros (r, sr)
  * that the inline functions here would otherwise expand. */
 #include <compat/intrinsics.h>
+#ifdef _MSC_VER
+#include <string.h>
+#define strncasecmp _strnicmp
+#endif
