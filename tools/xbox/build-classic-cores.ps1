@@ -100,6 +100,18 @@ foreach ($line in Get-Content (Join-Path $repo 'tools\xbox\classic-cores.txt')) 
             cmake -S $source -B $build @common @flags
             $target = 'mgba_libretro'
         }
+        'ppsspp' { # PPSSPP's libretro Makefile, which has a UWP build of its own, run with MSYS2's make.
+            $msys = 'C:\msys64\usr\bin'
+            if (!(Test-Path "$msys\make.exe")) { & "$msys\pacman.exe" -S --noconfirm --needed make | Out-Host }
+            $target = 'ppsspp_libretro'
+            $env:MSYSTEM = 'MSYS'
+            $env:CHERE_INVOKING = '1'
+            $unix = (& "$msys\cygpath.exe" -u $source).Trim()
+            & "$msys\bash.exe" -lc "cd '$unix/libretro' && make platform=windows_msvc2019_uwp_x64 -j4 -k"
+            if ($LASTEXITCODE) { throw "$name : PPSSPP build failed" }
+            New-Item -ItemType Directory -Force $build | Out-Null
+            Copy-Item (Join-Path $source "libretro\$target.dll") $build -Force
+        }
         default { throw "$name : unknown method $method" }
     }
     if ($LASTEXITCODE) { throw "$name : configure failed" }
