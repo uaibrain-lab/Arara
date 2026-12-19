@@ -1,10 +1,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # The libretro cores Arara ships for the classic consoles (src/jadyx/classic/classic_systems.h), one a
 # line: name, repository, the exact revision, how it is built, its licence. Changing a revision is a
-# change to the app: the CI builds that one, never a branch.
+# change to the app: the CI builds that one, never a branch. bsnes (SNES) and SwanStation (PlayStation)
+# have recipes in classic/cores and join this list once they build for UWP (feature/arara-classic-cores-wip).
 mesen https://github.com/libretro/Mesen db07fcfce64cb09e95b4c61bff39d94c457eeddb recipe GPL-3.0-or-later
-bsnes https://github.com/libretro/bsnes 63ee22f7af8f5d1ada295c2c98fd7bf261fa62a7 recipe GPL-3.0-only
 mgba https://github.com/libretro/mgba 0756cfb071bf1031b60777cfa02efa360a015c32 recipe MPL-2.0
 gearsystem https://github.com/drhelius/Gearsystem 81ce7fa48e5d180ba0ba3445dc0e6ee94f9a9d72 recipe GPL-3.0-only
 clownmdemu https://github.com/Clownacy/clownmdemu-libretro a4e557c73258e890fd94542d88c6249d8d98ed75 recipe AGPL-3.0-or-later
-swanstation https://github.com/libretro/swanstation c79458aa0b1ec2b19705e4d1f2a9971db9b2590e recipe GPL-3.0-only
