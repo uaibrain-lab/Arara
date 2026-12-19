@@ -27,10 +27,10 @@ O Arara é GPL-3.0. Só entram núcleos com licença compatível:
 | --- | --- | --- | --- |
 | NES | Mesen | GPL-3.0 | No pacote (CI) |
 | Game Boy, Color, Advance | mGBA | MPL-2.0 | No pacote (CI) |
-| SNES | bsnes | GPL-3.0 | Em teste (ramo `feature/arara-classic-cores-wip`): o Super Game Boy dentro dele é C do GCC, compilado com o clang-cl do Visual Studio; a biblioteca nall dele pede cabeçalhos POSIX, supridos por `classic/bsnes/compat` |
+| SNES | bsnes | GPL-3.0 | Em teste (ramo `feature/arara-classic-cores-wip`): o Super Game Boy dentro dele é C do GCC, que o clang-cl do Visual Studio compila; a biblioteca nall dele usa muito do Windows de desktop (pastas do sistema, CryptoAPI, mapeamento de arquivos), que um app UWP não tem |
 | Mega Drive | clownmdemu | AGPL-3.0 | No pacote (CI) |
 | Master System, Game Gear | Gearsystem | GPL-3.0 | No pacote (CI) |
-| PlayStation | SwanStation | GPL-3.0 | Em teste (mesmo ramo): no PC roda pelo anfitrião do Arara com imagem em software, som e estados; o patch troca a memória do recompilador e da RAM pelas chamadas FromApp; pede a BIOS |
+| PlayStation | SwanStation | GPL-3.0 | No pacote (CI): imagem em software, recompilador ligado; o patch (`patches/swanstation.patch`) troca a memória do recompilador e da RAM pelas chamadas FromApp e desliga os espelhos do fastmem, que pedem endereços fixos; pede a BIOS |
 | Dreamcast | Flycast | GPL-2.0 (a maioria dos arquivos "ou posterior") | Em aberto: licença e imagem por hardware |
 
 Genesis Plus GX, PicoDrive e Snes9x proíbem uso comercial e não podem ser juntados a GPL.
@@ -59,5 +59,7 @@ pendrive; a biblioteca de arquivos do próprio núcleo só alcança as pastas do
 ## O que falta provar
 
 Nada disso foi testado no Xbox. No PC (Linux), o anfitrião rodou os núcleos reais Mesen, mGBA, Gearsystem,
-clownmdemu e bsnes com ROMs de teste feitas para isso: quadros, estados e saves conferidos. Na CI, o app
-UWP compila com o motor e os cinco núcleos do pacote compilam para UWP x64.
+clownmdemu e bsnes com ROMs de teste feitas para isso: quadros, estados e saves conferidos. O SwanStation
+rodou pelo anfitrião com um disco em branco e a OpenBIOS que vem nele: a imagem caiu para software
+sozinha, com som a 44,1 kHz e estado de 11 MB indo e voltando. Na CI, o app UWP compila com o motor e
+os cinco núcleos do pacote (Mesen, mGBA, Gearsystem, clownmdemu e SwanStation) compilam para UWP x64.
