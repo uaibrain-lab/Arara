@@ -160,3 +160,4 @@ set(CORE_SOURCES
     dep/libchdr/src/libchdr_flac.c
     dep/libchdr/src/libchdr_huffman.c
 )
+set(CORE_EXTRA_INCLUDES ${CMAKE_CURRENT_LIST_DIR}/../swanstation)
