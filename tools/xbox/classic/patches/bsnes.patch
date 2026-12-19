@@ -22,6 +22,35 @@ index 21fe4ca..92134a1 100755
    #if defined(__i386__)
      #include "x86.c"
    #elif defined(__amd64__)
+diff --git a/nall/platform.hpp b/nall/platform.hpp
+index c4f9479..fa821e6 100755
+--- a/nall/platform.hpp
++++ b/nall/platform.hpp
+@@ -19,6 +19,7 @@ namespace Math {
+   #include <wchar.h>
+   #include <shlobj.h>
+   #include <shellapi.h>
++  #include <nall/windows/uwp.hpp>
+   #include <nall/windows/guard.hpp>
+   #include <nall/windows/utf8.hpp>
+ #endif
+diff --git a/nall/windows/guard.hpp b/nall/windows/guard.hpp
+index 353874c..325329e 100644
+--- a/nall/windows/guard.hpp
++++ b/nall/windows/guard.hpp
+@@ -14,7 +14,11 @@
+ #undef PATH_MAX
+ 
+ #define UNICODE
+-#define WINVER 0x0601
++#if defined(WINAPI_FAMILY) && WINAPI_FAMILY != WINAPI_FAMILY_DESKTOP_APP
++  #define WINVER 0x0A00  //a UWP app: Windows 10, for the FromApp calls
++#else
++  #define WINVER 0x0601
++#endif
+ #define WIN32_LEAN_AND_MEAN
+ #define _WIN32_WINNT WINVER
+ #define _WIN32_IE WINVER
 diff --git a/nall/windows/utf8.hpp b/nall/windows/utf8.hpp
 index 98d98fe..3961dbe 100755
 --- a/nall/windows/utf8.hpp
@@ -42,3 +71,76 @@ index 98d98fe..3961dbe 100755
 +    #endif
    }
  }
+diff --git a/nall/windows/uwp.hpp b/nall/windows/uwp.hpp
+new file mode 100644
+index 0000000..436b70d
+--- /dev/null
++++ b/nall/windows/uwp.hpp
+@@ -0,0 +1,67 @@
++#pragma once
++
++//A UWP app (Arara on Xbox) has the Windows headers' application partition only: what nall calls from
++//the desktop one, with what such an app may call instead. Included after <windows.h>.
++
++#if defined(WINAPI_FAMILY) && WINAPI_FAMILY != WINAPI_FAMILY_DESKTOP_APP
++  #include <bcrypt.h>
++  #include <fileapifromapp.h>
++  #include <time.h>
++  #include <sys/stat.h>
++
++  //files: opened and mapped with the FromApp calls
++  #define CreateFileW(name, access, share, security, disposition, flags, templ) \
++    CreateFile2FromAppW(name, access, share, disposition, nullptr)
++  inline auto nall_uwp_file_size(HANDLE file) -> DWORD {
++    LARGE_INTEGER size{};
++    return GetFileSizeEx(file, &size) ? (DWORD)size.QuadPart : 0;
++  }
++  #define GetFileSize(file, high) nall_uwp_file_size(file)
++  #undef CreateFileMapping
++  #define CreateFileMapping(file, security, protection, high, low, name) \
++    CreateFileMappingFromApp(file, security, protection, (ULONG64)(low), name)
++  #undef MapViewOfFile
++  #define MapViewOfFile(map, access, high, low, size) MapViewOfFileFromApp(map, access, (ULONG64)(low), size)
++
++  //randomness: the system's generator
++  #ifndef PROV_RSA_FULL
++    typedef ULONG_PTR HCRYPTPROV;
++    #define PROV_RSA_FULL 1
++    #define CRYPT_VERIFYCONTEXT 0xF0000000
++    #define MS_STRONG_PROV nullptr
++  #endif
++  #define CryptAcquireContext(provider, container, name, type, flags) (*(provider) = 0, TRUE)
++  #define CryptGenRandom(provider, length, buffer) \
++    BCRYPT_SUCCESS(BCryptGenRandom(nullptr, buffer, length, BCRYPT_USE_SYSTEM_PREFERRED_RNG))
++  #define CryptReleaseContext(provider, flags) TRUE
++
++  //the system's folders: none an app may ask for this way; paths stay empty
++  #ifndef CSIDL_FLAG_CREATE
++    #define CSIDL_WINDOWS 0x0024
++    #define CSIDL_PROFILE 0x0028
++    #define CSIDL_APPDATA 0x001a
++    #define CSIDL_LOCAL_APPDATA 0x001c
++    #define CSIDL_COMMON_APPDATA 0x0023
++    #define CSIDL_FLAG_CREATE 0x8000
++  #endif
++  #define SHGetFolderPathW(owner, folder, token, flags, path) E_FAIL
++
++  //POSIX bits MinGW has and Microsoft's C library does not
++  #ifndef S_ISREG
++    #define S_ISREG(mode) (((mode) & S_IFMT) == S_IFREG)
++  #endif
++  #ifndef S_ISDIR
++    #define S_ISDIR(mode) (((mode) & S_IFMT) == S_IFDIR)
++  #endif
++  #ifndef CLOCK_MONOTONIC
++    #define CLOCK_MONOTONIC 1
++    inline auto clock_gettime(int, struct timespec* time) -> int {
++      LARGE_INTEGER frequency, counter;
++      QueryPerformanceFrequency(&frequency);
++      QueryPerformanceCounter(&counter);
++      time->tv_sec = (time_t)(counter.QuadPart / frequency.QuadPart);
++      time->tv_nsec = (long)((counter.QuadPart % frequency.QuadPart) * 1'000'000'000 / frequency.QuadPart);
++      return 0;
++    }
++  #endif
++#endif
