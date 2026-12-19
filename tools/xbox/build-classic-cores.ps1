@@ -68,7 +68,10 @@ foreach ($line in Get-Content (Join-Path $repo 'tools\xbox\classic-cores.txt')) 
     $common = @('-G', $Generator, '-A', 'x64', '-DCMAKE_SYSTEM_NAME=WindowsStore', '-DCMAKE_SYSTEM_VERSION=10.0')
     switch ($method) {
         'recipe' {
-            cmake -S (Join-Path $repo 'tools\xbox\classic') -B $build @common "-DCLASSIC_CORE=$name" "-DCLASSIC_CORE_SOURCE=$source"
+            # A recipe may ask for another compiler: '# toolset: ClangCL' builds it with clang-cl.
+            $recipe = Get-Content (Join-Path $repo "tools\xbox\classic\cores\$name.cmake") -Raw
+            $toolset = if ($recipe -match '(?m)^# toolset: (\S+)') { @('-T', $Matches[1]) } else { @() }
+            cmake -S (Join-Path $repo 'tools\xbox\classic') -B $build @common @toolset "-DCLASSIC_CORE=$name" "-DCLASSIC_CORE_SOURCE=$source"
             $target = "${name}_libretro"
         }
         'mgba-cmake' { # mGBA's own CMake; kept for comparing with the recipe.

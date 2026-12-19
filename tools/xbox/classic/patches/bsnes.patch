@@ -1,0 +1,24 @@
+diff --git a/libco/libco.c b/libco/libco.c
+index 21fe4ca..92134a1 100755
+--- a/libco/libco.c
++++ b/libco/libco.c
+@@ -1,4 +1,7 @@
+-#if defined(__clang__)
++/* A UWP app may not make memory executable without a capability: Windows fibers there. */
++#if defined(LIBCO_FIBER)
++  #include "fiber.c"
++#elif defined(__clang__)
+   #pragma clang diagnostic ignored "-Wparentheses"
+ 
+   /* placing code in section(text) does not mark it executable with Clang. */
+@@ -6,7 +9,9 @@
+   #define LIBCO_MPROTECT
+ #endif
+ 
+-#if defined(__clang__) || defined(__GNUC__)
++#if defined(LIBCO_FIBER)
++  /* fiber.c above. */
++#elif defined(__clang__) || defined(__GNUC__)
+   #if defined(__i386__)
+     #include "x86.c"
+   #elif defined(__amd64__)

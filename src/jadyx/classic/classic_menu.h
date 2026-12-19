@@ -145,7 +145,7 @@ inline EngineMenuPage BuildPage(const Model& m, SayFn say) {
     if (m.page != Page::Main) {
         page.icon = UiIcon::Archive;
         page.title = m.page == Page::Save ? say(L"Save state", L"Salvar estado", L"Guardar estado") : say(L"Load state", L"Carregar estado", L"Cargar estado");
-        page.back = say(L"Menu", L"Menu", L"Menú");
+        page.back = L"Arara"; // As the PS2 menu names its first page.
         const std::wstring empty = say(L"Empty", L"Vazio", L"Vacío");
         for (unsigned i = 0; i < m.ListLength(); ++i) {
             const unsigned slot = m.page == Page::Save ? i + 1 : i;
@@ -162,7 +162,7 @@ inline EngineMenuPage BuildPage(const Model& m, SayFn say) {
         return page;
     }
     page.icon = UiIcon::Game;
-    page.title = say(L"Menu", L"Menu", L"Menú");
+    page.title = L"Arara";
     page.rows = {
         {say(L"Continue", L"Continuar", L"Continuar"), {}, Kind::Action, {}, UiIcon::Play},
         {say(L"Save state", L"Salvar estado", L"Guardar estado"), {}, Kind::Page, say(L"Ten slots, each with its picture", L"Dez slots, cada um com sua imagem", L"Diez slots, cada uno con su imagen"), UiIcon::Archive},
