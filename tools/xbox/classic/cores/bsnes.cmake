@@ -47,3 +47,4 @@ set(CORE_SOURCES
 )
 set(CORE_COMPILE_OPTIONS -Wno-everything)
 set(CORE_C_FORCE_INCLUDES ${CMAKE_CURRENT_LIST_DIR}/../bsnes/c-compat.h)
+set(CORE_EXTRA_INCLUDES ${CMAKE_CURRENT_LIST_DIR}/../bsnes/compat)

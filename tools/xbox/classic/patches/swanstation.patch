@@ -1,0 +1,112 @@
+diff --git a/dep/glad/src/glad.c b/dep/glad/src/glad.c
+index baf11b6..eef11b0 100644
+--- a/dep/glad/src/glad.c
++++ b/dep/glad/src/glad.c
+@@ -836,7 +836,11 @@ static PFNWGLGETPROCADDRESSPROC_PRIVATE gladGetProcAddressPtr;
+ static
+ int open_gl(void) {
+ #ifndef IS_UWP
++#if defined(WINAPI_FAMILY) && WINAPI_FAMILY == WINAPI_FAMILY_APP
++    libGL = LoadPackagedLibrary(L"opengl32.dll", 0); /* Not in a UWP app: GL comes from the frontend or not at all. */
++#else
+     libGL = LoadLibraryW(L"opengl32.dll");
++#endif
+     if(libGL != NULL) {
+         void (* tmp)(void);
+         tmp = (void(*)(void)) GetProcAddress(libGL, "wglGetProcAddress");
+diff --git a/dep/vulkan-loader/src/vulkan_loader.cpp b/dep/vulkan-loader/src/vulkan_loader.cpp
+index 2cdd459..ad10e48 100644
+--- a/dep/vulkan-loader/src/vulkan_loader.cpp
++++ b/dep/vulkan-loader/src/vulkan_loader.cpp
+@@ -57,7 +57,11 @@ bool LoadVulkanLibrary()
+   }
+ 
+ #if WINAPI_FAMILY_PARTITION(WINAPI_PARTITION_DESKTOP | WINAPI_PARTITION_SYSTEM | WINAPI_PARTITION_GAMES)
++#if defined(WINAPI_FAMILY) && WINAPI_FAMILY == WINAPI_FAMILY_APP
++  vulkan_module = LoadPackagedLibrary(L"vulkan-1.dll", 0); // Not in a UWP package: no Vulkan, software instead.
++#else
+   vulkan_module = LoadLibraryA("vulkan-1.dll");
++#endif
+ #else
+   vulkan_module = NULL;
+ #endif
+diff --git a/src/common/jit_code_buffer.cpp b/src/common/jit_code_buffer.cpp
+index f768a57..3b18ce6 100644
+--- a/src/common/jit_code_buffer.cpp
++++ b/src/common/jit_code_buffer.cpp
+@@ -5,6 +5,10 @@
+ #include <cstring>
+ #if defined(_WIN32)
+ #include "windows_headers.h"
++#if defined(_WIN32) && defined(WINAPI_FAMILY) && WINAPI_FAMILY == WINAPI_FAMILY_APP
++// A UWP app (with the codeGeneration capability) makes memory executable with the FromApp calls.
++#define VirtualProtect VirtualProtectFromApp
++#endif
+ #else
+ #include <errno.h>
+ #include <sys/mman.h>
+@@ -33,7 +37,17 @@ bool JitCodeBuffer::Allocate(uint32_t size /* = 64 * 1024 * 1024 */, uint32_t fa
+   m_total_size = size + far_code_size;
+ 
+ #if defined(_WIN32)
++#if defined(_WIN32) && defined(WINAPI_FAMILY) && WINAPI_FAMILY == WINAPI_FAMILY_APP
++  m_code_ptr = static_cast<uint8_t*>(VirtualAllocFromApp(nullptr, m_total_size, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE));
++  DWORD old_protect = 0;
++  if (m_code_ptr && !VirtualProtectFromApp(m_code_ptr, m_total_size, PAGE_EXECUTE_READWRITE, &old_protect))
++  {
++    VirtualFree(m_code_ptr, 0, MEM_RELEASE);
++    m_code_ptr = nullptr;
++  }
++#else
+   m_code_ptr = static_cast<uint8_t*>(VirtualAlloc(nullptr, m_total_size, MEM_COMMIT, PAGE_EXECUTE_READWRITE));
++#endif
+   if (!m_code_ptr)
+     return false;
+ #elif defined(__linux__) || defined(__ANDROID__) || defined(__APPLE__) || defined(__HAIKU__) || defined(__FreeBSD__)
+diff --git a/src/common/memory_arena.cpp b/src/common/memory_arena.cpp
+index 64bac61..e3fa6ad 100644
+--- a/src/common/memory_arena.cpp
++++ b/src/common/memory_arena.cpp
+@@ -5,6 +5,12 @@ Log_SetChannel(Common::MemoryArena);
+ 
+ #if defined(_WIN32)
+ #include "common/windows_headers.h"
++#if defined(_WIN32) && defined(WINAPI_FAMILY) && WINAPI_FAMILY == WINAPI_FAMILY_APP
++// A UWP app reserves, maps and protects memory with the FromApp calls (same arguments for these two).
++#define SWANSTATION_UWP 1
++#define VirtualAlloc VirtualAllocFromApp
++#define VirtualProtect VirtualProtectFromApp
++#endif
+ #elif defined(__ANDROID__)
+ #include <dlfcn.h>
+ #include <fcntl.h>
+@@ -127,8 +133,13 @@ bool MemoryArena::Create(size_t size, bool writable, bool executable)
+ 
+ #if defined(_WIN32)
+   const DWORD protect = (writable ? (executable ? PAGE_EXECUTE_READWRITE : PAGE_READWRITE) : PAGE_READONLY);
++#ifdef SWANSTATION_UWP
++  // Unnamed: the name is only for other processes, which a UWP app has none of.
++  m_file_handle = CreateFileMappingFromApp(INVALID_HANDLE_VALUE, nullptr, protect, static_cast<ULONG64>(size), nullptr);
++#else
+   m_file_handle = CreateFileMappingA(INVALID_HANDLE_VALUE, nullptr, protect, static_cast<uint32_t>(size >> 16 >> 16), static_cast<uint32_t>(size),
+                                      file_mapping_name.c_str());
++#endif
+   if (!m_file_handle)
+   {
+     Log_ErrorPrintf("CreateFileMapping failed: %u", GetLastError());
+@@ -249,8 +260,15 @@ void* MemoryArena::CreateViewPtr(size_t offset, size_t size, bool writable, bool
+   void* base_pointer;
+ #if defined(_WIN32)
+   const DWORD desired_access = FILE_MAP_READ | (writable ? FILE_MAP_WRITE : 0) | (executable ? FILE_MAP_EXECUTE : 0);
++#ifdef SWANSTATION_UWP
++  // No fixed address in a UWP app: fastmem's mirrors are not built there (WITH_MMAP_FASTMEM off).
++  if (fixed_address)
++    return nullptr;
++  base_pointer = MapViewOfFileFromApp(m_file_handle, desired_access, static_cast<ULONG64>(offset), size);
++#else
+   base_pointer =
+     MapViewOfFileEx(m_file_handle, desired_access, static_cast<uint32_t>(offset >> 16 >> 16), static_cast<uint32_t>(offset), size, fixed_address);
++#endif
+   if (!base_pointer)
+     return nullptr;
+ #elif defined(__linux__) || defined(__APPLE__) || defined(__FreeBSD__)

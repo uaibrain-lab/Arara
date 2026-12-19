@@ -33,6 +33,7 @@ if(DEFINED CORE_CXX_STANDARD)
 endif()
 target_include_directories(${CORE_OUTPUT} PRIVATE ${CORE_EXTRA_INCLUDES} ${CORE_INCLUDES})
 target_compile_definitions(${CORE_OUTPUT} PRIVATE ${CORE_DEFINES} _CRT_SECURE_NO_WARNINGS _CRT_NONSTDC_NO_WARNINGS NOMINMAX)
+target_link_libraries(${CORE_OUTPUT} PRIVATE ${CORE_LINK_LIBRARIES})
 if(NOT MSVC)
     target_link_libraries(${CORE_OUTPUT} PRIVATE m) # Only for trying a recipe on a computer.
 endif()
