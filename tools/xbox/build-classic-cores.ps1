@@ -100,6 +100,13 @@ foreach ($line in Get-Content (Join-Path $repo 'tools\xbox\classic-cores.txt')) 
             cmake -S $source -B $build @common @flags
             $target = 'mgba_libretro'
         }
+        'dolphin' { # Dolphin's own CMake (its libretro core), UWP by hand: classic/dolphin/uwp-cache.cmake.
+            $vcvars = Join-Path $vs 'VC\Auxiliary\Build\vcvarsall.bat'
+            $cache = Join-Path $repo 'tools\xbox\classic\dolphin\uwp-cache.cmake'
+            $target = 'dolphin_libretro'
+            cmd /c "call `"$vcvars`" x64 uwp >nul && cmake -S `"$source`" -B `"$build`" -G Ninja -C `"$cache`" && cmake --build `"$build`" --target $target -- -k 0"
+            if ($LASTEXITCODE) { throw "$name : Dolphin build failed" }
+        }
         default { throw "$name : unknown method $method" }
     }
     if ($LASTEXITCODE) { throw "$name : configure failed" }
