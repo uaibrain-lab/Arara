@@ -681,7 +681,7 @@ bool Core::Environment(unsigned command, void* data) {
     case RETRO_ENVIRONMENT_SET_HW_RENDER: {
         // Only the platform's own device; a core that wants another draws in software or not at all.
         auto* callback = static_cast<retro_hw_render_callback*>(data);
-        if (!setup.hardware || !callback || callback->context_type != setup.hardware->ContextType()) return false;
+        if (!setup.hardware || !callback || static_cast<unsigned>(callback->context_type) != setup.hardware->ContextType()) return false;
         hw_requested = true;
         hw_reset = callback->context_reset;
         hw_destroy = callback->context_destroy;
