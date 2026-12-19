@@ -79,7 +79,7 @@ foreach ($line in Get-Content (Join-Path $repo 'tools\xbox\classic-cores.txt')) 
                 if (!(Test-Path $clang)) { throw "$name : clang-cl not found" }
                 $vcvars = Join-Path $vs 'VC\Auxiliary\Build\vcvarsall.bat'
                 $classic = Join-Path $repo 'tools\xbox\classic'
-                cmd /c "call `"$vcvars`" x64 uwp >nul && cmake -S `"$classic`" -B `"$build`" -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=`"$clang`" -DCMAKE_CXX_COMPILER=`"$clang`" -DCLASSIC_UWP_BY_HAND=ON -DCLASSIC_CORE=$name `"-DCLASSIC_CORE_SOURCE=$source`" && cmake --build `"$build`" --target $target"
+                cmd /c "call `"$vcvars`" x64 uwp >nul && cmake -S `"$classic`" -B `"$build`" -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_TRY_COMPILE_TARGET_TYPE=STATIC_LIBRARY -DCMAKE_C_COMPILER=`"$clang`" -DCMAKE_CXX_COMPILER=`"$clang`" -DCLASSIC_UWP_BY_HAND=ON -DCLASSIC_CORE=$name `"-DCLASSIC_CORE_SOURCE=$source`" && cmake --build `"$build`" --target $target"
                 if ($LASTEXITCODE) { throw "$name : clang-cl build failed" }
             } else {
                 cmake -S (Join-Path $repo 'tools\xbox\classic') -B $build @common "-DCLASSIC_CORE=$name" "-DCLASSIC_CORE_SOURCE=$source"
