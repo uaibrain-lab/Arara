@@ -7,6 +7,7 @@
 #include <fstream>
 #include <iostream>
 #include "jadyx/classic/classic_core.h"
+#include "jadyx/classic/libretro.h"
 #include "jadyx/classic/classic_systems.h"
 #include "jadyx/classic/classic_audio.h"
 #include "jadyx/classic/classic_states.h"
@@ -164,6 +165,48 @@ int main(int argc, char** argv) {
         char first = 0;
         in.get(first);
         CHECK(first == 2); // Start was held on the second frame (counter 1)
+    }
+    {
+        // A core that draws on the graphics device: offered the platform's, given it once the game is
+        // loaded, its pictures kept by the device and read back only when asked.
+        struct FakeDevice final : HardwareRender {
+            retro_hw_render_interface face{RETRO_HW_RENDER_INTERFACE_D3D11, 1};
+            unsigned taken = 0, reads = 0, last_w = 0;
+            unsigned ContextType() const override { return RETRO_HW_CONTEXT_D3D11; }
+            const void* Interface() override { return &face; }
+            bool TakeFrame(unsigned w, unsigned) override { ++taken; last_w = w; return true; }
+            bool ReadPixels(std::vector<std::uint32_t>& p, unsigned w, unsigned h) override {
+                ++reads;
+                p.assign(std::size_t{w} * h, 0xFF123456u);
+                return true;
+            }
+        } device;
+        const fs::path hw_game = root / "Desenho.nes";
+        { std::ofstream(hw_game, std::ios::binary) << "FAKE hw"; }
+        std::string error;
+        auto library = OpenLibrary(fake, error);
+        CHECK(library);
+        auto* resets = reinterpret_cast<int (*)()>(library->Symbol("fake_hw_resets"));
+        auto* destroys = reinterpret_cast<int (*)()>(library->Symbol("fake_hw_destroys"));
+        auto* version = reinterpret_cast<unsigned (*)()>(library->Symbol("fake_hw_interface"));
+        CHECK(resets && destroys && version);
+        CoreSetup setup;
+        setup.system_dir = root / "system";
+        setup.save_dir = root / "saves";
+        setup.hardware = &device;
+        {
+            auto core = Core::Open(std::move(library), std::move(setup), error);
+            CHECK(core);
+            CHECK(core->LoadGame(hw_game, error));
+            CHECK(core->DrawsInHardware() && resets() == 1 && version() == 1);
+            core->RunFrame();
+            core->RunFrame();
+            const auto& f = core->LastFrame();
+            CHECK(f.hardware && f.width == 640 && f.height == 480 && f.serial == 2 && f.pixels.empty());
+            CHECK(device.taken == 2 && device.last_w == 640 && device.reads == 0);
+            CHECK(core->Picture().pixels.size() == 640u * 480 && core->Picture().pixels[0] == 0xFF123456u);
+            CHECK(device.reads == 1); // once per frame, however often it is asked
+        }
     }
     {
         // Sound: one second of each rate comes out as one second at 48 kHz, give or take the nudge.

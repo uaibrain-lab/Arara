@@ -39,6 +39,24 @@ struct Frame {
     std::uint32_t width{}, height{};
     std::vector<std::uint32_t> pixels;
     std::uint64_t serial{}; ///< Grows with each new picture; a repeated frame keeps it.
+    /// Drawn on the graphics device (HardwareRender): `pixels` hold it only after Core::Picture().
+    bool hardware{};
+};
+
+/// The graphics device for a core that draws its picture there (libretro's hardware render), as the
+/// platform has it: a Direct3D 11 device on the console. The caller owns it; it outlives the Core.
+class HardwareRender {
+public:
+    virtual ~HardwareRender() = default;
+    /// The libretro context it offers (RETRO_HW_CONTEXT_*).
+    [[nodiscard]] virtual unsigned ContextType() const = 0;
+    /// What RETRO_ENVIRONMENT_GET_HW_RENDER_INTERFACE hands the core.
+    virtual const void* Interface() = 0;
+    /// The core showed a picture of this size (video_refresh with RETRO_HW_FRAME_BUFFER_VALID):
+    /// keep it, it is what the screen shows until the next one. False when there was none to take.
+    virtual bool TakeFrame(unsigned width, unsigned height) = 0;
+    /// The kept picture as 0xFFRRGGBB words, for a state's picture and the menu's backdrop.
+    virtual bool ReadPixels(std::vector<std::uint32_t>& pixels, unsigned width, unsigned height) = 0;
 };
 
 /// Joypad buttons as libretro numbers them (RETRO_DEVICE_ID_JOYPAD_*), one bit each.
@@ -66,6 +84,7 @@ struct CoreSetup {
     std::string language{"en"};       ///< The interface language, "pt" etc.
     std::map<std::string, std::string> options; ///< Values chosen before; others start as the core says.
     std::function<void(int level, const std::string&)> log; ///< 0 debug ... 3 error.
+    HardwareRender* hardware{}; ///< Null: software pictures only.
 };
 
 struct AvInfo {
@@ -100,6 +119,10 @@ public:
     void Reset();
 
     [[nodiscard]] const Frame& LastFrame() const { return frame; }
+    /// The last frame with its pixels, read back from the graphics device when the core drew it there.
+    const Frame& Picture();
+    /// The core draws on the graphics device (it took the HardwareRender).
+    [[nodiscard]] bool DrawsInHardware() const { return hw_requested; }
     [[nodiscard]] const AvInfo& Av() const { return av; }
     [[nodiscard]] float DisplayAspect() const;
     /// Stereo samples (left, right) the core produced since the last call, at Av().sample_rate.
@@ -156,6 +179,11 @@ private:
     std::string game_name;
     std::vector<std::uint8_t> saved_ram; ///< What the battery save file holds now.
     std::optional<std::string> message;
+    // Hardware render: what the core gave with RETRO_ENVIRONMENT_SET_HW_RENDER.
+    bool hw_requested{}, hw_ready{};
+    void (*hw_reset)(){};
+    void (*hw_destroy)(){};
+    std::uint64_t pixels_serial{}; ///< The frame whose pixels were read back last.
 };
 
 } // namespace Jadyx::Classic

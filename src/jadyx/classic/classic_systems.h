@@ -37,6 +37,7 @@ struct SystemInfo {
     float aspect;                 ///< The screen the console was made for, width over height.
     bool portable;                ///< A screen of its own: drawn whole, never stretched to the TV.
     std::array<BiosFile, 3> bios; ///< Any one of them is enough; none at all: no BIOS needed.
+    bool gpu = false;             ///< The core draws on the graphics device (Direct3D 11), not in memory.
 };
 
 inline constexpr std::array Systems{

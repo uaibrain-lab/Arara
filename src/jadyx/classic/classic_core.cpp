@@ -217,6 +217,8 @@ Core::~Core() {
     if (active != this) return;
     if (loaded) {
         FlushSaveRam();
+        // The device goes before the game: the core lets go of what it made on it.
+        if (hw_ready && hw_destroy) hw_destroy();
         api->unload_game();
     }
     if (initialized) api->deinit();
@@ -272,6 +274,11 @@ bool Core::LoadGame(const std::filesystem::path& file, std::vector<std::uint8_t>
         return false;
     }
     loaded = true;
+    if (hw_requested) {
+        // The device is the core's from here: it makes its resources now, before its first frame.
+        hw_ready = true;
+        if (hw_reset) hw_reset();
+    }
     for (unsigned port = 0; port < 2; ++port) api->set_controller_port_device(port, RETRO_DEVICE_JOYPAD);
     ReadAvInfo();
     LoadSaveRam();
@@ -411,9 +418,28 @@ std::map<std::string, std::string> Core::OptionValues() const {
     return out;
 }
 
+const Frame& Core::Picture() {
+    if (frame.hardware && pixels_serial != frame.serial && setup.hardware) {
+        if (setup.hardware->ReadPixels(frame.pixels, frame.width, frame.height)) pixels_serial = frame.serial;
+        else frame.pixels.assign(std::size_t{frame.width} * frame.height, 0xFF000000u);
+    }
+    return frame;
+}
+
 void Core::Video(const void* data, unsigned width, unsigned height, std::size_t pitch) {
-    if (!data || data == RETRO_HW_FRAME_BUFFER_VALID || !width || !height) return; // Repeat the last frame.
+    if (data == RETRO_HW_FRAME_BUFFER_VALID) {
+        if (!hw_ready || !width || !height || width > 8192 || height > 8192) return;
+        if (!setup.hardware->TakeFrame(width, height)) return;
+        frame.width = width;
+        frame.height = height;
+        frame.hardware = true;
+        frame.pixels.clear();
+        ++frame.serial;
+        return;
+    }
+    if (!data || !width || !height) return; // Repeat the last frame.
     if (width > 4096 || height > 4096) return;
+    frame.hardware = false;
     frame.width = width;
     frame.height = height;
     frame.pixels.resize(std::size_t{width} * height);
@@ -648,9 +674,29 @@ bool Core::Environment(unsigned command, void* data) {
     case RETRO_ENVIRONMENT_SET_MINIMUM_AUDIO_LATENCY:
     case RETRO_ENVIRONMENT_SET_FASTFORWARDING_OVERRIDE:
         return true;
+    case RETRO_ENVIRONMENT_GET_PREFERRED_HW_RENDER:
+        if (!setup.hardware || !data) return false;
+        *static_cast<unsigned*>(data) = setup.hardware->ContextType();
+        return true;
+    case RETRO_ENVIRONMENT_SET_HW_RENDER: {
+        // Only the platform's own device; a core that wants another draws in software or not at all.
+        auto* callback = static_cast<retro_hw_render_callback*>(data);
+        if (!setup.hardware || !callback || callback->context_type != setup.hardware->ContextType()) return false;
+        hw_requested = true;
+        hw_reset = callback->context_reset;
+        hw_destroy = callback->context_destroy;
+        // OpenGL's: no framebuffer of ours, no functions to look up, for a Direct3D device.
+        callback->get_current_framebuffer = []() -> std::uintptr_t { return 0; };
+        callback->get_proc_address = [](const char*) -> retro_proc_address_t { return nullptr; };
+        return true;
+    }
+    case RETRO_ENVIRONMENT_GET_HW_RENDER_INTERFACE:
+        if (!hw_requested || !data) return false;
+        *static_cast<const retro_hw_render_interface**>(data) =
+            static_cast<const retro_hw_render_interface*>(setup.hardware->Interface());
+        return true;
     case RETRO_ENVIRONMENT_SET_SUPPORT_NO_GAME:
     case RETRO_ENVIRONMENT_SET_ROTATION:
-    case RETRO_ENVIRONMENT_SET_HW_RENDER: // Software pictures only, for now.
     default:
         return false;
     }

@@ -20,6 +20,7 @@
 #include <windows.h>
 #include <d2d1_1.h>
 #include <d3d11.h>
+#include <d3dcompiler.h>
 #include <dxgi1_2.h>
 #include <wrl/client.h>
 #include <fileapifromapp.h>
@@ -36,6 +37,7 @@
 #include "jadyx/app/menu_shortcut_hold.h"
 #include "jadyx/classic/classic_audio.h"
 #include "jadyx/classic/classic_core.h"
+#include "jadyx/classic/libretro.h"
 #include "jadyx/classic/classic_menu.h"
 #include "jadyx/classic/classic_states.h"
 #include "jadyx/game/game_menu_surface.h"
@@ -102,14 +104,148 @@ std::optional<std::vector<std::uint8_t>> ReadAppFile(const std::wstring& file) {
 // The picture: Direct2D over a D3D11 swapchain on the window. The game's frame is one bitmap drawn
 // to fit the screen, the menu another over it. No shader of our own, nothing compiled at runtime.
 
-class Presenter {
-public:
-    bool Create(IUnknown* window, std::uint32_t width, std::uint32_t height) {
+/// The Direct3D 11 device of the session: made before the core, which may draw on it, and kept
+/// until the core is gone.
+struct GraphicsDevice {
+    ComPtr<ID3D11Device> device;
+    ComPtr<ID3D11DeviceContext> context;
+    D3D_FEATURE_LEVEL level{};
+
+    bool Create() {
         UINT flags = D3D11_CREATE_DEVICE_BGRA_SUPPORT;
         const D3D_FEATURE_LEVEL levels[] = {D3D_FEATURE_LEVEL_11_1, D3D_FEATURE_LEVEL_11_0};
-        if (FAILED(D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_HARDWARE, nullptr, flags, levels,
-                                     static_cast<UINT>(std::size(levels)), D3D11_SDK_VERSION, &device, nullptr, &context)))
-            return false;
+        return SUCCEEDED(D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_HARDWARE, nullptr, flags, levels,
+                                           static_cast<UINT>(std::size(levels)), D3D11_SDK_VERSION, &device, &level,
+                                           &context));
+    }
+};
+
+/// libretro's Direct3D 11 interface, version 1 (libretro_d3d11.h): the device and the immediate
+/// context, used by the core on this thread, between our own frames.
+struct RetroD3D11Interface {
+    retro_hw_render_interface_type interface_type;
+    unsigned interface_version;
+    void* handle;
+    ID3D11Device* device;
+    ID3D11DeviceContext* context;
+    D3D_FEATURE_LEVEL feature_level;
+    pD3DCompile compile;
+};
+
+/// The device given to a core that draws on it. When it shows a picture it leaves that picture bound
+/// at pixel shader slot 0; it is copied into a texture of ours, which the screen draws until the next.
+class D3D11Render final : public Classic::HardwareRender {
+public:
+    explicit D3D11Render(const GraphicsDevice& gpu) : device{gpu.device}, context{gpu.context} {
+        face = {RETRO_HW_RENDER_INTERFACE_D3D11, 1, this, device.Get(), context.Get(), gpu.level, &D3DCompile};
+    }
+
+    [[nodiscard]] unsigned ContextType() const override { return RETRO_HW_CONTEXT_D3D11; }
+    const void* Interface() override { return &face; }
+
+    bool TakeFrame(unsigned width, unsigned height) override {
+        ComPtr<ID3D11ShaderResourceView> view;
+        context->PSGetShaderResources(0, 1, &view);
+        if (!view) return false;
+        ComPtr<ID3D11Resource> resource;
+        view->GetResource(&resource);
+        ComPtr<ID3D11Texture2D> source;
+        if (!resource || FAILED(resource.As(&source))) return false;
+        D3D11_TEXTURE2D_DESC desc{};
+        source->GetDesc(&desc);
+        D3D11_SHADER_RESOURCE_VIEW_DESC view_desc{};
+        view->GetDesc(&view_desc);
+        if (desc.SampleDesc.Count != 1) return false;
+        // The copy keeps the source's family of formats; the screen draws either order of bytes.
+        const auto format = Family(view_desc.Format != DXGI_FORMAT_UNKNOWN ? view_desc.Format : desc.Format);
+        if (format == DXGI_FORMAT_UNKNOWN || Family(desc.Format) != format) return false;
+        width = std::min<unsigned>(width, desc.Width);
+        height = std::min<unsigned>(height, desc.Height);
+        if (!width || !height) return false;
+        if (!copy || copy_width != width || copy_height != height || copy_format != format) {
+            copy.Reset();
+            D3D11_TEXTURE2D_DESC out{};
+            out.Width = width;
+            out.Height = height;
+            out.MipLevels = 1;
+            out.ArraySize = 1;
+            out.Format = format;
+            out.SampleDesc.Count = 1;
+            out.Usage = D3D11_USAGE_DEFAULT;
+            out.BindFlags = D3D11_BIND_SHADER_RESOURCE;
+            if (FAILED(device->CreateTexture2D(&out, nullptr, &copy))) return false;
+            copy_width = width;
+            copy_height = height;
+            copy_format = format;
+            staging.Reset();
+        }
+        const D3D11_BOX box{0, 0, 0, width, height, 1};
+        context->CopySubresourceRegion(copy.Get(), 0, 0, 0, 0, source.Get(),
+                                       D3D11CalcSubresource(view_desc.Texture2D.MostDetailedMip, 0, desc.MipLevels), &box);
+        ++serial;
+        return true;
+    }
+
+    bool ReadPixels(std::vector<std::uint32_t>& pixels, unsigned width, unsigned height) override {
+        if (!copy || width != copy_width || height != copy_height) return false;
+        if (!staging) {
+            D3D11_TEXTURE2D_DESC desc{};
+            copy->GetDesc(&desc);
+            desc.Usage = D3D11_USAGE_STAGING;
+            desc.BindFlags = 0;
+            desc.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+            if (FAILED(device->CreateTexture2D(&desc, nullptr, &staging))) return false;
+        }
+        context->CopyResource(staging.Get(), copy.Get());
+        D3D11_MAPPED_SUBRESOURCE mapped{};
+        if (FAILED(context->Map(staging.Get(), 0, D3D11_MAP_READ, 0, &mapped))) return false;
+        pixels.resize(std::size_t{width} * height);
+        const bool rgba = copy_format == DXGI_FORMAT_R8G8B8A8_UNORM;
+        for (unsigned y = 0; y < height; ++y) {
+            const auto* row = static_cast<const std::uint8_t*>(mapped.pData) + std::size_t{y} * mapped.RowPitch;
+            auto* out = pixels.data() + std::size_t{y} * width;
+            for (unsigned x = 0; x < width; ++x, row += 4) {
+                const std::uint32_t r = rgba ? row[0] : row[2], g = row[1], b = rgba ? row[2] : row[0];
+                out[x] = 0xFF000000u | r << 16 | g << 8 | b;
+            }
+        }
+        context->Unmap(staging.Get(), 0);
+        return true;
+    }
+
+    /// The last picture the core showed, and a number that changes with each one.
+    [[nodiscard]] ID3D11Texture2D* Texture() const { return copy.Get(); }
+    [[nodiscard]] std::uint64_t Serial() const { return serial; }
+
+private:
+    /// The 8-bit formats Direct2D draws, as the one each family is copied into; any other: none.
+    static DXGI_FORMAT Family(DXGI_FORMAT format) {
+        switch (format) {
+        case DXGI_FORMAT_R8G8B8A8_TYPELESS:
+        case DXGI_FORMAT_R8G8B8A8_UNORM:
+        case DXGI_FORMAT_R8G8B8A8_UNORM_SRGB: return DXGI_FORMAT_R8G8B8A8_UNORM;
+        case DXGI_FORMAT_B8G8R8A8_TYPELESS:
+        case DXGI_FORMAT_B8G8R8A8_UNORM:
+        case DXGI_FORMAT_B8G8R8A8_UNORM_SRGB: return DXGI_FORMAT_B8G8R8A8_UNORM;
+        default: return DXGI_FORMAT_UNKNOWN;
+        }
+    }
+
+    ComPtr<ID3D11Device> device;
+    ComPtr<ID3D11DeviceContext> context;
+    RetroD3D11Interface face{};
+    ComPtr<ID3D11Texture2D> copy, staging;
+    unsigned copy_width{}, copy_height{};
+    DXGI_FORMAT copy_format{};
+    std::uint64_t serial{};
+};
+
+class Presenter {
+public:
+    bool Create(IUnknown* window, std::uint32_t width, std::uint32_t height, const GraphicsDevice& gpu) {
+        device = gpu.device;
+        context = gpu.context;
+        if (!device || !context) return false;
         ComPtr<IDXGIDevice1> dxgi;
         ComPtr<IDXGIAdapter> adapter;
         ComPtr<IDXGIFactory2> factory;
@@ -150,9 +286,28 @@ public:
 
     /// One screen: the frame fitted with `aspect`, then the menu image (RGBA) over everything.
     bool Present(const Classic::Frame& frame, float aspect, Classic::Menu::PictureMode mode,
-                 const D3D12::MenuImage* overlay, bool overlay_changed) {
+                 const D3D12::MenuImage* overlay, bool overlay_changed, const D3D11Render* hardware = nullptr) {
         if (!target) return false;
-        if (frame.width && frame.height && frame.serial != uploaded) {
+        if (frame.hardware && hardware && hardware->Texture() && hardware->Serial() != uploaded_hw) {
+            // The core's picture is already on the device: a bitmap over our copy of it, made again
+            // only when the copy is a new texture (another size).
+            if (hardware->Texture() != game_texture) {
+                game.Reset();
+                ComPtr<IDXGISurface> surface;
+                D3D11_TEXTURE2D_DESC desc{};
+                hardware->Texture()->GetDesc(&desc);
+                const auto props = D2D1::BitmapProperties1(D2D1_BITMAP_OPTIONS_NONE,
+                    D2D1::PixelFormat(desc.Format, D2D1_ALPHA_MODE_IGNORE));
+                if (FAILED(hardware->Texture()->QueryInterface(IID_PPV_ARGS(&surface))) ||
+                    FAILED(dc->CreateBitmapFromDxgiSurface(surface.Get(), &props, &game)))
+                    return false;
+                game_texture = hardware->Texture();
+                game_size = {desc.Width, desc.Height};
+            }
+            uploaded_hw = hardware->Serial();
+            uploaded = ~0ull;
+        } else if (!frame.hardware && frame.width && frame.height && frame.serial != uploaded) {
+            if (game_texture) { game.Reset(); game_texture = nullptr; uploaded_hw = ~0ull; }
             if (!game || game_size != std::pair{frame.width, frame.height}) {
                 game.Reset();
                 const auto props = D2D1::BitmapProperties1(D2D1_BITMAP_OPTIONS_NONE,
@@ -221,6 +376,7 @@ public:
     void Release() {
         if (dc) dc->SetTarget(nullptr);
         game.Reset();
+        game_texture = nullptr;
         menu.Reset();
         target.Reset();
         dc.Reset();
@@ -256,7 +412,8 @@ private:
     ComPtr<ID2D1Bitmap1> target, game, menu;
     std::pair<std::uint32_t, std::uint32_t> size{}, game_size{};
     std::tuple<bool, std::uint32_t, std::uint32_t> menu_place{};
-    std::uint64_t uploaded{~0ull};
+    std::uint64_t uploaded{~0ull}, uploaded_hw{~0ull};
+    ID3D11Texture2D* game_texture{}; ///< The hardware picture `game` was made over; not owned.
 };
 
 // ---------------------------------------------------------------------------------------------
@@ -526,6 +683,17 @@ int RunNativeClassic(const winrt::Windows::UI::Core::CoreWindow& window, const B
     setup.log = [core = std::string{info->core_name}](int level, const std::string& text) {
         if (level >= 2) WriteDiag("Classic (" + core + "): " + text);
     };
+    // The graphics device first: a core that draws on it gets it with the game, before the screen.
+    GraphicsDevice gpu;
+    if (!gpu.Create()) {
+        WriteDiag("Classic: no graphics device");
+        return 15;
+    }
+    std::optional<D3D11Render> hardware;
+    if (info->gpu) {
+        hardware.emplace(gpu);
+        setup.hardware = &*hardware;
+    }
     std::error_code ec;
     fs::create_directories(setup.system_dir, ec);
     auto core = Classic::Core::Open(std::move(library), std::move(setup), error);
@@ -560,7 +728,7 @@ int RunNativeClassic(const winrt::Windows::UI::Core::CoreWindow& window, const B
     int result = RETURN_TO_LIBRARY;
     {
         Presenter presenter;
-        if (!presenter.Create(static_cast<IUnknown*>(surface.core_window), std::max(1u, width), std::max(1u, height))) {
+        if (!presenter.Create(static_cast<IUnknown*>(surface.core_window), std::max(1u, width), std::max(1u, height), gpu)) {
             WriteDiag("Classic: the screen could not be created");
             return 15;
         }
@@ -614,12 +782,12 @@ int RunNativeClassic(const winrt::Windows::UI::Core::CoreWindow& window, const B
             model.notice = Classic::Menu::Notice::None;
             speaker.Pause(true);
             core->FlushSaveRam();
-            menu_moment = Classic::Thumbnail(core->LastFrame(), aspect);
+            menu_moment = Classic::Thumbnail(core->Picture(), aspect);
             refresh_slots();
             try {
                 menu_surface.emplace();
                 // The paused frame, behind the menu, as RGBA.
-                const auto& f = core->LastFrame();
+                const auto& f = core->Picture();
                 D3D12::MenuImage backdrop{f.width, f.height, std::vector<u8>(std::size_t{f.width} * f.height * 4)};
                 for (std::size_t i = 0; i < f.pixels.size(); ++i) {
                     const auto p = f.pixels[i];
@@ -644,7 +812,7 @@ int RunNativeClassic(const winrt::Windows::UI::Core::CoreWindow& window, const B
         const auto save_exit_state = [&](bool mark) {
             auto state = core->SaveState();
             if (!state) return false;
-            const auto picture = Classic::Thumbnail(core->LastFrame(), aspect);
+            const auto picture = Classic::Thumbnail(core->Picture(), aspect);
             if (!Classic::WriteState(game_folder, Classic::ExitSlot, *state, picture)) return false;
             if (mark) WriteFileAtomically(resume_mark, "1\n");
             return true;
@@ -839,7 +1007,8 @@ int RunNativeClassic(const winrt::Windows::UI::Core::CoreWindow& window, const B
             }
             if (play) play->Tick(!menu_open);
             const bool changed = std::exchange(menu_dirty, false);
-            if (!presenter.Present(core->LastFrame(), aspect, model.picture, menu_open ? &menu_image : nullptr, changed)) {
+            if (!presenter.Present(core->LastFrame(), aspect, model.picture, menu_open ? &menu_image : nullptr, changed,
+                                   hardware ? &*hardware : nullptr)) {
                 WriteDiag("Classic: the screen was lost");
                 result = 15;
                 break;

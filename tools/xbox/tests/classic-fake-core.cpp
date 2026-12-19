@@ -17,6 +17,10 @@ std::uint8_t sram[64];
 std::uint32_t counter;
 std::uint16_t pixels[4 * 2];
 std::int16_t sound[735 * 2];
+// A game whose file starts "FAKE hw" draws on the frontend's graphics device, as a Direct3D 11 core does.
+bool hardware;
+int resets, destroys;
+const retro_hw_render_interface* device;
 
 retro_core_option_v2_definition definitions[] = {
     {"fake_color", "Color", nullptr, "Picture color", nullptr, "video", {{"red", "Red"}, {"blue", "Blue"}, {nullptr, nullptr}}, "blue"},
@@ -64,7 +68,8 @@ RETRO_API void retro_run() {
     const std::uint16_t color = a ? 0x07E0 : blue ? 0x001F : 0xF800; // green while A is held
     for (auto& p : pixels) p = color;
     pixels[0] = mask;
-    video(pixels, 4, 2, 4 * sizeof(std::uint16_t));
+    if (hardware) video(RETRO_HW_FRAME_BUFFER_VALID, 640, 480, 0);
+    else video(pixels, 4, 2, 4 * sizeof(std::uint16_t));
     for (std::size_t i = 0; i < 735 * 2; ++i) sound[i] = static_cast<std::int16_t>(counter);
     batch(sound, 735);
     if (input(0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_START)) sram[0] = static_cast<std::uint8_t>(counter + 1);
@@ -92,8 +97,26 @@ RETRO_API bool retro_load_game(const retro_game_info* game) {
     rom.assign(static_cast<const std::uint8_t*>(game->data), static_cast<const std::uint8_t*>(game->data) + game->size);
     counter = 0;
     std::memset(sram, 0, sizeof sram);
+    hardware = false;
+    if (game->size >= 7 && std::memcmp(rom.data(), "FAKE hw", 7) == 0) {
+        unsigned preferred = RETRO_HW_CONTEXT_NONE;
+        if (!env(RETRO_ENVIRONMENT_GET_PREFERRED_HW_RENDER, &preferred) || preferred != RETRO_HW_CONTEXT_D3D11) return false;
+        retro_hw_render_callback cb{};
+        cb.context_type = RETRO_HW_CONTEXT_OPENGL_CORE;
+        if (env(RETRO_ENVIRONMENT_SET_HW_RENDER, &cb)) return false; // not the device the frontend has
+        cb.context_type = RETRO_HW_CONTEXT_D3D11;
+        cb.version_major = 11;
+        cb.context_reset = [] { ++resets; env(RETRO_ENVIRONMENT_GET_HW_RENDER_INTERFACE, &device); };
+        cb.context_destroy = [] { ++destroys; device = nullptr; };
+        if (!env(RETRO_ENVIRONMENT_SET_HW_RENDER, &cb)) return false;
+        if (resets) return false; // the device is given after the game is loaded
+        hardware = true;
+    }
     return std::memcmp(rom.data(), "FAKE", 4) == 0;
 }
+RETRO_API int fake_hw_resets() { return resets; }
+RETRO_API int fake_hw_destroys() { return destroys; }
+RETRO_API unsigned fake_hw_interface() { return device ? device->interface_version : 0; }
 RETRO_API bool retro_load_game_special(unsigned, const retro_game_info*, size_t) { return false; }
 RETRO_API void retro_unload_game() { rom.clear(); }
 RETRO_API unsigned retro_get_region() { return RETRO_REGION_NTSC; }
