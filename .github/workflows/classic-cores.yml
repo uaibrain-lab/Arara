@@ -1,0 +1,32 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Only the classic consoles' cores (tools/xbox/build-classic-cores.ps1), for work on them: the same
+# build the integration runs, without the host and the other engines. No package.
+name: Classic cores
+on:
+  push:
+    branches: ['feature/arara-classic-*']
+    paths: ['tools/xbox/classic-cores.txt', 'tools/xbox/classic/**', 'tools/xbox/build-classic-cores.ps1', '.github/workflows/classic-cores.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  cores:
+    runs-on: windows-2025
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Build the pinned cores for UWP
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          try { & tools/xbox/build-classic-cores.ps1 -WorkDir (Join-Path $env:RUNNER_TEMP 'classic') -OutDir classic-out }
+          catch { Write-Host "::error title=classic cores::$($_ -replace "`r",'' -replace "`n",'%0A')"; exit 1 }
+          Get-Content classic-out/Classic-Cores.json
+      - uses: actions/upload-artifact@v7
+        with:
+          name: classic-runtime
+          path: classic-out
+          if-no-files-found: error
+          retention-days: 14

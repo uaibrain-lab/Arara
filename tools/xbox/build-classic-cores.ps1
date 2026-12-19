@@ -11,7 +11,7 @@ param(
     [Parameter(Mandatory = $true)] [string] $WorkDir,
     [Parameter(Mandatory = $true)] [string] $OutDir,
     [string] $Only = '',
-    [string] $Generator = 'Visual Studio 17 2022'
+    [string] $Generator = ''
 )
 $ErrorActionPreference = 'Stop'
 $repo = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
@@ -22,6 +22,13 @@ $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.e
 $vs = & $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
 $dumpbin = Get-ChildItem "$vs\VC\Tools\MSVC\*\bin\Hostx64\x64\dumpbin.exe" | Sort-Object FullName | Select-Object -Last 1
 if (!$dumpbin) { throw 'dumpbin unavailable' }
+if (!$Generator) {
+    # The Visual Studio the runner has, by its own numbers: 17 is 2022, 18 is 2026.
+    $major = ([version](& $vswhere -latest -products '*' -property installationVersion)).Major
+    $year = (& $vswhere -latest -products '*' -property catalog_productLineVersion).Trim()
+    $Generator = "Visual Studio $major $year"
+}
+Write-Host "classic: generator $Generator"
 
 # What a core may import: the API sets, the app CRT and a few system libraries every UWP app has.
 $allowed = '^(api-ms-win-.*|ext-ms-win-.*|vcruntime140(_1)?_app\.dll|msvcp140(_1|_2|_atomic_wait|_codecvt_ids)?_app\.dll|kernel32\.dll|ws2_32\.dll|bcrypt\.dll|ole32\.dll|oleaut32\.dll)$'
@@ -30,10 +37,13 @@ $exports = 'retro_api_version', 'retro_init', 'retro_deinit', 'retro_get_system_
     'retro_unserialize', 'retro_serialize_size', 'retro_get_memory_data', 'retro_get_memory_size'
 
 $built = @()
+$failed = @()
 foreach ($line in Get-Content (Join-Path $repo 'tools\xbox\classic-cores.txt')) {
     if ($line -match '^\s*(#|$)') { continue }
     $name, $url, $revision, $method, $licence = $line -split '\s+'
     if ($Only -and $name -ne $Only) { continue }
+    # Every core is tried: one that fails does not hide what the others do.
+    try {
     if ($revision -notmatch '^[0-9a-f]{40}$') { throw "$name : the revision must be a full commit" }
     $source = Join-Path $WorkDir "src-$name"
     if (!(Test-Path (Join-Path $source '.git'))) {
@@ -89,6 +99,11 @@ foreach ($line in Get-Content (Join-Path $repo 'tools\xbox\classic-cores.txt')) 
         imports = @($deps)
     }
     Write-Host "classic: $name $revision -> $target.dll ($((Get-Item (Join-Path $OutDir "$target.dll")).Length) bytes; imports $($deps -join ', '))"
+    } catch {
+        Write-Host "::error title=classic core $name::$($_ -replace "`r",'' -replace "`n",'%0A')"
+        $failed += $name
+    }
 }
 if (!$built) { throw 'No core was built' }
 [ordered]@{ cores = $built } | ConvertTo-Json -Depth 4 | Set-Content -Encoding utf8 (Join-Path $OutDir 'Classic-Cores.json')
+if ($failed) { throw "Cores that did not build: $($failed -join ', ')" }

@@ -1,0 +1,55 @@
+# gearsystem, GPL-3.0: the sources its libretro Makefile builds, at the pinned revision.
+set(CORE_OUTPUT gearsystem_libretro)
+set(CORE_DEFINES GS_DISABLE_DISASSEMBLER GS_DISABLE_VGMRECORDER NDEBUG __LIBRETRO__)
+set(CORE_INCLUDES platforms/libretro src platforms/shared/dependencies/miniz)
+set(CORE_SOURCES
+    src/audio/emu2413/emu2413.c
+    platforms/shared/dependencies/miniz/miniz.c
+    platforms/libretro/libretro.cpp
+    platforms/libretro/libretro_link.cpp
+    src/Audio.cpp
+    src/Cartridge.cpp
+    src/CodemastersMemoryRule.cpp
+    src/GameGearIOPorts.cpp
+    src/MarkIIILink.cpp
+    src/GearsystemCore.cpp
+    src/Input.cpp
+    src/KoreanMemoryRule.cpp
+    src/KoreanMSXSMS8000MemoryRule.cpp
+    src/KoreanSMS32KB2000MemoryRule.cpp
+    src/KoreanMSX32KB2000MemoryRule.cpp
+    src/Korean2000XOR1FMemoryRule.cpp
+    src/KoreanMSX8KB0300MemoryRule.cpp
+    src/Korean0000XORFFMemoryRule.cpp
+    src/KoreanFFFFHiComMemoryRule.cpp
+    src/KoreanFFFEMemoryRule.cpp
+    src/KoreanBFFCMemoryRule.cpp
+    src/KoreanFFF3FFFCMemoryRule.cpp
+    src/KoreanMDFFF5MemoryRule.cpp
+    src/KoreanMDFFF0MemoryRule.cpp
+    src/Multi4PAKAllActionMemoryRule.cpp
+    src/IratahackMemoryRule.cpp
+    src/JumboDahjeeMemoryRule.cpp
+    src/Eeprom93C46MemoryRule.cpp
+    src/Memory.cpp
+    src/MemoryRule.cpp
+    src/MSXMemoryRule.cpp
+    src/opcodes.cpp
+    src/opcodes_cb.cpp
+    src/opcodes_ed.cpp
+    src/Processor.cpp
+    src/RomOnlyMemoryRule.cpp
+    src/SegaMemoryRule.cpp
+    src/SG1000MemoryRule.cpp
+    src/SmsIOPorts.cpp
+    src/Video.cpp
+    src/BootromMemoryRule.cpp
+    src/JanggunMemoryRule.cpp
+    src/YM2413.cpp
+    src/VgmRecorder.cpp
+    src/TraceLogger.cpp
+    src/Profiler.cpp
+    src/audio/Blip_Buffer.cpp
+    src/audio/Sms_Apu.cpp
+    src/audio/Stereo_Buffer.cpp
+)

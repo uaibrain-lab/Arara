@@ -4,3 +4,6 @@
 # change to the app: the CI builds that one, never a branch.
 mesen https://github.com/libretro/Mesen db07fcfce64cb09e95b4c61bff39d94c457eeddb recipe GPL-3.0-or-later
 mgba https://github.com/libretro/mgba 0756cfb071bf1031b60777cfa02efa360a015c32 mgba-cmake MPL-2.0
+bsnes https://github.com/libretro/bsnes 63ee22f7af8f5d1ada295c2c98fd7bf261fa62a7 recipe GPL-3.0-only
+gearsystem https://github.com/drhelius/Gearsystem 81ce7fa48e5d180ba0ba3445dc0e6ee94f9a9d72 recipe GPL-3.0-only
+clownmdemu https://github.com/Clownacy/clownmdemu-libretro a4e557c73258e890fd94542d88c6249d8d98ed75 recipe AGPL-3.0-or-later
