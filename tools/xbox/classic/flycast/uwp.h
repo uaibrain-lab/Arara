@@ -12,6 +12,14 @@
 #define NTDDI_VERSION 0x0A000006 /* Windows 10 1803: MapViewOfFile3FromApp */
 #endif
 #include <windows.h>
+/* Old 16-bit words the Windows headers keep as macros, which parallel-dc uses as names. */
+#undef far
+#undef near
+#undef small
+#undef FAR
+#undef NEAR
+#define FAR
+#define NEAR
 
 #ifdef __cplusplus
 extern "C" {

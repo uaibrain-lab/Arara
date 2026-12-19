@@ -1,0 +1,26 @@
+diff --git a/core/libretro/libretro.c b/core/libretro/libretro.c
+index 771e8ea..77dc40f 100644
+--- a/core/libretro/libretro.c
++++ b/core/libretro/libretro.c
+@@ -1946,8 +1946,10 @@ void retro_run (void)
+          first_run = false;
+       }
+ 
++#if defined(HAVE_OPENGL) || defined(HAVE_OPENGLES)
+       if (settings.pvr.rend == 0 || settings.pvr.rend == 3)
+          glsm_ctl(GLSM_CTL_STATE_BIND, NULL);
++#endif
+ 
+       emu_baton_start_frame(&emu_baton);
+       for (;;)
+@@ -1969,8 +1971,10 @@ void retro_run (void)
+       /* The frame is made and the emulation thread is asleep again; is_dupe
+        * was set at vblank (os_DoEvents). */
+ 
++#if defined(HAVE_OPENGL) || defined(HAVE_OPENGLES)
+       if (settings.pvr.rend == 0 || settings.pvr.rend == 3)
+          glsm_ctl(GLSM_CTL_STATE_UNBIND, NULL);
++#endif
+ 
+       /* This frame's audio, sent from this thread like its video. */
+       FlushAudioFrame();
