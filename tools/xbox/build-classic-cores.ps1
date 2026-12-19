@@ -25,7 +25,8 @@ if (!$dumpbin) { throw 'dumpbin unavailable' }
 if (!$Generator) {
     # The Visual Studio the runner has, by its own numbers: 17 is 2022, 18 is 2026.
     $major = ([version](& $vswhere -latest -products '*' -property installationVersion)).Major
-    $year = (& $vswhere -latest -products '*' -property catalog_productLineVersion).Trim()
+    $year = @{ 16 = '2019'; 17 = '2022'; 18 = '2026' }[$major]
+    if (!$year) { throw "Visual Studio $major is not known here" }
     $Generator = "Visual Studio $major $year"
 }
 Write-Host "classic: generator $Generator"
