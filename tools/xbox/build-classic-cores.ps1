@@ -116,6 +116,12 @@ foreach ($line in Get-Content (Join-Path $repo 'tools\xbox\classic-cores.txt')) 
     $deps = & $dumpbin.FullName /dependents $dll.FullName | Where-Object { $_ -match '^\s+\S+\.dll\s*$' } | ForEach-Object { $_.Trim() }
     $bad = @($deps | Where-Object { $_.ToLowerInvariant() -notmatch $allowed })
     if ($bad) { throw "$name : imports what a UWP app cannot load: $($bad -join ', ')" }
+    if ($deps -contains 'KERNEL32.dll') {
+        # kernel32 itself is fine for an app, but only for the functions in its app partition: name them, so
+        # a desktop-only call shows up here and not as a load failure on the console.
+        $k32 = (& $dumpbin.FullName /imports:KERNEL32.dll $dll.FullName | Where-Object { $_ -match '^\s+[0-9A-F]+\s+\w+\s*$' } | ForEach-Object { ($_.Trim() -split '\s+')[1] }) -join ', '
+        Write-Host "classic: $name takes from KERNEL32.dll: $k32"
+    }
 
     Copy-Item $dll.FullName (Join-Path $OutDir "$target.dll") -Force
     $licenceFile = Get-ChildItem $source -File | Where-Object { $_.Name -match '^(LICEN[CS]E|COPYING)(\.(txt|md))?$' } | Select-Object -First 1
