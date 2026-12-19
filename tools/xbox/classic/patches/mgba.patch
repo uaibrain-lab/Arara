@@ -52,3 +52,36 @@ index 106bd76..2245381 100644
  
  		currentDma->nextSource &= -width;
  		currentDma->nextDest &= -width;
+diff --git a/src/util/vfs.c b/src/util/vfs.c
+index 3a743b4..c3f7fde 100644
+--- a/src/util/vfs.c
++++ b/src/util/vfs.c
+@@ -229,7 +229,10 @@ void separatePath(const char* path, char* dirname, char* basename, char* extensi
+ 
+ bool isAbsolute(const char* path) {
+ 	// XXX: Is this robust?
+-#ifdef _WIN32
++#if defined(_WIN32) && defined(WINAPI_FAMILY) && WINAPI_FAMILY == WINAPI_FAMILY_APP
++	/* No shlwapi in a UWP app: a drive letter, or a path from the root. */
++	return path[0] == '/' || path[0] == '\\' || (((path[0] | 0x20) >= 'a' && (path[0] | 0x20) <= 'z') && path[1] == ':');
++#elif defined(_WIN32)
+ 	WCHAR wpath[PATH_MAX];
+ 	MultiByteToWideChar(CP_UTF8, 0, path, -1, wpath, PATH_MAX);
+ 	return !PathIsRelativeW(wpath);
+diff --git a/src/util/vfs/vfs-fd.c b/src/util/vfs/vfs-fd.c
+index 2535bd0..d3a1d6a 100644
+--- a/src/util/vfs/vfs-fd.c
++++ b/src/util/vfs/vfs-fd.c
+@@ -175,7 +175,12 @@ static void* _vfdMap(struct VFile* vf, size_t size, int flags) {
+ 		size = fileSize;
+ 	}
+ 	struct HandleMappingTuple tuple = {0};
++#if defined(WINAPI_FAMILY) && WINAPI_FAMILY == WINAPI_FAMILY_APP
++	/* The one a UWP app may call. */
++	tuple.handle = CreateFileMappingFromApp((HANDLE) _get_osfhandle(vfd->fd), 0, createFlags, size, 0);
++#else
+ 	tuple.handle = CreateFileMapping((HANDLE) _get_osfhandle(vfd->fd), 0, createFlags, 0, size & 0xFFFFFFFF, 0);
++#endif
+ 	tuple.mapping = MapViewOfFile(tuple.handle, mapFiles, 0, 0, size);
+ 	*HandleMappingListAppend(&vfd->handles) = tuple;
+ 	return tuple.mapping;
