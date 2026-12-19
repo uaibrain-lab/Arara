@@ -30,3 +30,25 @@ index 0388c9f..f92f408 100644
  	wchar_t wpath[MAX_PATH];
  	GetModuleFileNameW(NULL, wpath, MAX_PATH);
  	PathRemoveFileSpecW(wpath);
+diff --git a/src/gba/dma.c b/src/gba/dma.c
+index 106bd76..2245381 100644
+--- a/src/gba/dma.c
++++ b/src/gba/dma.c
+@@ -127,13 +127,16 @@ uint16_t GBADMAWriteCNT_HI(struct GBA* gba, int dma, uint16_t control) {
+ 		if (currentDma->nextDest & (width - 1)) {
+ 			mLOG(GBA_DMA, GAME_ERROR, "Misaligned DMA destination address: 0x%08X", currentDma->nextDest);
+ 		}
++		/* No directive inside a macro's arguments: MSVC's preprocessor refuses them. */
+ #ifndef __LIBRETRO__
+ 		mLOG(GBA_DMA, INFO, "Starting DMA %i 0x%08X -> 0x%08X (%04X:%04X)", dma,
++		     currentDma->nextSource, currentDma->nextDest,
++		     currentDma->reg, currentDma->count & 0xFFFF);
+ #else
+ 		mLOG(GBA_DMA, DEBUG, "Starting DMA %i 0x%08X -> 0x%08X (%04X:%04X)", dma,
+-#endif
+ 		     currentDma->nextSource, currentDma->nextDest,
+ 		     currentDma->reg, currentDma->count & 0xFFFF);
++#endif
+ 
+ 		currentDma->nextSource &= -width;
+ 		currentDma->nextDest &= -width;
