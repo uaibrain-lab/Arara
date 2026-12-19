@@ -68,11 +68,22 @@ foreach ($line in Get-Content (Join-Path $repo 'tools\xbox\classic-cores.txt')) 
     $common = @('-G', $Generator, '-A', 'x64', '-DCMAKE_SYSTEM_NAME=WindowsStore', '-DCMAKE_SYSTEM_VERSION=10.0')
     switch ($method) {
         'recipe' {
-            # A recipe may ask for another compiler: '# toolset: ClangCL' builds it with clang-cl.
+            # A recipe may ask for clang-cl ('# toolset: ClangCL'): Visual Studio has no clang-cl for UWP
+            # projects, so that one is built with Ninja in Visual Studio's UWP environment (vcvarsall
+            # x64 uwp), and the recipe's CMake sets the UWP definitions and links by hand.
             $recipe = Get-Content (Join-Path $repo "tools\xbox\classic\cores\$name.cmake") -Raw
-            $toolset = if ($recipe -match '(?m)^# toolset: (\S+)') { @('-T', $Matches[1]) } else { @() }
-            cmake -S (Join-Path $repo 'tools\xbox\classic') -B $build @common @toolset "-DCLASSIC_CORE=$name" "-DCLASSIC_CORE_SOURCE=$source"
             $target = "${name}_libretro"
+            if ($recipe -match '(?m)^# toolset: ClangCL') {
+                $clang = Get-Command clang-cl -ErrorAction SilentlyContinue
+                $clang = if ($clang) { $clang.Source } else { Join-Path $env:ProgramFiles 'LLVM\bin\clang-cl.exe' }
+                if (!(Test-Path $clang)) { throw "$name : clang-cl not found" }
+                $vcvars = Join-Path $vs 'VC\Auxiliary\Build\vcvarsall.bat'
+                $classic = Join-Path $repo 'tools\xbox\classic'
+                cmd /c "call `"$vcvars`" x64 uwp >nul && cmake -S `"$classic`" -B `"$build`" -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=`"$clang`" -DCMAKE_CXX_COMPILER=`"$clang`" -DCLASSIC_UWP_BY_HAND=ON -DCLASSIC_CORE=$name `"-DCLASSIC_CORE_SOURCE=$source`" && cmake --build `"$build`" --target $target"
+                if ($LASTEXITCODE) { throw "$name : clang-cl build failed" }
+            } else {
+                cmake -S (Join-Path $repo 'tools\xbox\classic') -B $build @common "-DCLASSIC_CORE=$name" "-DCLASSIC_CORE_SOURCE=$source"
+            }
         }
         'mgba-cmake' { # mGBA's own CMake; kept for comparing with the recipe.
             # mGBA builds with MSVC by itself; only the libretro core, with nothing optional.
@@ -87,8 +98,10 @@ foreach ($line in Get-Content (Join-Path $repo 'tools\xbox\classic-cores.txt')) 
         default { throw "$name : unknown method $method" }
     }
     if ($LASTEXITCODE) { throw "$name : configure failed" }
-    cmake --build $build --config Release --target $target --parallel
-    if ($LASTEXITCODE) { throw "$name : build failed" }
+    if (!(Get-ChildItem $build -Recurse -Filter "$target.dll" -ErrorAction SilentlyContinue)) {
+        cmake --build $build --config Release --target $target --parallel
+        if ($LASTEXITCODE) { throw "$name : build failed" }
+    }
     $dll = Get-ChildItem $build -Recurse -Filter "$target.dll" | Where-Object { $_.FullName -match '\\Release\\' } | Select-Object -First 1
     if (!$dll) { $dll = Get-ChildItem $build -Recurse -Filter "$target.dll" | Select-Object -First 1 }
     if (!$dll) { throw "$name : $target.dll not found" }

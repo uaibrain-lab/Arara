@@ -50,3 +50,10 @@ if(MSVC)
     # A UWP app's library: no Windows Runtime metadata, only what the app container allows.
     target_link_options(${CORE_OUTPUT} PRIVATE /APPCONTAINER /OPT:REF /OPT:ICF)
 endif()
+# Built outside a Visual Studio UWP project (clang-cl with Ninja, in vcvarsall's UWP environment):
+# what such a project would set, by hand. WindowsApp.lib takes kernel32's place, so the library
+# imports only what a UWP app may.
+if(CLASSIC_UWP_BY_HAND)
+    target_compile_definitions(${CORE_OUTPUT} PRIVATE WINAPI_FAMILY=WINAPI_FAMILY_APP _UNICODE UNICODE)
+    target_link_options(${CORE_OUTPUT} PRIVATE /NODEFAULTLIB:kernel32.lib WindowsApp.lib)
+endif()
