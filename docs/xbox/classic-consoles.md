@@ -27,10 +27,10 @@ O Arara é GPL-3.0. Só entram núcleos com licença compatível:
 | --- | --- | --- | --- |
 | NES | Mesen | GPL-3.0 | No pacote (CI) |
 | Game Boy, Color, Advance | mGBA | MPL-2.0 | No pacote (CI) |
-| SNES | bsnes | GPL-3.0 | Próximo: o código do Super Game Boy dentro dele usa extensões do GCC que o MSVC não compila; falta tentar com clang-cl |
+| SNES | bsnes | GPL-3.0 | Em teste (ramo `feature/arara-classic-cores-wip`): o Super Game Boy dentro dele é C do GCC, compilado com o clang-cl do Visual Studio; a biblioteca nall dele pede cabeçalhos POSIX, supridos por `classic/bsnes/compat` |
 | Mega Drive | clownmdemu | AGPL-3.0 | No pacote (CI) |
 | Master System, Game Gear | Gearsystem | GPL-3.0 | No pacote (CI) |
-| PlayStation | SwanStation | GPL-3.0 | Próximo: precisa adaptar a memória do recompilador para UWP (VirtualAllocFromApp); precisa da BIOS |
+| PlayStation | SwanStation | GPL-3.0 | Em teste (mesmo ramo): no PC roda pelo anfitrião do Arara com imagem em software, som e estados; o patch troca a memória do recompilador e da RAM pelas chamadas FromApp; pede a BIOS |
 | Dreamcast | Flycast | GPL-2.0 (a maioria dos arquivos "ou posterior") | Em aberto: licença e imagem por hardware |
 
 Genesis Plus GX, PicoDrive e Snes9x proíbem uso comercial e não podem ser juntados a GPL.
@@ -49,6 +49,12 @@ Genesis Plus GX, PicoDrive e Snes9x proíbem uso comercial e não podem ser junt
   o direcional, menos no PlayStation. Menu + View por 1 s abre o menu e nunca chega ao jogo.
 - **BIOS do PlayStation:** `scph5501.bin`, `scph5500.bin` ou `scph5502.bin`, 512 KiB, pelo Portal
   (tipo "PlayStation 1 BIOS") ou junto da BIOS do PS2 no pendrive.
+
+## Arquivos que o núcleo abre sozinho
+
+O PlayStation abre o CUE e as faixas por conta própria. O Arara dá aos núcleos a interface de arquivos
+do libretro (versão 1, `classic_vfs.h`): no app UWP ela abre com `CreateFile2FromApp`, que alcança o
+pendrive; a biblioteca de arquivos do próprio núcleo só alcança as pastas do app.
 
 ## O que falta provar
 

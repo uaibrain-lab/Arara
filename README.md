@@ -52,7 +52,7 @@ The original port, [SpartanPort](https://github.com/FelipePrado0/SpartanPort), w
 
 ## The Arara experience
 
-- **Unified library:** organize games across systems, browse covers, favorites and per-game options, and launch from a single interface.
+- **Unified library:** organize games across systems, browse covers, favorites and per-game options, and launch from a single interface. Search by name, show one platform, and see the collection as one grid or a section for each platform; the portal's library does the same.
 - **Controller-first navigation:** a shared home screen, library, settings and player profile, built for use on a TV.
 - **Arara Portal:** a paired local-network web interface for managing compatible games, files and saves from a phone or computer. Supported operations depend on the engine and build.
 - **Per-engine configuration:** graphics, audio, controller and system settings organized by platform, with game-specific overrides where supported.
