@@ -65,3 +65,6 @@ static __inline LPVOID arara_map_view(HANDLE file, DWORD access, DWORD high, DWO
 #define LoadLibraryA(name) ((HMODULE)NULL)
 #endif
 #endif
+/* Read once before the core's own headers: sh4_if.h names registers with one-letter macros (r, sr)
+ * that the inline functions here would otherwise expand. */
+#include <compat/intrinsics.h>
