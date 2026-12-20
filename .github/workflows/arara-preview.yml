@@ -132,7 +132,7 @@ jobs:
               'vulkan_dzn.dll' = 'gow3-runtime/vulkan_dzn.dll'; 'dxil.dll' = 'gow3-runtime/dxil.dll'; 'libwinpthread-1.dll' = 'gow3-runtime/libwinpthread-1.dll'
             }
             # The classic consoles' cores, byte for byte the ones the green run built.
-            if (!$entries['classic/Classic-Cores.json']) { throw 'APPX entry missing: classic/Classic-Cores.json' }
+            if (!$entries['Classic-Cores.json']) { throw 'APPX entry missing: Classic-Cores.json' }
             $cores = @(Get-ChildItem classic-runtime -Filter *_libretro.dll -File)
             if ($cores.Count -lt 9) { throw "Only $($cores.Count) classic cores in the run's artifact" }
             foreach ($core in $cores) { $expected["classic/$($core.Name)"] = $core.FullName }
