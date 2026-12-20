@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "jadyx/library/uwp_library_metadata.h"
 #include "jadyx/app/boot_diag.h"
+#include "jadyx/library/classic_cover_lookup.h"
 #include "jadyx/library/cover_picture.h"
 #include "jadyx/library/ps2_cover_lookup.h"
 #include "jadyx/library/x360_cover_lookup.h"
@@ -15,7 +16,9 @@
 #include "jadyx/content/content_service.h"
 #include "jadyx/storage/uwp_file_manager.h"
 #include <atomic>
+#include <map>
 #include <memory>
+#include <mutex>
 #include <nlohmann/json.hpp>
 #include <winrt/base.h>
 #include "common/logging.h"
@@ -192,6 +195,75 @@ std::optional<LibraryCacheRecord> ReadGow3Cover(const std::filesystem::path& roo
     }
     return record;
 }
+
+/// A console's box art names (classic_cover_lookup.h), read once a session and kept for a week on disk.
+/// Null without a connection or an answer; asked again next time.
+std::shared_ptr<const std::vector<std::string>> ClassicCoverIndex(std::string_view repository, std::stop_token stop) {
+    static std::mutex mutex;
+    static std::map<std::string, std::shared_ptr<const std::vector<std::string>>, std::less<>> indexes;
+    std::lock_guard lock{mutex};
+    if (const auto found = indexes.find(repository); found != indexes.end()) return found->second;
+    const auto folder = Http::CacheFolder() / L"classic-covers";
+    std::error_code ec;
+    std::filesystem::create_directories(folder, ec);
+    const std::string name{repository};
+    constexpr int week = 7 * 24 * 60;
+    const auto top = Http::GetCached(ClassicCover::RootTreeUrl(repository), folder / (name + ".root.json"), week, stop);
+    if (!top || stop.stop_requested()) return nullptr;
+    const auto sha = ClassicCover::FolderSha(*top);
+    if (sha.empty()) return nullptr;
+    const auto tree = Http::GetCached(ClassicCover::TreeUrl(repository, sha), folder / (name + ".boxarts.json"), week, stop);
+    if (!tree || stop.stop_requested()) return nullptr;
+    auto names = std::make_shared<const std::vector<std::string>>(ClassicCover::PictureNames(*tree));
+    if (names->empty()) return nullptr;
+    indexes.emplace(name, names);
+    return names;
+}
+
+/// A classic game's cover: its box art from libretro's thumbnails, found by its file's name and kept;
+/// without one, the moment it was left (the state saved on exit), read fresh every time.
+void ReadClassicCover(const std::filesystem::path& root, LibraryEntry& entry, const LibraryCache& cache,
+                      const MetadataOptions& options, std::stop_token stop) {
+    if (!options.icons) return;
+    const auto* info = Classic::ForMediaPath(entry.launch_path.empty() ? entry.relative_path.generic_string() : entry.launch_path);
+    if (!info) return;
+    const auto key = "classic-cover:" + entry.launch_path;
+    const auto stamp = IsStoragePath(entry.launch_path) ? 0 : LibraryCache::StampFor(root / entry.relative_path);
+    if (auto record = cache.Load(key, stamp, 0, true); record && !record->icon.empty()) {
+        entry.icon = std::move(record->icon);
+        return;
+    }
+    if (!options.cache_only && !stop.stop_requested()) try {
+        // The game's name as its file gives it, without the console a name may carry (".gc", ".ps1").
+        const auto encoded = entry.relative_path.filename().stem().u8string();
+        std::string stem{encoded.begin(), encoded.end()};
+        for (const std::string_view tag : {".gc", ".wii", ".psp", ".ps1", ".psx", ".dc"})
+            if (stem.size() > tag.size() && Classic::Lower(stem).ends_with(tag)) { stem.resize(stem.size() - tag.size()); break; }
+        std::vector<std::string_view> repositories{ClassicCover::Repository(info->system)};
+        if (info->system == Classic::System::GameCube) {
+            // A GameCube / Wii file names its console only sometimes: the one it names, else both.
+            const auto path = Classic::Lower(entry.launch_path);
+            const bool wii = Classic::IsWiiDisc(entry.launch_path, {});
+            if (wii) repositories = {ClassicCover::Repository(info->system, true)};
+            else if (!path.ends_with(".gc.iso")) repositories.push_back(ClassicCover::Repository(info->system, true));
+        }
+        for (const auto repository : repositories) {
+            if (stop.stop_requested()) break;
+            const auto names = ClassicCoverIndex(repository, stop);
+            if (!names) continue;
+            const auto picture = ClassicCover::BestPicture(*names, stem);
+            if (picture.empty()) continue;
+            auto bytes = Http::Get(ClassicCover::PictureUrl(repository, picture), stop, LibraryCache::MaxIcon);
+            if (!bytes || stop.stop_requested() || !ClassicCover::IsPng(*bytes)) continue;
+            LibraryCacheRecord fresh;
+            fresh.icon.assign(bytes->begin(), bytes->end());
+            cache.Store(key, stamp, 0, fresh);
+            entry.icon = std::move(fresh.icon);
+            return;
+        }
+    } catch (...) { /* A missing cover is no error, and is asked for again next time. */ }
+    if (const auto cover = NativeClassicCover(entry.launch_path); !cover.empty()) entry.icon.assign(cover.begin(), cover.end());
+}
 } // namespace
 
 std::vector<unsigned char> ReadForeignCover(const std::filesystem::path& root, LibraryEntry entry,
@@ -203,6 +275,7 @@ std::vector<unsigned char> ReadForeignCover(const std::filesystem::path& root, L
         auto art = ReadX360Cover(entry.disc_serial, false, cache, options, stop);
         return art ? std::move(art->icon) : std::vector<unsigned char>{};
     }
+    if (media == MediaKind::ClassicRom) { ReadClassicCover(root, entry, cache, options, stop); return std::move(entry.icon); }
     if (media != MediaKind::NativePortExecutable) return {};
     auto record = ReadGow3Cover(root, entry, cache, options);
     return record ? std::move(record->icon) : std::vector<unsigned char>{};
@@ -291,10 +364,7 @@ void ReadLibraryMetadata(const std::filesystem::path& root, std::vector<LibraryE
             }
             if (media == MediaKind::ClassicRom) {
                 SetCatalogPlatform(entry, media); // The console's name; the file's is the game's.
-                // Its cover is the moment it was left, once it has been played.
-                if (options.icons)
-                    if (const auto cover = NativeClassicCover(entry.launch_path); !cover.empty())
-                        entry.icon.assign(cover.begin(), cover.end());
+                ReadClassicCover(root, entry, cache, options, stop); // Its box art, or where it was left.
                 continue;
             }
             entry.developer.clear();

@@ -1145,8 +1145,9 @@ struct NetworkPortal::Impl {
             try {
                 auto bytes = library.cover(id);
                 if (!bytes || bytes->empty()) { Reply(response, 404, {{"error", "cover"}}); return; }
-                const bool png = bytes->starts_with("\x89PNG"); // A native game's own icon.
-                response.set_content(std::move(*bytes), png ? "image/png" : "image/jpeg");
+                const bool png = bytes->starts_with("\x89PNG"); // A native game's own icon, a classic box art.
+                const bool bmp = bytes->starts_with("BM");          // A classic game's moment on exit.
+                response.set_content(std::move(*bytes), png ? "image/png" : bmp ? "image/bmp" : "image/jpeg");
             } catch (...) { Reply(response, 500, {{"error", "cover"}}); }
         });
         server->Get("/api/v1/library/([0-9a-f]{16})/content", [this](const auto& request, auto& response) {

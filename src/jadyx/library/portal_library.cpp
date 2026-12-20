@@ -329,10 +329,9 @@ std::optional<std::string> PortalLibrarySource::Cover(std::uint64_t application)
     const auto found = Find(application);
     if (!found) return std::nullopt;
     const auto& game = *found;
-    if (game.info.classic) return std::nullopt; // No covers for classic games yet.
     if (game.info.native && !IsStoragePath(game.launch_path))
         if (auto icon = DumpIcon(root / game.relative_path)) return icon;
-    if (game.info.ps2 || game.info.native || (game.info.x360 && game.x360_title)) {
+    if (game.info.ps2 || game.info.native || game.info.classic || (game.info.x360 && game.x360_title)) {
         LibraryEntry entry;
         if (game.info.x360) entry.disc_serial = X360::TitleHex(game.x360_title);
         entry.launch_path = game.launch_path;

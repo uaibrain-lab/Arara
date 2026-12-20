@@ -38,6 +38,7 @@
 #include "jadyx/classic/classic_audio.h"
 #include "jadyx/classic/classic_core.h"
 #include "jadyx/classic/libretro.h"
+#include "jadyx/classic/classic_controls.h"
 #include "jadyx/classic/classic_menu.h"
 #include "jadyx/classic/classic_states.h"
 #include "jadyx/game/game_menu_surface.h"
@@ -512,26 +513,30 @@ private:
 // ---------------------------------------------------------------------------------------------
 // The controllers, as the RetroPad: the Xbox pad's bottom button is B, as on the Super Nintendo.
 
-/// `by_name`: each face button is the console's button of the same letter (GameCube: the Xbox pad's A
-/// is the GameCube's A, as Dolphin sets it); otherwise by place, as on the Super Nintendo.
-Classic::PadState ReadPad(const winrt::Windows::Gaming::Input::GamepadReading& r, bool stick_moves_dpad, bool by_name = false) {
+/// The player's map turns the pad's buttons into the console's (classic_controls.h); the D-pad and
+/// the sticks are always where they are.
+Classic::PadState ReadPad(const winrt::Windows::Gaming::Input::GamepadReading& r, bool stick_moves_dpad,
+                          const Classic::ButtonMap& map) {
     using winrt::Windows::Gaming::Input::GamepadButtons;
     using namespace Classic;
     const auto has = [&](GamepadButtons b) { return (r.Buttons & b) == b; };
     PadState pad;
-    std::uint16_t bits = 0;
-    if (has(GamepadButtons::A)) bits |= by_name ? A : B;
-    if (has(GamepadButtons::B)) bits |= by_name ? B : A;
-    if (has(GamepadButtons::X)) bits |= by_name ? X : Y;
-    if (has(GamepadButtons::Y)) bits |= by_name ? Y : X;
-    if (has(GamepadButtons::LeftShoulder)) bits |= L;
-    if (has(GamepadButtons::RightShoulder)) bits |= R;
-    if (r.LeftTrigger > 0.5) bits |= L2;
-    if (r.RightTrigger > 0.5) bits |= R2;
-    if (has(GamepadButtons::LeftThumbstick)) bits |= L3;
-    if (has(GamepadButtons::RightThumbstick)) bits |= R3;
-    if (has(GamepadButtons::Menu)) bits |= Start;
-    if (has(GamepadButtons::View)) bits |= Select;
+    XboxPress press{.left_trigger = r.LeftTrigger, .right_trigger = r.RightTrigger};
+    const auto mark = [&](XboxButton b) { press.buttons |= 1u << static_cast<unsigned>(b); };
+    if (has(GamepadButtons::A)) mark(XboxButton::A);
+    if (has(GamepadButtons::B)) mark(XboxButton::B);
+    if (has(GamepadButtons::X)) mark(XboxButton::X);
+    if (has(GamepadButtons::Y)) mark(XboxButton::Y);
+    if (has(GamepadButtons::LeftShoulder)) mark(XboxButton::LB);
+    if (has(GamepadButtons::RightShoulder)) mark(XboxButton::RB);
+    if (r.LeftTrigger > 0.5) mark(XboxButton::LT);
+    if (r.RightTrigger > 0.5) mark(XboxButton::RT);
+    if (has(GamepadButtons::LeftThumbstick)) mark(XboxButton::LS);
+    if (has(GamepadButtons::RightThumbstick)) mark(XboxButton::RS);
+    if (has(GamepadButtons::Menu)) mark(XboxButton::Menu);
+    if (has(GamepadButtons::View)) mark(XboxButton::View);
+    ApplyButtons(map, press, pad);
+    std::uint16_t bits = pad.buttons;
     if (has(GamepadButtons::DPadUp)) bits |= Up;
     if (has(GamepadButtons::DPadDown)) bits |= Down;
     if (has(GamepadButtons::DPadLeft)) bits |= Left;
@@ -546,9 +551,6 @@ Classic::PadState ReadPad(const winrt::Windows::Gaming::Input::GamepadReading& r
     pad.buttons = bits;
     const auto axis = [](double v) { return static_cast<std::int16_t>(std::clamp(v, -1.0, 1.0) * 32767.0); };
     pad.analog = {axis(r.LeftThumbstickX), axis(-r.LeftThumbstickY), axis(r.RightThumbstickX), axis(-r.RightThumbstickY)};
-    // The triggers as far as they go, past a small rest so a worn trigger reads as released.
-    const auto trigger = [](double v) { return v < 0.04 ? std::int16_t{0} : static_cast<std::int16_t>(std::clamp(v, 0.0, 1.0) * 32767.0); };
-    pad.triggers = {trigger(r.LeftTrigger), trigger(r.RightTrigger)};
     return pad;
 }
 
@@ -781,8 +783,14 @@ int RunNativeClassic(const winrt::Windows::UI::Core::CoreWindow& window, const B
         const bool stick_dpad = !Classic::HasAnalogStick(info->system);
         // A GameCube game takes the Xbox pad's buttons by their letters; a Wii game keeps the RetroPad's
         // places, which Dolphin turns into the Wii Remote's buttons.
-        const bool buttons_by_name = info->system == Classic::System::GameCube &&
-                                     !Classic::IsWiiDisc(Utf8(game_file), ReadAppFileStart(file, 0x8020));
+        const bool wii = info->system == Classic::System::GameCube &&
+                         Classic::IsWiiDisc(Utf8(game_file), ReadAppFileStart(file, 0x8020));
+        const bool buttons_by_name = info->system == Classic::System::GameCube && !wii;
+        // The player's buttons for this console (the Wii apart from the GameCube), kept between games.
+        const auto controls_file = root / L"controls" / fs::path{std::u8string{info->id.begin(), info->id.end()} + (wii ? u8"-wii" : u8"") + u8".txt"};
+        const auto default_buttons = Classic::DefaultButtons(buttons_by_name);
+        Classic::ButtonMap buttons = default_buttons;
+        if (const auto text = ReadWholeFile(controls_file)) buttons = Classic::ParseButtons(*text, default_buttons);
         const float aspect = info->aspect;
         const std::wstring title = Utf8ToUtf16(game_stem);
         const std::wstring console{info->name};
@@ -791,6 +799,9 @@ int RunNativeClassic(const winrt::Windows::UI::Core::CoreWindow& window, const B
         bool menu_open = false, menu_dirty = false, leave = false, save_on_leave = false;
         Classic::Menu::Model model;
         model.picture = settings.picture;
+        model.buttons = buttons;
+        model.default_buttons = default_buttons;
+        model.button_names = Classic::ButtonNames(info->system, wii);
         std::optional<GameMenuSurface> menu_surface;
         D3D12::MenuImage menu_image;
         Classic::StatePicture menu_moment; // The frame when the menu opened: a saved state's picture.
@@ -903,6 +914,14 @@ int RunNativeClassic(const winrt::Windows::UI::Core::CoreWindow& window, const B
                 settings.picture = model.picture;
                 WriteSettings(settings_file, settings);
                 break;
+            case Command::ButtonsChanged: {
+                buttons = model.buttons;
+                std::error_code made;
+                fs::create_directories(controls_file.parent_path(), made);
+                if (!WriteFileAtomically(controls_file, Classic::SerializeButtons(buttons)))
+                    WriteDiag("Classic: the buttons could not be saved");
+                break;
+            }
             default: break;
             }
             draw_menu();
@@ -985,7 +1004,7 @@ int RunNativeClassic(const winrt::Windows::UI::Core::CoreWindow& window, const B
                     if (player < players.size()) {
                         auto game_reading = reading;
                         game_reading.Buttons = reading.Buttons & ~known->blocked;
-                        auto state = ReadPad(game_reading, stick_dpad, buttons_by_name);
+                        auto state = ReadPad(game_reading, stick_dpad, buttons);
                         // Both held: neither reaches the game (some games reset on Start + Select).
                         if (chord_down) state.buttons &= ~(Classic::Start | Classic::Select);
                         players[player] = state;

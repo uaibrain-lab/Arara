@@ -43,6 +43,10 @@ jobs:
           g++ -std=c++20 -O1 -g -fPIC -shared -Isrc tools/xbox/tests/classic-fake-core.cpp -o /tmp/classic-fake-core.so
           g++ -std=c++20 -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all -include tools/xbox/tests/posix-localtime.h -Isrc tools/xbox/tests/classic-core.cpp src/jadyx/classic/classic_core.cpp -ldl -o /tmp/classic-core
           /tmp/classic-core --fake /tmp/classic-fake-core.so
+      - name: Classic consoles' box art lookup
+        run: |
+          g++ -std=c++20 -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all -Isrc tools/xbox/tests/classic-covers.cpp -o /tmp/classic-covers
+          /tmp/classic-covers
       - name: Library search, platform filter and arrangement
         run: |
           g++ -std=c++20 -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all -Isrc tools/xbox/tests/library-shelf.cpp -o /tmp/library-shelf

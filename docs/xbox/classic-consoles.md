@@ -51,6 +51,13 @@ Genesis Plus GX, PicoDrive e Snes9x proíbem uso comercial e não podem ser junt
   mesma letra (A do Xbox = A do GameCube, como no Dolphin); o Wii segue o RetroPad. O analógico esquerdo
   também move o direcional só nos consoles sem analógico (não no PlayStation, Dreamcast, PSP e
   GameCube/Wii). L2/R2 são analógicos. Menu + View por 1 s abre o menu e nunca chega ao jogo.
+- **Botões do jogador:** no menu do jogo, "Botões" lista os botões do console (com os nomes do console
+  no PlayStation, PSP e GameCube) e o botão do Xbox em cada um; ← → troca, e "Voltar ao padrão"
+  desfaz. Fica por console em `LocalState/classic/controls/<console>.txt` (o Wii em `gamecube-wii.txt`).
+- **Capas:** a box art do acervo do libretro (`github.com/libretro-thumbnails`, o mesmo do RetroArch e do
+  RetroBat), achada pelo nome do arquivo (No-Intro/Redump, com etiquetas, artigos e pontuação
+  desconsiderados, preferindo a região do arquivo e depois EUA, Mundo e Europa). A lista de capas de cada
+  console fica guardada por uma semana; sem capa, vale a imagem de onde o jogo parou.
 - **Pelo Portal:** uma ISO ou CHD sem console no nome pede a plataforma (PS2, Xbox 360, PSP, GameCube,
   Wii, PlayStation ou Dreamcast), que vai no nome do arquivo (`.psp.iso`, `.gc.iso`, `.wii.iso`,
   `.ps1.chd`, `.dc.chd`).

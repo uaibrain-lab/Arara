@@ -12,6 +12,7 @@
 #include "jadyx/classic/classic_audio.h"
 #include "jadyx/classic/classic_states.h"
 #include "jadyx/classic/classic_menu.h"
+#include "jadyx/classic/classic_controls.h"
 
 using namespace Jadyx::Classic;
 namespace fs = std::filesystem;
@@ -58,9 +59,27 @@ static int MenuChecks() {
     m.row = Reset;
     CHECK(Choose(m) == Command::None && Choose(m) == Command::Reset);
     Move(m, -1);
-    CHECK(m.row == Picture);
+    CHECK(m.row == Buttons);
     Move(m, -10);
-    CHECK(m.row == (Picture + RowCount * 2 - 10) % RowCount);
+    CHECK(m.row == (Buttons + RowCount * 2 - 10) % RowCount);
+    {
+        // Buttons: one row a console button, then "back to default"; left and right change the Xbox button.
+        Model b;
+        b.default_buttons = b.buttons = DefaultButtons(true);
+        b.button_names = ButtonNames(System::GameCube);
+        b.row = Buttons;
+        CHECK(Choose(b) == Command::None && b.page == Page::Buttons);
+        auto page = BuildPage(b, Say);
+        CHECK(page.rows.size() == MappedButtons.size() + 1 && page.rows[1].label == L"A" && page.rows[1].value == L"A");
+        CHECK(page.rows[5].label == L"Z" && page.rows[5].value == L"RB" && page.rows[0].detail.empty());
+        CHECK(Change(b, 1) == Command::ButtonsChanged && b.buttons.xbox[0] == XboxButton::X && BuildPage(b, Say).rows[0].detail == L"Changed");
+        CHECK(Choose(b) == Command::ButtonsChanged && b.buttons.xbox[0] == XboxButton::Y);
+        Move(b, -1); // to "back to default"
+        CHECK(b.row == MappedButtons.size() && Change(b, 1) == Command::None);
+        CHECK(Choose(b) == Command::ButtonsChanged && b.buttons == b.default_buttons && b.notice == Notice::ButtonsRestored);
+        CHECK(Choose(b) == Command::None); // already as it was
+        CHECK(Back(b) == Command::None && b.page == Page::Main && b.row == Buttons);
+    }
     m.row = SaveAndExit;
     CHECK(Choose(m) == Command::SaveAndExit);
     m.row = Exit;
@@ -154,6 +173,28 @@ int main(int argc, char** argv) {
         put32(0x8000 + 0x18, 0x5D1C9EA3u);
         CHECK(IsWiiDisc("x/Sports.ciso", head));
         CHECK(IsWiiDisc("jogos/Wii/Nada.rvz", {}) && !IsWiiDisc("jogos/gc/Nada.rvz", {}));
+    }
+    {
+        // The player's buttons: kept as text, read back over the console's default.
+        auto map = DefaultButtons();
+        CHECK(map.xbox[0] == XboxButton::A && map.xbox[1] == XboxButton::B && DefaultButtons(true).xbox[1] == XboxButton::A);
+        map.xbox[0] = XboxButton::RT;
+        map.xbox[6] = XboxButton::RB; // L2 on a shoulder button
+        CHECK(ParseButtons(SerializeButtons(map), DefaultButtons()) == map);
+        CHECK(ParseButtons("b=x\r\nnonsense\nl2=zz\nstart=view\n", DefaultButtons()).xbox[0] == XboxButton::X);
+        CHECK(ParseButtons("start=view", DefaultButtons()).xbox[10] == XboxButton::View &&
+              ParseButtons("l2=zz", DefaultButtons()).xbox[6] == XboxButton::LT);
+        CHECK(Cycle(XboxButton::View, 1) == XboxButton::None && Cycle(XboxButton::None, -1) == XboxButton::View);
+        PadState pad;
+        XboxPress press{.left_trigger = 0.5, .right_trigger = 1.0};
+        press.buttons = 1u << static_cast<unsigned>(XboxButton::RT) | 1u << static_cast<unsigned>(XboxButton::RB);
+        ApplyButtons(map, press, pad);
+        // RT plays B; RB plays both R and L2 (fully: a shoulder has no travel); R2 on RT goes as far as it.
+        CHECK((pad.buttons & B) && (pad.buttons & R) && (pad.buttons & L2) && !(pad.buttons & A));
+        CHECK(pad.triggers[0] == 0 && pad.triggers[1] == 32767);
+        PadState plain;
+        ApplyButtons(DefaultButtons(), XboxPress{.left_trigger = 0.25}, plain);
+        CHECK(plain.buttons == 0 && plain.triggers[0] == static_cast<std::int16_t>(0.25 * 32767.0));
     }
     // The left stick works the D-pad only on the consoles whose pad has no stick.
     CHECK(HasAnalogStick(System::GameCube) && HasAnalogStick(System::Psp) && HasAnalogStick(System::Dreamcast) &&

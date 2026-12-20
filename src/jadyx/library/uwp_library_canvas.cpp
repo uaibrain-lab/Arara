@@ -4346,7 +4346,8 @@ private:
         auto found = covers.find(entry.launch_path);
         if (found == covers.end()) {
             if (entry.icon.empty()) return nullptr;
-            const bool portrait=entry.platform==GamePlatform::PS2||entry.platform==GamePlatform::Xbox360;
+            // Box art keeps its shape: PS2 and Xbox 360 cases, and a classic console's box, wide or tall.
+            const bool portrait=entry.platform==GamePlatform::PS2||entry.platform==GamePlatform::Xbox360||entry.platform==GamePlatform::Classic;
             auto bitmap = DecodeSquare(entry.icon.data(),entry.icon.size(),portrait?384u:256u,portrait);
             // The rail and four rows of the collection: 256x256 BGRA, 256 KiB each.
             if (covers.size() >= MaxCovers) covers.clear();
@@ -4382,7 +4383,7 @@ private:
     }
     CoverExtent CoverExtentFor(const LibraryEntry& entry,float size) {
         const bool ps2=entry.platform==GamePlatform::PS2;
-        if(!ps2&&entry.platform!=GamePlatform::Xbox360)return {size,size};
+        if(!ps2&&entry.platform!=GamePlatform::Xbox360&&entry.platform!=GamePlatform::Classic)return {size,size};
         if(auto* bitmap=CoverBitmap(entry)){
             const auto original=bitmap->GetPixelSize();
             return FitCover(float(original.width),float(original.height),size,size);
