@@ -32,7 +32,7 @@ if (!$Generator) {
 Write-Host "classic: generator $Generator"
 
 # What a core may import: the API sets, the app CRT and a few system libraries every UWP app has.
-$allowed = '^(api-ms-win-.*|ext-ms-win-.*|vcruntime140(_1)?_app\.dll|msvcp140(_1|_2|_atomic_wait|_codecvt_ids)?_app\.dll|kernel32\.dll|ws2_32\.dll|bcrypt\.dll|ole32\.dll|oleaut32\.dll|d3d11\.dll|dxgi\.dll|d3dcompiler_47\.dll)$'
+$allowed = '^(api-ms-win-.*|ext-ms-win-.*|vcruntime140(_1)?_app\.dll|msvcp140(_1|_2|_atomic_wait|_codecvt_ids)?_app\.dll|kernel32\.dll|ws2_32\.dll|bcrypt\.dll|ole32\.dll|oleaut32\.dll|d3d11\.dll|dxgi\.dll|d3dcompiler_47\.dll|iphlpapi\.dll)$'
 $exports = 'retro_api_version', 'retro_init', 'retro_deinit', 'retro_get_system_info', 'retro_get_system_av_info',
     'retro_set_environment', 'retro_run', 'retro_load_game', 'retro_unload_game', 'retro_serialize',
     'retro_unserialize', 'retro_serialize_size', 'retro_get_memory_data', 'retro_get_memory_size'
