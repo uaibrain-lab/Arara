@@ -17,6 +17,21 @@ index ec6cac9..ee056aa 100644
  
  if(NOT ANDROID AND NOT IOS AND NOT NINTENDO_SWITCH2)
    dolphin_find_optional_system_library(HIDAPI Externals/hidapi)
+diff --git a/Externals/imgui/CMakeLists.txt b/Externals/imgui/CMakeLists.txt
+index 4dd9579..6bab9b2 100644
+--- a/Externals/imgui/CMakeLists.txt
++++ b/Externals/imgui/CMakeLists.txt
+@@ -25,6 +25,10 @@ target_compile_definitions(imgui
+   PUBLIC
+     IMGUI_USER_CONFIG="imgui_user_config.h"
+ )
++if(ARARA_UWP)
++  # (no clipboard or shell for an app: imgui keeps its own clipboard)
++  target_compile_definitions(imgui PUBLIC IMGUI_DISABLE_WIN32_FUNCTIONS IMGUI_DISABLE_DEFAULT_SHELL_FUNCTIONS)
++endif()
+ 
+ target_link_libraries(imgui
+   PRIVATE
 diff --git a/Source/Core/Common/CMakeLists.txt b/Source/Core/Common/CMakeLists.txt
 index 4e4a12c..76ba9af 100644
 --- a/Source/Core/Common/CMakeLists.txt
