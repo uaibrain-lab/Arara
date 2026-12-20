@@ -17,7 +17,7 @@
 namespace Jadyx::Classic {
 
 enum class System : std::uint8_t {
-    Nes, Snes, MegaDrive, MasterSystem, GameGear, GameBoy, GameBoyColor, GameBoyAdvance, PlayStation, Dreamcast, Psp
+    Nes, Snes, MegaDrive, MasterSystem, GameGear, GameBoy, GameBoyColor, GameBoyAdvance, PlayStation, Dreamcast, Psp, GameCube
 };
 
 /// A file the console's core needs before any game starts (a BIOS), looked for in the system folder.
@@ -73,6 +73,10 @@ inline constexpr std::array Systems{
     // by its folder or its name (IsPspPath); a compressed one (.cso) is always the PSP's.
     SystemInfo{System::Psp, "psp", L"PlayStation Portable", L"PSP", {".cso"},
                L"ppsspp_libretro.dll", "PPSSPP", 16.0f / 9.0f, true, {}, true, L"PPSSPP"},
+    // One row for both: Dolphin plays each, and their compressed images (.rvz, .gcz, .wia) look alike.
+    // A plain disc image (.iso) is told from a PlayStation 2 one by its folder or its name (IsDolphinPath).
+    SystemInfo{System::GameCube, "gamecube", L"GameCube / Wii", L"GameCube / Wii", {".rvz", ".gcz", ".gcm", ".wbfs", ".wia", ".ciso"},
+               L"dolphin_libretro.dll", "Dolphin", 4.0f / 3.0f, false, {}, true, L"dolphin-emu"},
 };
 
 inline std::string Lower(std::string_view text) {
@@ -128,6 +132,15 @@ inline bool IsPspPath(std::string_view path) {
            InFolderNamed(path, std::array<std::string_view, 2>{"psp", "playstation portable"});
 }
 
+/// A GameCube or Wii disc image (.iso): in a gamecube, gc or wii folder, or named "<game>.gc.iso" /
+/// "<game>.wii.iso".
+inline bool IsDolphinPath(std::string_view path) {
+    const auto lower = Lower(path);
+    if (!lower.ends_with(".iso")) return false;
+    return lower.ends_with(".gc.iso") || lower.ends_with(".wii.iso") ||
+           InFolderNamed(path, std::array<std::string_view, 4>{"gamecube", "gc", "wii", "gamecube e wii"});
+}
+
 /// A .chd that is a Dreamcast game: in a dreamcast or dc folder, or named "<game>.dc.chd".
 inline bool IsDreamcastChd(std::string_view path) {
     const auto lower = Lower(path);
@@ -156,6 +169,7 @@ inline const SystemInfo* ForId(std::string_view id) {
 
 inline const SystemInfo* ForMediaPath(std::string_view path) {
     if (IsPspPath(path)) return &Info(System::Psp);
+    if (IsDolphinPath(path)) return &Info(System::GameCube);
     if (Lower(ExtensionOf(path)) == ".iso") return nullptr; // A PlayStation 2 or Xbox 360 disc.
     if (Lower(ExtensionOf(path)) == ".chd") {
         if (IsDreamcastChd(path)) return &Info(System::Dreamcast);

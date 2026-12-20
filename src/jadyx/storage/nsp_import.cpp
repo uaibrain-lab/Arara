@@ -234,7 +234,8 @@ std::string ValidateUploadedGame(const std::filesystem::path& path, const std::s
             // A .cue or .m3u names its other files, which one upload cannot bring.
             return "psx_single_file";
         }
-        if (classic->system == Classic::System::Psp) return {}; // A compressed disc (.cso): the whole game.
+        // A compressed disc (.cso, .rvz, .wbfs...): the whole game, however large.
+        if (classic->system == Classic::System::Psp || classic->system == Classic::System::GameCube) return {};
         if (classic->system == Classic::System::Dreamcast) {
             // A DiscJuggler image is the whole disc; a .gdi lists its tracks, which one upload cannot bring.
             return lower.ends_with(".cdi") ? std::string{} : "disc_single_file";

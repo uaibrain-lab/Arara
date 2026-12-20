@@ -1,0 +1,311 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index ec6cac9..ee056aa 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -819,7 +819,13 @@ endif()
+ 
+ dolphin_find_optional_system_library(MBEDTLS Externals/mbedtls 2.28)
+ 
+-dolphin_find_optional_system_library(CURL Externals/curl)
++# Arara's UWP build: no HTTP (curl needs desktop Windows); Common/HttpRequestNone.cpp answers instead.
++if(NOT ARARA_UWP)
++  dolphin_find_optional_system_library(CURL Externals/curl)
++else()
++  # (and the code that calls what an app may not: ARARA_UWP in its sources; imgui without Win32 calls)
++  add_definitions(-DARARA_UWP -DIMGUI_DISABLE_WIN32_FUNCTIONS -DIMGUI_DISABLE_DEFAULT_SHELL_FUNCTIONS)
++endif()
+ 
+ if(NOT ANDROID AND NOT IOS AND NOT NINTENDO_SWITCH2)
+   dolphin_find_optional_system_library(HIDAPI Externals/hidapi)
+diff --git a/Externals/imgui/CMakeLists.txt b/Externals/imgui/CMakeLists.txt
+index 4dd9579..6bab9b2 100644
+--- a/Externals/imgui/CMakeLists.txt
++++ b/Externals/imgui/CMakeLists.txt
+@@ -25,6 +25,10 @@ target_compile_definitions(imgui
+   PUBLIC
+     IMGUI_USER_CONFIG="imgui_user_config.h"
+ )
++if(ARARA_UWP)
++  # (no clipboard or shell for an app: imgui keeps its own clipboard)
++  target_compile_definitions(imgui PUBLIC IMGUI_DISABLE_WIN32_FUNCTIONS IMGUI_DISABLE_DEFAULT_SHELL_FUNCTIONS)
++endif()
+ 
+ target_link_libraries(imgui
+   PRIVATE
+diff --git a/Source/Core/Common/CMakeLists.txt b/Source/Core/Common/CMakeLists.txt
+index 4e4a12c..76ba9af 100644
+--- a/Source/Core/Common/CMakeLists.txt
++++ b/Source/Core/Common/CMakeLists.txt
+@@ -85,7 +85,7 @@ add_library(common
+   HookableEvent.h
+   HostDisassembler.cpp
+   HostDisassembler.h
+-  HttpRequest.cpp
++  $<IF:$<BOOL:${ARARA_UWP}>,HttpRequestNone.cpp,HttpRequest.cpp>
+   HttpRequest.h
+   Image.cpp
+   Image.h
+@@ -186,7 +186,7 @@ PUBLIC
+   sfml-network
+ 
+ PRIVATE
+-  CURL::libcurl
++  $<$<NOT:$<BOOL:${ARARA_UWP}>>:CURL::libcurl>
+   FatFs
+   spng::spng
+   $<$<NOT:$<BOOL:${IOS}>>:watcher>
+diff --git a/Source/Core/Common/HttpRequestNone.cpp b/Source/Core/Common/HttpRequestNone.cpp
+new file mode 100644
+index 0000000..ef27dc1
+--- /dev/null
++++ b/Source/Core/Common/HttpRequestNone.cpp
+@@ -0,0 +1,55 @@
++// Copyright 2026 Dolphin Emulator Project
++// SPDX-License-Identifier: GPL-2.0-or-later
++
++// HttpRequest where there is no HTTP library (Arara's UWP build): every request fails, as one with
++// no network would.
++
++#include "Common/HttpRequest.h"
++
++namespace Common
++{
++class HttpRequest::Impl final
++{
++};
++
++HttpRequest::HttpRequest(std::chrono::milliseconds, ProgressCallback) {}
++HttpRequest::~HttpRequest() = default;
++bool HttpRequest::IsValid() const
++{
++  return false;
++}
++void HttpRequest::SetCookies(const std::string&) {}
++void HttpRequest::UseIPv4() {}
++void HttpRequest::FollowRedirects(long) {}
++s32 HttpRequest::GetLastResponseCode() const
++{
++  return 0;
++}
++std::string HttpRequest::EscapeComponent(const std::string& string)
++{
++  return string;
++}
++std::string HttpRequest::GetHeaderValue(std::string_view) const
++{
++  return {};
++}
++HttpRequest::Response HttpRequest::Get(const std::string&, const Headers&, AllowedReturnCodes)
++{
++  return {};
++}
++HttpRequest::Response HttpRequest::Post(const std::string&, std::span<const u8>, const Headers&,
++                                        AllowedReturnCodes)
++{
++  return {};
++}
++HttpRequest::Response HttpRequest::Post(const std::string&, std::string_view, const Headers&,
++                                        AllowedReturnCodes)
++{
++  return {};
++}
++HttpRequest::Response HttpRequest::PostMultiform(const std::string&, std::span<Multiform>,
++                                                 const Headers&, AllowedReturnCodes)
++{
++  return {};
++}
++}  // namespace Common
+diff --git a/Source/Core/Common/MsgHandler.cpp b/Source/Core/Common/MsgHandler.cpp
+index d8e8c2e..4c7a2c3 100644
+--- a/Source/Core/Common/MsgHandler.cpp
++++ b/Source/Core/Common/MsgHandler.cpp
+@@ -24,7 +24,7 @@ namespace
+ // Default non library dependent panic alert
+ bool DefaultMsgHandler(const char* caption, const char* text, bool yes_no, MsgType style)
+ {
+-#ifdef _WIN32
++#if defined(_WIN32) && !defined(ARARA_UWP)
+   int window_style = MB_ICONINFORMATION;
+   if (style == MsgType::Question)
+     window_style = MB_ICONQUESTION;
+diff --git a/Source/Core/Common/QoSSession.cpp b/Source/Core/Common/QoSSession.cpp
+index 125af03..153ddcf 100644
+--- a/Source/Core/Common/QoSSession.cpp
++++ b/Source/Core/Common/QoSSession.cpp
+@@ -3,14 +3,14 @@
+ 
+ #include "Common/QoSSession.h"
+ 
+-#if defined(_MSC_VER)
++#if defined(_MSC_VER) && !defined(ARARA_UWP)
+ #include <Qos2.h>
+ #pragma comment(lib, "qwave")
+ #endif
+ 
+ namespace Common
+ {
+-#if defined(_MSC_VER)
++#if defined(_MSC_VER) && !defined(ARARA_UWP)
+ QoSSession::QoSSession(ENetPeer* peer, int tos_val) : m_peer(peer)
+ {
+   QOS_VERSION ver = {1, 0};
+@@ -65,7 +65,7 @@ QoSSession::QoSSession(ENetPeer* peer, int tos_val)
+   constexpr int priority = 7;
+   setsockopt(peer->host->socket, SOL_SOCKET, SO_PRIORITY, &priority, sizeof(priority));
+ #endif
+-#ifdef __MINGW32__
++#if defined(__MINGW32__) || defined(ARARA_UWP)
+   m_success =
+       setsockopt(peer->host->socket, IPPROTO_IP, 3, (const char*)&tos_val, sizeof(tos_val)) == 0;
+ #else
+@@ -80,7 +80,7 @@ QoSSession& QoSSession::operator=(QoSSession&& session)
+ {
+   if (this != &session)
+   {
+-#if defined(_MSC_VER)
++#if defined(_MSC_VER) && !defined(ARARA_UWP)
+     m_qos_handle = session.m_qos_handle;
+     m_qos_flow_id = session.m_qos_flow_id;
+     m_peer = session.m_peer;
+diff --git a/Source/Core/Core/CMakeLists.txt b/Source/Core/Core/CMakeLists.txt
+index c4c3095..b4f6168 100644
+--- a/Source/Core/Core/CMakeLists.txt
++++ b/Source/Core/Core/CMakeLists.txt
+@@ -777,8 +777,8 @@ if(WIN32)
+   target_link_libraries(core PUBLIC
+     videod3d
+     videod3d12
+-    setupapi.lib
+-    iphlpapi.lib
++    $<$<NOT:$<BOOL:${ARARA_UWP}>>:setupapi.lib>
++    $<$<NOT:$<BOOL:${ARARA_UWP}>>:iphlpapi.lib>
+   )
+   target_compile_definitions(core PRIVATE "-D_WINSOCK_DEPRECATED_NO_WARNINGS")
+ elseif(APPLE)
+diff --git a/Source/Core/Core/HW/WiimoteReal/IOWin.cpp b/Source/Core/Core/HW/WiimoteReal/IOWin.cpp
+index a5d53d1..582e863 100644
+--- a/Source/Core/Core/HW/WiimoteReal/IOWin.cpp
++++ b/Source/Core/Core/HW/WiimoteReal/IOWin.cpp
+@@ -35,6 +35,12 @@
+ #include "Core/HW/WiimoteCommon/WiimoteConstants.h"
+ #include "Core/HW/WiimoteCommon/WiimoteReport.h"
+ 
++#ifdef ARARA_UWP
++// An app cannot walk the device tree (cfgmgr32): no Bluetooth radio name is found.
++#define CM_Get_Child(child, parent, flags) CR_FAILURE
++#define CM_Get_Sibling(sibling, device, flags) CR_FAILURE
++#endif
++
+ // Create func_t function pointer type and declare a nullptr-initialized static variable of that
+ // type named "pfunc".
+ #define DYN_FUNC_DECLARE(func)                                                                     \
+diff --git a/Source/Core/Core/IOS/Network/IP/Top.cpp b/Source/Core/Core/IOS/Network/IP/Top.cpp
+index c89409c..9ca532a 100644
+--- a/Source/Core/Core/IOS/Network/IP/Top.cpp
++++ b/Source/Core/Core/IOS/Network/IP/Top.cpp
+@@ -53,6 +53,12 @@
+ #include <unistd.h>
+ #endif
+ 
++#ifdef ARARA_UWP
++// An app has no routing table or best-interface lookup (iphlpapi): the defaults are used.
++#define GetIpForwardTable(table, size, order) ((void)(table), (void)(size), ERROR_NOT_SUPPORTED)
++#define GetBestInterface(address, index) ((void)(address), (void)(index), ERROR_NOT_SUPPORTED)
++#endif
++
+ #ifdef __ANDROID__
+ #include "jni/AndroidCommon/AndroidCommon.h"
+ #endif
+diff --git a/Source/Core/Core/IOS/USB/USB_KBD.cpp b/Source/Core/Core/IOS/USB/USB_KBD.cpp
+index 97a8126..e29df18 100644
+--- a/Source/Core/Core/IOS/USB/USB_KBD.cpp
++++ b/Source/Core/Core/IOS/USB/USB_KBD.cpp
+@@ -225,7 +225,7 @@ std::optional<IPCReply> USB_KBD::IOCtl(const IOCtlRequest& request)
+ 
+ bool USB_KBD::IsKeyPressed(int key) const
+ {
+-#ifdef _WIN32
++#if defined(_WIN32) && !defined(ARARA_UWP)
+   return (GetAsyncKeyState(key) & 0x8000) != 0;
+ #else
+   // TODO: do it for non-Windows platforms
+@@ -279,7 +279,7 @@ void USB_KBD::Update()
+     m_old_key_buffer[i] = key_pressed_now;
+   }
+ 
+-#ifdef _WIN32
++#if defined(_WIN32) && !defined(ARARA_UWP)
+   if (GetAsyncKeyState(VK_LCONTROL) & 0x8000)
+     modifiers |= 0x01;
+   if (GetAsyncKeyState(VK_LSHIFT) & 0x8000)
+diff --git a/Source/Core/DolphinLibretro/CMakeLists.txt b/Source/Core/DolphinLibretro/CMakeLists.txt
+index 2ef2c9d..0bf9048 100644
+--- a/Source/Core/DolphinLibretro/CMakeLists.txt
++++ b/Source/Core/DolphinLibretro/CMakeLists.txt
+@@ -51,7 +51,16 @@ if(NOT MSVC AND NOT APPLE)
+   )
+ endif()
+ 
+-if(MSVC)
++if(MSVC AND ARARA_UWP)
++	# Arara's UWP build: no OpenGL or DirectInput to load later, and no HID library.
++	target_link_libraries(dolphin_libretro PRIVATE
++		core
++		dxguid
++		uicommon
++		windowsapp
++		${LIBS}
++	)
++elseif(MSVC)
+ 	set(CMAKE_SHARED_LINKER_FLAGS "${CMAKE_SHARED_LINKER_FLAGS} /DELAYLOAD:OpenGL32.dll /DELAYLOAD:DInput8.dll")
+ 	target_link_libraries(dolphin_libretro PRIVATE
+ 		Delayimp.lib
+diff --git a/Source/Core/UICommon/UICommon.cpp b/Source/Core/UICommon/UICommon.cpp
+index 3ea63ab..d1ee092 100644
+--- a/Source/Core/UICommon/UICommon.cpp
++++ b/Source/Core/UICommon/UICommon.cpp
+@@ -333,8 +333,12 @@ void SetUserDirectory(std::string custom_path)
+ 
+   // Get AppData path in case we need it.
+   wil::unique_cotaskmem_string appdata;
++#ifdef ARARA_UWP  // (an app has no AppData or Documents to look in; the frontend gives the folders)
++  bool appdata_found = false;
++#else
+   bool appdata_found = SUCCEEDED(
+       SHGetKnownFolderPath(FOLDERID_RoamingAppData, KF_FLAG_DEFAULT, nullptr, appdata.put()));
++#endif
+ 
+   // Check our registry keys
+   wil::unique_hkey hkey;
+@@ -364,8 +368,12 @@ void SetUserDirectory(std::string custom_path)
+ 
+   // Attempt to check if the old User directory exists in Documents.
+   wil::unique_cotaskmem_string documents;
++#ifdef ARARA_UWP
++  bool documents_found = false;
++#else
+   bool documents_found = SUCCEEDED(
+       SHGetKnownFolderPath(FOLDERID_Documents, KF_FLAG_DEFAULT, nullptr, documents.put()));
++#endif
+ 
+   std::optional<std::string> old_user_folder;
+   if (documents_found)
+diff --git a/Source/Core/VideoBackends/D3DCommon/SwapChain.cpp b/Source/Core/VideoBackends/D3DCommon/SwapChain.cpp
+index 5631020..492f439 100644
+--- a/Source/Core/VideoBackends/D3DCommon/SwapChain.cpp
++++ b/Source/Core/VideoBackends/D3DCommon/SwapChain.cpp
+@@ -64,12 +64,14 @@ u32 SwapChain::GetSwapChainFlags() const
+ 
+ bool SwapChain::CreateSwapChain(bool stereo, bool hdr)
+ {
++#ifndef ARARA_UWP  // (a libretro core draws into the frontend's textures, never a window of its own)
+   RECT client_rc;
+   if (GetClientRect(static_cast<HWND>(m_wsi.render_surface), &client_rc))
+   {
+     m_width = client_rc.right - client_rc.left;
+     m_height = client_rc.bottom - client_rc.top;
+   }
++#endif
+ 
+   m_stereo = false;
+   m_hdr = false;
