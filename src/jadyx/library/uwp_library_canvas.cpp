@@ -3792,7 +3792,7 @@ private:
         Type(LibraryDisplayTitle(game),TypeRole::HeadlineSmall,80,390,224,Palette::Text,1,TextAlign::Leading,3);
         Type(LibraryPlatformLabel(game),TypeRole::LabelLarge,80,510,224,Palette::TextSecondary);
         Type(pt?L"Opções do jogo":Spanish()?L"Opciones del juego":L"Game options",TypeRole::HeadlineLarge,360,128,864,Palette::Text);
-        const auto options=GameOptions(view.page.foreign,view.page.ps2,view.page.gow3);
+        const auto options=GameOptions(view.page.foreign,view.page.ps2,view.page.gow3,view.page.classic);
         for(std::size_t i=0;i<options.size();++i){
             const float x=360+static_cast<float>(i%2)*432,y=192+static_cast<float>(i/2)*104;
             constexpr float w=416,h=88;
@@ -3941,7 +3941,7 @@ private:
                 Type(body, TypeRole::BodyLarge, 80, 298, 1120, Palette::TextHint, 1, TextAlign::Leading, 3);
                 if (!action.empty()) Prompt(PromptKey(Navigation::Play).letters, Palette::Text, action, 80, 404);
             };
-            const auto option = GameOptions(view.page.foreign, view.page.ps2, view.page.gow3)[view.page.selected];
+            const auto option = GameOptions(view.page.foreign, view.page.ps2, view.page.gow3, view.page.classic)[view.page.selected];
             if (option == GameOption::Gow3Graphics) {
                 const bool pt = I18n::CurrentUiLanguage().tag.starts_with(L"pt");
                 const auto& choices = view.page.gow3_graphics.choices;
@@ -4212,7 +4212,7 @@ private:
             Type(about, TypeRole::Label, title_left, top + 28, title_width, Palette::TextHint);
             target->PopAxisAlignedClip();
         }
-        const auto options = GameOptions(view.page.foreign, view.page.ps2, view.page.gow3);
+        const auto options = GameOptions(view.page.foreign, view.page.ps2, view.page.gow3, view.page.classic);
         const float sections = G::SectionsTop - offset;
         Round(56, sections, 1168, G::SectionsHeight, G::SectionsHeight / 2, Palette::Surface);
         Outline(56.5f, sections + 0.5f, 1167, G::SectionsHeight - 1,
@@ -4415,8 +4415,15 @@ private:
             target->PopLayer();
         } else {
             Outline(x + 0.5f, y + 0.5f, w - 1, h - 1, 11.5f, 0xffffff, 0.08f * alpha);
+            // A classic game not played yet shows its console, not its file's extension.
+            const auto* classic = entry.platform == GamePlatform::Classic
+                ? Classic::ForMediaPath(entry.launch_path.empty() ? entry.relative_path.generic_string() : entry.launch_path)
+                : nullptr;
             const auto extension = entry.relative_path.extension().wstring();
-            if (extension.size() > 1)
+            if (classic)
+                Type(Upper(std::wstring_view{classic->short_name}), TypeRole::Caps, x + 8, y + h / 2 - 8, w - 16,
+                     Palette::TextSecondary, alpha, TextAlign::Center);
+            else if (extension.size() > 1)
                 Type(Upper(std::wstring_view{extension}.substr(1)), TypeRole::Caps, x, y + h / 2 - 8, w,
                      Palette::TextSecondary, alpha, TextAlign::Center);
         }

@@ -250,7 +250,7 @@ a.pill#nx-open{color:var(--canvas);background:var(--text);border-color:transpare
 <nav class="seg" id="where" role="tablist" hidden><button id="where-internal" role="tab" aria-selected="true">Internal storage</button><button id="where-developer" role="tab" aria-selected="false">Dev storage (D:)</button></nav>
 <label class="drop" id="files-zone"><input id="files" type="file" multiple><svg class="ico" viewBox="0 0 24 24"><path d="M12 15V4m0 0L8 8m4-4 4 4"/><path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg>
 <strong id="fileslabel">Choose games</strong><span id="files-drop">or drop them here</span><span id="game-formats">Switch: NSP, NSZ, XCI, XCZ, NCA, NRO · PS2: CHD, ISO</span><span class="picked" id="files-picked"></span></label>
-<div class="field" id="iso-platform-field" hidden><label for="iso-platform" id="iso-platform-label">ISO platform</label><select id="iso-platform"><option value="" id="iso-platform-empty">Choose platform</option><option value="ps2">PlayStation 2</option><option value="x360">Xbox 360</option></select></div>
+<div class="field" id="iso-platform-field" hidden><label for="iso-platform" id="iso-platform-label">ISO platform</label><select id="iso-platform"><option value="" id="iso-platform-empty">Choose platform</option><option value="ps2">PlayStation 2</option><option value="x360">Xbox 360</option><option value="psp">PSP</option><option value="gc">GameCube</option><option value="wii">Wii</option><option value="ps1">PlayStation</option><option value="dc">Dreamcast</option></select></div>
 <div class="field" id="name-field" hidden><label id="namelabel" for="name">Destination name (one file)</label><input id="name" maxlength="100" autocomplete="off"></div>
 <div class="actions"><button id="send" class="primary">Send to console</button><button id="pause">Pause</button><button id="rename">Rename pending file</button>
 <button class="danger" id="discard">Discard partial file</button></div>
@@ -802,14 +802,14 @@ const x360Words=pt?{
  x360_save:'That is not an Xbox 360 save: the 00000001 folder is missing.',x360_save_other:'That save is for another game.',
  x360_is_content:'That package is an update, DLC or save. Open the game in the library and upload it there.',x360_folder:'That game is split: use Send folder, below, and choose the folder that has the file and its .data folder.'
 };
-const isoUnassigned=name=>/\.iso$/i.test(name)&&!/\.(ps2|x360)\.iso$/i.test(name);
+const isoUnassigned=name=>/\.iso$/i.test(name)&&!/\.(ps2|x360|psp|gc|wii)\.iso$/i.test(name),chdUnassigned=name=>/\.chd$/i.test(name)&&!/\.(ps1|psx|dc)\.chd$/i.test(name),isoTags=['ps2','x360','psp','gc','wii'],chdTags=['ps1','dc'],isoTag=name=>name.match(/\.(ps2|x360|psp|gc|wii)\.iso$/i)?.[1].toLowerCase(),chdTag=name=>name.match(/\.(ps1|psx|dc)\.chd$/i)?.[1].toLowerCase().replace('psx','ps1');
 const isoField=$('iso-platform-field'),isoPlatform=$('iso-platform');
-$('iso-platform-label').textContent=pt?'Plataforma da ISO':es?'Plataforma de la ISO':'ISO platform';
+$('iso-platform-label').textContent=pt?'Plataforma do disco':es?'Plataforma del disco':'Disc platform';
 $('iso-platform-empty').textContent=pt?'Selecione a plataforma':es?'Selecciona la plataforma':'Choose platform';
 const isPs2GameName=name=>/(?:\.chd|\.ps2\.iso)$/i.test(name);
 let ps2GameMode=false;
 const allGameTypes=''; // An Xbox 360 package has no extension: a filter here would hide it.
-const allFormats=pt?'Switch: NSP, NSZ, XCI, XCZ, NCA, NRO · PS2: CHD ou ISO · Xbox 360: ISO, XEX ou pacote (Arcade e GOD) · Clássicos: NES, SMS, GG, GEN, GB, GBC, GBA':es?'Switch: NSP, NSZ, XCI, XCZ, NCA, NRO · PS2: CHD o ISO · Xbox 360: ISO, XEX o paquete (Arcade y GOD) · Clásicos: NES, SMS, GG, GEN, GB, GBC, GBA':'Switch: NSP, NSZ, XCI, XCZ, NCA, NRO · PS2: CHD or ISO · Xbox 360: ISO, XEX or package (Arcade and GOD) · Classics: NES, SMS, GG, GEN, GB, GBC, GBA';
+const allFormats=pt?'Switch: NSP, NSZ, XCI, XCZ, NCA, NRO · PS2: CHD ou ISO · Xbox 360: ISO, XEX ou pacote (Arcade e GOD) · Clássicos: NES, SNES, Master System, Game Gear, Mega Drive, Game Boy, GBC, GBA · PlayStation: PBP, CHD · Dreamcast: CDI, CHD · PSP: CSO, ISO · GameCube e Wii: RVZ, ISO, GCZ, WBFS, WIA':es?'Switch: NSP, NSZ, XCI, XCZ, NCA, NRO · PS2: CHD o ISO · Xbox 360: ISO, XEX o paquete (Arcade y GOD) · Clásicos: NES, SNES, Master System, Game Gear, Mega Drive, Game Boy, GBC, GBA · PlayStation: PBP, CHD · Dreamcast: CDI, CHD · PSP: CSO, ISO · GameCube y Wii: RVZ, ISO, GCZ, WBFS, WIA':'Switch: NSP, NSZ, XCI, XCZ, NCA, NRO · PS2: CHD or ISO · Xbox 360: ISO, XEX or package (Arcade and GOD) · Classics: NES, SNES, Master System, Game Gear, Mega Drive, Game Boy, GBC, GBA · PlayStation: PBP, CHD · Dreamcast: CDI, CHD · PSP: CSO, ISO · GameCube and Wii: RVZ, ISO, GCZ, WBFS, WIA';
 const x360GameTypes=[0x7000,0x4000,0xD0000,0x80000];
 /// What an Xbox 360 package says of itself, or nothing when the file is not one.
 async function x360Package(file){
@@ -834,22 +834,32 @@ function setGameImportMode(ps2){
  $('game-formats').textContent=ps2?'PlayStation 2 · CHD / ISO':allFormats;
  isoPlatform.value=ps2?'ps2':'';isoField.hidden=true;
 }
-function pendingGamePlatform(){const s=state.transfer||{};return s.id&&s.phase!=='complete'?(s.name||'').match(/\.(ps2|x360)\.iso$/i)?.[1].toLowerCase()||'':'';}
+function pendingGamePlatform(){const s=state.transfer||{};return s.id&&s.phase!=='complete'?isoTag(s.name||'')||chdTag(s.name||'')||'':'';}
 setGameImportMode(false);
 function isoDestination(name,platform){
  if(!isoUnassigned(name))return name;
- if(!['ps2','x360'].includes(platform))throw Error('iso_platform');
+ if(!isoTags.includes(platform))throw Error('iso_platform');
  return name.replace(/\.iso$/i,'.'+platform+'.iso');
 }
 function gameDestination(original,name,platform,ps2Only=false){
- if(ps2Only&&(!/\.(chd|iso)$/i.test(original)||/\.x360\.iso$/i.test(original)))throw Error('ps2_game_format');
+ if(ps2Only&&(!/\.(chd|iso)$/i.test(original)||/\.(x360|psp|gc|wii)\.iso$/i.test(original)||chdTag(original)))throw Error('ps2_game_format');
+ if(!ps2Only&&/\.chd$/i.test(original)&&/\.chd$/i.test(name)){
+  // PlayStation 2 by default; PlayStation or Dreamcast when the name or the platform field says so.
+  const source=chdTag(original),dest=chdTag(name),picked=chdTags.includes(platform)?platform:'';
+  if(platform&&platform!=='ps2'&&!picked)throw Error('iso_platform');
+  const chosen=source||picked||dest||'';
+  if((source&&source!==chosen)||(dest&&dest!==chosen)||(picked&&picked!==chosen)||(platform==='ps2'&&(source||dest)))throw Error('iso_platform');
+  const base=name.replace(/\.(ps1|psx|dc)\.chd$/i,'.chd');
+  return chosen?base.replace(/\.chd$/i,'.'+chosen+'.chd'):base;
+ }
  if(!/\.iso$/i.test(original)){
   if(ps2Only&&!/\.chd$/i.test(name))throw Error('ps2_game_format');
   return name;
  }
  if(!/\.iso$/i.test(name))throw Error('iso_platform');
- const source=original.match(/\.(ps2|x360)\.iso$/i)?.[1].toLowerCase();
- const dest=name.match(/\.(ps2|x360)\.iso$/i)?.[1].toLowerCase();
+ if(chdTags.includes(platform))throw Error('iso_platform');
+ const source=isoTag(original);
+ const dest=isoTag(name);
  const chosen=ps2Only?'ps2':source||platform||dest;
  if((source&&source!==chosen)||(dest&&dest!==chosen))throw Error('iso_platform');
  return isoDestination(name,chosen);
@@ -857,7 +867,7 @@ function gameDestination(original,name,platform,ps2Only=false){
 $('files').addEventListener('change',()=>{
  const files=Array.from($('files').files);
  if(files.length)$('name').value=files[0].name;
- isoPlatform.value=ps2GameMode?'ps2':pendingGamePlatform();isoField.hidden=ps2GameMode||!files.some(file=>isoUnassigned(file.name));
+ isoPlatform.value=ps2GameMode?'ps2':pendingGamePlatform()||(files.some(file=>isoUnassigned(file.name))?'':files.some(file=>chdUnassigned(file.name))?'ps2':'');isoField.hidden=ps2GameMode||!files.some(file=>isoUnassigned(file.name)||chdUnassigned(file.name));
  picked('files-picked','files');render();
 });
 // The file inputs cover their drop zones, so a drop lands on the input itself; this only lights the zone.
@@ -873,11 +883,11 @@ $('send').addEventListener('click',async()=>{
  const names=files.map(file=>gameDestination(file.name,files.length===1?$('name').value:file.name,platform,ps2GameMode));
  if(!ps2GameMode)for(let i=0;i<files.length;i++)names[i]=await x360GameName(files[i],names[i]);
  const pending=pendingGamePlatform();
- if(pending&&names.length&&!names[0].toLowerCase().endsWith('.'+pending+'.iso'))throw Error('iso_platform');
+ if(pending&&names.length&&isoTag(names[0])!==pending&&chdTag(names[0])!==pending)throw Error('iso_platform');
  for(let i=0;i<files.length;i++){if(stopped)break;$('queue').textContent=words.queue+': '+(files.length-i-1);await sendFile(files[i],names[i]);}
  if(!stopped){$('files').value='';$('name').value='';isoPlatform.value=ps2GameMode?'ps2':'';isoField.hidden=true;$('message').textContent=words.complete;}
  }
- catch(error){$('message').textContent=error.message==='ps2_game_format'?(pt?'Selecione jogos PS2 em CHD ou ISO.':es?'Selecciona juegos PS2 en CHD o ISO.':'Choose PS2 CHD or ISO games.'):error.message==='iso_platform'?(pt?'Escolha a plataforma das ISOs sem identificação. Envie plataformas diferentes em grupos separados.':es?'Elige la plataforma de las ISO sin identificar. Envía plataformas distintas por separado.':'Choose the platform for unlabeled ISOs. Upload different platforms in separate groups.'):x360Words[error.message]||reason(error);}finally{running=false;gameProgress=null;currentXHR=null;for(const id of ['rate','eta','queue'])$(id).textContent='';try{await refresh();}catch{}render();}
+ catch(error){$('message').textContent=error.message==='ps2_game_format'?(pt?'Selecione jogos PS2 em CHD ou ISO.':es?'Selecciona juegos PS2 en CHD o ISO.':'Choose PS2 CHD or ISO games.'):error.message==='iso_platform'?(pt?'Escolha a plataforma dos discos (ISO ou CHD). Envie plataformas diferentes em grupos separados.':es?'Elige la plataforma de los discos (ISO o CHD). Envía plataformas distintas por separado.':'Choose the platform for the discs (ISO or CHD). Upload different platforms in separate groups.'):x360Words[error.message]||reason(error);}finally{running=false;gameProgress=null;currentXHR=null;for(const id of ['rate','eta','queue'])$(id).textContent='';try{await refresh();}catch{}render();}
 });
 async function control(action,target=gameTarget){
  stopped=true;if(currentXHR)currentXHR.abort();$('message').textContent='';
@@ -887,7 +897,7 @@ async function control(action,target=gameTarget){
  await refresh();}catch(error){$('message').textContent=reason(error);}
 }
 $('pause').addEventListener('click',()=>control('pause'));$('discard').addEventListener('click',()=>control('discard'));
-$('rename').addEventListener('click',async()=>{try{await api('/api/v1/uploads/'+state.transfer.id+'/rename',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:gameDestination(state.transfer.name,$('name').value,pendingGamePlatform(),false)})});$('message').textContent='';await refresh();}catch(error){$('message').textContent=error.message==='iso_platform'?(pt?'Mantenha a plataforma e a extensão da ISO.':es?'Conserva la plataforma y la extensión de la ISO.':'Keep the ISO platform and extension.'):reason(error);}});
+$('rename').addEventListener('click',async()=>{try{await api('/api/v1/uploads/'+state.transfer.id+'/rename',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:gameDestination(state.transfer.name,$('name').value,pendingGamePlatform(),false)})});$('message').textContent='';await refresh();}catch(error){$('message').textContent=error.message==='iso_platform'?(pt?'Mantenha a plataforma e a extensão do disco.':es?'Conserva la plataforma y la extensión del disco.':'Keep the disc platform and extension.'):reason(error);}});
 
 // God of War III is a folder. The console names the file and the offset it wants next, so a page
 // opened again with the same folder continues where the last one stopped.

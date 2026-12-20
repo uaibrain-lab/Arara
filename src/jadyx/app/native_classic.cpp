@@ -527,6 +527,9 @@ Classic::PadState ReadPad(const winrt::Windows::Gaming::Input::GamepadReading& r
     pad.buttons = bits;
     const auto axis = [](double v) { return static_cast<std::int16_t>(std::clamp(v, -1.0, 1.0) * 32767.0); };
     pad.analog = {axis(r.LeftThumbstickX), axis(-r.LeftThumbstickY), axis(r.RightThumbstickX), axis(-r.RightThumbstickY)};
+    // The triggers as far as they go, past a small rest so a worn trigger reads as released.
+    const auto trigger = [](double v) { return v < 0.04 ? std::int16_t{0} : static_cast<std::int16_t>(std::clamp(v, 0.0, 1.0) * 32767.0); };
+    pad.triggers = {trigger(r.LeftTrigger), trigger(r.RightTrigger)};
     return pad;
 }
 
@@ -585,6 +588,18 @@ bool NativeClassicStaged(std::string_view path) {
 std::wstring NativeClassicSystemFolder() {
     const auto root = ClassicRoot();
     return root.empty() ? std::wstring{} : (root / L"system").wstring();
+}
+
+std::string NativeClassicCover(std::string_view path) {
+    try {
+        const auto* info = NativeClassicSystem(path);
+        const auto root = ClassicRoot();
+        if (!info || root.empty()) return {};
+        // The same folder the game keeps its states in: its console and its file's name.
+        const fs::path file{std::u8string{path.begin(), path.end()}};
+        const auto folder = Classic::GameFolder(root, info->id, Utf8(file.filename().stem()));
+        return Classic::CoverBitmap(Classic::ReadPicture(folder, Classic::ExitSlot));
+    } catch (...) { return {}; }
 }
 
 bool NativeClassicBiosMissingFor(std::string_view path) {
@@ -742,7 +757,9 @@ int RunNativeClassic(const winrt::Windows::UI::Core::CoreWindow& window, const B
         std::optional<PlaySession> play;
         try { play.emplace(PlayLaunch{path}); } catch (...) { WriteDiag("Classic: play history unavailable"); }
 
-        const bool stick_dpad = info->system != Classic::System::PlayStation;
+        // On a console whose pad has no stick, the left stick also works the D-pad. Where the pad has
+        // sticks (PlayStation, Dreamcast, PSP, GameCube), the D-pad is its own control in the games.
+        const bool stick_dpad = !Classic::HasAnalogStick(info->system);
         const float aspect = info->aspect;
         const std::wstring title = Utf8ToUtf16(game_stem);
         const std::wstring console{info->name};

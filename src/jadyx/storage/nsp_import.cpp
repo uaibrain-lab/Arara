@@ -204,6 +204,22 @@ std::string ValidateUploadedGame(const std::filesystem::path& path, const std::s
             return pvd.size() == 7 && pvd[0] == 1 && pvd[6] == 1 &&
                    Magic(file, 16 * 2048 + 1, "CD001") ? std::string{} : "file";
         }
+        if (lower.size() > 8 && lower.ends_with(".psp.iso")) {
+            // A UMD image is ISO9660 too: the same primary volume descriptor.
+            if (size < 17 * 2048 || size % 2048) return "file";
+            const auto pvd = file->ReadBytes(7, 16 * 2048);
+            return pvd.size() == 7 && pvd[0] == 1 && pvd[6] == 1 &&
+                   Magic(file, 16 * 2048 + 1, "CD001") ? std::string{} : "file";
+        }
+        if ((lower.size() > 7 && lower.ends_with(".gc.iso")) || (lower.size() > 8 && lower.ends_with(".wii.iso"))) {
+            // The disc header's magic word: 0xC2339F3D at 0x1C on a GameCube disc, 0x5D1C9EA3 at 0x18 on a Wii disc.
+            if (size < 0x440) return "file";
+            const auto header = file->ReadBytes(8, 0x18);
+            if (header.size() != 8) return "incomplete";
+            const bool wii = header[0] == 0x5D && header[1] == 0x1C && header[2] == 0x9E && header[3] == 0xA3;
+            const bool gamecube = header[4] == 0xC2 && header[5] == 0x33 && header[6] == 0x9F && header[7] == 0x3D;
+            return wii || gamecube ? std::string{} : "file";
+        }
         if (lower.size() > 9 && lower.ends_with(".x360.iso")) {
             // Same candidate partition offsets as Xenia DiscImageDevice::Verify.
             constexpr std::size_t bases[] = {0, 0xFB20, 0x20600, 0x02080000, 0x0FD90000};

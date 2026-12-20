@@ -38,7 +38,10 @@ inline std::optional<Ps2Page> Ps2OptionPage(GameOption option) {
 }
 
 /// The options shown, in order.
-inline std::span<const GameOption> GameOptions(bool foreign = false, bool ps2 = false, bool gow3 = false) {
+inline std::span<const GameOption> GameOptions(bool foreign = false, bool ps2 = false, bool gow3 = false, bool classic = false) {
+    // A classic console's game keeps its picture and states in its own in-game menu: here, only the pin.
+    static constexpr std::array classic_options{GameOption::Favorite};
+    if (classic) return classic_options;
     static constexpr std::array gow3_options{GameOption::Gow3Graphics, GameOption::Favorite};
     if (gow3) return gow3_options;
     static constexpr std::array ps2_options{GameOption::Ps2Graphics, GameOption::Ps2Audio, GameOption::Ps2Controls,
@@ -166,6 +169,7 @@ struct GameOptionsPage {
     std::size_t ps2_backup_card_index{};
     bool ps2_storage_busy{};
     bool gow3{};
+    bool classic{}; ///< NES to GameCube: never the Xbox 360 panes that other foreign games get.
     Gow3GraphicsSettings gow3_graphics;
     std::size_t gow3_graphics_row{};
     /// Xbox 360: the game's own display settings, or the ones for every game when it has none.
@@ -176,7 +180,7 @@ struct GameOptionsPage {
 };
 
 inline void SelectGameOption(GameOptionsPage& options, std::size_t index) {
-    if (index >= GameOptions(options.foreign, options.ps2, options.gow3).size()) return;
+    if (index >= GameOptions(options.foreign, options.ps2, options.gow3, options.classic).size()) return;
     options.selected = index;
     options.overview=false;
     options.ps2_graphics_row = 0;
@@ -184,7 +188,7 @@ inline void SelectGameOption(GameOptionsPage& options, std::size_t index) {
     options.ps2_binding_picker.reset();
     options.ps2_binding_capture=0;
     options.gow3_graphics_row = options.xenia_row = 0;
-    options.page = GameOptionHasManager(GameOptions(options.foreign, options.ps2, options.gow3)[index]) ? std::optional{GameOptions(options.foreign, options.ps2, options.gow3)[index]} :
+    options.page = GameOptionHasManager(GameOptions(options.foreign, options.ps2, options.gow3, options.classic)[index]) ? std::optional{GameOptions(options.foreign, options.ps2, options.gow3, options.classic)[index]} :
                    std::nullopt;
     options.confirm_discard = options.discard = false;
     options.focus = GameOptionsFocus::Content;
@@ -208,7 +212,7 @@ enum class GameOptionsInput : std::uint8_t { Up, Down, Confirm, Back };
 
 /// Pure tab/pane navigation; managers handle their own content inputs.
 inline void HandleGameOptionsInput(GameOptionsPage& options, GameOptionsInput input) {
-    const std::size_t count = GameOptions(options.foreign, options.ps2, options.gow3).size();
+    const std::size_t count = GameOptions(options.foreign, options.ps2, options.gow3, options.classic).size();
     const bool confirming = std::exchange(options.confirm_discard, false);
     switch (input) {
     case GameOptionsInput::Up:
@@ -218,11 +222,11 @@ inline void HandleGameOptionsInput(GameOptionsPage& options, GameOptionsInput in
         SelectGameOption(options, (options.selected + 1) % count);
         break;
     case GameOptionsInput::Confirm:
-        if (GameOptions(options.foreign, options.ps2, options.gow3)[options.selected] == GameOption::Graphics ||
-            GameOptions(options.foreign, options.ps2, options.gow3)[options.selected] == GameOption::Favorite ||
-            GameOptions(options.foreign, options.ps2, options.gow3)[options.selected] == GameOption::Gow3Graphics ||
-            Ps2OptionPage(GameOptions(options.foreign, options.ps2, options.gow3)[options.selected])) break; // Pane-specific actions.
-        if (!GameOptionHasManager(GameOptions(options.foreign, options.ps2, options.gow3)[options.selected])) {
+        if (GameOptions(options.foreign, options.ps2, options.gow3, options.classic)[options.selected] == GameOption::Graphics ||
+            GameOptions(options.foreign, options.ps2, options.gow3, options.classic)[options.selected] == GameOption::Favorite ||
+            GameOptions(options.foreign, options.ps2, options.gow3, options.classic)[options.selected] == GameOption::Gow3Graphics ||
+            Ps2OptionPage(GameOptions(options.foreign, options.ps2, options.gow3, options.classic)[options.selected])) break; // Pane-specific actions.
+        if (!GameOptionHasManager(GameOptions(options.foreign, options.ps2, options.gow3, options.classic)[options.selected])) {
             options.confirm_discard = !confirming;
             options.discard = confirming;
             break;

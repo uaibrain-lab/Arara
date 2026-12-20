@@ -40,6 +40,10 @@ bool NativeClassicBiosMissingFor(std::string_view path);
 /// What the library says when that BIOS is missing: which files, and how to send them.
 std::wstring NativeClassicBiosText(std::string_view path);
 
+/// The library's cover of a game: the moment it was left (the state saved on exit), as a picture
+/// file. Empty when it has none yet.
+std::string NativeClassicCover(std::string_view path);
+
 /// Where the classic consoles keep their BIOS files, inside the app's own storage.
 std::wstring NativeClassicSystemFolder();
 

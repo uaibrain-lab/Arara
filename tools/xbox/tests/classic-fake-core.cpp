@@ -57,6 +57,7 @@ RETRO_API void retro_get_system_av_info(retro_system_av_info* info) {
 }
 RETRO_API void retro_set_controller_port_device(unsigned, unsigned) {}
 RETRO_API void retro_reset() { counter = 0; }
+static std::int16_t triggers[2];
 RETRO_API void retro_run() {
     poll();
     bool updated = false;
@@ -65,6 +66,8 @@ RETRO_API void retro_run() {
     const bool blue = env(RETRO_ENVIRONMENT_GET_VARIABLE, &var) && var.value && std::strcmp(var.value, "blue") == 0;
     const auto mask = static_cast<std::uint16_t>(input(0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_MASK));
     const bool a = input(0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_A) != 0;
+    triggers[0] = input(0, RETRO_DEVICE_ANALOG, RETRO_DEVICE_INDEX_ANALOG_BUTTON, RETRO_DEVICE_ID_JOYPAD_L2);
+    triggers[1] = input(0, RETRO_DEVICE_ANALOG, RETRO_DEVICE_INDEX_ANALOG_BUTTON, RETRO_DEVICE_ID_JOYPAD_R2);
     const std::uint16_t color = a ? 0x07E0 : blue ? 0x001F : 0xF800; // green while A is held
     for (auto& p : pixels) p = color;
     pixels[0] = mask;
@@ -115,6 +118,8 @@ RETRO_API bool retro_load_game(const retro_game_info* game) {
     return std::memcmp(rom.data(), "FAKE", 4) == 0;
 }
 RETRO_API int fake_hw_resets() { return resets; }
+/// How far L2 (0) and R2 (1) read as pressed in the last frame.
+RETRO_API int fake_trigger(unsigned which) { return which < 2 ? triggers[which] : -1; }
 RETRO_API int fake_hw_destroys() { return destroys; }
 RETRO_API unsigned fake_hw_interface() { return device ? device->interface_version : 0; }
 RETRO_API bool retro_load_game_special(unsigned, const retro_game_info*, size_t) { return false; }

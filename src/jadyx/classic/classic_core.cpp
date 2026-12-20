@@ -352,8 +352,8 @@ std::int16_t Core::Input(unsigned port, unsigned device, unsigned index, unsigne
         return id < 16 && (pad.buttons >> id) & 1 ? 1 : 0;
     case RETRO_DEVICE_ANALOG:
         if (index == RETRO_DEVICE_INDEX_ANALOG_BUTTON) {
-            if (id == RETRO_DEVICE_ID_JOYPAD_L2) return pad.buttons & L2 ? 0x7FFF : 0;
-            if (id == RETRO_DEVICE_ID_JOYPAD_R2) return pad.buttons & R2 ? 0x7FFF : 0;
+            if (id == RETRO_DEVICE_ID_JOYPAD_L2) return pad.triggers[0] ? pad.triggers[0] : pad.buttons & L2 ? 0x7FFF : 0;
+            if (id == RETRO_DEVICE_ID_JOYPAD_R2) return pad.triggers[1] ? pad.triggers[1] : pad.buttons & R2 ? 0x7FFF : 0;
             return id < 16 && (pad.buttons >> id) & 1 ? 0x7FFF : 0;
         }
         if (index > RETRO_DEVICE_INDEX_ANALOG_RIGHT || id > RETRO_DEVICE_ID_ANALOG_Y) return 0;

@@ -401,7 +401,7 @@ bool LibrarySession::PressGameOptions(float x, float y) {
     }
     if (game_options.open && canvas->HitAt(x, y).hit == LibraryHit::GameOptionSelect) {
         const auto target = canvas->HitAt(x, y);
-        if (target.hit == LibraryHit::GameOptionSelect && target.index < GameOptions(game_options.foreign, game_options.ps2, game_options.gow3).size()) {
+        if (target.hit == LibraryHit::GameOptionSelect && target.index < GameOptions(game_options.foreign, game_options.ps2, game_options.gow3, game_options.classic).size()) {
             requested_game_option = target.index;
             dirty = true;
         }
@@ -414,14 +414,14 @@ bool LibrarySession::PressGameOptions(float x, float y) {
             game_options.focus = GameOptionsFocus::ManagerTabs;
             dirty = true;
         } else if (target.hit == LibraryHit::ManagerRow) {
-            if(game_options.ps2 && GameOptions(game_options.foreign,game_options.ps2,game_options.gow3)[game_options.selected]==GameOption::Ps2Controls && target.index==SIZE_MAX){
+            if(game_options.ps2 && GameOptions(game_options.foreign,game_options.ps2,game_options.gow3,game_options.classic)[game_options.selected]==GameOption::Ps2Controls && target.index==SIZE_MAX){
                 actions|=AddFolder;dirty=true;return true;
             }
-            if (game_options.gow3 && GameOptions(game_options.foreign, game_options.ps2, game_options.gow3)[game_options.selected] == GameOption::Gow3Graphics && target.index < Gow3GraphicsKeys.size()) {
+            if (game_options.gow3 && GameOptions(game_options.foreign, game_options.ps2, game_options.gow3, game_options.classic)[game_options.selected] == GameOption::Gow3Graphics && target.index < Gow3GraphicsKeys.size()) {
                 game_options.gow3_graphics_row = target.index; actions |= Play;
-            } else if (GameOptions(game_options.foreign, game_options.ps2, game_options.gow3)[game_options.selected] == GameOption::X360Graphics && target.index <= XeniaDisplayRows) {
+            } else if (GameOptions(game_options.foreign, game_options.ps2, game_options.gow3, game_options.classic)[game_options.selected] == GameOption::X360Graphics && target.index <= XeniaDisplayRows) {
                 game_options.xenia_row = target.index; actions |= Play;
-            } else if (const auto page = Ps2OptionPage(GameOptions(game_options.foreign, game_options.ps2, game_options.gow3)[game_options.selected]);
+            } else if (const auto page = Ps2OptionPage(GameOptions(game_options.foreign, game_options.ps2, game_options.gow3, game_options.classic)[game_options.selected]);
                 page && target.index < Ps2RowCount(*page, game_options.ps2_pad_port, game_options.ps2_macro_bank, game_options.ps2_system_bank,&game_options.ps2_usb_bindings,game_options.ps2_graphics_bank)) {
                 game_options.ps2_graphics_row = target.index; actions |= Play;
             } else if (game_options.page == GameOption::Mods && mod_session) {
@@ -1121,7 +1121,7 @@ void LibrarySession::ReadPad(TimePoint now) {
                                          !missing_content;
                     if (hit(GamepadButtons::X)) {
                         if (game_options.open && game_options.ps2 &&
-                            (game_options.ps2_binding_picker || GameOptions(game_options.foreign,game_options.ps2,game_options.gow3)[game_options.selected]==GameOption::Ps2Controls)) actions|=AddFolder;
+                            (game_options.ps2_binding_picker || GameOptions(game_options.foreign,game_options.ps2,game_options.gow3,game_options.classic)[game_options.selected]==GameOption::Ps2Controls)) actions|=AddFolder;
                         else if (system_page.updates_open) actions |= Quit;
                         else if (settings || content_session || missing_content) actions |= Swap;
                         else if (library) actions |= Refresh;

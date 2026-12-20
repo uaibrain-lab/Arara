@@ -878,6 +878,22 @@ assert.equal(routing.gameDestination('game.chd','game.chd','ps2',true),'game.chd
 assert.throws(()=>routing.gameDestination('game.x360.iso','game.iso','ps2',true),/ps2_game_format/);
 assert.throws(()=>routing.gameDestination('game.iso','game.x360.iso','ps2',true),/iso_platform/);
 assert.throws(()=>routing.gameDestination('game.iso','game.iso','',false),/iso_platform/);
+// PSP, GameCube and Wii discs, and PlayStation and Dreamcast CD images, carry their console in the name.
+assert.equal(routing.gameDestination('game.iso','game.iso','psp',false),'game.psp.iso');
+assert.equal(routing.gameDestination('game.iso','game.iso','gc',false),'game.gc.iso');
+assert.equal(routing.gameDestination('game.iso','game.iso','wii',false),'game.wii.iso');
+assert.equal(routing.gameDestination('game.wii.iso','renamed.iso','',false),'renamed.wii.iso');
+assert.equal(routing.gameDestination('game.chd','game.chd','',false),'game.chd');
+assert.equal(routing.gameDestination('game.chd','game.chd','ps2',false),'game.chd');
+assert.equal(routing.gameDestination('game.chd','game.chd','ps1',false),'game.ps1.chd');
+assert.equal(routing.gameDestination('game.chd','game.chd','dc',false),'game.dc.chd');
+assert.equal(routing.gameDestination('game.psx.chd','renamed.chd','',false),'renamed.ps1.chd');
+assert.equal(routing.gameDestination('game.dc.chd','game.dc.chd','dc',false),'game.dc.chd');
+assert.throws(()=>routing.gameDestination('game.chd','game.chd','psp',false),/iso_platform/);
+assert.throws(()=>routing.gameDestination('game.dc.chd','game.chd','ps1',false),/iso_platform/);
+assert.throws(()=>routing.gameDestination('game.iso','game.iso','dc',false),/iso_platform/);
+assert.throws(()=>routing.gameDestination('game.ps1.chd','game.chd','ps2',true),/ps2_game_format/);
+assert.throws(()=>routing.gameDestination('game.gc.iso','game.iso','ps2',true),/ps2_game_format/);
 const ps2EditorSource=script.slice(script.indexOf('function ps2ParseSaveEntries('),script.indexOf('let ps2ExportBusy=false;'));
 const ps2Editor=vm.runInNewContext(ps2EditorSource+'\nps2CardEditor');
 {

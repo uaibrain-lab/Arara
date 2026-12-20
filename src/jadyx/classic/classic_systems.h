@@ -178,6 +178,12 @@ inline const SystemInfo* ForMediaPath(std::string_view path) {
     return ForPath(path);
 }
 
+/// The console's own pad has an analog stick, so its games read the stick and the D-pad apart.
+inline constexpr bool HasAnalogStick(System system) {
+    return system == System::PlayStation || system == System::Dreamcast || system == System::Psp ||
+           system == System::GameCube;
+}
+
 inline bool NeedsBios(const SystemInfo& info) { return !info.bios.front().name.empty(); }
 
 /// One of the BIOS files the console's core looks for, by its file name (any case).

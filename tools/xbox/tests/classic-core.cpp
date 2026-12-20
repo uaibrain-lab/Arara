@@ -128,6 +128,9 @@ int main(int argc, char** argv) {
     CHECK(ForPath("a/Zelda.rvz")->id == "gamecube" && ForMediaPath("jogos/Wii/Mario Kart.iso")->system == System::GameCube);
     CHECK(ForMediaPath("x/Melee.gc.iso")->gpu && Info(System::GameCube).assets == L"dolphin-emu" && !ForMediaPath("x/Melee.iso"));
     CHECK(AllExtensions().find(".sfc") != std::string::npos && AllExtensions().find(",,") == std::string::npos);
+    // The left stick works the D-pad only on the consoles whose pad has no stick.
+    CHECK(HasAnalogStick(System::GameCube) && HasAnalogStick(System::Psp) && HasAnalogStick(System::Dreamcast) &&
+          HasAnalogStick(System::PlayStation) && !HasAnalogStick(System::Snes) && !HasAnalogStick(System::GameBoyAdvance));
 
     {
         auto core = Boot(fake, root);
@@ -198,7 +201,8 @@ int main(int argc, char** argv) {
         auto* resets = reinterpret_cast<int (*)()>(library->Symbol("fake_hw_resets"));
         auto* destroys = reinterpret_cast<int (*)()>(library->Symbol("fake_hw_destroys"));
         auto* version = reinterpret_cast<unsigned (*)()>(library->Symbol("fake_hw_interface"));
-        CHECK(resets && destroys && version);
+        auto* trigger = reinterpret_cast<int (*)(unsigned)>(library->Symbol("fake_trigger"));
+        CHECK(resets && destroys && version && trigger);
         CoreSetup setup;
         setup.system_dir = root / "system";
         setup.save_dir = root / "saves";
@@ -215,6 +219,15 @@ int main(int argc, char** argv) {
             CHECK(device.taken == 2 && device.last_w == 640 && device.reads == 0);
             CHECK(core->Picture().pixels.size() == 640u * 480 && core->Picture().pixels[0] == 0xFF123456u);
             CHECK(device.reads == 1); // once per frame, however often it is asked
+            // Analog triggers: how far each is pressed; a bit alone stands for a full press.
+            PadState pad{static_cast<std::uint16_t>(L2 | R2), {}};
+            pad.triggers = {1000, 0};
+            core->SetPad(0, pad);
+            core->RunFrame();
+            CHECK(trigger(0) == 1000 && trigger(1) == 0x7FFF);
+            core->SetPad(0, {});
+            core->RunFrame();
+            CHECK(trigger(0) == 0 && trigger(1) == 0);
         }
     }
     {
@@ -254,6 +267,16 @@ int main(int argc, char** argv) {
         CHECK(picture.Valid() && picture.rgba == thumb.rgba);
         CHECK(WriteState(folder, 3, state, {})); // a new state without a picture takes the old one away
         CHECK(!ReadPicture(folder, 3).Valid());
+        {
+            // The library's cover: the picture's middle square as a BMP, the bottom row first.
+            StatePicture wide{4, 2, std::vector<std::uint8_t>(32, 0)};
+            for (unsigned i = 0; i < 8; ++i) wide.rgba[i * 4] = static_cast<std::uint8_t>(i), wide.rgba[i * 4 + 3] = 0xFF;
+            const auto bmp = CoverBitmap(wide, 2);
+            CHECK(bmp.size() == 54 + 16 && bmp[0] == 'B' && bmp[1] == 'M' && bmp[28] == 32 && bmp[18] == 2 && bmp[22] == 2);
+            // Columns 1 and 2 of 4 are the middle; the BMP's first row is the picture's bottom one (pixels 5, 6).
+            CHECK(bmp[54 + 2] == 5 && bmp[54 + 4 + 2] == 6 && bmp[54 + 8 + 2] == 1 && bmp[54 + 12 + 2] == 2);
+            CHECK(CoverBitmap({}).empty());
+        }
         CHECK(!WriteState(folder, SlotCount, state, thumb) && !WriteState(folder, 1, {}, thumb));
         CHECK(RemoveState(folder, 3) && !ReadState(folder, 3));
     }

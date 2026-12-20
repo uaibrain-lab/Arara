@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: Copyright 2026 Jadyx Project
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "jadyx/library/uwp_library_metadata.h"
+#include "jadyx/app/native_classic.h"
 #include "jadyx/app/boot_diag.h"
 #include "jadyx/library/cover_picture.h"
 #include "jadyx/library/ps2_cover_lookup.h"
@@ -286,6 +287,10 @@ void ReadLibraryMetadata(const std::filesystem::path& root, std::vector<LibraryE
             }
             if (media == MediaKind::ClassicRom) {
                 SetCatalogPlatform(entry, media); // The console's name; the file's is the game's.
+                // Its cover is the moment it was left, once it has been played.
+                if (options.icons)
+                    if (const auto cover = NativeClassicCover(entry.launch_path); !cover.empty())
+                        entry.icon.assign(cover.begin(), cover.end());
                 continue;
             }
             entry.developer.clear();

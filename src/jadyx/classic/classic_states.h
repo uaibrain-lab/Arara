@@ -101,6 +101,42 @@ inline StatePicture ReadPicture(const std::filesystem::path& folder, unsigned sl
     return out;
 }
 
+/// The picture as the library's cover: its middle square, `side` pixels a side, as a BMP file (32-bit,
+/// bottom row first), which the library decodes like any other cover. Empty for no picture.
+inline std::string CoverBitmap(const StatePicture& picture, std::uint32_t side = 192) {
+    if (!picture.Valid() || !side) return {};
+    const std::uint32_t square = std::min(picture.width, picture.height);
+    const std::uint32_t left = (picture.width - square) / 2, top = (picture.height - square) / 2;
+    const std::uint32_t pixels = side * side * 4;
+    std::string out(54 + std::size_t{pixels}, '\0');
+    const auto put = [&](std::size_t at, std::uint32_t value, unsigned bytes) {
+        for (unsigned i = 0; i < bytes; ++i) out[at + i] = static_cast<char>((value >> (8 * i)) & 0xFF);
+    };
+    out[0] = 'B';
+    out[1] = 'M';
+    put(2, 54 + pixels, 4);
+    put(10, 54, 4);
+    put(14, 40, 4);
+    put(18, side, 4);
+    put(22, side, 4);
+    put(26, 1, 2);
+    put(28, 32, 2);
+    put(34, pixels, 4);
+    for (std::uint32_t y = 0; y < side; ++y) {
+        const auto sy = top + static_cast<std::uint32_t>(std::uint64_t{y} * square / side);
+        auto* row = &out[54 + std::size_t{side - 1 - y} * side * 4];
+        for (std::uint32_t x = 0; x < side; ++x) {
+            const auto sx = left + static_cast<std::uint32_t>(std::uint64_t{x} * square / side);
+            const auto* p = &picture.rgba[(std::size_t{sy} * picture.width + sx) * 4];
+            row[x * 4 + 0] = static_cast<char>(p[2]);
+            row[x * 4 + 1] = static_cast<char>(p[1]);
+            row[x * 4 + 2] = static_cast<char>(p[0]);
+            row[x * 4 + 3] = static_cast<char>(0xFF);
+        }
+    }
+    return out;
+}
+
 /// Unix seconds the slot was written; nothing for an empty slot.
 inline std::optional<std::int64_t> StateTime(const std::filesystem::path& folder, unsigned slot) {
     std::error_code ec;

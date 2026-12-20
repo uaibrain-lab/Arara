@@ -69,6 +69,9 @@ enum Button : std::uint16_t {
 struct PadState {
     std::uint16_t buttons{};
     std::array<std::int16_t, 4> analog{}; ///< Left x, y, right x, y; y grows downward.
+    /// How far L2 and R2 are pressed, 0 to 0x7FFF, for the cores that read analog triggers (GameCube,
+    /// Dreamcast). Zero while unset: the L2/R2 bits then stand in, fully pressed.
+    std::array<std::int16_t, 2> triggers{};
 };
 
 /// One setting the core offers, as it named it, and the value in use.

@@ -227,7 +227,8 @@ void LibrarySession::OpenGameOptions(bool on_game) {
         game_options.foreign = foreign;
         game_options.ps2 = ClassifyMediaPath(scan.entries[selected].launch_path) == MediaKind::PS2Disc;
         game_options.gow3 = scan.entries[selected].platform == GamePlatform::NativePort;
-        if (foreign && !game_options.ps2 && !game_options.gow3) {
+        game_options.classic = ClassifyMediaPath(scan.entries[selected].launch_path) == MediaKind::ClassicRom;
+        if (foreign && !game_options.ps2 && !game_options.gow3 && !game_options.classic) {
             try {
                 const auto own = ReadXeniaGameDisplay(scan.entries[selected].launch_path);
                 game_options.xenia_own = own.has_value();
@@ -280,7 +281,7 @@ void LibrarySession::ReturnToGameOptionsOverview(){
 }
 void LibrarySession::HandleGameOptions(TimePoint now) {
     if(game_options.overview){
-        const auto count=GameOptions(game_options.foreign,game_options.ps2,game_options.gow3).size();
+        const auto count=GameOptions(game_options.foreign,game_options.ps2,game_options.gow3,game_options.classic).size();
         if(actions&Quit){game_options={};dirty=true;}
         else if(count){
             auto& row=game_options.selected;
@@ -383,7 +384,7 @@ void LibrarySession::HandleGameOptions(TimePoint now) {
     }
     const bool mods_active = game_options.page == GameOption::Mods && mod_session;
     const bool cheats_active = game_options.page == GameOption::Cheats && cheat_session;
-    const bool graphics_nested=GameOptions(game_options.foreign,game_options.ps2,game_options.gow3)[game_options.selected]==GameOption::Graphics&&game_graphics_cursor.section.has_value();
+    const bool graphics_nested=GameOptions(game_options.foreign,game_options.ps2,game_options.gow3,game_options.classic)[game_options.selected]==GameOption::Graphics&&game_graphics_cursor.section.has_value();
     if((actions&Quit)&&!configuration.open&&!content_session&&!x360_content&&!mods_active&&!cheats_active&&!graphics_nested){
         if(game_options.confirm_discard){game_options.confirm_discard=false;dirty=true;}
         else ReturnToGameOptionsOverview();
@@ -400,8 +401,8 @@ void LibrarySession::HandleGameOptions(TimePoint now) {
     if (actions & (PreviousTab | NextTab)) {
         if (can_switch && !manager_modal) {
             requested_game_option = actions & PreviousTab ?
-                (game_options.selected + GameOptions(game_options.foreign, game_options.ps2, game_options.gow3).size() - 1) % GameOptions(game_options.foreign, game_options.ps2, game_options.gow3).size() :
-                (game_options.selected + 1) % GameOptions(game_options.foreign, game_options.ps2, game_options.gow3).size();
+                (game_options.selected + GameOptions(game_options.foreign, game_options.ps2, game_options.gow3, game_options.classic).size() - 1) % GameOptions(game_options.foreign, game_options.ps2, game_options.gow3, game_options.classic).size() :
+                (game_options.selected + 1) % GameOptions(game_options.foreign, game_options.ps2, game_options.gow3, game_options.classic).size();
             dirty = true;
         }
         actions &= ~(PreviousTab | NextTab);
@@ -416,9 +417,9 @@ void LibrarySession::HandleGameOptions(TimePoint now) {
         else {
             if (actions) dirty = true;
             if (actions & (Left | PreviousTab)) requested_game_option =
-                (game_options.selected + GameOptions(game_options.foreign, game_options.ps2, game_options.gow3).size() - 1) % GameOptions(game_options.foreign, game_options.ps2, game_options.gow3).size();
+                (game_options.selected + GameOptions(game_options.foreign, game_options.ps2, game_options.gow3, game_options.classic).size() - 1) % GameOptions(game_options.foreign, game_options.ps2, game_options.gow3, game_options.classic).size();
             if (actions & (Right | NextTab)) requested_game_option =
-                (game_options.selected + 1) % GameOptions(game_options.foreign, game_options.ps2, game_options.gow3).size();
+                (game_options.selected + 1) % GameOptions(game_options.foreign, game_options.ps2, game_options.gow3, game_options.classic).size();
             if (actions & (Down | Play)) EnterGameOptionsPane(game_options, has_manager_tabs);
             actions &= ~(Left | Right | PreviousTab | NextTab | Up | Down | Play);
         }
@@ -473,7 +474,7 @@ void LibrarySession::HandleGameOptions(TimePoint now) {
     else if (game_options.page == GameOption::Mods && mod_session) HandleModsPane(now);
     else if (game_options.page == GameOption::Cheats && cheat_session && (actions || requested_manager_tab))
         HandleCheatsPane(now);
-    else if (actions && GameOptions(game_options.foreign, game_options.ps2, game_options.gow3)[game_options.selected] == GameOption::Graphics) HandleGameGraphicsPane(now);
+    else if (actions && GameOptions(game_options.foreign, game_options.ps2, game_options.gow3, game_options.classic)[game_options.selected] == GameOption::Graphics) HandleGameGraphicsPane(now);
     else if (actions) HandlePlainOption(now);
     actions = 0;
 }
@@ -481,9 +482,9 @@ void LibrarySession::HandleGameOptions(TimePoint now) {
 void LibrarySession::ActivateGameOption(TimePoint now) {
     game_options.activate = false;
     dirty = true; // The title may arrive with no input: nothing else redraws the pane.
-    game_options.page = GameOptionHasManager(GameOptions(game_options.foreign, game_options.ps2, game_options.gow3)[game_options.selected]) ?
-        std::optional{GameOptions(game_options.foreign, game_options.ps2, game_options.gow3)[game_options.selected]} : std::nullopt;
-    if (GameOptions(game_options.foreign, game_options.ps2, game_options.gow3)[game_options.selected] == GameOption::Graphics) {
+    game_options.page = GameOptionHasManager(GameOptions(game_options.foreign, game_options.ps2, game_options.gow3, game_options.classic)[game_options.selected]) ?
+        std::optional{GameOptions(game_options.foreign, game_options.ps2, game_options.gow3, game_options.classic)[game_options.selected]} : std::nullopt;
+    if (GameOptions(game_options.foreign, game_options.ps2, game_options.gow3, game_options.classic)[game_options.selected] == GameOption::Graphics) {
         const auto& game = scan.entries[game_options.game];
         game_graphics_id = game.program_id;
         game_graphics = game.program_id ? LoadGameGraphics(game.program_id) : GameGraphics{};
@@ -811,7 +812,7 @@ void LibrarySession::HandlePlainOption(TimePoint now) {
         if (actions & bit) HandleGameOptionsInput(game_options, input);
     };
 
-    const auto option = GameOptions(game_options.foreign, game_options.ps2, game_options.gow3)[game_options.selected];
+    const auto option = GameOptions(game_options.foreign, game_options.ps2, game_options.gow3, game_options.classic)[game_options.selected];
     if (option == GameOption::Gow3Graphics) {
         if (actions & Quit) { game_options.open = false; dirty = true; return; }
         auto& row = game_options.gow3_graphics_row;

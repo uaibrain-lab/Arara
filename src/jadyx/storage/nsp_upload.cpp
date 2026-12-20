@@ -90,7 +90,11 @@ bool ValidName(const std::string& name, bool system_files = false, const std::st
                                           (tag.empty() && (lower.ends_with(".chd") || lower.ends_with(".xex") || lower.ends_with(".x360") ||
                                               Classic::ForPath(lower) ||
                                               (lower.size() > 8 && lower.ends_with(".ps2.iso")) ||
-                                              (lower.size() > 9 && lower.ends_with(".x360.iso"))));
+                                              (lower.size() > 9 && lower.ends_with(".x360.iso")) ||
+                                              // PSP, GameCube and Wii discs carry their console in the name, as the page sets it.
+                                              (lower.size() > 8 && lower.ends_with(".psp.iso")) ||
+                                              (lower.size() > 7 && lower.ends_with(".gc.iso")) ||
+                                              (lower.size() > 8 && lower.ends_with(".wii.iso"))));
     if (!allowed) return false;
     const auto stem = lower.substr(0, lower.find('.'));
     if (stem == "con" || stem == "prn" || stem == "aux" || stem == "nul" ||
