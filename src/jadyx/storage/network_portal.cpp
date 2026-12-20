@@ -47,6 +47,19 @@ constexpr std::uint64_t SaveUploadLimit = 1ull << 30;
 /// The list of files that starts a folder upload (DumpUpload::MaxFiles names).
 constexpr std::uint64_t DumpListLimit = 8ull << 20;
 
+/// The PlayStation's BIOS, for the portal's first steps: whether one of the files its core looks for
+/// is in the classic consoles' system folder (LocalState/classic/system).
+Json PsxSetupStatus(const std::filesystem::path& root) {
+    Json result={{"known",false},{"bios",false}};
+    if(root.empty()) return result;
+    std::error_code ec;
+    for(const auto& bios:Classic::Info(Classic::System::PlayStation).bios)
+        if(!bios.name.empty()&&std::filesystem::is_regular_file(root/L"classic"/L"system"/std::filesystem::path{std::string{bios.name}},ec))
+            result["bios"]=true;
+    result["known"]=true;
+    return result;
+}
+
 // Presence only, not a claim that the native BIOS loader accepts every file.
 // Polling the portal never reads the ROM contents or exports any filenames.
 Json Ps2SetupStatus(const std::filesystem::path& root) {
@@ -671,6 +684,7 @@ struct NetworkPortal::Impl {
                 {"profile_recap",bool(profiles.recap_image)},
                 {"profile_avatar",bool(profiles.stage_avatar)&&bool(profiles.avatar_phase)},
                 {"ps2_setup",ps2_cards_root.empty()?Json::object():Ps2SetupStatus(ps2_cards_root.parent_path())},
+                {"psx_setup",ps2_cards_root.empty()?Json::object():PsxSetupStatus(ps2_cards_root.parent_path())},
                 {"switch_setup", {{"known", switch_known.load()}, {"keys", switch_keys.load()}, {"firmware", switch_firmware.load()}}},
                 {"ps2_card_export",!ps2_cards_root.empty()}, {"ps2_card_export_busy",ps2_export_active.load()},
                 {"nextendo", nextendo.sign_in_url ? !nextendo.sign_in_url().empty() : false},

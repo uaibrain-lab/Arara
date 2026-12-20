@@ -244,7 +244,8 @@ a.pill#nx-open{color:var(--canvas);background:var(--text);border-color:transpare
 <li id="guide-games"><span class="n" id="guide-games-n">1</span><div><h3 id="guide-games-h"></h3><p id="guide-games-p"></p><div class="actions"><button type="button" id="guide-games-go"></button></div></div></li>
 <li id="guide-switch"><span class="n" id="guide-switch-n">2</span><div><h3 id="guide-switch-h"></h3><p id="guide-switch-p"></p><div class="actions"><button type="button" id="guide-switch-go"></button></div></div></li>
 <li id="guide-ps2"><span class="n" id="guide-ps2-n">3</span><div><h3 id="guide-ps2-h"></h3><p id="guide-ps2-p"></p><div class="actions"><button type="button" id="guide-ps2-go"></button></div></div></li>
-<li id="guide-gow3"><span class="n" id="guide-gow3-n">4</span><div><h3 id="guide-gow3-h"></h3><p id="guide-gow3-p"></p><div class="actions"><button type="button" id="guide-gow3-go"></button></div></div></li>
+<li id="guide-psx"><span class="n" id="guide-psx-n">4</span><div><h3 id="guide-psx-h"></h3><p id="guide-psx-p"></p><div class="actions"><button type="button" id="guide-psx-go"></button></div></div></li>
+<li id="guide-gow3"><span class="n" id="guide-gow3-n">5</span><div><h3 id="guide-gow3-h"></h3><p id="guide-gow3-p"></p><div class="actions"><button type="button" id="guide-gow3-go"></button></div></div></li>
 </ol></section>
 <section id="upload" class="card" hidden><button class="back" id="upload-back">← Library</button><div class="head"><h2 id="uploadtitle">Add games</h2><p id="uploadintro">The base game only. Updates and DLC go on each game's own page.</p></div>
 <nav class="seg" id="where" role="tablist" hidden><button id="where-internal" role="tab" aria-selected="true">Internal storage</button><button id="where-developer" role="tab" aria-selected="false">Dev storage (D:)</button></nav>
@@ -1398,22 +1399,25 @@ function openGame(id,fresh){
 // First steps, the portal's side of the console's assistant: what each platform needs, what is
 // already there and where to send the rest. Nothing is required: each player uses some of it.
 const guideWords=pt?{title:'Primeiros passos',intro:'Você só precisa do que vai jogar. Pule o resto quando quiser.',skip:'Pular por agora',open:'Primeiros passos',done:'Pronto',
- games:['Jogos','Envie jogos de Switch, PS2, Xbox 360 (ISO, XEX ou pacote) e consoles clássicos (NES, Mega Drive, Master System, Game Boy) ou conecte um pendrive no console: no Arara, abra Configurações › Gerenciador de arquivos › Adicionar uma pasta de jogos. Os jogos rodam direto do pendrive.','Adicionar jogos'],
+ games:['Jogos','Envie jogos de Switch, PS2, Xbox 360 (ISO, XEX ou pacote) e consoles clássicos (NES, SNES, Master System, Game Gear, Mega Drive, Game Boy, Game Boy Color, Game Boy Advance, PlayStation, Dreamcast, PSP, GameCube e Wii) ou conecte um pendrive no console: no Arara, abra Configurações › Gerenciador de arquivos › Adicionar uma pasta de jogos. Os jogos rodam direto do pendrive.','Adicionar jogos'],
  keys:['Nintendo Switch','Os jogos de Switch precisam das chaves (prod.keys) do seu próprio console. Envie também o firmware: alguns jogos pedem.','Enviar chaves'],
  firmware:['Nintendo Switch · firmware','As chaves já estão no console. Falta o firmware, que alguns jogos pedem.','Enviar firmware'],
  ps2:['PlayStation 2','Os jogos de PS2 precisam da BIOS do seu próprio PlayStation 2.','Enviar BIOS'],
+ psx:['PlayStation','Os jogos de PlayStation precisam da BIOS do seu próprio console (scph5501.bin, scph5500.bin ou scph5502.bin). Os outros clássicos não precisam de nada.','Enviar BIOS'],
  gow3:['God of War III Remastered','Não precisa de BIOS nem de chaves. Envie a pasta inteira do seu jogo, a que tem o eboot.bin.','Enviar pasta']}:
 es?{title:'Primeros pasos',intro:'Solo necesitas lo que vas a jugar. Omite el resto cuando quieras.',skip:'Omitir por ahora',open:'Primeros pasos',done:'Listo',
- games:['Juegos','Envía juegos de Switch, PS2, Xbox 360 (ISO, XEX o paquete) y consolas clásicas (NES, Mega Drive, Master System, Game Boy) o conecta un USB a la consola: en Arara, abre Ajustes › Gestor de archivos y añade la carpeta. Los juegos funcionan directamente desde el USB.','Añadir juegos'],
+ games:['Juegos','Envía juegos de Switch, PS2, Xbox 360 (ISO, XEX o paquete) y consolas clásicas (NES, SNES, Master System, Game Gear, Mega Drive, Game Boy, Game Boy Color, Game Boy Advance, PlayStation, Dreamcast, PSP, GameCube y Wii) o conecta un USB a la consola: en Arara, abre Ajustes › Gestor de archivos y añade la carpeta. Los juegos funcionan directamente desde el USB.','Añadir juegos'],
  keys:['Nintendo Switch','Los juegos de Switch necesitan las claves (prod.keys) de tu propia consola. Envía también el firmware: algunos juegos lo piden.','Enviar claves'],
  firmware:['Nintendo Switch · firmware','Las claves ya están en la consola. Falta el firmware, que algunos juegos piden.','Enviar firmware'],
  ps2:['PlayStation 2','Los juegos de PS2 necesitan la BIOS de tu propia PlayStation 2.','Enviar BIOS'],
+ psx:['PlayStation','Los juegos de PlayStation necesitan la BIOS de tu propia consola (scph5501.bin, scph5500.bin o scph5502.bin). Las demás clásicas no necesitan nada.','Enviar BIOS'],
  gow3:['God of War III Remastered','No necesita BIOS ni claves. Envía la carpeta entera de tu juego, la que tiene eboot.bin.','Enviar carpeta']}:
 {title:'First steps',intro:'You only need what you are going to play. Skip the rest at any time.',skip:'Skip for now',open:'First steps',done:'Done',
- games:['Games','Send Switch, PS2, Xbox 360 (ISO, XEX or package) and classic console games (NES, Mega Drive, Master System, Game Boy), or plug a USB drive into the console: in Arara, open Settings › File manager and add its folder. Games run straight from the drive.','Add games'],
+ games:['Games','Send Switch, PS2, Xbox 360 (ISO, XEX or package) and classic console games (NES, SNES, Master System, Game Gear, Mega Drive, Game Boy, Game Boy Color, Game Boy Advance, PlayStation, Dreamcast, PSP, GameCube and Wii), or plug a USB drive into the console: in Arara, open Settings › File manager and add its folder. Games run straight from the drive.','Add games'],
  keys:['Nintendo Switch','Switch games need the keys (prod.keys) from your own console. Send its firmware too: some games ask for it.','Send keys'],
  firmware:['Nintendo Switch · firmware','The keys are on the console. The firmware is missing, and some games ask for it.','Send firmware'],
  ps2:['PlayStation 2','PS2 games need the BIOS from your own PlayStation 2.','Send BIOS'],
+ psx:['PlayStation','PlayStation games need the BIOS from your own console (scph5501.bin, scph5500.bin or scph5502.bin). The other classic consoles need nothing.','Send BIOS'],
  gow3:['God of War III Remastered','Needs no BIOS or keys. Send the whole folder of your game, the one with eboot.bin.','Send folder']};
 let guideSkipped=false;try{guideSkipped=localStorage.getItem('arara-guide')==='skipped';}catch{}
 function guideSteps(){
@@ -1421,6 +1425,7 @@ function guideSteps(){
  return [{id:'games',show:!!state.uploads,done:games.some(g=>g.platform!=='native'),text:guideWords.games,go:()=>{setGameImportMode(false);choosePane('games');}},
   {id:'switch',show:!!state.system_supported&&!!state.switch_setup?.known,done:keys&&firmware,text:keys&&!firmware?guideWords.firmware:guideWords.keys,go:()=>{choose(tabs,'tab-system');$(keys?'cat-firmware':'cat-keys').click();}},
   {id:'ps2',show:!!state.ps2_setup?.known&&!$('cat-ps2').hidden,done:!!state.ps2_setup?.active_bios,text:guideWords.ps2,go:()=>{choose(tabs,'tab-system');$('cat-ps2').click();}},
+  {id:'psx',show:!!state.psx_setup?.known&&!$('cat-ps2').hidden,done:!!state.psx_setup?.bios,text:guideWords.psx,go:()=>{choose(tabs,'tab-system');$('cat-ps2').click();const kind=$('ps2-import-kind');kind.value='psxbios';kind.dispatchEvent(new Event('change'));}},
   {id:'gow3',show:!!state.dump?.supported,done:games.some(g=>g.platform==='native'),text:guideWords.gow3,go:()=>{setGameImportMode(false);choosePane('games');$('dump-box').scrollIntoView?.({block:'center'});}}];
 }
 function renderGuide(){
