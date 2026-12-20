@@ -1,8 +1,8 @@
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index ec6cac9..aa77573 100644
+index ec6cac9..ee056aa 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
-@@ -819,7 +819,10 @@ endif()
+@@ -819,7 +819,13 @@ endif()
  
  dolphin_find_optional_system_library(MBEDTLS Externals/mbedtls 2.28)
  
@@ -10,6 +10,9 @@ index ec6cac9..aa77573 100644
 +# Arara's UWP build: no HTTP (curl needs desktop Windows); Common/HttpRequestNone.cpp answers instead.
 +if(NOT ARARA_UWP)
 +  dolphin_find_optional_system_library(CURL Externals/curl)
++else()
++  # (and the code that calls what an app may not: ARARA_UWP in its sources; imgui without Win32 calls)
++  add_definitions(-DARARA_UWP -DIMGUI_DISABLE_WIN32_FUNCTIONS -DIMGUI_DISABLE_DEFAULT_SHELL_FUNCTIONS)
 +endif()
  
  if(NOT ANDROID AND NOT IOS AND NOT NINTENDO_SWITCH2)

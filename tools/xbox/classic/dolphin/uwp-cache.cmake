@@ -10,8 +10,11 @@ set(USE_MGBA OFF CACHE BOOL "" FORCE)
 set(ENABLE_LTO OFF CACHE BOOL "" FORCE)
 set(CMAKE_BUILD_TYPE Release CACHE STRING "" FORCE)
 set(CMAKE_TRY_COMPILE_TARGET_TYPE STATIC_LIBRARY CACHE STRING "" FORCE)
+# Checks that only compile here (a library, not a program, is linked: see above) take every function
+# as there; the ones that are not, on Windows, are said so.
+set(HAVE_POSIX_MEMALIGN "" CACHE INTERNAL "")
 set(nodefault "")
-foreach(lib kernel32 user32 gdi32 winspool shell32 ole32 oleaut32 uuid comdlg32 advapi32 winmm setupapi hid
+foreach(lib kernel32 user32 gdi32 winspool shell32 ole32 oleaut32 comdlg32 advapi32 winmm setupapi hid
             iphlpapi qwave shlwapi dwmapi cfgmgr32 pathcch avrt version)
     string(APPEND nodefault " /NODEFAULTLIB:${lib}.lib")
 endforeach()
