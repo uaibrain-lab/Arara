@@ -100,6 +100,23 @@ std::optional<std::vector<std::uint8_t>> ReadAppFile(const std::wstring& file) {
     return bytes;
 }
 
+/// The first `length` bytes of a file, or fewer when it is shorter; empty when it cannot be read.
+std::vector<std::uint8_t> ReadAppFileStart(const std::wstring& file, std::size_t length) {
+    std::vector<std::uint8_t> bytes;
+    const HANDLE handle = CreateFile2FromAppW(file.c_str(), GENERIC_READ, FILE_SHARE_READ, OPEN_EXISTING, nullptr);
+    if (handle == INVALID_HANDLE_VALUE) return bytes;
+    struct Close { HANDLE h; ~Close() { CloseHandle(h); } } close{handle};
+    bytes.resize(length);
+    std::size_t done = 0;
+    while (done < length) {
+        DWORD read = 0;
+        if (!ReadFile(handle, bytes.data() + done, static_cast<DWORD>(length - done), &read, nullptr) || !read) break;
+        done += read;
+    }
+    bytes.resize(done);
+    return bytes;
+}
+
 // ---------------------------------------------------------------------------------------------
 // The picture: Direct2D over a D3D11 swapchain on the window. The game's frame is one bitmap drawn
 // to fit the screen, the menu another over it. No shader of our own, nothing compiled at runtime.
@@ -495,16 +512,18 @@ private:
 // ---------------------------------------------------------------------------------------------
 // The controllers, as the RetroPad: the Xbox pad's bottom button is B, as on the Super Nintendo.
 
-Classic::PadState ReadPad(const winrt::Windows::Gaming::Input::GamepadReading& r, bool stick_moves_dpad) {
+/// `by_name`: each face button is the console's button of the same letter (GameCube: the Xbox pad's A
+/// is the GameCube's A, as Dolphin sets it); otherwise by place, as on the Super Nintendo.
+Classic::PadState ReadPad(const winrt::Windows::Gaming::Input::GamepadReading& r, bool stick_moves_dpad, bool by_name = false) {
     using winrt::Windows::Gaming::Input::GamepadButtons;
     using namespace Classic;
     const auto has = [&](GamepadButtons b) { return (r.Buttons & b) == b; };
     PadState pad;
     std::uint16_t bits = 0;
-    if (has(GamepadButtons::A)) bits |= B;
-    if (has(GamepadButtons::B)) bits |= A;
-    if (has(GamepadButtons::X)) bits |= Y;
-    if (has(GamepadButtons::Y)) bits |= X;
+    if (has(GamepadButtons::A)) bits |= by_name ? A : B;
+    if (has(GamepadButtons::B)) bits |= by_name ? B : A;
+    if (has(GamepadButtons::X)) bits |= by_name ? X : Y;
+    if (has(GamepadButtons::Y)) bits |= by_name ? Y : X;
     if (has(GamepadButtons::LeftShoulder)) bits |= L;
     if (has(GamepadButtons::RightShoulder)) bits |= R;
     if (r.LeftTrigger > 0.5) bits |= L2;
@@ -760,6 +779,10 @@ int RunNativeClassic(const winrt::Windows::UI::Core::CoreWindow& window, const B
         // On a console whose pad has no stick, the left stick also works the D-pad. Where the pad has
         // sticks (PlayStation, Dreamcast, PSP, GameCube), the D-pad is its own control in the games.
         const bool stick_dpad = !Classic::HasAnalogStick(info->system);
+        // A GameCube game takes the Xbox pad's buttons by their letters; a Wii game keeps the RetroPad's
+        // places, which Dolphin turns into the Wii Remote's buttons.
+        const bool buttons_by_name = info->system == Classic::System::GameCube &&
+                                     !Classic::IsWiiDisc(Utf8(game_file), ReadAppFileStart(file, 0x8020));
         const float aspect = info->aspect;
         const std::wstring title = Utf8ToUtf16(game_stem);
         const std::wstring console{info->name};
@@ -962,7 +985,7 @@ int RunNativeClassic(const winrt::Windows::UI::Core::CoreWindow& window, const B
                     if (player < players.size()) {
                         auto game_reading = reading;
                         game_reading.Buttons = reading.Buttons & ~known->blocked;
-                        auto state = ReadPad(game_reading, stick_dpad);
+                        auto state = ReadPad(game_reading, stick_dpad, buttons_by_name);
                         // Both held: neither reaches the game (some games reset on Start + Select).
                         if (chord_down) state.buttons &= ~(Classic::Start | Classic::Select);
                         players[player] = state;

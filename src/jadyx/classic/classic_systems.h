@@ -11,6 +11,7 @@
 #include <array>
 #include <cctype>
 #include <cstdint>
+#include <span>
 #include <string>
 #include <string_view>
 
@@ -176,6 +177,42 @@ inline const SystemInfo* ForMediaPath(std::string_view path) {
         return IsPlayStationChd(path) ? &Info(System::PlayStation) : nullptr;
     }
     return ForPath(path);
+}
+
+/// A Dolphin disc is a Wii one: by its name (.wbfs, .wii.iso, .gc.iso), then by its first bytes (up to
+/// 0x8020 of the file), then by a wii folder. Each image keeps the console somewhere near its start:
+/// a WIA or RVZ image in its second header, a GCZ image in its own, a CISO one after its block map, and
+/// a plain disc in the magic word of its header (0x5D1C9EA3 at 0x18 for Wii, 0xC2339F3D at 0x1C for GameCube).
+inline bool IsWiiDisc(std::string_view path, std::span<const std::uint8_t> head) {
+    const auto lower = Lower(path);
+    if (lower.ends_with(".wbfs") || lower.ends_with(".wii.iso")) return true;
+    if (lower.ends_with(".gc.iso")) return false;
+    const auto be32 = [&](std::size_t at) -> std::uint32_t {
+        if (at + 4 > head.size()) return 0;
+        return std::uint32_t{head[at]} << 24 | std::uint32_t{head[at + 1]} << 16 | std::uint32_t{head[at + 2]} << 8 | head[at + 3];
+    };
+    const auto le32 = [&](std::size_t at) -> std::uint32_t {
+        if (at + 4 > head.size()) return 0;
+        return std::uint32_t{head[at + 3]} << 24 | std::uint32_t{head[at + 2]} << 16 | std::uint32_t{head[at + 1]} << 8 | head[at];
+    };
+    const auto disc = [&](std::size_t at) {
+        if (be32(at + 0x18) == 0x5D1C9EA3u) return 1;
+        if (be32(at + 0x1C) == 0xC2339F3Du) return 0;
+        return -1;
+    };
+    int wii = -1;
+    if (head.size() >= 4 && ((head[0] == 'W' && head[1] == 'I' && head[2] == 'A') || (head[0] == 'R' && head[1] == 'V' && head[2] == 'Z'))) {
+        const auto type = be32(0x48); // 1: GameCube, 2: Wii; the disc's own header follows at 0x58.
+        wii = type == 2 ? 1 : type == 1 ? 0 : disc(0x58);
+    } else if (le32(0) == 0xB10BB10Bu) {
+        wii = le32(4) == 1 ? 1 : 0;
+    } else if (head.size() >= 4 && head[0] == 'C' && head[1] == 'I' && head[2] == 'S' && head[3] == 'O') {
+        wii = disc(0x8000);
+    } else {
+        wii = disc(0);
+    }
+    if (wii >= 0) return wii == 1;
+    return InFolderNamed(path, std::array<std::string_view, 1>{"wii"});
 }
 
 /// The console's own pad has an analog stick, so its games read the stick and the D-pad apart.

@@ -47,8 +47,13 @@ Genesis Plus GX, PicoDrive e Snes9x proíbem uso comercial e não podem ser junt
 - **Retomada:** "Salvar estado e sair", ir para a tela inicial do console ou fechar o app guardam o slot 0
   e a marca `resume`; a próxima abertura volta a esse ponto. "Sair sem salvar estado" tira a marca.
 - **Imagem:** pixels nítidos (linhas inteiras quando cabem), suave ou tela inteira, por jogo.
-- **Controle:** RetroPad no layout do Super Nintendo (A do Xbox = B); o analógico esquerdo também move
-  o direcional, menos no PlayStation. Menu + View por 1 s abre o menu e nunca chega ao jogo.
+- **Controle:** RetroPad no layout do Super Nintendo (A do Xbox = B). No GameCube, cada botão é o da
+  mesma letra (A do Xbox = A do GameCube, como no Dolphin); o Wii segue o RetroPad. O analógico esquerdo
+  também move o direcional só nos consoles sem analógico (não no PlayStation, Dreamcast, PSP e
+  GameCube/Wii). L2/R2 são analógicos. Menu + View por 1 s abre o menu e nunca chega ao jogo.
+- **Pelo Portal:** uma ISO ou CHD sem console no nome pede a plataforma (PS2, Xbox 360, PSP, GameCube,
+  Wii, PlayStation ou Dreamcast), que vai no nome do arquivo (`.psp.iso`, `.gc.iso`, `.wii.iso`,
+  `.ps1.chd`, `.dc.chd`).
 - **BIOS do PlayStation:** `scph5501.bin`, `scph5500.bin` ou `scph5502.bin`, 512 KiB, pelo Portal
   (tipo "PlayStation 1 BIOS") ou junto da BIOS do PS2 no pendrive.
 

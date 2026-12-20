@@ -128,6 +128,33 @@ int main(int argc, char** argv) {
     CHECK(ForPath("a/Zelda.rvz")->id == "gamecube" && ForMediaPath("jogos/Wii/Mario Kart.iso")->system == System::GameCube);
     CHECK(ForMediaPath("x/Melee.gc.iso")->gpu && Info(System::GameCube).assets == L"dolphin-emu" && !ForMediaPath("x/Melee.iso"));
     CHECK(AllExtensions().find(".sfc") != std::string::npos && AllExtensions().find(",,") == std::string::npos);
+    {
+        // GameCube or Wii, by name, by the image's own header, then by folder.
+        std::vector<std::uint8_t> head(0x8020, 0);
+        const auto put32 = [&](std::size_t at, std::uint32_t v) { head[at] = v >> 24; head[at + 1] = v >> 16; head[at + 2] = v >> 8; head[at + 3] = v; };
+        CHECK(IsWiiDisc("x/Mario.wbfs", {}) && IsWiiDisc("x/Mario.wii.iso", {}) && !IsWiiDisc("wii/Melee.gc.iso", {}));
+        put32(0x1C, 0xC2339F3Du);
+        CHECK(!IsWiiDisc("wii/Melee.iso", head));
+        std::fill(head.begin(), head.end(), 0);
+        put32(0x18, 0x5D1C9EA3u);
+        CHECK(IsWiiDisc("x/Zelda.iso", head));
+        std::fill(head.begin(), head.end(), 0);
+        head[0] = 'R', head[1] = 'V', head[2] = 'Z', head[3] = 1;
+        put32(0x48, 1);
+        CHECK(!IsWiiDisc("wii/Zelda.rvz", head));
+        put32(0x48, 2);
+        CHECK(IsWiiDisc("x/Zelda.rvz", head));
+        std::fill(head.begin(), head.end(), 0);
+        head[0] = 0x0B, head[1] = 0xB1, head[2] = 0x0B, head[3] = 0xB1, head[4] = 1;
+        CHECK(IsWiiDisc("x/Sports.gcz", head));
+        head[4] = 0;
+        CHECK(!IsWiiDisc("x/Sports.gcz", head));
+        std::fill(head.begin(), head.end(), 0);
+        head[0] = 'C', head[1] = 'I', head[2] = 'S', head[3] = 'O';
+        put32(0x8000 + 0x18, 0x5D1C9EA3u);
+        CHECK(IsWiiDisc("x/Sports.ciso", head));
+        CHECK(IsWiiDisc("jogos/Wii/Nada.rvz", {}) && !IsWiiDisc("jogos/gc/Nada.rvz", {}));
+    }
     // The left stick works the D-pad only on the consoles whose pad has no stick.
     CHECK(HasAnalogStick(System::GameCube) && HasAnalogStick(System::Psp) && HasAnalogStick(System::Dreamcast) &&
           HasAnalogStick(System::PlayStation) && !HasAnalogStick(System::Snes) && !HasAnalogStick(System::GameBoyAdvance));
