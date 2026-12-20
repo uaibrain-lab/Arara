@@ -97,3 +97,25 @@ index 0000000..ef27dc1
 +  return {};
 +}
 +}  // namespace Common
+diff --git a/Source/Core/DolphinLibretro/CMakeLists.txt b/Source/Core/DolphinLibretro/CMakeLists.txt
+index 2ef2c9d..0bf9048 100644
+--- a/Source/Core/DolphinLibretro/CMakeLists.txt
++++ b/Source/Core/DolphinLibretro/CMakeLists.txt
+@@ -51,7 +51,16 @@ if(NOT MSVC AND NOT APPLE)
+   )
+ endif()
+ 
+-if(MSVC)
++if(MSVC AND ARARA_UWP)
++	# Arara's UWP build: no OpenGL or DirectInput to load later, and no HID library.
++	target_link_libraries(dolphin_libretro PRIVATE
++		core
++		dxguid
++		uicommon
++		windowsapp
++		${LIBS}
++	)
++elseif(MSVC)
+ 	set(CMAKE_SHARED_LINKER_FLAGS "${CMAKE_SHARED_LINKER_FLAGS} /DELAYLOAD:OpenGL32.dll /DELAYLOAD:DInput8.dll")
+ 	target_link_libraries(dolphin_libretro PRIVATE
+ 		Delayimp.lib
