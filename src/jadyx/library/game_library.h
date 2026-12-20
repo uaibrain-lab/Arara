@@ -72,6 +72,7 @@ inline MediaKind ClassifyMediaPath(std::string_view path) {
     const auto kind = ClassifyMediaExtension(ext);
     if (kind == MediaKind::PS2Disc && ext == ".chd" && (Classic::IsPlayStationChd(path) || Classic::IsDreamcastChd(path)))
         return MediaKind::ClassicRom;
+    if (Classic::IsPspPath(path)) return MediaKind::ClassicRom;
     if (kind != MediaKind::AmbiguousDisc) return kind;
     // An explicit filename suffix persists the user's platform choice across
     // internal/USB scans. Bare .iso is never guessed from the file extension.

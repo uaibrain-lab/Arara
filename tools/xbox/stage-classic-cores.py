@@ -57,6 +57,14 @@ def main() -> int:
             return 1
         shutil.copy2(file, target / file.name)
         shutil.copy2(licence, target / licence.name)
+        assets = core.get("assets")
+        if assets:
+            # The files the core reads from its system folder, which is this folder for such a core.
+            source = runtime / assets
+            if not source.is_dir() or ".." in pathlib.PurePosixPath(assets).parts:
+                print(f"{name}: no assets at {assets}")
+                return 1
+            shutil.copytree(source, target / assets, dirs_exist_ok=True)
         print(f"staged {name} {core['revision'][:12]} {file.name} {file.stat().st_size} bytes")
     shutil.copy2(runtime / "Classic-Cores.json", layout / "Classic-Cores.json")
     return 0

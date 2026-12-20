@@ -9,3 +9,4 @@ clownmdemu https://github.com/Clownacy/clownmdemu-libretro a4e557c73258e890fd945
 swanstation https://github.com/libretro/swanstation c79458aa0b1ec2b19705e4d1f2a9971db9b2590e recipe GPL-3.0-only
 bsnes https://github.com/libretro/bsnes 63ee22f7af8f5d1ada295c2c98fd7bf261fa62a7 recipe GPL-3.0-only
 flycast https://github.com/libretro/flycast af8f31fbb6a55af579447054630ffd94af854cb5 recipe GPL-2.0-or-later
+ppsspp https://github.com/hrydgard/ppsspp 101ac681742a484f8b0afdd6759d75af9040c27a ppsspp GPL-2.0-or-later

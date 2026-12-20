@@ -122,6 +122,9 @@ int main(int argc, char** argv) {
     CHECK(ForMediaPath("jogos/Dreamcast/Sonic.chd")->system == System::Dreamcast && ForMediaPath("x/Sonic.dc.chd")->gpu);
     CHECK(ForMediaPath("jogos/psx/Crash.chd")->system == System::PlayStation && !ForMediaPath("jogos/God.chd"));
     CHECK(!ForMediaPath("dc.chd") && !ForMediaPath("dreamcast/") && !ForPath("a/b.cue")->gpu);
+    CHECK(ForPath("a/b.cso")->id == "psp" && !Info(System::Psp).assets.empty() && Info(System::Dreamcast).assets.empty());
+    CHECK(ForMediaPath("jogos/PSP/God of War.iso")->system == System::Psp && ForMediaPath("x/Patapon.psp.pbp")->gpu);
+    CHECK(ForMediaPath("jogos/ps1/Crash.pbp")->system == System::PlayStation && !ForMediaPath("jogos/God.iso"));
     CHECK(AllExtensions().find(".sfc") != std::string::npos && AllExtensions().find(",,") == std::string::npos);
 
     {

@@ -638,7 +638,8 @@ int RunNativeClassic(const winrt::Windows::UI::Core::CoreWindow& window, const B
             focused = args.WindowActivationState() != CoreWindowActivationState::Deactivated;
         });
         // The drive and the file are slow: off this thread, with the window still answering.
-        const bool disc = info->system == Classic::System::PlayStation || info->system == Classic::System::Dreamcast;
+        const bool disc = info->system == Classic::System::PlayStation || info->system == Classic::System::Dreamcast ||
+                          info->system == Classic::System::Psp;
         auto task = std::async(std::launch::async, [path, disc]() -> std::pair<std::wstring, std::optional<std::vector<std::uint8_t>>> {
             winrt::init_apartment(winrt::apartment_type::multi_threaded);
             struct Apartment { ~Apartment() { winrt::uninit_apartment(); } } apartment;
@@ -673,7 +674,9 @@ int RunNativeClassic(const winrt::Windows::UI::Core::CoreWindow& window, const B
     auto library = Classic::OpenLibrary(CorePath(*info), error);
     if (!library) { WriteDiag("Classic: " + error); return NativeClassicUnavailable; }
     Classic::CoreSetup setup;
-    setup.system_dir = root / L"system";
+    // A core whose files ship beside it (fonts, shaders) reads them from the package; any other, the
+    // player's system folder (BIOS).
+    setup.system_dir = info->assets.empty() ? root / L"system" : PackageRoot() / L"classic";
     setup.save_dir = root / L"saves" / fs::path{std::u8string{info->id.begin(), info->id.end()}};
     {
         const auto tag = I18n::CurrentUiLanguage().tag;

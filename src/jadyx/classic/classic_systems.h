@@ -17,7 +17,7 @@
 namespace Jadyx::Classic {
 
 enum class System : std::uint8_t {
-    Nes, Snes, MegaDrive, MasterSystem, GameGear, GameBoy, GameBoyColor, GameBoyAdvance, PlayStation, Dreamcast
+    Nes, Snes, MegaDrive, MasterSystem, GameGear, GameBoy, GameBoyColor, GameBoyAdvance, PlayStation, Dreamcast, Psp
 };
 
 /// A file the console's core needs before any game starts (a BIOS), looked for in the system folder.
@@ -38,6 +38,9 @@ struct SystemInfo {
     bool portable;                ///< A screen of its own: drawn whole, never stretched to the TV.
     std::array<BiosFile, 3> bios; ///< Any one of them is enough; none at all: no BIOS needed.
     bool gpu = false;             ///< The core draws on the graphics device (Direct3D 11), not in memory.
+    /// A folder of files the core reads from its system folder (fonts, shaders), shipped beside it in the
+    /// package: its system folder is then the package's, and it needs no BIOS from the player.
+    std::wstring_view assets{};
 };
 
 inline constexpr std::array Systems{
@@ -66,6 +69,10 @@ inline constexpr std::array Systems{
     // folder is used when it is there).
     SystemInfo{System::Dreamcast, "dreamcast", L"Dreamcast", L"Dreamcast", {".cdi", ".gdi"},
                L"flycast_libretro.dll", "parallel-dc", 4.0f / 3.0f, false, {}, true},
+    // A PSP disc image (.iso) or program (.pbp) is told from a PlayStation 2 disc or a PlayStation one
+    // by its folder or its name (IsPspPath); a compressed one (.cso) is always the PSP's.
+    SystemInfo{System::Psp, "psp", L"PlayStation Portable", L"PSP", {".cso"},
+               L"ppsspp_libretro.dll", "PPSSPP", 16.0f / 9.0f, true, {}, true, L"PPSSPP"},
 };
 
 inline std::string Lower(std::string_view text) {
@@ -112,6 +119,15 @@ inline bool InPlayStationFolder(std::string_view path) {
     return InFolderNamed(path, std::array<std::string_view, 4>{"ps1", "psx", "playstation", "playstation 1"});
 }
 
+/// A PSP game that a PlayStation 2 disc (.iso) or a PlayStation program (.pbp) could also be: in a psp
+/// folder, or named "<game>.psp.iso" / "<game>.psp.pbp".
+inline bool IsPspPath(std::string_view path) {
+    const auto lower = Lower(path);
+    if (!lower.ends_with(".iso") && !lower.ends_with(".pbp")) return false;
+    return lower.ends_with(".psp.iso") || lower.ends_with(".psp.pbp") ||
+           InFolderNamed(path, std::array<std::string_view, 2>{"psp", "playstation portable"});
+}
+
 /// A .chd that is a Dreamcast game: in a dreamcast or dc folder, or named "<game>.dc.chd".
 inline bool IsDreamcastChd(std::string_view path) {
     const auto lower = Lower(path);
@@ -139,6 +155,8 @@ inline const SystemInfo* ForId(std::string_view id) {
 }
 
 inline const SystemInfo* ForMediaPath(std::string_view path) {
+    if (IsPspPath(path)) return &Info(System::Psp);
+    if (Lower(ExtensionOf(path)) == ".iso") return nullptr; // A PlayStation 2 or Xbox 360 disc.
     if (Lower(ExtensionOf(path)) == ".chd") {
         if (IsDreamcastChd(path)) return &Info(System::Dreamcast);
         return IsPlayStationChd(path) ? &Info(System::PlayStation) : nullptr;

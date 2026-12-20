@@ -100,6 +100,25 @@ foreach ($line in Get-Content (Join-Path $repo 'tools\xbox\classic-cores.txt')) 
             cmake -S $source -B $build @common @flags
             $target = 'mgba_libretro'
         }
+        'dolphin' { # Dolphin's own CMake (its libretro core), UWP by hand: classic/dolphin/uwp-cache.cmake.
+            $vcvars = Join-Path $vs 'VC\Auxiliary\Build\vcvarsall.bat'
+            $cache = Join-Path $repo 'tools\xbox\classic\dolphin\uwp-cache.cmake'
+            $target = 'dolphin_libretro'
+            cmd /c "call `"$vcvars`" x64 uwp >nul && cmake -S `"$source`" -B `"$build`" -G Ninja -C `"$cache`" && cmake --build `"$build`" --target $target -- -k 0"
+            if ($LASTEXITCODE) { throw "$name : Dolphin build failed" }
+        }
+        'ppsspp' { # PPSSPP's libretro Makefile, which has a UWP build of its own, run with MSYS2's make.
+            $msys = 'C:\msys64\usr\bin'
+            if (!(Test-Path "$msys\make.exe")) { & "$msys\pacman.exe" -S --noconfirm --needed make | Out-Host }
+            $target = 'ppsspp_libretro'
+            $env:MSYSTEM = 'MSYS'
+            $env:CHERE_INVOKING = '1'
+            $unix = (& "$msys\cygpath.exe" -u $source).Trim()
+            & "$msys\bash.exe" -lc "cd '$unix/libretro' && make platform=windows_msvc2019_uwp_x64 -j4 -k"
+            if ($LASTEXITCODE) { throw "$name : PPSSPP build failed" }
+            New-Item -ItemType Directory -Force $build | Out-Null
+            Copy-Item (Join-Path $source "libretro\$target.dll") $build -Force
+        }
         default { throw "$name : unknown method $method" }
     }
     if ($LASTEXITCODE) { throw "$name : configure failed" }
@@ -115,7 +134,13 @@ foreach ($line in Get-Content (Join-Path $repo 'tools\xbox\classic-cores.txt')) 
     foreach ($e in $exports) { if ($listed -notmatch "\b$e\b") { throw "$name : $e is not exported" } }
     $deps = & $dumpbin.FullName /dependents $dll.FullName | Where-Object { $_ -match '^\s+\S+\.dll\s*$' } | ForEach-Object { $_.Trim() }
     $bad = @($deps | Where-Object { $_.ToLowerInvariant() -notmatch $allowed })
-    if ($bad) { throw "$name : imports what a UWP app cannot load: $($bad -join ', ')" }
+    if ($bad) {
+        foreach ($b in $bad) {
+            $what = (& $dumpbin.FullName "/imports:$b" $dll.FullName | Where-Object { $_ -match '^\s+[0-9A-F]+\s+\w+\s*$' } | ForEach-Object { ($_.Trim() -split '\s+')[1] }) -join ', '
+            Write-Host "classic: $name takes from ${b}: $what"
+        }
+        throw "$name : imports what a UWP app cannot load: $($bad -join ', ')"
+    }
     if ($deps -contains 'KERNEL32.dll') {
         # kernel32 itself is fine for an app, but only for the functions in its app partition: name them, so
         # a desktop-only call shows up here and not as a load failure on the console.
@@ -124,6 +149,14 @@ foreach ($line in Get-Content (Join-Path $repo 'tools\xbox\classic-cores.txt')) 
     }
 
     Copy-Item $dll.FullName (Join-Path $OutDir "$target.dll") -Force
+    # Files the core reads from its system folder (fonts, shaders, game settings), beside it in the package.
+    $assets = switch ($method) { 'ppsspp' { @('assets', 'PPSSPP') } 'dolphin' { @('Data\Sys', 'dolphin-emu\Sys') } default { $null } }
+    if ($assets) {
+        $to = Join-Path $OutDir $assets[1]
+        if (Test-Path $to) { Remove-Item -Recurse -Force $to }
+        New-Item -ItemType Directory -Force (Split-Path $to) | Out-Null
+        Copy-Item -Recurse (Join-Path $source $assets[0]) $to
+    }
     $licenceFile = Get-ChildItem $source -File | Where-Object { $_.Name -match '^(LICEN[CS]E|COPYING)(\.(txt|md))?$' } | Select-Object -First 1
     if (!$licenceFile) { throw "$name : no licence file" }
     Copy-Item $licenceFile.FullName (Join-Path $OutDir "$target.LICENSE.txt") -Force
@@ -131,6 +164,7 @@ foreach ($line in Get-Content (Join-Path $repo 'tools\xbox\classic-cores.txt')) 
         name = $name; file = "$target.dll"; repository = $url; revision = $revision; licence = $licence
         sha256 = (Get-FileHash (Join-Path $OutDir "$target.dll") -Algorithm SHA256).Hash.ToLowerInvariant()
         imports = @($deps)
+        assets = if ($assets) { $assets[1] -replace '\\', '/' } else { $null }
     }
     Write-Host "classic: $name $revision -> $target.dll ($((Get-Item (Join-Path $OutDir "$target.dll")).Length) bytes; imports $($deps -join ', '))"
     } catch {

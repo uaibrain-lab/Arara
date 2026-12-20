@@ -1,0 +1,268 @@
+diff --git a/Common/GPU/Vulkan/VulkanContext.cpp b/Common/GPU/Vulkan/VulkanContext.cpp
+index 2b4cee7..0983b40 100644
+--- a/Common/GPU/Vulkan/VulkanContext.cpp
++++ b/Common/GPU/Vulkan/VulkanContext.cpp
+@@ -1749,7 +1749,9 @@ bool VulkanContext::InitSwapchain(VkPresentModeKHR desiredPresentMode) {
+ 	if (extensionsLookup_.EXT_full_screen_exclusive) {
+ 		fullScreenInfo.fullScreenExclusive = fullScreenExclusiveMode_;
+ 		if (fullScreenExclusiveMode_ == VK_FULL_SCREEN_EXCLUSIVE_ALLOWED_EXT) {
++#if !PPSSPP_PLATFORM(UWP)
+ 			win32ExclusiveInfo.hmonitor = MonitorFromWindow((HWND)winsysData2_, MONITOR_DEFAULTTONEAREST);
++#endif
+ 			fullScreenInfo.pNext = &win32ExclusiveInfo;
+ 		}
+ 		swap_chain_info.pNext = &fullScreenInfo;
+diff --git a/Common/GPU/Vulkan/VulkanDebug.cpp b/Common/GPU/Vulkan/VulkanDebug.cpp
+index 8867ff0..e223cec 100644
+--- a/Common/GPU/Vulkan/VulkanDebug.cpp
++++ b/Common/GPU/Vulkan/VulkanDebug.cpp
+@@ -153,7 +153,9 @@ VKAPI_ATTR VkBool32 VKAPI_CALL VulkanDebugUtilsCallback(
+ 			DebugBreak();
+ 		}
+ 		if (options->msgBoxOnError) {
++#if !PPSSPP_PLATFORM(UWP)
+ 			MessageBoxA(NULL, pMessage, "Alert", MB_OK);
++#endif
+ 		}
+ 	} else if (messageSeverity & VK_DEBUG_UTILS_MESSAGE_SEVERITY_WARNING_BIT_EXT) {
+ 		// Don't break on perf warnings for now, even with a debugger. We log them at least.
+diff --git a/Core/Instance.cpp b/Core/Instance.cpp
+index 67d2586..69951e2 100644
+--- a/Core/Instance.cpp
++++ b/Core/Instance.cpp
+@@ -130,7 +130,7 @@ static int ReleaseDeadInstances(volatile InstanceInfo *buf) {
+ #define ID_SHM_NAME "/PPSSPP_ID"
+ 
+ static bool UpdateInstanceCounter(void (*callback)(volatile InstanceInfo *)) {
+-#if PPSSPP_PLATFORM(WINDOWS)
++#if PPSSPP_PLATFORM(WINDOWS) && !defined(__LIBRETRO__)
+ 	if (!hIDMapFile) {
+ 		return false;
+ 	}
+@@ -200,7 +200,7 @@ int GetInstancePeerCount() {
+ // Get current number of instance of PPSSPP running.
+ // Must be called only once during init.
+ void InitInstanceCounter() {
+-#if PPSSPP_PLATFORM(WINDOWS)
++#if PPSSPP_PLATFORM(WINDOWS) && !defined(__LIBRETRO__)
+ 	uint32_t BUF_SIZE = 4096;
+ 	SYSTEM_INFO sysInfo;
+ 
+@@ -294,7 +294,7 @@ void ShutdownInstanceCounter() {
+ 		lastInstance = buf->total == 0;
+ 	});
+ 
+-#if PPSSPP_PLATFORM(WINDOWS)
++#if PPSSPP_PLATFORM(WINDOWS) && !defined(__LIBRETRO__)
+ 	if (hIDMapFile) {
+ 		CloseHandle(hIDMapFile); // If program exited(or crashed?) or the last handle reference closed the shared memory object will be deleted.
+ 		hIDMapFile = nullptr;
+diff --git a/ext/libzip/zip_source_file_win32_named.c b/ext/libzip/zip_source_file_win32_named.c
+index 9591b26..aef2e40 100644
+--- a/ext/libzip/zip_source_file_win32_named.c
++++ b/ext/libzip/zip_source_file_win32_named.c
+@@ -108,6 +108,7 @@ _zip_win32_named_op_create_temp_output(zip_source_file_context_t *ctx) {
+     char *tempname = NULL;
+     size_t tempname_size = 0;
+ 
++#if !(defined(WINAPI_FAMILY) && WINAPI_FAMILY == WINAPI_FAMILY_APP)
+      if ((HANDLE)ctx->f != INVALID_HANDLE_VALUE && GetFileType((HANDLE)ctx->f) == FILE_TYPE_DISK) {
+          si = DACL_SECURITY_INFORMATION | UNPROTECTED_DACL_SECURITY_INFORMATION;
+          success = GetSecurityInfo((HANDLE)ctx->f, SE_FILE_OBJECT, si, NULL, NULL, &dacl, NULL, &psd);
+@@ -118,6 +119,7 @@ _zip_win32_named_op_create_temp_output(zip_source_file_context_t *ctx) {
+              psa = &sa;
+          }
+      }
++#endif
+ 
+  #ifndef MS_UWP
+     value = GetTickCount();
+diff --git a/libretro/LibretroD3D11Context.cpp b/libretro/LibretroD3D11Context.cpp
+index 0eeeb83..58b8442 100644
+--- a/libretro/LibretroD3D11Context.cpp
++++ b/libretro/LibretroD3D11Context.cpp
+@@ -6,7 +6,11 @@
+ #include "Core/Config.h"
+ #include "Core/ConfigValues.h"
+ #include "libretro/LibretroD3D11Context.h"
++#if !PPSSPP_PLATFORM(UWP)
+ #include "Common/GPU/D3D11/D3D11Loader.h"
++#else
++#include <d3d11_1.h>
++#endif
+ 
+ #include <d3d11_1.h>
+ 
+@@ -179,7 +183,9 @@ void LibretroD3D11Context::CreateDrawContext() {
+       return;
+    }
+ 
++#if !PPSSPP_PLATFORM(UWP)
+    ptr_D3DCompile = hwInterface_.D3DCompile;
++#endif
+    hwInterface_.device->QueryInterface(__uuidof(ID3D11Device1), (void **)&device1_);
+    hwInterface_.context->QueryInterface(__uuidof(ID3D11DeviceContext1), (void **)&context1_);
+ 
+diff --git a/libretro/LibretroGraphicsContext.cpp b/libretro/LibretroGraphicsContext.cpp
+index 2511d90..43f0b88 100644
+--- a/libretro/LibretroGraphicsContext.cpp
++++ b/libretro/LibretroGraphicsContext.cpp
+@@ -1,7 +1,10 @@
+ 
+ #include "libretro/LibretroGraphicsContext.h"
++#include "ppsspp_config.h"
++#if !PPSSPP_PLATFORM(UWP)
+ #include "libretro/LibretroGLContext.h"
+ #include "libretro/LibretroGLCoreContext.h"
++#endif
+ #include "ppsspp_config.h"
+ #if !PPSSPP_PLATFORM(SWITCH)
+ #include "libretro/LibretroVulkanContext.h"
+@@ -106,6 +109,7 @@ LibretroGraphicsContext *LibretroGraphicsContext::CreateGraphicsContext() {
+ 
+    std::string errorMessage;
+ 
++#if !PPSSPP_PLATFORM(UWP)
+ #if !PPSSPP_PLATFORM(SWITCH)
+ #ifndef USING_GLES2
+ 	if (preferred == RETRO_HW_CONTEXT_DUMMY || preferred == RETRO_HW_CONTEXT_OPENGL_CORE) {
+@@ -130,6 +134,7 @@ LibretroGraphicsContext *LibretroGraphicsContext::CreateGraphicsContext() {
+       // Failed? Try next.
+       delete ctx;
+ 	}
++#endif // !PPSSPP_PLATFORM(UWP)
+ 
+ #if !PPSSPP_PLATFORM(SWITCH)
+ 	if (preferred == RETRO_HW_CONTEXT_DUMMY || preferred == RETRO_HW_CONTEXT_VULKAN) {
+diff --git a/libretro/LibretroUWPStorage.cpp b/libretro/LibretroUWPStorage.cpp
+new file mode 100644
+index 0000000..81f2f4b
+--- /dev/null
++++ b/libretro/LibretroUWPStorage.cpp
+@@ -0,0 +1,22 @@
++// What UWP/UWPHelpers/StorageManager.cpp gives PPSSPP's own UWP app through the Windows Runtime.
++// A libretro core has the frontend's folders and its own files only: nothing more to list, open or
++// measure, and the calls answer that they did not.
++#include "ppsspp_config.h"
++#if PPSSPP_PLATFORM(UWP)
++#include <cstdint>
++#include <set>
++#include <string>
++#include <vector>
++#include "Common/File/DirListing.h"
++#include "Common/File/Path.h"
++
++bool GetFakeFolders(Path path, std::vector<File::FileInfo> *files, const char *filter, std::set<std::string> filters) {
++	return false;
++}
++bool OpenFile(std::string path) {
++	return false;
++}
++bool GetDriveFreeSpace(Path path, int64_t &space) {
++	return false;
++}
++#endif
+diff --git a/libretro/Makefile b/libretro/Makefile
+index 3560373..20e7681 100644
+--- a/libretro/Makefile
++++ b/libretro/Makefile
+@@ -335,7 +335,7 @@ else ifneq (,$(findstring windows_msvc2019,$(platform)))
+ 		LIBS += kernel32.lib user32.lib gdi32.lib winspool.lib comdlg32.lib advapi32.lib
+ 	else ifneq (,$(findstring uwp,$(PlatformSuffix)))
+ 		WinPartition = uwp
+-		MSVCCompileFlags = -DWINAPI_FAMILY=WINAPI_FAMILY_APP -DWINDLL -D_UNICODE -DUNICODE -DWRL_NO_DEFAULT_LIB
++		MSVCCompileFlags = -DWINAPI_FAMILY=WINAPI_FAMILY_APP -DWINDLL -D_UNICODE -DUNICODE -DWRL_NO_DEFAULT_LIB -FIwinapifamily.h
+ 		LDFLAGS += -APPCONTAINER -NXCOMPAT -DYNAMICBASE -MANIFEST:NO -OPT:REF -SUBSYSTEM:CONSOLE -MANIFESTUAC:NO -OPT:ICF -ERRORREPORT:PROMPT -NOLOGO -TLBID:1 -DEBUG:FULL -WINMD:NO
+ 		LIBS += WindowsApp.lib
+ 	endif
+@@ -412,8 +412,14 @@ else ifneq (,$(findstring windows_msvc2019,$(platform)))
+ 	PSS_STYLE :=2
+ 	LDFLAGS += -DLL
+ 	PLATFORM_EXT = win32
+-	GL_LIB := opengl32.lib
+-	LDFLAGS += ws2_32.lib user32.lib shell32.lib advapi32.lib winmm.lib gdi32.lib Iphlpapi.lib
++	ifneq ($(WinPartition),uwp)
++		GL_LIB := opengl32.lib
++	endif
++	ifeq ($(WinPartition),uwp)
++		LDFLAGS += ws2_32.lib d3dcompiler.lib WindowsApp.lib
++	else
++		LDFLAGS += ws2_32.lib user32.lib shell32.lib advapi32.lib winmm.lib gdi32.lib Iphlpapi.lib
++	endif
+ 
+ # Windows
+ else ifneq (,$(findstring win,$(platform)))
+@@ -430,6 +436,17 @@ endif
+ 
+ include Makefile.common
+ 
++# PPSSPP's own code in UWP starts, as its UWP projects have it, with their first header: Windows 10's
++# declarations (the FromApp calls). The libraries in ext keep theirs, without windows.h's macros.
++ifeq ($(WinPartition),uwp)
++../Common/%.o ../Core/%.o ../GPU/%.o ../UI/%.o ../libretro/%.o: CXXFLAGS += -DNOMINMAX -FI../UWP/CommonUWP/pch.h
++# No OpenGL on the console: Direct3D 11 alone draws (ppsspp_config.h turns GL off for UWP too).
++SOURCES_CXX := $(filter-out $(COMMONDIR)/GPU/OpenGL/%.cpp $(GPUDIR)/GLES/%.cpp %LibretroGLContext.cpp %LibretroGLCoreContext.cpp,$(SOURCES_CXX))
++# (GLFeatures stays: the shader generators read gl_extensions, empty without OpenGL)
++SOURCES_CXX += $(COMMONDIR)/GPU/OpenGL/GLFeatures.cpp
++SOURCES_C := $(filter-out %rglgen.c %glsym_gl.c %gl3stub.c,$(SOURCES_C))
++endif
++
+ ifeq ($(GLES), 1)
+ 	GLFLAGS += -DGLES -DUSING_GLES2
+ else
+@@ -440,7 +457,7 @@ COREFLAGS += -D__LIBRETRO__ -DPPSSPP
+ 
+ # The Switch builds neither miniupnp nor glew (see Makefile.common), so the
+ # defines that go with them would only promise something that is not there.
+-ifeq (,$(filter libnx libounce,$(platform)))
++ifeq (,$(filter libnx libounce,$(platform))$(filter uwp,$(WinPartition)))
+ 	COREFLAGS += -DWITH_UPNP -DGLEW_STATIC -DGLEW_NO_GLU -DMINIUPNP_STATICLIB
+ endif
+ 
+diff --git a/libretro/Makefile.common b/libretro/Makefile.common
+index e9898c2..cf6c82e 100644
+--- a/libretro/Makefile.common
++++ b/libretro/Makefile.common
+@@ -166,14 +166,16 @@ ifeq ($(PLATFORM_EXT), win32)
+ 		$(EXTDIR)/libzip/zip_source_file_win32_named.c \
+ 		$(EXTDIR)/libzip/zip_source_file_win32_utf16.c \
+ 		$(EXTDIR)/libzip/zip_source_file_win32_utf8.c \
+-		$(EXTDIR)/libzip/zip_source_file_win32_ansi.c \
+-		$(EXTDIR)/libzip/zip_random_win32.c
++		$(if $(filter uwp,$(WinPartition)),$(EXTDIR)/libzip/zip_random_uwp.c,$(EXTDIR)/libzip/zip_random_win32.c)
+ else
+ 	SOURCES_C += \
+ 		$(EXTDIR)/libzip/zip_mkstempm.c \
+ 		$(EXTDIR)/libzip/zip_source_file_stdio_named.c \
+ 		$(EXTDIR)/libzip/zip_random_unix.c
+ endif
++ifneq ($(WinPartition),uwp)
++SOURCES_C += $(EXTDIR)/libzip/zip_source_file_win32_ansi.c
++endif
+ 
+ ifneq (,$(filter libnx libounce,$(platform)))
+ # No glew on the Switch: entry points get resolved through eglGetProcAddress
+@@ -1075,7 +1077,7 @@ SOURCES_C += $(EXTDIR)/udis86/decode.c \
+ 			 $(EXTDIR)/udis86/syn.c \
+ 			 $(EXTDIR)/udis86/udis86.c
+ 
+-ifeq (,$(filter libnx libounce,$(platform)))
++ifeq (,$(filter libnx libounce,$(platform))$(filter uwp,$(WinPartition)))
+ INCFLAGS += -I$(EXTDIR)/miniupnp-build -I$(EXTDIR)/miniupnp/miniupnpc/include -I$(EXTDIR)/miniupnp/miniupnpc/src
+ SOURCES_C += \
+     $(EXTDIR)/miniupnp/miniupnpc/src/addr_is_reserved.c \
+@@ -1124,8 +1126,13 @@ SOURCES_CXX += \
+    $(LIBRETRODIR)/LibretroD3D11Context.cpp
+ 
+ SOURCES_CXX += \
+-	$(COMMONDIR)/GPU/D3D11/D3D11Loader.cpp \
+ 	$(COMMONDIR)/GPU/D3D11/thin3d_d3d11.cpp
++ifeq ($(WinPartition),uwp)
++SOURCES_CXX += $(LIBRETRODIR)/LibretroUWPStorage.cpp
++endif
++ifneq ($(WinPartition),uwp)
++SOURCES_CXX += $(COMMONDIR)/GPU/D3D11/D3D11Loader.cpp
++endif
+ endif
+ 
+ SOURCES_CXX += \
