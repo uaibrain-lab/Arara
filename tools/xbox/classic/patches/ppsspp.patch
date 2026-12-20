@@ -57,6 +57,26 @@ index 67d2586..69951e2 100644
  	if (hIDMapFile) {
  		CloseHandle(hIDMapFile); // If program exited(or crashed?) or the last handle reference closed the shared memory object will be deleted.
  		hIDMapFile = nullptr;
+diff --git a/ext/libzip/zip_source_file_win32_named.c b/ext/libzip/zip_source_file_win32_named.c
+index 9591b26..aef2e40 100644
+--- a/ext/libzip/zip_source_file_win32_named.c
++++ b/ext/libzip/zip_source_file_win32_named.c
+@@ -108,6 +108,7 @@ _zip_win32_named_op_create_temp_output(zip_source_file_context_t *ctx) {
+     char *tempname = NULL;
+     size_t tempname_size = 0;
+ 
++#if !(defined(WINAPI_FAMILY) && WINAPI_FAMILY == WINAPI_FAMILY_APP)
+      if ((HANDLE)ctx->f != INVALID_HANDLE_VALUE && GetFileType((HANDLE)ctx->f) == FILE_TYPE_DISK) {
+          si = DACL_SECURITY_INFORMATION | UNPROTECTED_DACL_SECURITY_INFORMATION;
+          success = GetSecurityInfo((HANDLE)ctx->f, SE_FILE_OBJECT, si, NULL, NULL, &dacl, NULL, &psd);
+@@ -118,6 +119,7 @@ _zip_win32_named_op_create_temp_output(zip_source_file_context_t *ctx) {
+              psa = &sa;
+          }
+      }
++#endif
+ 
+  #ifndef MS_UWP
+     value = GetTickCount();
 diff --git a/libretro/LibretroD3D11Context.cpp b/libretro/LibretroD3D11Context.cpp
 index 0eeeb83..58b8442 100644
 --- a/libretro/LibretroD3D11Context.cpp
@@ -112,7 +132,7 @@ index 0000000..81f2f4b
 +}
 +#endif
 diff --git a/libretro/Makefile b/libretro/Makefile
-index 3560373..826beb0 100644
+index 3560373..25ae14a 100644
 --- a/libretro/Makefile
 +++ b/libretro/Makefile
 @@ -335,7 +335,7 @@ else ifneq (,$(findstring windows_msvc2019,$(platform)))
@@ -124,7 +144,7 @@ index 3560373..826beb0 100644
  		LDFLAGS += -APPCONTAINER -NXCOMPAT -DYNAMICBASE -MANIFEST:NO -OPT:REF -SUBSYSTEM:CONSOLE -MANIFESTUAC:NO -OPT:ICF -ERRORREPORT:PROMPT -NOLOGO -TLBID:1 -DEBUG:FULL -WINMD:NO
  		LIBS += WindowsApp.lib
  	endif
-@@ -412,8 +412,15 @@ else ifneq (,$(findstring windows_msvc2019,$(platform)))
+@@ -412,8 +412,14 @@ else ifneq (,$(findstring windows_msvc2019,$(platform)))
  	PSS_STYLE :=2
  	LDFLAGS += -DLL
  	PLATFORM_EXT = win32
@@ -135,14 +155,13 @@ index 3560373..826beb0 100644
 +	endif
 +	ifeq ($(WinPartition),uwp)
 +		LDFLAGS += ws2_32.lib d3dcompiler.lib WindowsApp.lib
-+		CFLAGS += -DMS_UWP
 +	else
 +		LDFLAGS += ws2_32.lib user32.lib shell32.lib advapi32.lib winmm.lib gdi32.lib Iphlpapi.lib
 +	endif
  
  # Windows
  else ifneq (,$(findstring win,$(platform)))
-@@ -430,6 +437,12 @@ endif
+@@ -430,6 +436,12 @@ endif
  
  include Makefile.common
  
@@ -155,7 +174,7 @@ index 3560373..826beb0 100644
  ifeq ($(GLES), 1)
  	GLFLAGS += -DGLES -DUSING_GLES2
  else
-@@ -440,7 +453,7 @@ COREFLAGS += -D__LIBRETRO__ -DPPSSPP
+@@ -440,7 +452,7 @@ COREFLAGS += -D__LIBRETRO__ -DPPSSPP
  
  # The Switch builds neither miniupnp nor glew (see Makefile.common), so the
  # defines that go with them would only promise something that is not there.
