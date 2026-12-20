@@ -151,6 +151,9 @@ public:
     /// The message the core last asked to show ("Disk 2 inserted"), taken once.
     std::optional<std::string> TakeMessage();
 
+    /// The core asked to close the game (RETRO_ENVIRONMENT_SHUTDOWN): it runs no more frames.
+    [[nodiscard]] bool ShutdownRequested() const { return shutdown_requested; }
+
     /// The game's discs, where the core can change them (a PlayStation game on two CDs, an .m3u list):
     /// how many, which is in, its name when the core gives one, and putting another in.
     [[nodiscard]] unsigned DiscCount() const;
@@ -196,6 +199,7 @@ private:
     void (*hw_reset)(){};
     void (*hw_destroy)(){};
     std::uint64_t pixels_serial{}; ///< The frame whose pixels were read back last.
+    bool shutdown_requested{};
     // The disc tray, as the core gave it with RETRO_ENVIRONMENT_SET_DISK_CONTROL(_EXT)_INTERFACE.
     struct DiskControl {
         bool (*set_eject_state)(bool){};

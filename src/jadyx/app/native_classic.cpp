@@ -862,6 +862,19 @@ int RunNativeClassic(const winrt::Windows::UI::Core::CoreWindow& window, const B
             fs::create_directories(console_file.parent_path(), made);
             WriteSettings(console_file, console_settings);
         };
+        // The paused frame, behind the menu, as RGBA.
+        const auto set_backdrop = [&] {
+            const auto& f = core->Picture();
+            D3D12::MenuImage backdrop{f.width, f.height, std::vector<u8>(std::size_t{f.width} * f.height * 4)};
+            for (std::size_t i = 0; i < f.pixels.size(); ++i) {
+                const auto p = f.pixels[i];
+                backdrop.pixels[i * 4 + 0] = static_cast<u8>(p >> 16);
+                backdrop.pixels[i * 4 + 1] = static_cast<u8>(p >> 8);
+                backdrop.pixels[i * 4 + 2] = static_cast<u8>(p);
+                backdrop.pixels[i * 4 + 3] = 0xFF;
+            }
+            menu_surface->SetBackdrop(backdrop);
+        };
         const auto open_menu = [&](Gamepad pad) {
             menu_open = true;
             menu_pad = pad;
@@ -875,17 +888,7 @@ int RunNativeClassic(const winrt::Windows::UI::Core::CoreWindow& window, const B
             refresh_slots();
             try {
                 menu_surface.emplace();
-                // The paused frame, behind the menu, as RGBA.
-                const auto& f = core->Picture();
-                D3D12::MenuImage backdrop{f.width, f.height, std::vector<u8>(std::size_t{f.width} * f.height * 4)};
-                for (std::size_t i = 0; i < f.pixels.size(); ++i) {
-                    const auto p = f.pixels[i];
-                    backdrop.pixels[i * 4 + 0] = static_cast<u8>(p >> 16);
-                    backdrop.pixels[i * 4 + 1] = static_cast<u8>(p >> 8);
-                    backdrop.pixels[i * 4 + 2] = static_cast<u8>(p);
-                    backdrop.pixels[i * 4 + 3] = 0xFF;
-                }
-                menu_surface->SetBackdrop(backdrop);
+                set_backdrop();
             } catch (...) { menu_surface.reset(); }
             if (!menu_surface) { menu_open = false; speaker.Pause(false); WriteDiag("Classic: the menu could not be drawn"); return; }
             draw_menu();
@@ -953,6 +956,14 @@ int RunNativeClassic(const winrt::Windows::UI::Core::CoreWindow& window, const B
                 if (model.changed < model.options.size()) {
                     keep_option(model.options[model.changed]);
                     save_console();
+                    // The resolution changes at once: the core takes it in its next frames (Dolphin,
+                    // PPSSPP and Flycast resize as the game runs), and the picture behind the menu
+                    // shows it, so the player sees the new sharpness before going back to the game.
+                    if (static_cast<int>(model.changed) == model.resolution) {
+                        for (int i = 0; i < 2; ++i) core->RunFrame();
+                        (void)core->TakeAudio();
+                        try { if (menu_surface) set_backdrop(); } catch (...) {}
+                    }
                 }
                 break;
             case Command::OptionsRestored:
@@ -1108,6 +1119,14 @@ int RunNativeClassic(const winrt::Windows::UI::Core::CoreWindow& window, const B
                     frames = std::clamp(frames, 0, 3);
                 }
                 for (int i = 0; i < frames; ++i) core->RunFrame();
+                if (core->ShutdownRequested()) {
+                    // The game closed itself: back to the library, not into it again next time. A game that
+                    // never showed a picture did not start, which the library says.
+                    fs::remove(resume_mark, ec);
+                    if (core->LastFrame().serial == 0) result = 2;
+                    leave = true;
+                    break;
+                }
                 resampler.SetInputRate(core->Av().sample_rate);
                 std::vector<std::int16_t> out;
                 const auto in = core->TakeAudio();

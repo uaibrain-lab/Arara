@@ -156,7 +156,32 @@ static int Real(int argc, char** argv) {
     return 0;
 }
 
+/// Opens, plays and closes the same game `count` times in one process, as the library does when the
+/// player leaves a game and starts it again: every close lets go of the core and its library.
+static int Cycle(const char* core_file, const char* game, int count) {
+    const fs::path root = fs::temp_directory_path() / "arara-classic-cycle";
+    fs::create_directories(root / "system");
+    for (int round = 1; round <= count; ++round) {
+        auto core = Boot(core_file, root);
+        CHECK(core);
+        std::string error;
+        if (!core->LoadGame(game, error)) { std::cerr << error << "\n"; return 1; }
+        for (int i = 0; i < 120; ++i) {
+            core->SetPad(0, {static_cast<std::uint16_t>(i % 60 < 5 ? Start : 0), {}});
+            core->RunFrame();
+            (void)core->TakeAudio();
+        }
+        CHECK(core->LastFrame().serial > 0);
+        auto state = core->SaveState();
+        CHECK(state && !state->empty());
+        core.reset(); // the game, the core and its library closed
+        std::cout << "round " << round << ": played, saved a state and closed\n";
+    }
+    return 0;
+}
+
 int main(int argc, char** argv) {
+    if (argc > 3 && std::string_view{argv[1]} == "--cycle") return Cycle(argv[2], argv[3], argc > 4 ? std::atoi(argv[4]) : 3);
     if (argc > 1 && std::string_view{argv[1]} != "--fake") return Real(argc, argv);
     const fs::path fake = argc > 2 ? argv[2] : "./classic-fake-core.so";
     const fs::path root = fs::temp_directory_path() / "arara-classic-test";
@@ -335,6 +360,18 @@ int main(int argc, char** argv) {
             core->RunFrame();
             CHECK(trigger(0) == 0 && trigger(1) == 0);
         }
+    }
+    {
+        // A game that closes itself: no frame after it, and the host knows.
+        const fs::path bye = root / "Fim.nes";
+        { std::ofstream(bye, std::ios::binary) << "FAKE bye"; }
+        auto core = Boot(fake, root);
+        std::string error;
+        CHECK(core && core->LoadGame(bye, error) && !core->ShutdownRequested());
+        core->RunFrame();
+        CHECK(core->ShutdownRequested() && core->LastFrame().serial == 0);
+        core->RunFrame();
+        CHECK(core->LastFrame().serial == 0);
     }
     {
         // Sound: one second of each rate comes out as one second at 48 kHz, give or take the nudge.

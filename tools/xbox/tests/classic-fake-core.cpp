@@ -71,6 +71,8 @@ RETRO_API void retro_reset() { counter = 0; }
 static std::int16_t triggers[2];
 RETRO_API void retro_run() {
     poll();
+    // "FAKE bye": the game ends itself on its first frame, as a PSP game that quits does.
+    if (rom.size() >= 8 && std::memcmp(rom.data(), "FAKE bye", 8) == 0) { env(RETRO_ENVIRONMENT_SHUTDOWN, nullptr); return; }
     bool updated = false;
     retro_variable var{"fake_color", nullptr};
     env(RETRO_ENVIRONMENT_GET_VARIABLE_UPDATE, &updated);

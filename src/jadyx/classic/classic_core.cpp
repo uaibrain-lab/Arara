@@ -363,7 +363,7 @@ std::int16_t Core::Input(unsigned port, unsigned device, unsigned index, unsigne
 }
 
 void Core::RunFrame() {
-    if (!loaded) return;
+    if (!loaded || shutdown_requested) return;
     api->run();
 }
 
@@ -740,6 +740,12 @@ bool Core::Environment(unsigned command, void* data) {
         if (!hw_requested || !data) return false;
         *static_cast<const retro_hw_render_interface**>(data) =
             static_cast<const retro_hw_render_interface*>(setup.hardware->Interface());
+        return true;
+    case RETRO_ENVIRONMENT_SHUTDOWN:
+        // The game or the core is done (a PSP game that ends, a boot that failed): the player goes back
+        // to the library, as on the console when a game quits.
+        shutdown_requested = true;
+        Log(2, "the core asked to close the game");
         return true;
     case RETRO_ENVIRONMENT_SET_SUPPORT_NO_GAME:
     case RETRO_ENVIRONMENT_SET_ROTATION:
