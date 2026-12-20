@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: Copyright 2026 Jadyx Project
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "jadyx/library/uwp_library_metadata.h"
-#include "jadyx/app/native_classic.h"
 #include "jadyx/app/boot_diag.h"
 #include "jadyx/library/cover_picture.h"
 #include "jadyx/library/ps2_cover_lookup.h"
@@ -32,6 +31,11 @@
 #include "core/loader/nso.h"
 #include <windows.h>
 #include <fileapifromapp.h>
+
+namespace Jadyx {
+// native_classic.h: the moment a classic game was left, as its cover (kept out of this file's includes).
+std::string NativeClassicCover(std::string_view path);
+}
 
 namespace Jadyx {
 namespace {
