@@ -79,6 +79,8 @@ struct CoreOption {
     std::string key, label, info, category;
     std::vector<std::pair<std::string, std::string>> values; ///< Value and its label.
     std::string value;
+    std::string default_value; ///< What the core starts with.
+    bool visible{true}; ///< The core can hide a setting that does nothing with the others as they are.
 };
 
 struct CoreSetup {
@@ -149,6 +151,13 @@ public:
     /// The message the core last asked to show ("Disk 2 inserted"), taken once.
     std::optional<std::string> TakeMessage();
 
+    /// The game's discs, where the core can change them (a PlayStation game on two CDs, an .m3u list):
+    /// how many, which is in, its name when the core gives one, and putting another in.
+    [[nodiscard]] unsigned DiscCount() const;
+    [[nodiscard]] unsigned DiscIndex() const;
+    [[nodiscard]] std::string DiscLabel(unsigned index) const;
+    bool InsertDisc(unsigned index);
+
 private:
     Core() = default;
     struct Api;
@@ -187,6 +196,15 @@ private:
     void (*hw_reset)(){};
     void (*hw_destroy)(){};
     std::uint64_t pixels_serial{}; ///< The frame whose pixels were read back last.
+    // The disc tray, as the core gave it with RETRO_ENVIRONMENT_SET_DISK_CONTROL(_EXT)_INTERFACE.
+    struct DiskControl {
+        bool (*set_eject_state)(bool){};
+        bool (*get_eject_state)(){};
+        unsigned (*get_image_index)(){};
+        bool (*set_image_index)(unsigned){};
+        unsigned (*get_num_images)(){};
+        bool (*get_image_label)(unsigned, char*, std::size_t){};
+    } disk;
 };
 
 } // namespace Jadyx::Classic

@@ -6,11 +6,13 @@
 // as the other engines' menus (engine_menu_view.h), with no drawing and no input here. The loop in
 // native_classic.h turns buttons into the calls below and shows BuildPage's picture.
 
+#include <algorithm>
 #include <array>
 #include <cstdint>
 #include <ctime>
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include "jadyx/classic/classic_controls.h"
 #include "jadyx/classic/classic_states.h"
@@ -18,15 +20,17 @@
 
 namespace Jadyx::Classic::Menu {
 
-/// The rows of the first page, in order.
-enum Row : unsigned { Continue, SaveState, LoadState, Picture, Buttons, Reset, SaveAndExit, Exit, RowCount };
+/// The rows of the first page. Resolution shows when the core has such a setting, Disc when the game
+/// has more than one, Options when the core has any: MainRows() lists those in view, in this order.
+enum Row : unsigned { Continue, SaveState, LoadState, Picture, Resolution, Disc, Buttons, Options, Reset, SaveAndExit, Exit, RowCount };
 
-enum class Page : std::uint8_t { Main, Save, Load, Buttons };
+enum class Page : std::uint8_t { Main, Save, Load, Buttons, Options };
 
-enum class Notice : std::uint8_t { None, Saved, Loaded, Failed, Empty, ConfirmReplace, ConfirmReset, ConfirmLoad, ButtonsRestored };
+enum class Notice : std::uint8_t { None, Saved, Loaded, Failed, Empty, ConfirmReplace, ConfirmReset, ConfirmLoad, ButtonsRestored, OptionsRestored, DiscInserted };
 
 /// What the player picked on the menu; the loop does it, then the menu closes or stays.
-enum class Command : std::uint8_t { None, Resume, Save, Load, Reset, SaveAndExit, Exit, PictureChanged, ButtonsChanged };
+enum class Command : std::uint8_t { None, Resume, Save, Load, Reset, SaveAndExit, Exit, PictureChanged, ButtonsChanged,
+                                    OptionChanged, OptionsRestored, DiscChanged };
 
 /// How the game's picture fills the TV.
 enum class PictureMode : std::uint8_t { Sharp, Smooth, Stretched };
@@ -37,9 +41,22 @@ struct Slot {
     MenuPicture picture;
 };
 
+/// One of the core's own settings, as the menu shows it (CoreOption, in the menu's text).
+struct OptionRow {
+    std::string key;
+    std::wstring label, info;
+    std::vector<std::pair<std::string, std::wstring>> values; ///< Value and its label.
+    std::string value, default_value;
+    [[nodiscard]] std::wstring ValueLabel() const {
+        for (const auto& [v, label] : values)
+            if (v == value) return label;
+        return {};
+    }
+};
+
 struct Model {
     Page page{Page::Main};
-    unsigned row{};  ///< On the first page, a Row; on a list, its position.
+    unsigned row{};  ///< On the first page, a position in MainRows(); on a list, its position.
     Notice notice{};
     PictureMode picture{PictureMode::Sharp};
     std::array<Slot, SlotCount> slots{};
@@ -47,10 +64,44 @@ struct Model {
     ButtonMap buttons{DefaultButtons()};
     ButtonMap default_buttons{DefaultButtons()};
     std::array<std::wstring_view, MappedButtons.size()> button_names{ButtonNames(System::Snes)};
+    /// The Options page: the core's settings in view; `resolution` is the one the first page shows as
+    /// Resolution (-1: none). `changed` is the one the last OptionChanged is about.
+    std::vector<OptionRow> options;
+    int resolution{-1};
+    std::size_t changed{};
+    /// The game's discs: how many, which is in, and their names (empty: "Disc n").
+    unsigned disc_count{}, disc{};
+    std::vector<std::wstring> disc_labels;
+
+    [[nodiscard]] std::vector<Row> MainRows() const {
+        std::vector<Row> rows;
+        for (unsigned r = 0; r < RowCount; ++r) {
+            const auto row = static_cast<Row>(r);
+            if (row == Resolution && (resolution < 0 || static_cast<std::size_t>(resolution) >= options.size())) continue;
+            if (row == Disc && disc_count < 2) continue;
+            if (row == Options && options.empty()) continue;
+            rows.push_back(row);
+        }
+        return rows;
+    }
+    /// The first page's row under the cursor.
+    [[nodiscard]] Row MainRow() const {
+        const auto rows = MainRows();
+        return row < rows.size() ? rows[row] : Continue;
+    }
+    /// Puts the cursor on a row of the first page (on Continue when that row is not in view).
+    void Select(Row which) {
+        const auto rows = MainRows();
+        for (unsigned i = 0; i < rows.size(); ++i)
+            if (rows[i] == which) { row = i; return; }
+        row = 0;
+    }
     /// Slot `slot()` of the list in view.
     [[nodiscard]] unsigned ListSlot() const { return page == Page::Save ? row + 1 : row; }
     [[nodiscard]] unsigned ListLength() const {
+        if (page == Page::Main) return static_cast<unsigned>(MainRows().size());
         if (page == Page::Buttons) return static_cast<unsigned>(MappedButtons.size()) + 1; // and "back to default"
+        if (page == Page::Options) return static_cast<unsigned>(options.size()) + 1;
         return page == Page::Save ? SlotCount - 1 : SlotCount;
     }
 };
@@ -88,19 +139,34 @@ inline std::wstring PictureName(SayFn say, PictureMode mode) {
 inline Command Back(Model& m) {
     m.notice = Notice::None;
     if (m.page == Page::Main) return Command::Resume;
-    m.row = m.page == Page::Save ? SaveState : m.page == Page::Load ? LoadState : Buttons;
+    const Row from = m.page == Page::Save ? SaveState : m.page == Page::Load ? LoadState : m.page == Page::Buttons ? Buttons : Options;
     m.page = Page::Main;
+    m.Select(from);
     return Command::None;
 }
 
 inline void Move(Model& m, int delta) {
-    const unsigned length = m.page == Page::Main ? RowCount : m.ListLength();
-    m.row = static_cast<unsigned>((static_cast<int>(m.row) + delta + static_cast<int>(length)) % static_cast<int>(length));
+    const unsigned length = std::max(1u, m.ListLength());
+    m.row = static_cast<unsigned>((static_cast<int>(m.row) + delta % static_cast<int>(length) + static_cast<int>(length)) % static_cast<int>(length));
     if (m.notice != Notice::Saved && m.notice != Notice::Loaded && m.notice != Notice::Failed) m.notice = Notice::None;
-    if (m.page == Page::Buttons) m.notice = Notice::None;
+    if (m.page == Page::Buttons || m.page == Page::Options) m.notice = Notice::None;
 }
 
-/// Left and right on the picture row.
+/// One setting to its next or previous value.
+inline Command CycleOption(Model& m, std::size_t index, int delta) {
+    if (index >= m.options.size() || m.options[index].values.empty()) return Command::None;
+    auto& option = m.options[index];
+    const int count = static_cast<int>(option.values.size());
+    int at = 0;
+    for (int i = 0; i < count; ++i)
+        if (option.values[i].first == option.value) at = i;
+    option.value = option.values[(at + delta % count + count) % count].first;
+    m.changed = index;
+    m.notice = Notice::None;
+    return Command::OptionChanged;
+}
+
+/// Left and right on a row with a choice.
 inline Command Change(Model& m, int delta) {
     if (m.page == Page::Buttons) {
         if (m.row >= MappedButtons.size()) return Command::None;
@@ -108,21 +174,36 @@ inline Command Change(Model& m, int delta) {
         m.notice = Notice::None;
         return Command::ButtonsChanged;
     }
-    if (m.page != Page::Main || m.row != Picture) return Command::None;
-    const int count = 3;
-    m.picture = static_cast<PictureMode>((static_cast<int>(m.picture) + delta + count) % count);
-    return Command::PictureChanged;
+    if (m.page == Page::Options) return CycleOption(m, m.row, delta);
+    if (m.page != Page::Main) return Command::None;
+    switch (m.MainRow()) {
+    case Picture: {
+        const int count = 3;
+        m.picture = static_cast<PictureMode>((static_cast<int>(m.picture) + delta + count) % count);
+        return Command::PictureChanged;
+    }
+    case Resolution: return CycleOption(m, static_cast<std::size_t>(m.resolution), delta);
+    case Disc:
+        if (m.disc_count < 2) return Command::None;
+        m.disc = static_cast<unsigned>((static_cast<int>(m.disc) + delta + static_cast<int>(m.disc_count)) % static_cast<int>(m.disc_count));
+        m.notice = Notice::None;
+        return Command::DiscChanged;
+    default: return Command::None;
+    }
 }
 
 /// A. Confirmations take a second A on the same row.
 inline Command Choose(Model& m) {
     if (m.page == Page::Main) {
-        switch (m.row) {
+        switch (m.MainRow()) {
         case Continue: return Command::Resume;
         case SaveState: m.page = Page::Save; m.row = 0; m.notice = Notice::None; return Command::None;
         case LoadState: m.page = Page::Load; m.row = 0; m.notice = Notice::None; return Command::None;
-        case Picture: return Change(m, 1);
+        case Picture:
+        case Resolution:
+        case Disc: return Change(m, 1);
         case Buttons: m.page = Page::Buttons; m.row = 0; m.notice = Notice::None; return Command::None;
+        case Options: m.page = Page::Options; m.row = 0; m.notice = Notice::None; return Command::None;
         case Reset:
             if (m.notice == Notice::ConfirmReset) { m.notice = Notice::None; return Command::Reset; }
             m.notice = Notice::ConfirmReset;
@@ -139,6 +220,15 @@ inline Command Choose(Model& m) {
         m.notice = Notice::ButtonsRestored;
         return Command::ButtonsChanged;
     }
+    if (m.page == Page::Options) {
+        if (m.row < m.options.size()) return Change(m, 1);
+        bool changed = false;
+        for (auto& option : m.options)
+            if (option.value != option.default_value) { option.value = option.default_value; changed = true; }
+        if (!changed) return Command::None;
+        m.notice = Notice::OptionsRestored;
+        return Command::OptionsRestored;
+    }
     const auto& slot = m.slots[m.ListSlot()];
     if (m.page == Page::Save) {
         if (slot.used && m.notice != Notice::ConfirmReplace) { m.notice = Notice::ConfirmReplace; return Command::None; }
@@ -149,6 +239,11 @@ inline Command Choose(Model& m) {
     if (m.notice != Notice::ConfirmLoad) { m.notice = Notice::ConfirmLoad; return Command::None; }
     m.notice = Notice::None;
     return Command::Load;
+}
+
+inline std::wstring DiscName(const Model& m, SayFn say, unsigned disc) {
+    if (disc < m.disc_labels.size() && !m.disc_labels[disc].empty()) return m.disc_labels[disc];
+    return say(L"Disc ", L"Disco ", L"Disco ") + std::to_wstring(disc + 1) + say(L" of ", L" de ", L" de ") + std::to_wstring(m.disc_count);
 }
 
 inline EngineMenuPage BuildPage(const Model& m, SayFn say) {
@@ -163,6 +258,8 @@ inline EngineMenuPage BuildPage(const Model& m, SayFn say) {
     case Notice::ConfirmReplace: page.note = say(L"Press A again to replace what is in this slot", L"Pressione A de novo para substituir o que há neste slot", L"Pulsa A otra vez para reemplazar este slot"); page.warning = true; break;
     case Notice::ConfirmLoad: page.note = say(L"Press A again. Progress not saved is lost", L"Pressione A de novo. O que não foi salvo se perde", L"Pulsa A otra vez. Lo no guardado se pierde"); page.warning = true; break;
     case Notice::ButtonsRestored: page.note = say(L"The buttons are as they first were", L"Os botões voltaram ao padrão", L"Los botones volvieron a los de siempre"); break;
+    case Notice::OptionsRestored: page.note = say(L"The settings are as they first were", L"As opções voltaram ao padrão", L"Las opciones volvieron a las de siempre"); break;
+    case Notice::DiscInserted: page.note = say(L"Disc changed", L"Disco trocado", L"Disco cambiado"); break;
     case Notice::ConfirmReset: page.note = say(L"Press A again to start the game over", L"Pressione A de novo para recomeçar o jogo", L"Pulsa A otra vez para empezar de nuevo"); page.warning = true; break;
     default: break;
     }
@@ -177,6 +274,24 @@ inline EngineMenuPage BuildPage(const Model& m, SayFn say) {
                              say(L"Every button as it first was", L"Todos os botões como eram no início", L"Todos los botones como al principio")});
         page.selected = m.row;
         page.keep_note_room = true;
+        page.prompts = {{L"A", say(L"Change", L"Trocar", L"Cambiar")}, {L"B", back}};
+        return page;
+    }
+    if (m.page == Page::Options) {
+        page.icon = UiIcon::Settings;
+        page.title = say(L"Emulator options", L"Opções do emulador", L"Opciones del emulador");
+        page.back = L"Arara";
+        for (const auto& option : m.options)
+            page.rows.push_back({option.label, option.ValueLabel(), Kind::Choice,
+                                 option.value == option.default_value ? option.info : say(L"Changed", L"Alterado", L"Cambiado")});
+        page.rows.push_back({say(L"Back to default", L"Voltar ao padrão", L"Volver a los de siempre"), {}, Kind::Action,
+                             say(L"Every setting as it first was", L"Todas as opções como eram no início", L"Todas las opciones como al principio")});
+        page.selected = m.row;
+        page.keep_note_room = true;
+        if (page.note.empty())
+            page.note = say(L"Kept for every game of this console. Some apply when the game opens again",
+                            L"Valem para todos os jogos deste console. Algumas só valem quando o jogo abre de novo",
+                            L"Valen para todos los juegos de esta consola. Algunas se aplican al volver a abrir el juego");
         page.prompts = {{L"A", say(L"Change", L"Trocar", L"Cambiar")}, {L"B", back}};
         return page;
     }
@@ -201,21 +316,46 @@ inline EngineMenuPage BuildPage(const Model& m, SayFn say) {
     }
     page.icon = UiIcon::Game;
     page.title = L"Arara";
-    page.rows = {
-        {say(L"Continue", L"Continuar", L"Continuar"), {}, Kind::Action, {}, UiIcon::Play},
-        {say(L"Save state", L"Salvar estado", L"Guardar estado"), {}, Kind::Page, say(L"Ten slots, each with its picture", L"Dez slots, cada um com sua imagem", L"Diez slots, cada uno con su imagen"), UiIcon::Archive},
-        {say(L"Load state", L"Carregar estado", L"Cargar estado"), {}, Kind::Page, {}, UiIcon::Archive},
-        {say(L"Picture", L"Imagem", L"Imagen"), PictureName(say, m.picture), Kind::Choice, say(L"How the game fills the screen", L"Como o jogo ocupa a tela", L"Cómo ocupa el juego la pantalla"), UiIcon::Display},
-        {say(L"Buttons", L"Botões", L"Botones"), {}, Kind::Page, say(L"Which Xbox button plays each of the console's", L"Qual botão do Xbox faz cada botão do console", L"Qué botón del Xbox hace cada botón de la consola"), UiIcon::Controller},
-        {say(L"Reset game", L"Reiniciar jogo", L"Reiniciar juego"), {}, Kind::Action, say(L"Progress not saved is lost", L"O que não foi salvo se perde", L"Lo no guardado se pierde"), UiIcon::Clock},
-        {say(L"Save state and exit", L"Salvar estado e sair", L"Guardar estado y salir"), {}, Kind::Action, say(L"The game opens here next time", L"Na próxima vez, o jogo abre aqui", L"La próxima vez, el juego abre aquí"), UiIcon::Exit},
-        {say(L"Exit without saving a state", L"Sair sem salvar estado", L"Salir sin guardar estado"), {}, Kind::Action, say(L"The game's own saves are kept", L"Os saves do próprio jogo são mantidos", L"Las partidas del juego se conservan"), UiIcon::Library},
-    };
+    for (const auto row : m.MainRows()) {
+        switch (row) {
+        case Continue: page.rows.push_back({say(L"Continue", L"Continuar", L"Continuar"), {}, Kind::Action, {}, UiIcon::Play}); break;
+        case SaveState: page.rows.push_back({say(L"Save state", L"Salvar estado", L"Guardar estado"), {}, Kind::Page, say(L"Ten slots, each with its picture", L"Dez slots, cada um com sua imagem", L"Diez slots, cada uno con su imagen"), UiIcon::Archive}); break;
+        case LoadState: page.rows.push_back({say(L"Load state", L"Carregar estado", L"Cargar estado"), {}, Kind::Page, {}, UiIcon::Archive}); break;
+        case Picture: page.rows.push_back({say(L"Picture", L"Imagem", L"Imagen"), PictureName(say, m.picture), Kind::Choice, say(L"How the game fills the screen", L"Como o jogo ocupa a tela", L"Cómo ocupa el juego la pantalla"), UiIcon::Display}); break;
+        case Resolution: page.rows.push_back({say(L"Resolution", L"Resolução", L"Resolución"), m.options[static_cast<std::size_t>(m.resolution)].ValueLabel(), Kind::Choice, say(L"How sharp the console draws its 3D, for every game of it", L"A nitidez com que o console desenha o 3D, para todos os jogos dele", L"La nitidez con que la consola dibuja el 3D, para todos sus juegos"), UiIcon::Display}); break;
+        case Disc: page.rows.push_back({say(L"Disc", L"Disco", L"Disco"), DiscName(m, say, m.disc), Kind::Choice, say(L"The game asks for it on its own screen", L"O próprio jogo diz quando trocar", L"El propio juego dice cuándo cambiarlo"), UiIcon::Archive}); break;
+        case Buttons: page.rows.push_back({say(L"Buttons", L"Botões", L"Botones"), {}, Kind::Page, say(L"Which Xbox button plays each of the console's", L"Qual botão do Xbox faz cada botão do console", L"Qué botón del Xbox hace cada botón de la consola"), UiIcon::Controller}); break;
+        case Options: page.rows.push_back({say(L"Emulator options", L"Opções do emulador", L"Opciones del emulador"), {}, Kind::Page, say(L"The emulator's own settings", L"Os ajustes do próprio emulador", L"Los ajustes del propio emulador"), UiIcon::Settings}); break;
+        case Reset: page.rows.push_back({say(L"Reset game", L"Reiniciar jogo", L"Reiniciar juego"), {}, Kind::Action, say(L"Progress not saved is lost", L"O que não foi salvo se perde", L"Lo no guardado se pierde"), UiIcon::Clock}); break;
+        case SaveAndExit: page.rows.push_back({say(L"Save state and exit", L"Salvar estado e sair", L"Guardar estado y salir"), {}, Kind::Action, say(L"The game opens here next time", L"Na próxima vez, o jogo abre aqui", L"La próxima vez, el juego abre aquí"), UiIcon::Exit}); break;
+        case Exit: page.rows.push_back({say(L"Exit without saving a state", L"Sair sem salvar estado", L"Salir sin guardar estado"), {}, Kind::Action, say(L"The game's own saves are kept", L"Os saves do próprio jogo são mantidos", L"Las partidas del juego se conservan"), UiIcon::Library}); break;
+        default: break;
+        }
+    }
     page.selected = m.row;
-    page.sharp = m.row == Picture;
+    page.sharp = m.MainRow() == Picture || m.MainRow() == Resolution;
     page.keep_note_room = true;
     page.prompts = {{L"A", say(L"Choose", L"Escolher", L"Elegir")}, {L"B", say(L"Resume", L"Continuar", L"Continuar")}};
     return page;
+}
+
+/// The core's setting the Resolution row shows, by its key, for the cores that draw 3D at a scale.
+inline constexpr std::array<std::string_view, 4> ResolutionKeys{
+    "dolphin_efb_scale", "ppsspp_internal_resolution", "reicast_internal_resolution", "flycast_internal_resolution"};
+
+/// A setting that would take the game away from the picture Arara shows: which graphics API or renderer
+/// the core draws with (it draws on Arara's device, or in memory). Never on the Options page.
+template <class Values>
+inline bool HiddenCoreOption(std::string_view key, const Values& values) {
+    if (key == "dolphin_renderer") return true; // Hardware, Software or none at all
+    for (const auto& value : values) {
+        std::string lower{value.first};
+        for (auto& c : lower) c = static_cast<char>(c >= 'A' && c <= 'Z' ? c - 'A' + 'a' : c);
+        if (lower == "vulkan" || lower == "opengl" || lower == "gl" || lower == "glcore" || lower == "d3d11" ||
+            lower == "d3d12" || lower == "direct3d 11" || lower == "direct3d 12")
+            return true;
+    }
+    return false;
 }
 
 } // namespace Jadyx::Classic::Menu

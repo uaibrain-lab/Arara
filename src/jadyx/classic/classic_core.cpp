@@ -397,6 +397,28 @@ std::optional<std::string> Core::TakeMessage() {
     return out;
 }
 
+unsigned Core::DiscCount() const {
+    return disk.get_num_images && disk.set_image_index && disk.set_eject_state ? disk.get_num_images() : 0;
+}
+
+unsigned Core::DiscIndex() const { return disk.get_image_index ? disk.get_image_index() : 0; }
+
+std::string Core::DiscLabel(unsigned index) const {
+    char text[128]{};
+    if (disk.get_image_label && disk.get_image_label(index, text, sizeof text) && text[0]) return text;
+    return {};
+}
+
+bool Core::InsertDisc(unsigned index) {
+    if (index >= DiscCount()) return false;
+    if (index == DiscIndex()) return true;
+    // Open the tray, change the disc, close it: as a player would on the console.
+    if (!disk.set_eject_state(true)) return false;
+    const bool changed = disk.set_image_index(index);
+    const bool closed = disk.set_eject_state(false);
+    return changed && closed;
+}
+
 bool Core::SetOption(const std::string& key, const std::string& value) {
     for (auto& option : options) {
         if (option.key != key) continue;
@@ -503,6 +525,7 @@ bool Core::Environment(unsigned command, void* data) {
             option.values.emplace_back(values[i].value, values[i].label ? values[i].label : values[i].value);
         if (option.values.empty()) return;
         option.value = fallback && *fallback ? fallback : option.values.front().first;
+        option.default_value = option.value;
         if (const auto chosen = setup.options.find(option.key); chosen != setup.options.end()) {
             for (const auto& v : option.values)
                 if (v.first == chosen->second) option.value = chosen->second;
@@ -598,9 +621,32 @@ bool Core::Environment(unsigned command, void* data) {
         options_changed = true;
         return true;
     }
-    case RETRO_ENVIRONMENT_SET_CORE_OPTIONS_DISPLAY:
+    case RETRO_ENVIRONMENT_SET_CORE_OPTIONS_DISPLAY: {
+        const auto* display = static_cast<const retro_core_option_display*>(data);
+        if (!display || !display->key) return false;
+        for (auto& option : options)
+            if (option.key == display->key) option.visible = display->visible;
+        return true;
+    }
     case RETRO_ENVIRONMENT_SET_CORE_OPTIONS_UPDATE_DISPLAY_CALLBACK:
         return true;
+    case RETRO_ENVIRONMENT_GET_DISK_CONTROL_INTERFACE_VERSION:
+        if (data) *static_cast<unsigned*>(data) = 1;
+        return true;
+    case RETRO_ENVIRONMENT_SET_DISK_CONTROL_INTERFACE: {
+        const auto* control = static_cast<const retro_disk_control_callback*>(data);
+        if (!control) return false;
+        disk = {control->set_eject_state, control->get_eject_state, control->get_image_index,
+                control->set_image_index, control->get_num_images, nullptr};
+        return true;
+    }
+    case RETRO_ENVIRONMENT_SET_DISK_CONTROL_EXT_INTERFACE: {
+        const auto* control = static_cast<const retro_disk_control_ext_callback*>(data);
+        if (!control) return false;
+        disk = {control->set_eject_state, control->get_eject_state, control->get_image_index,
+                control->set_image_index, control->get_num_images, control->get_image_label};
+        return true;
+    }
     case RETRO_ENVIRONMENT_GET_VARIABLE: {
         auto* v = static_cast<retro_variable*>(data);
         if (!v || !v->key) return false;

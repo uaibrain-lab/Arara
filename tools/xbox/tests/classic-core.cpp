@@ -38,36 +38,36 @@ static const wchar_t* Say(const wchar_t* en, const wchar_t*, const wchar_t*) { r
 static int MenuChecks() {
     using namespace Menu;
     Model m;
-    CHECK(BuildPage(m, Say).rows.size() == RowCount);
-    m.row = SaveState;
+    CHECK(BuildPage(m, Say).rows.size() == m.MainRows().size() && m.MainRows().size() == RowCount - 3);
+    m.Select(SaveState);
     CHECK(Choose(m) == Command::None && m.page == Page::Save && BuildPage(m, Say).rows.size() == 10);
     CHECK(Choose(m) == Command::Save && m.ListSlot() == 1);            // an empty slot saves at once
     m.slots[1].used = true;
     CHECK(Choose(m) == Command::None && m.notice == Notice::ConfirmReplace && Choose(m) == Command::Save);
-    CHECK(Back(m) == Command::None && m.page == Page::Main && m.row == SaveState);
-    m.row = LoadState;
+    CHECK(Back(m) == Command::None && m.page == Page::Main && m.MainRow() == SaveState);
+    m.Select(LoadState);
     Choose(m);
     CHECK(BuildPage(m, Say).rows.size() == SlotCount && BuildPage(m, Say).rows[0].label == L"Saved on exit");
     CHECK(Choose(m) == Command::None && m.notice == Notice::Empty);   // nothing saved on exit yet
     Move(m, 1);
     CHECK(Choose(m) == Command::None && m.notice == Notice::ConfirmLoad && Choose(m) == Command::Load);
     Back(m);
-    m.row = Picture;
+    m.Select(Picture);
     CHECK(Change(m, 1) == Command::PictureChanged && m.picture == PictureMode::Smooth);
     Change(m, -2);
     CHECK(m.picture == PictureMode::Stretched && BuildPage(m, Say).sharp);
-    m.row = Reset;
+    m.Select(Reset);
     CHECK(Choose(m) == Command::None && Choose(m) == Command::Reset);
     Move(m, -1);
-    CHECK(m.row == Buttons);
+    CHECK(m.MainRow() == Buttons);
     Move(m, -10);
-    CHECK(m.row == (Buttons + RowCount * 2 - 10) % RowCount);
+    CHECK(m.row == (4 + 8 * 2 - 10) % 8); // Buttons is the fifth of eight rows in view
     {
         // Buttons: one row a console button, then "back to default"; left and right change the Xbox button.
         Model b;
         b.default_buttons = b.buttons = DefaultButtons(true);
         b.button_names = ButtonNames(System::GameCube);
-        b.row = Buttons;
+        b.Select(Buttons);
         CHECK(Choose(b) == Command::None && b.page == Page::Buttons);
         auto page = BuildPage(b, Say);
         CHECK(page.rows.size() == MappedButtons.size() + 1 && page.rows[1].label == L"A" && page.rows[1].value == L"A");
@@ -78,12 +78,46 @@ static int MenuChecks() {
         CHECK(b.row == MappedButtons.size() && Change(b, 1) == Command::None);
         CHECK(Choose(b) == Command::ButtonsChanged && b.buttons == b.default_buttons && b.notice == Notice::ButtonsRestored);
         CHECK(Choose(b) == Command::None); // already as it was
-        CHECK(Back(b) == Command::None && b.page == Page::Main && b.row == Buttons);
+        CHECK(Back(b) == Command::None && b.page == Page::Main && b.MainRow() == Buttons);
     }
-    m.row = SaveAndExit;
+    m.Select(SaveAndExit);
     CHECK(Choose(m) == Command::SaveAndExit);
-    m.row = Exit;
+    m.Select(Exit);
     CHECK(Choose(m) == Command::Exit && Back(m) == Command::Resume);
+    {
+        // The core's settings, the Resolution row and the discs show only when the core has them.
+        Model o;
+        o.options.push_back({"fake_scale", L"Internal resolution", L"How sharp", {{"1x", L"1x"}, {"2x", L"2x"}, {"4x", L"4x"}}, "1x", "1x"});
+        o.options.push_back({"fake_lang", L"Language", L"", {{"en", L"English"}, {"pt", L"Português"}}, "en", "en"});
+        o.resolution = 0;
+        o.disc_count = 2;
+        o.disc_labels = {L"", L"Disco B"};
+        CHECK(o.MainRows().size() == RowCount && BuildPage(o, Say).rows.size() == RowCount);
+        o.Select(Resolution);
+        CHECK(BuildPage(o, Say).rows[o.row].value == L"1x" && BuildPage(o, Say).sharp);
+        CHECK(Change(o, 1) == Command::OptionChanged && o.changed == 0 && o.options[0].value == "2x");
+        CHECK(Change(o, -2) == Command::OptionChanged && o.options[0].value == "4x"); // round the list
+        o.Select(Disc);
+        CHECK(BuildPage(o, Say).rows[o.row].value == L"Disc 1 of 2");
+        CHECK(Choose(o) == Command::DiscChanged && o.disc == 1 && BuildPage(o, Say).rows[o.row].value == L"Disco B");
+        o.Select(Options);
+        CHECK(Choose(o) == Command::None && o.page == Page::Options && BuildPage(o, Say).rows.size() == 3);
+        CHECK(BuildPage(o, Say).rows[0].detail == L"Changed" && BuildPage(o, Say).rows[1].detail.empty() && !BuildPage(o, Say).note.empty());
+        Move(o, 1);
+        CHECK(Choose(o) == Command::OptionChanged && o.changed == 1 && o.options[1].ValueLabel() == L"Português");
+        Move(o, 1);
+        CHECK(Choose(o) == Command::OptionsRestored && o.options[0].value == "1x" && o.options[1].value == "en");
+        CHECK(Choose(o) == Command::None);
+        CHECK(Back(o) == Command::None && o.MainRow() == Options);
+        const std::vector<std::pair<std::string, std::string>> backends{{"auto", "Automatic"}, {"vulkan", "Vulkan"}};
+        const std::vector<std::pair<std::string, std::string>> scales{{"1x", "1x"}, {"2x", "2x"}};
+        CHECK(HiddenCoreOption("ppsspp_backend", backends) && HiddenCoreOption("dolphin_renderer", scales) &&
+              !HiddenCoreOption("ppsspp_internal_resolution", scales));
+        Model plain;
+        plain.disc_count = 1;
+        plain.Select(Disc);
+        CHECK(plain.row == 0 && plain.MainRows().size() == RowCount - 3); // one disc: no Disc row
+    }
     return 0;
 }
 
@@ -216,6 +250,10 @@ int main(int argc, char** argv) {
         CHECK(core->DisplayAspect() == 2.0f);
         CHECK(core->TakeAudio().size() == 735 * 2 && core->TakeAudio().empty());
         CHECK(core->SetOption("fake_color", "red") && !core->SetOption("fake_color", "green") && !core->SetOption("x", "red"));
+        CHECK(core->Options()[0].default_value == "blue" && core->Options()[0].visible);
+        // The disc tray: two discs, the second by its name; a change opens and closes the tray.
+        CHECK(core->DiscCount() == 2 && core->DiscIndex() == 0 && core->DiscLabel(0).empty() && core->DiscLabel(1) == "Disco B");
+        CHECK(core->InsertDisc(1) && core->DiscIndex() == 1 && !core->InsertDisc(2) && core->InsertDisc(1));
         core->SetPad(0, {static_cast<std::uint16_t>(A | Start), {}});
         core->RunFrame();
         CHECK(f.pixels[1] == 0xFF00FF00u); // A held: green

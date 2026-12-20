@@ -30,6 +30,8 @@ retro_core_option_v2_category categories[] = {{"video", "Video", nullptr}, {null
 retro_core_options_v2 options{categories, definitions};
 } // namespace
 
+static bool ejected;
+static unsigned disc;
 extern "C" {
 RETRO_API unsigned retro_api_version() { return RETRO_API_VERSION; }
 RETRO_API void retro_set_environment(retro_environment_t cb) {
@@ -37,6 +39,15 @@ RETRO_API void retro_set_environment(retro_environment_t cb) {
     unsigned version = 0;
     if (env(RETRO_ENVIRONMENT_GET_CORE_OPTIONS_VERSION, &version) && version >= 2)
         env(RETRO_ENVIRONMENT_SET_CORE_OPTIONS_V2, &options);
+    // Two discs, the second named, and the tray as a CD console has it.
+    static retro_disk_control_ext_callback disks{};
+    disks.set_eject_state = [](bool e) { ejected = e; return true; };
+    disks.get_eject_state = [] { return ejected; };
+    disks.get_image_index = [] { return disc; };
+    disks.set_image_index = [](unsigned i) { if (!ejected || i >= 2) return false; disc = i; return true; };
+    disks.get_num_images = [] { return 2u; };
+    disks.get_image_label = [](unsigned i, char* s, size_t n) { if (i != 1 || n < 8) return false; std::strcpy(s, "Disco B"); return true; };
+    env(RETRO_ENVIRONMENT_SET_DISK_CONTROL_EXT_INTERFACE, &disks);
 }
 RETRO_API void retro_set_video_refresh(retro_video_refresh_t cb) { video = cb; }
 RETRO_API void retro_set_audio_sample(retro_audio_sample_t) {}

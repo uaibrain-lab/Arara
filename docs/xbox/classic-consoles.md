@@ -54,6 +54,12 @@ Genesis Plus GX, PicoDrive e Snes9x proíbem uso comercial e não podem ser junt
 - **Botões do jogador:** no menu do jogo, "Botões" lista os botões do console (com os nomes do console
   no PlayStation, PSP e GameCube) e o botão do Xbox em cada um; ← → troca, e "Voltar ao padrão"
   desfaz. Fica por console em `LocalState/classic/controls/<console>.txt` (o Wii em `gamecube-wii.txt`).
+- **Opções do emulador:** o menu do jogo lista os ajustes do próprio núcleo (menos os que escolhem a
+  API gráfica ou o renderizador, que tirariam o jogo da tela do Arara); valem para todos os jogos do
+  console, em `LocalState/classic/consoles/<console>.txt`. A linha "Resolução" é o atalho para a
+  resolução interna do Dolphin, do PPSSPP e do Flycast.
+- **Troca de disco:** quando o núcleo dá a bandeja (SwanStation, Dolphin) e o jogo tem mais de um disco
+  (.m3u, PBP de vários discos), a linha "Disco" troca: abre a bandeja, põe o disco e fecha.
 - **Capas:** a box art do acervo do libretro (`github.com/libretro-thumbnails`, o mesmo do RetroArch e do
   RetroBat), achada pelo nome do arquivo (No-Intro/Redump, com etiquetas, artigos e pontuação
   desconsiderados, preferindo a região do arquivo e depois EUA, Mundo e Europa). A lista de capas de cada

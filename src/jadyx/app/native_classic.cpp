@@ -705,6 +705,9 @@ int RunNativeClassic(const winrt::Windows::UI::Core::CoreWindow& window, const B
     const auto settings_file = game_folder / L"settings.txt";
     const auto resume_mark = game_folder / L"resume";
     auto settings = ReadSettings(settings_file);
+    // The emulator's own settings are the console's, for all its games (a game's older ones on top).
+    const auto console_file = root / L"consoles" / fs::path{std::u8string{info->id.begin(), info->id.end()} + u8".txt"};
+    auto console_settings = ReadSettings(console_file);
 
     std::string error;
     auto library = Classic::OpenLibrary(CorePath(*info), error);
@@ -718,7 +721,8 @@ int RunNativeClassic(const winrt::Windows::UI::Core::CoreWindow& window, const B
         const auto tag = I18n::CurrentUiLanguage().tag;
         setup.language = winrt::to_string(winrt::hstring{tag});
     }
-    setup.options = settings.options;
+    setup.options = console_settings.options;
+    for (const auto& [key, value] : settings.options) setup.options[key] = value;
     setup.log = [core = std::string{info->core_name}](int level, const std::string& text) {
         if (level >= 2) WriteDiag("Classic (" + core + "): " + text);
     };
@@ -828,9 +832,40 @@ int RunNativeClassic(const winrt::Windows::UI::Core::CoreWindow& window, const B
             menu_image = menu_surface->DrawEngineMenu(Classic::Menu::BuildPage(model, &Say), scene, {w, h});
             menu_dirty = true;
         };
+        // The core's settings in view and the game's discs, as they are when the menu opens.
+        const auto refresh_core_rows = [&] {
+            model.options.clear();
+            model.resolution = -1;
+            for (const auto& option : core->Options()) {
+                if (!option.visible || option.values.size() < 2 || Classic::Menu::HiddenCoreOption(option.key, option.values)) continue;
+                Classic::Menu::OptionRow row{option.key, Utf8ToUtf16(option.label), Utf8ToUtf16(option.info), {}, option.value, option.default_value};
+                for (const auto& [value, label] : option.values) row.values.emplace_back(value, Utf8ToUtf16(label));
+                if (model.resolution < 0 && std::find(Classic::Menu::ResolutionKeys.begin(), Classic::Menu::ResolutionKeys.end(),
+                                                      option.key) != Classic::Menu::ResolutionKeys.end())
+                    model.resolution = static_cast<int>(model.options.size());
+                model.options.push_back(std::move(row));
+            }
+            model.disc_count = core->DiscCount();
+            model.disc = core->DiscIndex();
+            model.disc_labels.clear();
+            for (unsigned i = 0; i < model.disc_count; ++i) model.disc_labels.push_back(Utf8ToUtf16(core->DiscLabel(i)));
+        };
+        // A setting the player changed: on the core now, kept for the console (its default is not written).
+        const auto keep_option = [&](const Classic::Menu::OptionRow& option) {
+            core->SetOption(option.key, option.value);
+            if (option.value == option.default_value) console_settings.options.erase(option.key);
+            else console_settings.options[option.key] = option.value;
+            if (settings.options.erase(option.key)) WriteSettings(settings_file, settings);
+        };
+        const auto save_console = [&] {
+            std::error_code made;
+            fs::create_directories(console_file.parent_path(), made);
+            WriteSettings(console_file, console_settings);
+        };
         const auto open_menu = [&](Gamepad pad) {
             menu_open = true;
             menu_pad = pad;
+            refresh_core_rows();
             model.page = Classic::Menu::Page::Main;
             model.row = Classic::Menu::Continue;
             model.notice = Classic::Menu::Notice::None;
@@ -914,6 +949,23 @@ int RunNativeClassic(const winrt::Windows::UI::Core::CoreWindow& window, const B
                 settings.picture = model.picture;
                 WriteSettings(settings_file, settings);
                 break;
+            case Command::OptionChanged:
+                if (model.changed < model.options.size()) {
+                    keep_option(model.options[model.changed]);
+                    save_console();
+                }
+                break;
+            case Command::OptionsRestored:
+                for (const auto& option : model.options) keep_option(option);
+                save_console();
+                break;
+            case Command::DiscChanged: {
+                const bool ok = core->InsertDisc(model.disc);
+                model.notice = ok ? Notice::DiscInserted : Notice::Failed;
+                if (!ok) WriteDiag("Classic: the disc could not be changed");
+                model.disc = core->DiscIndex();
+                break;
+            }
             case Command::ButtonsChanged: {
                 buttons = model.buttons;
                 std::error_code made;
