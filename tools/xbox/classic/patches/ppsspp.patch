@@ -163,7 +163,7 @@ index 0000000..81f2f4b
 +}
 +#endif
 diff --git a/libretro/Makefile b/libretro/Makefile
-index 3560373..878e5ab 100644
+index 3560373..20e7681 100644
 --- a/libretro/Makefile
 +++ b/libretro/Makefile
 @@ -335,7 +335,7 @@ else ifneq (,$(findstring windows_msvc2019,$(platform)))
@@ -192,7 +192,7 @@ index 3560373..878e5ab 100644
  
  # Windows
  else ifneq (,$(findstring win,$(platform)))
-@@ -430,6 +436,15 @@ endif
+@@ -430,6 +436,17 @@ endif
  
  include Makefile.common
  
@@ -202,13 +202,15 @@ index 3560373..878e5ab 100644
 +../Common/%.o ../Core/%.o ../GPU/%.o ../UI/%.o ../libretro/%.o: CXXFLAGS += -DNOMINMAX -FI../UWP/CommonUWP/pch.h
 +# No OpenGL on the console: Direct3D 11 alone draws (ppsspp_config.h turns GL off for UWP too).
 +SOURCES_CXX := $(filter-out $(COMMONDIR)/GPU/OpenGL/%.cpp $(GPUDIR)/GLES/%.cpp %LibretroGLContext.cpp %LibretroGLCoreContext.cpp,$(SOURCES_CXX))
++# (GLFeatures stays: the shader generators read gl_extensions, empty without OpenGL)
++SOURCES_CXX += $(COMMONDIR)/GPU/OpenGL/GLFeatures.cpp
 +SOURCES_C := $(filter-out %rglgen.c %glsym_gl.c %gl3stub.c,$(SOURCES_C))
 +endif
 +
  ifeq ($(GLES), 1)
  	GLFLAGS += -DGLES -DUSING_GLES2
  else
-@@ -440,7 +455,7 @@ COREFLAGS += -D__LIBRETRO__ -DPPSSPP
+@@ -440,7 +457,7 @@ COREFLAGS += -D__LIBRETRO__ -DPPSSPP
  
  # The Switch builds neither miniupnp nor glew (see Makefile.common), so the
  # defines that go with them would only promise something that is not there.
