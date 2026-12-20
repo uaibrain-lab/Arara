@@ -122,7 +122,13 @@ foreach ($line in Get-Content (Join-Path $repo 'tools\xbox\classic-cores.txt')) 
     foreach ($e in $exports) { if ($listed -notmatch "\b$e\b") { throw "$name : $e is not exported" } }
     $deps = & $dumpbin.FullName /dependents $dll.FullName | Where-Object { $_ -match '^\s+\S+\.dll\s*$' } | ForEach-Object { $_.Trim() }
     $bad = @($deps | Where-Object { $_.ToLowerInvariant() -notmatch $allowed })
-    if ($bad) { throw "$name : imports what a UWP app cannot load: $($bad -join ', ')" }
+    if ($bad) {
+        foreach ($b in $bad) {
+            $what = (& $dumpbin.FullName "/imports:$b" $dll.FullName | Where-Object { $_ -match '^\s+[0-9A-F]+\s+\w+\s*$' } | ForEach-Object { ($_.Trim() -split '\s+')[1] }) -join ', '
+            Write-Host "classic: $name takes from ${b}: $what"
+        }
+        throw "$name : imports what a UWP app cannot load: $($bad -join ', ')"
+    }
     if ($deps -contains 'KERNEL32.dll') {
         # kernel32 itself is fine for an app, but only for the functions in its app partition: name them, so
         # a desktop-only call shows up here and not as a load failure on the console.

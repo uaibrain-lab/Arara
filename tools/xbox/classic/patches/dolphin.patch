@@ -167,6 +167,21 @@ index 125af03..153ddcf 100644
      m_qos_handle = session.m_qos_handle;
      m_qos_flow_id = session.m_qos_flow_id;
      m_peer = session.m_peer;
+diff --git a/Source/Core/Core/CMakeLists.txt b/Source/Core/Core/CMakeLists.txt
+index c4c3095..b4f6168 100644
+--- a/Source/Core/Core/CMakeLists.txt
++++ b/Source/Core/Core/CMakeLists.txt
+@@ -777,8 +777,8 @@ if(WIN32)
+   target_link_libraries(core PUBLIC
+     videod3d
+     videod3d12
+-    setupapi.lib
+-    iphlpapi.lib
++    $<$<NOT:$<BOOL:${ARARA_UWP}>>:setupapi.lib>
++    $<$<NOT:$<BOOL:${ARARA_UWP}>>:iphlpapi.lib>
+   )
+   target_compile_definitions(core PRIVATE "-D_WINSOCK_DEPRECATED_NO_WARNINGS")
+ elseif(APPLE)
 diff --git a/Source/Core/Core/IOS/USB/USB_KBD.cpp b/Source/Core/Core/IOS/USB/USB_KBD.cpp
 index 97a8126..e29df18 100644
 --- a/Source/Core/Core/IOS/USB/USB_KBD.cpp
