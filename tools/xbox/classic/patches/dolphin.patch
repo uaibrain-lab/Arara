@@ -100,6 +100,71 @@ index 0000000..ef27dc1
 +  return {};
 +}
 +}  // namespace Common
+diff --git a/Source/Core/Common/MsgHandler.cpp b/Source/Core/Common/MsgHandler.cpp
+index d8e8c2e..4c7a2c3 100644
+--- a/Source/Core/Common/MsgHandler.cpp
++++ b/Source/Core/Common/MsgHandler.cpp
+@@ -24,7 +24,7 @@ namespace
+ // Default non library dependent panic alert
+ bool DefaultMsgHandler(const char* caption, const char* text, bool yes_no, MsgType style)
+ {
+-#ifdef _WIN32
++#if defined(_WIN32) && !defined(ARARA_UWP)
+   int window_style = MB_ICONINFORMATION;
+   if (style == MsgType::Question)
+     window_style = MB_ICONQUESTION;
+diff --git a/Source/Core/Common/QoSSession.cpp b/Source/Core/Common/QoSSession.cpp
+index 125af03..6d56136 100644
+--- a/Source/Core/Common/QoSSession.cpp
++++ b/Source/Core/Common/QoSSession.cpp
+@@ -3,14 +3,14 @@
+ 
+ #include "Common/QoSSession.h"
+ 
+-#if defined(_MSC_VER)
++#if defined(_MSC_VER) && !defined(ARARA_UWP)
+ #include <Qos2.h>
+ #pragma comment(lib, "qwave")
+ #endif
+ 
+ namespace Common
+ {
+-#if defined(_MSC_VER)
++#if defined(_MSC_VER) && !defined(ARARA_UWP)
+ QoSSession::QoSSession(ENetPeer* peer, int tos_val) : m_peer(peer)
+ {
+   QOS_VERSION ver = {1, 0};
+@@ -80,7 +80,7 @@ QoSSession& QoSSession::operator=(QoSSession&& session)
+ {
+   if (this != &session)
+   {
+-#if defined(_MSC_VER)
++#if defined(_MSC_VER) && !defined(ARARA_UWP)
+     m_qos_handle = session.m_qos_handle;
+     m_qos_flow_id = session.m_qos_flow_id;
+     m_peer = session.m_peer;
+diff --git a/Source/Core/Core/IOS/USB/USB_KBD.cpp b/Source/Core/Core/IOS/USB/USB_KBD.cpp
+index 97a8126..e29df18 100644
+--- a/Source/Core/Core/IOS/USB/USB_KBD.cpp
++++ b/Source/Core/Core/IOS/USB/USB_KBD.cpp
+@@ -225,7 +225,7 @@ std::optional<IPCReply> USB_KBD::IOCtl(const IOCtlRequest& request)
+ 
+ bool USB_KBD::IsKeyPressed(int key) const
+ {
+-#ifdef _WIN32
++#if defined(_WIN32) && !defined(ARARA_UWP)
+   return (GetAsyncKeyState(key) & 0x8000) != 0;
+ #else
+   // TODO: do it for non-Windows platforms
+@@ -279,7 +279,7 @@ void USB_KBD::Update()
+     m_old_key_buffer[i] = key_pressed_now;
+   }
+ 
+-#ifdef _WIN32
++#if defined(_WIN32) && !defined(ARARA_UWP)
+   if (GetAsyncKeyState(VK_LCONTROL) & 0x8000)
+     modifiers |= 0x01;
+   if (GetAsyncKeyState(VK_LSHIFT) & 0x8000)
 diff --git a/Source/Core/DolphinLibretro/CMakeLists.txt b/Source/Core/DolphinLibretro/CMakeLists.txt
 index 2ef2c9d..0bf9048 100644
 --- a/Source/Core/DolphinLibretro/CMakeLists.txt
@@ -122,3 +187,52 @@ index 2ef2c9d..0bf9048 100644
  	set(CMAKE_SHARED_LINKER_FLAGS "${CMAKE_SHARED_LINKER_FLAGS} /DELAYLOAD:OpenGL32.dll /DELAYLOAD:DInput8.dll")
  	target_link_libraries(dolphin_libretro PRIVATE
  		Delayimp.lib
+diff --git a/Source/Core/UICommon/UICommon.cpp b/Source/Core/UICommon/UICommon.cpp
+index 3ea63ab..d1ee092 100644
+--- a/Source/Core/UICommon/UICommon.cpp
++++ b/Source/Core/UICommon/UICommon.cpp
+@@ -333,8 +333,12 @@ void SetUserDirectory(std::string custom_path)
+ 
+   // Get AppData path in case we need it.
+   wil::unique_cotaskmem_string appdata;
++#ifdef ARARA_UWP  // (an app has no AppData or Documents to look in; the frontend gives the folders)
++  bool appdata_found = false;
++#else
+   bool appdata_found = SUCCEEDED(
+       SHGetKnownFolderPath(FOLDERID_RoamingAppData, KF_FLAG_DEFAULT, nullptr, appdata.put()));
++#endif
+ 
+   // Check our registry keys
+   wil::unique_hkey hkey;
+@@ -364,8 +368,12 @@ void SetUserDirectory(std::string custom_path)
+ 
+   // Attempt to check if the old User directory exists in Documents.
+   wil::unique_cotaskmem_string documents;
++#ifdef ARARA_UWP
++  bool documents_found = false;
++#else
+   bool documents_found = SUCCEEDED(
+       SHGetKnownFolderPath(FOLDERID_Documents, KF_FLAG_DEFAULT, nullptr, documents.put()));
++#endif
+ 
+   std::optional<std::string> old_user_folder;
+   if (documents_found)
+diff --git a/Source/Core/VideoBackends/D3DCommon/SwapChain.cpp b/Source/Core/VideoBackends/D3DCommon/SwapChain.cpp
+index 5631020..492f439 100644
+--- a/Source/Core/VideoBackends/D3DCommon/SwapChain.cpp
++++ b/Source/Core/VideoBackends/D3DCommon/SwapChain.cpp
+@@ -64,12 +64,14 @@ u32 SwapChain::GetSwapChainFlags() const
+ 
+ bool SwapChain::CreateSwapChain(bool stereo, bool hdr)
+ {
++#ifndef ARARA_UWP  // (a libretro core draws into the frontend's textures, never a window of its own)
+   RECT client_rc;
+   if (GetClientRect(static_cast<HWND>(m_wsi.render_surface), &client_rc))
+   {
+     m_width = client_rc.right - client_rc.left;
+     m_height = client_rc.bottom - client_rc.top;
+   }
++#endif
+ 
+   m_stereo = false;
+   m_hdr = false;
