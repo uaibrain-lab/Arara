@@ -182,6 +182,40 @@ index c4c3095..b4f6168 100644
    )
    target_compile_definitions(core PRIVATE "-D_WINSOCK_DEPRECATED_NO_WARNINGS")
  elseif(APPLE)
+diff --git a/Source/Core/Core/HW/WiimoteReal/IOWin.cpp b/Source/Core/Core/HW/WiimoteReal/IOWin.cpp
+index a5d53d1..582e863 100644
+--- a/Source/Core/Core/HW/WiimoteReal/IOWin.cpp
++++ b/Source/Core/Core/HW/WiimoteReal/IOWin.cpp
+@@ -35,6 +35,12 @@
+ #include "Core/HW/WiimoteCommon/WiimoteConstants.h"
+ #include "Core/HW/WiimoteCommon/WiimoteReport.h"
+ 
++#ifdef ARARA_UWP
++// An app cannot walk the device tree (cfgmgr32): no Bluetooth radio name is found.
++#define CM_Get_Child(child, parent, flags) CR_FAILURE
++#define CM_Get_Sibling(sibling, device, flags) CR_FAILURE
++#endif
++
+ // Create func_t function pointer type and declare a nullptr-initialized static variable of that
+ // type named "pfunc".
+ #define DYN_FUNC_DECLARE(func)                                                                     \
+diff --git a/Source/Core/Core/IOS/Network/IP/Top.cpp b/Source/Core/Core/IOS/Network/IP/Top.cpp
+index c89409c..d242bdd 100644
+--- a/Source/Core/Core/IOS/Network/IP/Top.cpp
++++ b/Source/Core/Core/IOS/Network/IP/Top.cpp
+@@ -53,6 +53,12 @@
+ #include <unistd.h>
+ #endif
+ 
++#ifdef ARARA_UWP
++// An app has no routing table or best-interface lookup (iphlpapi): the defaults are used.
++#define GetIpForwardTable(table, size, order) ERROR_NOT_SUPPORTED
++#define GetBestInterface(address, index) ERROR_NOT_SUPPORTED
++#endif
++
+ #ifdef __ANDROID__
+ #include "jni/AndroidCommon/AndroidCommon.h"
+ #endif
 diff --git a/Source/Core/Core/IOS/USB/USB_KBD.cpp b/Source/Core/Core/IOS/USB/USB_KBD.cpp
 index 97a8126..e29df18 100644
 --- a/Source/Core/Core/IOS/USB/USB_KBD.cpp
