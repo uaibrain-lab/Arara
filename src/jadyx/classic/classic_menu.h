@@ -48,8 +48,8 @@ struct OptionRow {
     std::vector<std::pair<std::string, std::wstring>> values; ///< Value and its label.
     std::string value, default_value;
     [[nodiscard]] std::wstring ValueLabel() const {
-        for (const auto& [v, label] : values)
-            if (v == value) return label;
+        for (const auto& [v, text] : values)
+            if (v == value) return text;
         return {};
     }
 };
@@ -76,11 +76,11 @@ struct Model {
     [[nodiscard]] std::vector<Row> MainRows() const {
         std::vector<Row> rows;
         for (unsigned r = 0; r < RowCount; ++r) {
-            const auto row = static_cast<Row>(r);
-            if (row == Resolution && (resolution < 0 || static_cast<std::size_t>(resolution) >= options.size())) continue;
-            if (row == Disc && disc_count < 2) continue;
-            if (row == Options && options.empty()) continue;
-            rows.push_back(row);
+            const auto each = static_cast<Row>(r);
+            if (each == Resolution && (resolution < 0 || static_cast<std::size_t>(resolution) >= options.size())) continue;
+            if (each == Disc && disc_count < 2) continue;
+            if (each == Options && options.empty()) continue;
+            rows.push_back(each);
         }
         return rows;
     }
