@@ -200,7 +200,7 @@ index a5d53d1..582e863 100644
  // type named "pfunc".
  #define DYN_FUNC_DECLARE(func)                                                                     \
 diff --git a/Source/Core/Core/IOS/Network/IP/Top.cpp b/Source/Core/Core/IOS/Network/IP/Top.cpp
-index c89409c..d242bdd 100644
+index c89409c..9ca532a 100644
 --- a/Source/Core/Core/IOS/Network/IP/Top.cpp
 +++ b/Source/Core/Core/IOS/Network/IP/Top.cpp
 @@ -53,6 +53,12 @@
@@ -209,8 +209,8 @@ index c89409c..d242bdd 100644
  
 +#ifdef ARARA_UWP
 +// An app has no routing table or best-interface lookup (iphlpapi): the defaults are used.
-+#define GetIpForwardTable(table, size, order) ERROR_NOT_SUPPORTED
-+#define GetBestInterface(address, index) ERROR_NOT_SUPPORTED
++#define GetIpForwardTable(table, size, order) ((void)(table), (void)(size), ERROR_NOT_SUPPORTED)
++#define GetBestInterface(address, index) ((void)(address), (void)(index), ERROR_NOT_SUPPORTED)
 +#endif
 +
  #ifdef __ANDROID__
