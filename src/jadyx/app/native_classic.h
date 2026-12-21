@@ -22,7 +22,7 @@ namespace Jadyx {
 
 inline constexpr int NativeClassicUnavailable = 10001; ///< The library's "engine unavailable" notice.
 inline constexpr int NativeClassicBiosMissing = 10021;
-inline constexpr int NativeClassicReleaseFailed = 10023; ///< Never returned: nothing of a core outlives it.
+inline constexpr int NativeClassicReleaseFailed = 10023; ///< Never returned: the restart's reason when a session stops answering.
 
 inline bool NativeClassicCandidate(std::string_view path) {
     return ClassifyMediaPath(path) == MediaKind::ClassicRom;

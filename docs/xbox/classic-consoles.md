@@ -46,6 +46,9 @@ Genesis Plus GX, PicoDrive e Snes9x proíbem uso comercial e não podem ser junt
 - **Estados:** `LocalState/classic/games/<console>/<jogo>/state-<n>.bin` com a imagem `state-<n>.pic`.
 - **Retomada:** "Salvar estado e sair", ir para a tela inicial do console ou fechar o app guardam o slot 0
   e a marca `resume`; a próxima abertura volta a esse ponto. "Sair sem salvar estado" tira a marca.
+- **Vigia da sessão:** se o jogo para de responder por 45 s, ou a saída passa de 20 s num passo (salvar
+  o estado, gravar o save, soltar a tela, fechar o emulador), o Arara reinicia na biblioteca com o aviso
+  de jogo parado; o estado guardado antes continua valendo. O `jadyx_diag.txt` diz em que passo parou.
 - **Imagem:** pixels nítidos (linhas inteiras quando cabem), suave ou tela inteira, por jogo.
 - **Controle:** RetroPad no layout do Super Nintendo (A do Xbox = B). No GameCube, cada botão é o da
   mesma letra (A do Xbox = A do GameCube, como no Dolphin); o Wii segue o RetroPad. O analógico esquerdo

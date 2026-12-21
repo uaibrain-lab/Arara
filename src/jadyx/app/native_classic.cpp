@@ -5,15 +5,19 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <chrono>
+#include <condition_variable>
 #include <cmath>
 #include <cstring>
 #include <deque>
 #include <map>
 #include <filesystem>
 #include <future>
+#include <mutex>
 #include <optional>
 #include <string>
+#include <thread>
 #include <tuple>
 #include <vector>
 
@@ -34,6 +38,7 @@
 #include <winrt/Windows.UI.Core.h>
 
 #include "jadyx/app/boot_diag.h"
+#include "jadyx/app/engine_recovery.h"
 #include "jadyx/app/menu_shortcut_hold.h"
 #include "jadyx/classic/classic_audio.h"
 #include "jadyx/classic/classic_core.h"
@@ -593,6 +598,63 @@ void WriteSettings(const fs::path& file, const GameSettings& settings) {
     if (!WriteFileAtomically(file, text)) WriteDiag("Classic: game settings could not be saved");
 }
 
+/// Restarts the app into the library (engine_recovery.h) when the session's thread stops answering:
+/// a frame that never returns, or an exit whose core never lets go. The state saved on leaving is
+/// already on disk by then, so the game resumes there. It counts its own checks, not the clock, so
+/// the time the console keeps the app suspended never counts against the game.
+class Watchdog {
+public:
+    Watchdog() : thread([this] { Watch(); }) {}
+    ~Watchdog() {
+        {
+            std::lock_guard lock{mutex};
+            done = true;
+        }
+        wake.notify_all();
+        thread.join();
+    }
+    Watchdog(const Watchdog&) = delete;
+    Watchdog& operator=(const Watchdog&) = delete;
+
+    /// The thread is alive, at `where`, and may stay there for up to `seconds` (0: as long as it takes).
+    void Beat(const char* where, unsigned seconds) {
+        step.store(where, std::memory_order_relaxed);
+        checks.store(seconds * ChecksPerSecond, std::memory_order_relaxed);
+        beats.fetch_add(1, std::memory_order_release);
+    }
+
+private:
+    static constexpr unsigned ChecksPerSecond = 2;
+
+    void Watch() {
+        std::unique_lock lock{mutex};
+        unsigned last = beats.load(std::memory_order_acquire), stale = 0;
+        while (!wake.wait_for(lock, std::chrono::milliseconds(1000 / ChecksPerSecond), [&] { return done; })) {
+            const unsigned now = beats.load(std::memory_order_acquire);
+            if (now != last) {
+                last = now;
+                stale = 0;
+                continue;
+            }
+            const unsigned limit = checks.load(std::memory_order_relaxed);
+            if (limit == 0 || ++stale < limit) continue;
+            // The restart first: the stuck thread may hold the log's lock, and the recovery waits a moment
+            // for the last lines anyway.
+            (void)EngineRecovery::Fail(static_cast<unsigned>(NativeClassicReleaseFailed));
+            WriteDiag(std::string{"Classic: no answer for "} + std::to_string(limit / ChecksPerSecond) + " s while " +
+                      step.load(std::memory_order_relaxed) + "; restarting the app");
+            return;
+        }
+    }
+
+    std::atomic<unsigned> beats{0}, checks{0};
+    std::atomic<const char*> step{"starting"};
+    std::mutex mutex;
+    std::condition_variable wake;
+    bool done = false;
+    std::thread thread;
+};
+
 } // namespace
 
 const Classic::SystemInfo* NativeClassicSystem(std::string_view path) {
@@ -787,6 +849,9 @@ int RunNativeClassic(const winrt::Windows::UI::Core::CoreWindow& window, const B
     ReleaseLaunchSplash();
     window.Dispatcher().ProcessEvents(CoreProcessEventsOption::ProcessAllIfPresent);
 
+    // A game frame may take a while (a shader, a disc read), never this long; the exit has its own limit.
+    constexpr unsigned PlayLimit = 45, ExitLimit = 20;
+    Watchdog watchdog;
     int result = RETURN_TO_LIBRARY;
     {
         Presenter presenter;
@@ -972,10 +1037,12 @@ int RunNativeClassic(const winrt::Windows::UI::Core::CoreWindow& window, const B
                 close_menu();
                 return;
             case Command::SaveAndExit:
+                WriteDiag("Classic: leaving from the menu, keeping this moment");
                 save_on_leave = true;
                 leave = true;
                 return;
             case Command::Exit:
+                WriteDiag("Classic: leaving from the menu without keeping this moment");
                 fs::remove(resume_mark, ec);
                 leave = true;
                 return;
@@ -1029,9 +1096,12 @@ int RunNativeClassic(const winrt::Windows::UI::Core::CoreWindow& window, const B
         bool was_focused = true;
         const auto chord = GamepadButtons::Menu | GamepadButtons::View;
         while (!leave) {
+            watchdog.Beat("playing", PlayLimit);
             dispatcher.ProcessEvents(CoreProcessEventsOption::ProcessAllIfPresent);
             if (closed) {
-                // The console closes the app: keep the moment, as Quick Resume would.
+                // The console closes the app: keep the moment, as Quick Resume would. A restart now
+                // would open the app the player just closed.
+                watchdog.Beat("closing with the app", 0);
                 core->FlushSaveRam();
                 save_exit_state(true);
                 result = 0;
@@ -1207,17 +1277,26 @@ int RunNativeClassic(const winrt::Windows::UI::Core::CoreWindow& window, const B
             last_present = presented;
             if (interval > 0.004 && interval < 0.05) refresh = refresh * 0.95 + interval * 0.05;
         }
+        const bool watched = !closed; // Closed by the console: it ends the app itself.
+        const auto step = [&](const char* name) { watchdog.Beat(name, watched ? ExitLimit : 0); };
         if (save_on_leave) {
+            step("saving the state on exit");
             WriteDiag("Classic: saving the state on exit");
             if (!save_exit_state(true)) WriteDiag("Classic: the state on exit could not be saved");
             else WriteDiag("Classic: the state on exit is saved");
         }
+        step("writing the game's save");
         if (!core->FlushSaveRam()) WriteDiag("Classic: the game's save could not be written on exit");
+        step("closing the play history");
         if (play) play->Finish();
+        step("releasing the screen");
         menu_surface.reset();
         presenter.Release();
+        WriteDiag("Classic: the screen is released; closing the emulator");
+        step("closing the emulator");
     }
     core.reset();
+    watchdog.Beat("going back to the library", closed ? 0 : ExitLimit);
     // DXGI lets the window go through this thread's events: the library binds its own swapchain next.
     window.Dispatcher().ProcessEvents(CoreProcessEventsOption::ProcessAllIfPresent);
     WriteDiag("Classic: session ended");
