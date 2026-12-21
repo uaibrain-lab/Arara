@@ -22,7 +22,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   <a href="https://github.com/uaibrain-lab/Arara/blob/feature/universal-hub/docs/arara-navigation-roadmap.md">Roadmap</a>
 </p>
 
-> **First release coming soon.** Arara is being tested on real hardware (Xbox Series S). Until the first release is published, the only packages are experimental test builds, and support, performance and session features still vary by engine and game.
+> **Test releases.** [Arara 0.5.0.1](https://github.com/uaibrain-lab/Arara/releases/latest) is the latest package, made for testing on real hardware (Xbox Series S). Support, performance and session features still vary by engine and game, and the classic consoles have not yet been tested on the console.
 
 ## About Arara
 
@@ -38,13 +38,25 @@ The project evolves from the original Jadyx/Eden Xbox port, but its scope is now
 | PlayStation 2 | [XBSX2](https://github.com/XboxEmulationHub/XBSX2), the Xbox version of [PCSX2](https://github.com/PCSX2/pcsx2) | Games run on console; memory cards, save import, per-game settings and reopening games are being tested. |
 | Xbox 360 | [Xenia Canary](https://github.com/xenia-canary/xenia-canary), from [Xenia](https://github.com/xenia-project/xenia) | Integrated, with package games, title updates and DLC; gameplay inside Arara is not yet confirmed on console. |
 | God of War III Remastered (PS4) | [SpartanPort](https://github.com/FelipePrado0/SpartanPort), through its Xbox port [gow3_xbox](https://github.com/Cosmo/gow3_xbox) | Runs on console from the player's own dump, also from a USB drive; leaving and reopening the game are being tested. A runtime for this one game, not a PlayStation emulator. |
+| Classic consoles: NES, SNES, Mega Drive, Master System, Game Gear, Game Boy, Game Boy Color, Game Boy Advance, PlayStation, Dreamcast, PSP, GameCube, Wii | [libretro](https://www.libretro.com/) cores loaded by Arara itself: [Mesen](https://github.com/libretro/Mesen), [bsnes](https://github.com/libretro/bsnes), [clownmdemu](https://github.com/Clownacy/clownmdemu-libretro), [Gearsystem](https://github.com/drhelius/Gearsystem), [mGBA](https://github.com/libretro/mgba), [SwanStation](https://github.com/libretro/swanstation), [parallel-dc](https://github.com/libretro/flycast), [PPSSPP](https://github.com/hrydgard/ppsspp) and [Dolphin](https://github.com/libretro/dolphin) | In development. The picture, sound, controllers, saves, save states with pictures and the Menu + View menu are Arara's own; no other program or window opens. Each console has its own button map and emulator options, set in the game's menu or in Settings > Emulators; 3D consoles change resolution while the game runs, and multi-disc games swap discs from the menu. PlayStation needs its BIOS and draws in software; Dreamcast, PSP, GameCube and Wii draw on the console's GPU (Direct3D 11) and need no BIOS. Not yet tested on console. |
+
+## Tested versions of single-game ports
+
+A port made for one game runs only the release it was built for. These are the copies that have been seen running:
+
+| Game | Copy | Where it ran | Arara version | Date |
+| --- | --- | --- | --- | --- |
+| God of War III Remastered | CUSA01715 | Xbox Series S | 0.4.7.0 (test build) | 2026-12-17 |
+
+The original port, [SpartanPort](https://github.com/FelipePrado0/SpartanPort), was tested on PC with CUSA01623 and CUSA01715, versions 01.00 and 01.02.
 
 ## The Arara experience
 
-- **Unified library:** organize games across systems, browse covers, favorites and per-game options, and launch from a single interface.
+- **Unified library:** organize games across systems, browse covers, favorites and per-game options, and launch from a single interface. Search by name, show one platform, and see the collection as one grid or a section for each platform; the portal's library does the same. Classic games get their box art automatically, by the file's name.
 - **Controller-first navigation:** a shared home screen, library, settings and player profile, built for use on a TV.
 - **Arara Portal:** a paired local-network web interface for managing compatible games, files and saves from a phone or computer. Supported operations depend on the engine and build.
-- **Per-engine configuration:** graphics, audio, controller and system settings organized by platform, with game-specific overrides where supported.
+- **Per-engine configuration:** Settings > Emulators lists every engine: Switch, PlayStation 2, Xbox 360, God of War III and each classic console, with graphics, audio, controller and system settings organized by platform and game-specific overrides where supported.
+- **Classic consoles:** a button map for each console (the Wii's apart from the GameCube's), the emulator's own options with a way back to the defaults, the PlayStation BIOS status and import, ten save states with pictures, resolution changes while the game runs and disc swapping.
 - **PlayStation 2 memory cards:** management, backup, save import/export and selected-card editing are being refined with integrity and recovery checks.
 - **Pulse:** persistent game sessions, with save-and-resume support inherited from the Switch engine and engine-specific work elsewhere. A Pulse session is distinct from a normal in-game save; universal support is not guaranteed.
 - **Player profiles and achievements:** local identities, avatars, achievement tracking and play statistics are in development. External achievement services and synchronization depend on engine support; local play does not require a RetroAchievements account.
@@ -56,7 +68,7 @@ The project evolves from the original Jadyx/Eden Xbox port, but its scope is now
 2. Obtain a compatible, signed Arara UWP package produced by this repository. Check [Releases](https://github.com/uaibrain-lab/Arara/releases) or the artifacts of the relevant [Actions build](https://github.com/uaibrain-lab/Arara/actions). Preview artifacts may expire or require repository access.
 3. From a computer on the same network, open the Xbox Device Portal using the address shown in Dev Home and install the package with its required dependencies.
 4. Set the application type to **Game** in Dev Home when required by the build, then launch Arara.
-5. Configure the desired engine using your own legally obtained games and any required BIOS, firmware or keys. Import supported files through Arara Portal or supported local-storage options.
+5. Configure the desired engine using your own legally obtained games and any required BIOS, firmware or keys (for the classic consoles, only PlayStation needs a BIOS). Import supported files through Arara Portal or supported local-storage options.
 
 **Updating:** install a compatible signed update over the existing package when possible. Back up saves, memory cards and Pulse sessions first. Uninstalling an application can remove its local data. The in-app updater is not part of the current Arara release plan.
 
@@ -109,6 +121,7 @@ Arara is an independent project by [uaibrain-lab](https://github.com/uaibrain-la
 
 - [Xenia](https://github.com/xenia-project/xenia) by Ben Vanik and contributors — the original Xbox 360 emulator.
 - [Xenia Canary](https://github.com/xenia-canary/xenia-canary) — the fork that Arara embeds.
+- [x360db](https://github.com/xenia-manager/x360db) by Xenia Manager — the archive of names and covers the app looks up.
 
 **God of War III Remastered**
 
@@ -117,6 +130,20 @@ Arara is an independent project by [uaibrain-lab](https://github.com/uaibrain-la
 - [bloodborne_pc](https://github.com/Supermedo/bloodborne_pc) by Supermedo, based on deadinside28's work — what SpartanPort started from.
 - [shadPS4](https://github.com/shadps4-emu/shadPS4) — the PS4 graphics emulation, shader recompiler and Vulkan renderer.
 - Game patches by cuesta4 and kvicken, some building on illusion0001's.
+
+**Classic consoles**
+
+- [libretro](https://github.com/libretro/libretro-common) — the API Arara speaks to the cores (`libretro.h`, MIT).
+- [Mesen](https://github.com/libretro/Mesen) by Sour and contributors (GPL-3.0) — NES.
+- [bsnes](https://github.com/libretro/bsnes) by byuu (Near) and contributors (GPL-3.0), with [SameBoy](https://github.com/LIJI32/SameBoy) by Lior Halphon (MIT) inside for the Super Game Boy — SNES.
+- [mGBA](https://github.com/libretro/mgba) by endrift and contributors (MPL-2.0) — Game Boy, Game Boy Color and Game Boy Advance.
+- [clownmdemu](https://github.com/Clownacy/clownmdemu-libretro) by Clownacy (AGPL-3.0) — Mega Drive.
+- [Gearsystem](https://github.com/drhelius/Gearsystem) by Ignacio Sánchez (GPL-3.0) — Master System and Game Gear.
+- [SwanStation](https://github.com/libretro/swanstation) by the libretro team, from DuckStation by Stenzek (GPL-3.0), with [OpenBIOS](https://github.com/grumpycoders/pcsx-redux) from PCSX-Redux (MIT) inside — PlayStation.
+- [parallel-dc](https://github.com/libretro/flycast), libretro's fork of [Flycast](https://github.com/flyinghead/flycast) (from reicast and nullDC), by the libretro team and contributors (GPL-2.0-or-later) — Dreamcast.
+- [PPSSPP](https://github.com/hrydgard/ppsspp) by Henrik Rydgård and contributors (GPL-2.0-or-later), with its own assets (fonts, shaders) — PSP.
+- [Dolphin](https://github.com/libretro/dolphin), libretro's core of [Dolphin](https://dolphin-emu.org/) by the Dolphin Emulator Project (GPL-2.0-or-later), with its Sys files — GameCube and Wii.
+- [libretro-thumbnails](https://github.com/libretro-thumbnails/libretro-thumbnails) by the libretro team and contributors — the box art collection the app looks up for classic games.
 
 **Shared technology**
 
