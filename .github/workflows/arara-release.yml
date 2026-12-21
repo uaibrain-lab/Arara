@@ -1,0 +1,33 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Release 0.5.0.2, publishes the test APPX 0.5.0.2 that run
+# 50808623030 packed, as it is, after checking its hashes. Builds nothing and deploys nothing.
+name: Arara release 0.5.0.2
+on:
+  push:
+    branches: [release/arara-0.5.0.2]
+    paths: ['.github/workflows/arara-release.yml']
+permissions:
+  contents: write
+  actions: read
+concurrency: { group: arara-release-0.5.0.2, cancel-in-progress: false }
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v5
+        with: { github-token: '${{ github.token }}', run-id: '50808623030', name: Arara-Xbox-x64, path: out }
+      - name: Check and publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TARGET: 839fdb967ba112d820c967eb17371db2a887e951
+        run: |
+          set -euo pipefail
+          cd out
+          sha256sum -c SHA256SUMS.txt
+          python3 -c "import json;d=json.load(open('BUILD-INFO.json'));assert d['version']=='0.5.0.2' and d['hostCommit']=='839fdb967ba112d820c967eb17371db2a887e951',d"
+          if gh release view v0.5.0.2 -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then echo "::error::v0.5.0.2 already exists"; exit 1; fi
+          gh release create v0.5.0.2 -R "$GITHUB_REPOSITORY" --target "$TARGET" --title "Arara 0.5.0.2" \
+            --notes-file ../.github/release-notes/0.5.0.2.md --latest \
+            Arara-x64.appx Microsoft.VCLibs.x64.14.00.appx SHA256SUMS.txt BUILD-INFO.json
+          gh release view v0.5.0.2 -R "$GITHUB_REPOSITORY" --json url,tagName,assets -q '.url, .tagName, (.assets[].name)'
