@@ -2054,11 +2054,64 @@ private:
                             (pt?L"Recomendado: Sim. Desligue se a imagem falhar":es?L"Recomendado: Sí. Apágalo si la imagen falla":L"Recommended: Yes. Turn off if the picture breaks")},
                         !e.loaded?std::wstring{L"—"}:
                         k==0?std::wstring{Gow3ResolutionLabels[v[0]]}:std::wstring{Tr(v[k]?T::Yes:T::No)}});
+            }else if(e.pane==EngineSettingsPane::Classic&&e.classic<Classic::Systems.size()){
+                const auto& info=Classic::Systems[e.classic];
+                for(const auto& at:ClassicRows(e)){
+                    switch(at.kind){
+                    case ClassicRow::Buttons:
+                        rows.push_back({Kind::Open,info.system==Classic::System::GameCube?(pt?L"Botões · GameCube":es?L"Botones · GameCube":L"Buttons · GameCube"):std::wstring{pt?L"Botões":es?L"Botones":L"Buttons"},
+                            pt?L"Qual botão do Xbox faz cada botão do console":es?L"Qué botón del Xbox hace cada botón de la consola":L"Which Xbox button plays each of the console's",{}});
+                        break;
+                    case ClassicRow::WiiButtons:
+                        rows.push_back({Kind::Open,pt?L"Botões · Wii":es?L"Botones · Wii":L"Buttons · Wii",
+                            pt?L"Os jogos de Wii guardam um mapa próprio":es?L"Los juegos de Wii tienen su propio mapa":L"Wii games keep a map of their own",{}});
+                        break;
+                    case ClassicRow::Bios:{
+                        SettingsRow bios{Kind::Value,L"BIOS",
+                            pt?L"Necessária para os jogos deste console":es?L"Necesaria para los juegos de esta consola":L"Needed for this console's games",
+                            e.classic_bios.empty()?std::wstring{pt?L"Não encontrada":es?L"No encontrada":L"Not found"}:Utf8ToUtf16(e.classic_bios)};
+                        bios.warning=e.classic_bios.empty();
+                        rows.push_back(std::move(bios));
+                        break;}
+                    case ClassicRow::ImportBios:
+                        rows.push_back({Kind::Open,pt?L"Importar BIOS":es?L"Importar BIOS":L"Import BIOS",{},std::wstring{L"Portal Arara"}});
+                        break;
+                    case ClassicRow::Option:{
+                        const auto& option=e.classic_options[at.option];
+                        const auto& value=Classic::CurrentValue(option,e.classic_chosen);
+                        std::wstring label;
+                        for(const auto& [v,text]:option.values)if(v==value){label=Utf8ToUtf16(text.empty()?v:text);break;}
+                        rows.push_back({Kind::Choice,Utf8ToUtf16(option.label.empty()?option.key:option.label),
+                            value==option.default_value?Utf8ToUtf16(option.info):std::wstring{pt?L"Alterado":es?L"Cambiado":L"Changed"},std::move(label)});
+                        break;}
+                    case ClassicRow::RestoreOptions:
+                        rows.push_back({Kind::Open,pt?L"Voltar ao padrão":es?L"Volver a los de siempre":L"Back to default",
+                            pt?L"Todas as opções do emulador como eram no início":es?L"Todas las opciones como al principio":L"Every emulator setting as it first was",{}});
+                        break;
+                    case ClassicRow::NoOptions:
+                        rows.push_back({Kind::Value,pt?L"Opções do emulador":es?L"Opciones del emulador":L"Emulator options",
+                            pt?L"Abra um jogo deste console uma vez para ver as opções aqui":es?L"Abre un juego de esta consola una vez para verlas aquí":L"Open a game of this console once to see them here",{}});
+                        break;
+                    }
+                }
+            }else if(e.pane==EngineSettingsPane::ClassicButtons&&e.classic<Classic::Systems.size()){
+                const auto& info=Classic::Systems[e.classic];
+                const auto names=Classic::ButtonNames(info.system,e.classic_wii);
+                const auto base=ClassicDefaultButtons(e);
+                for(std::size_t i=0;i<Classic::MappedButtons.size();++i)
+                    rows.push_back({Kind::Choice,std::wstring{names[i]},
+                        e.classic_buttons.xbox[i]==base.xbox[i]?std::wstring{}:std::wstring{pt?L"Alterado":es?L"Cambiado":L"Changed"},
+                        std::wstring{Classic::XboxName(e.classic_buttons.xbox[i])}});
+                rows.push_back({Kind::Open,pt?L"Voltar ao padrão":es?L"Volver a los de siempre":L"Back to default",
+                    pt?L"Todos os botões como eram no início":es?L"Todos los botones como al principio":L"Every button as it first was",{}});
             }else{
                 rows.push_back({Kind::Open,L"Nintendo Switch",{},L"Eden"});
                 rows.push_back({Kind::Open,L"PlayStation 2",{},L"XBSX2"});
                 rows.push_back({Kind::Open,L"Xbox 360",{},L"Xenia"});
                 rows.push_back({Kind::Open,L"God of War III",{},L""});
+                // The classic consoles, each with the emulator that plays it (classic_systems.h).
+                for(const auto& info:Classic::Systems)
+                    rows.push_back({Kind::Open,std::wstring{info.name},{},Utf8ToUtf16(info.core_name)});
             }
         } else if (category == HomeGraphics) {
             // The sections, or the open one's rows (graphics_page.h).
@@ -3392,7 +3445,9 @@ private:
                 summary = SystemRowValue(view.system, SystemPage::UserName) + L" · " +
                           SystemRowValue(view.system, SystemPage::InterfaceLanguage);
             } else if (i == HomeGraphics) {
-                summary = L"Switch · PS2 · Xbox 360 · GoW III";
+                const auto tag=I18n::CurrentUiLanguage().tag;
+                summary = tag.starts_with(L"pt")?L"Switch · PS2 · Xbox 360 · GoW III · clássicos":
+                          tag.starts_with(L"es")?L"Switch · PS2 · Xbox 360 · GoW III · clásicas":L"Switch · PS2 · Xbox 360 · GoW III · classics";
             } else if (i == HomeControllers) {
                 const auto tag=I18n::CurrentUiLanguage().tag;
                 summary=tag.starts_with(L"pt")?L"Configuração inicial":tag.starts_with(L"es")?L"Configuración inicial":L"Initial setup";
@@ -3479,6 +3534,14 @@ private:
             else if(engine==EngineSettingsPane::Ps2ManageSaves)page_name=pt?L"Salvamentos":es?L"Partidas":L"Saved games";
             else page_name=pt?L"Excluir save?":es?L"¿Eliminar partida?":L"Delete save?";
         }
+        if(category==HomeGraphics&&!view.graphics.open&&(engine==EngineSettingsPane::Classic||engine==EngineSettingsPane::ClassicButtons)&&
+           configuration.engines.classic<Classic::Systems.size()){
+            const auto& info=Classic::Systems[configuration.engines.classic];
+            const bool buttons=engine==EngineSettingsPane::ClassicButtons;
+            page_name=buttons&&info.system==Classic::System::GameCube?std::wstring{configuration.engines.classic_wii?L"Wii":L"GameCube"}:std::wstring{info.short_name};
+            if(buttons)page_name+=ui.starts_with(L"pt")?L" · Botões":ui.starts_with(L"es")?L" · Botones":L" · Buttons";
+            else page_name=std::wstring{info.name};
+        }
         Type(page_name, TypeRole::HeadlineLarge, px, 122, pw, Palette::Text);
         const auto locale=I18n::CurrentUiLanguage().tag;
         const std::wstring_view busy_text=locale.starts_with(L"pt")?L"Salvando memory card…":locale.starts_with(L"es")?L"Guardando memory card…":L"Saving memory card…";
@@ -3491,6 +3554,12 @@ private:
             else if(engine==EngineSettingsPane::Ps2||IsPs2Settings(engine))manager_hint=pt?L"Vale para os jogos de PS2 sem ajuste próprio.":es?L"Para los juegos de PS2 sin ajustes propios.":L"For the PS2 games without settings of their own.";
             if(const auto& e=view.configuration.engines;engine==EngineSettingsPane::Ps2Graphics&&e.row>=1&&e.row-1<EnginePs2Rows(engine).size())
                 if(const auto hint=Ps2GraphicsHint(Ps2Rows[EnginePs2Index(engine,e.row-1)].key,pt,es);!hint.empty())manager_hint=hint;
+            if((engine==EngineSettingsPane::Classic||engine==EngineSettingsPane::ClassicButtons)&&view.configuration.engines.classic<Classic::Systems.size()){
+                const auto core=Utf8ToUtf16(Classic::Systems[view.configuration.engines.classic].core_name);
+                manager_hint=engine==EngineSettingsPane::ClassicButtons?
+                    std::wstring{pt?L"Vale para todos os jogos. Menu + View juntos abrem o menu do jogo.":es?L"Para todos los juegos. Menu + View juntos abren el menú del juego.":L"For every game. Menu and View together open the game's menu."}:
+                    (pt?L"Emulador "+core+L". Vale para todos os jogos deste console.":es?L"Emulador "+core+L". Para todos los juegos de esta consola.":L"Emulator "+core+L". For every game of this console.");
+            }
             if(engine==EngineSettingsPane::Gow3)manager_hint=pt?L"Vale na próxima vez que o jogo abrir.":es?L"Se aplica la próxima vez que se abra el juego.":L"Applies the next time the game opens.";
         }
         if(IsPs2ManagerPane(engine)){

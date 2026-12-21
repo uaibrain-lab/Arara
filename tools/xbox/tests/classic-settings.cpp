@@ -1,0 +1,98 @@
+// SPDX-FileCopyrightText: Copyright 2026 Jadyx Project
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Settings > Emulators for the classic consoles (classic_settings.h, engine_settings.h), on the host:
+// the files the game's menu and the library share, and the rows of a console's page.
+#include <cstdio>
+
+#include "jadyx/library/engine_settings.h"
+
+using namespace Jadyx;
+
+namespace {
+int failures = 0;
+void Check(bool ok, const char* what) {
+    if (!ok) {
+        std::fprintf(stderr, "FAIL: %s\n", what);
+        ++failures;
+    }
+}
+std::size_t IndexOf(Classic::System system) {
+    for (std::size_t i = 0; i < Classic::Systems.size(); ++i)
+        if (Classic::Systems[i].system == system) return i;
+    return Classic::Systems.size();
+}
+} // namespace
+
+int main() {
+    // The core's settings list survives the file, labels with accents and odd characters included.
+    std::vector<Classic::OptionInfo> list{
+        {"dolphin_efb_scale", "Internal Resolution", "How sharp", "x1", {{"x1", "Native"}, {"x2", "2x (1280x1056)"}, {"x3", "3x"}}},
+        {"swanstation_GPU_Renderer", "Resolução\tcom\ntabs", "", "Software", {{"Software", "Software"}, {"Hardware", "Acelerado"}}},
+    };
+    const auto text = Classic::SerializeOptionInfo(list);
+    const auto back = Classic::ParseOptionInfo(text);
+    Check(back.size() == 2, "both settings read back");
+    Check(back.size() == 2 && back[0] == list[0], "the first setting is the same");
+    Check(back.size() == 2 && back[1].label == "Resolução com tabs", "a label keeps one line");
+    Check(back.size() == 2 && back[1].values.size() == 2 && back[1].values[1].second == "Acelerado", "a value keeps its label");
+
+    // A broken entry is left out: one value only, a default that is none of them, an unsafe key.
+    const auto broken = Classic::ParseOptionInfo(
+        "option=one\nlabel=One\ndefault=a\nvalue=a\ta\n"
+        "option=bad\nlabel=Bad\ndefault=z\nvalue=a\ta\nvalue=b\tb\n"
+        "option=a=b\nlabel=Eq\ndefault=a\nvalue=a\ta\nvalue=b\tb\n"
+        "option=good\nlabel=Good\ndefault=b\nvalue=a\tA\nvalue=b\tB\n");
+    Check(broken.size() == 1 && broken[0].key == "good", "only the whole setting is kept");
+    Check(Classic::ParseOptionInfo("").empty(), "no file, no settings");
+
+    // The player's choices, as the game's menu writes them, keeping its picture line.
+    std::string console = "picture=sharp\ncore.dolphin_efb_scale=x2\n";
+    auto chosen = Classic::ParseConsoleOptions(console);
+    Check(chosen.size() == 1 && chosen["dolphin_efb_scale"] == "x2", "a choice is read");
+    Check(Classic::CurrentValue(list[0], chosen) == "x2", "the chosen value shows");
+    Check(Classic::CurrentValue(list[1], chosen) == "Software", "an unchosen one shows its default");
+    Check(Classic::CurrentValue(list[0], {{"dolphin_efb_scale", "x9"}}) == "x1", "an unknown value shows the default");
+    Check(Classic::NextValue(list[0], "x2", false) == "x3", "right goes to the next value");
+    Check(Classic::NextValue(list[0], "x1", true) == "x3", "left from the first goes to the last");
+    console = Classic::SetConsoleOption(console, "dolphin_efb_scale", "x3", "x1");
+    Check(console == "picture=sharp\ncore.dolphin_efb_scale=x3\n", "a change replaces its line");
+    console = Classic::SetConsoleOption(console, "swanstation_GPU_Renderer", "Hardware", "Software");
+    Check(Classic::ParseConsoleOptions(console).size() == 2, "a second setting is added");
+    console = Classic::SetConsoleOption(console, "dolphin_efb_scale", "x1", "x1");
+    Check(console == "picture=sharp\ncore.swanstation_GPU_Renderer=Hardware\n", "the default is not written");
+    Check(Classic::ClearConsoleOptions(console) == "picture=sharp\n", "back to default keeps the picture");
+    Check(Classic::SetConsoleOption("", "a=b", "x", "y").empty(), "an unsafe key is never written");
+
+    // The Emulators list: the four engines, then every classic console.
+    Check(EngineSettingsCount(EngineSettingsPane::List) == 4 + Classic::Systems.size(), "every console is listed");
+
+    // A console's page.
+    EngineSettingsPage e;
+    e.pane = EngineSettingsPane::Classic;
+    e.classic = IndexOf(Classic::System::Nes);
+    auto rows = ClassicRows(e);
+    Check(rows.size() == 2 && rows[0].kind == ClassicRow::Buttons && rows[1].kind == ClassicRow::NoOptions,
+          "a console never opened: buttons, and how to see its options");
+    Check(EngineSettingsCount(e) == 2, "the page's count follows its rows");
+    e.classic = IndexOf(Classic::System::PlayStation);
+    e.classic_options = list;
+    rows = ClassicRows(e);
+    Check(rows.size() == 6 && rows[1].kind == ClassicRow::Bios && rows[2].kind == ClassicRow::ImportBios &&
+              rows[3].kind == ClassicRow::Option && rows[4].option == 1 && rows[5].kind == ClassicRow::RestoreOptions,
+          "the PlayStation: buttons, BIOS, import, its options and back to default");
+    e.classic = IndexOf(Classic::System::GameCube);
+    e.classic_options.clear();
+    rows = ClassicRows(e);
+    Check(rows.size() == 3 && rows[1].kind == ClassicRow::WiiButtons, "the GameCube/Wii page has the Wii's buttons apart");
+    Check(ClassicDefaultButtons(e) == Classic::DefaultButtons(true), "the GameCube's buttons go by their letters");
+    e.classic_wii = true;
+    Check(ClassicDefaultButtons(e) == Classic::DefaultButtons(false), "the Wii's go by place");
+    e.classic = Classic::Systems.size();
+    Check(ClassicRows(e).empty(), "no console, no rows");
+    Check(EngineSettingsCount(EngineSettingsPane::ClassicButtons) == Classic::MappedButtons.size() + 1,
+          "the Buttons page: every button and back to default");
+
+    if (failures) return 1;
+    std::puts("classic settings: ok");
+    return 0;
+}

@@ -51,6 +51,10 @@ jobs:
         run: |
           g++ -std=c++20 -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all -Isrc tools/xbox/tests/library-shelf.cpp -o /tmp/library-shelf
           /tmp/library-shelf
+      - name: Classic consoles in Settings > Emulators
+        run: |
+          g++ -std=c++20 -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all -Isrc tools/xbox/tests/classic-settings.cpp -o /tmp/classic-settings
+          /tmp/classic-settings
       - run: python3 tools/xbox/tests/test-xenia-staging.py && python3 tools/xbox/tests/native-pe-exports.py
       - name: Play history against the pinned achievement core
         run: |

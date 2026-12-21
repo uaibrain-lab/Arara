@@ -40,6 +40,7 @@
 #include "jadyx/classic/libretro.h"
 #include "jadyx/classic/classic_controls.h"
 #include "jadyx/classic/classic_menu.h"
+#include "jadyx/classic/classic_settings.h"
 #include "jadyx/classic/classic_states.h"
 #include "jadyx/game/game_menu_surface.h"
 #include "jadyx/i18n/localization.h"
@@ -747,6 +748,23 @@ int RunNativeClassic(const winrt::Windows::UI::Core::CoreWindow& window, const B
     const bool loaded = bytes ? core->LoadGame(game_file, std::move(*bytes), error) : core->LoadGame(game_file, error);
     if (!loaded) { WriteDiag("Classic: " + error); return 2; }
 
+    // The core's settings as its menu shows them, for Settings > Emulators in the library, which
+    // never opens a core (classic_settings.h). Written when they differ from what the file holds.
+    const auto options_file = root / L"consoles" / fs::path{std::u8string{info->id.begin(), info->id.end()} + u8".options"};
+    const auto keep_option_info = [&] {
+        std::vector<Classic::OptionInfo> list;
+        for (const auto& option : core->Options()) {
+            if (!option.visible || option.values.size() < 2 || Classic::Menu::HiddenCoreOption(option.key, option.values)) continue;
+            list.push_back({option.key, option.label, option.info, option.default_value, option.values});
+        }
+        const auto text = Classic::SerializeOptionInfo(list);
+        if (const auto old = ReadWholeFile(options_file); old && *old == text) return;
+        std::error_code made;
+        fs::create_directories(options_file.parent_path(), made);
+        if (!WriteFileAtomically(options_file, text)) WriteDiag("Classic: the emulator's settings list could not be saved");
+    };
+    keep_option_info();
+
     // Back where the player left: the state saved on leaving, while its mark says it is current.
     if (fs::exists(resume_mark, ec)) {
         if (auto state = Classic::ReadState(game_folder, Classic::ExitSlot); state && core->LoadState(*state))
@@ -845,6 +863,7 @@ int RunNativeClassic(const winrt::Windows::UI::Core::CoreWindow& window, const B
                     model.resolution = static_cast<int>(model.options.size());
                 model.options.push_back(std::move(row));
             }
+            keep_option_info();
             model.disc_count = core->DiscCount();
             model.disc = core->DiscIndex();
             model.disc_labels.clear();

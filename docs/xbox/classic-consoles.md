@@ -58,6 +58,12 @@ Genesis Plus GX, PicoDrive e Snes9x proíbem uso comercial e não podem ser junt
   API gráfica ou o renderizador, que tirariam o jogo da tela do Arara); valem para todos os jogos do
   console, em `LocalState/classic/consoles/<console>.txt`. A linha "Resolução" é o atalho para a
   resolução interna do Dolphin, do PPSSPP e do Flycast.
+- **Configurações > Emuladores:** a lista mostra cada console clássico com o seu núcleo. A página de um
+  console tem os mesmos botões do menu do jogo (no GameCube/Wii, dois mapas), a BIOS do PlayStation
+  (encontrada ou não, e "Importar BIOS" pelo Portal) e as opções do emulador. A biblioteca nunca abre um
+  núcleo: o menu do jogo grava a lista de opções do núcleo em `consoles/<console>.options` (nome, valores
+  e padrão; `classic_settings.h`) ao abrir um jogo, e a página lê esse arquivo. Antes do primeiro jogo do
+  console, a página diz para abrir um jogo uma vez. As escolhas vão para o mesmo `consoles/<console>.txt`.
 - **Troca de disco:** quando o núcleo dá a bandeja (SwanStation, Dolphin) e o jogo tem mais de um disco
   (.m3u, PBP de vários discos), a linha "Disco" troca: abre a bandeja, põe o disco e fecha.
 - **Capas:** a box art do acervo do libretro (`github.com/libretro-thumbnails`, o mesmo do RetroArch e do

@@ -43,6 +43,73 @@ inline bool ChangeGlobalGow3Setting(Gow3GraphicsSettings& result,std::size_t row
     if(row==Gow3PreloadRow&&choice)OfferGow3Preparation(path);
     result=ParseGow3Graphics(updated);return true;
 }
+// A classic console's files, in the app's classic folder (classic_settings.h, classic_controls.h): the
+// same ones its game's menu reads and writes, so a change here is what the next game of it starts with.
+inline std::filesystem::path ClassicSettingsRoot(){return Ps2LocalRoot()/L"classic";}
+inline std::filesystem::path ClassicConsoleFile(std::size_t console,std::wstring_view extension){
+    const auto& info=Classic::Systems.at(console);
+    return ClassicSettingsRoot()/L"consoles"/std::filesystem::path{std::u8string{info.id.begin(),info.id.end()}+u8"."+std::filesystem::path{extension}.u8string()};
+}
+inline std::filesystem::path ClassicControlsFile(std::size_t console,bool wii){
+    const auto& info=Classic::Systems.at(console);
+    return ClassicSettingsRoot()/L"controls"/std::filesystem::path{std::u8string{info.id.begin(),info.id.end()}+(wii?u8"-wii":u8"")+u8".txt"};
+}
+/// Reads everything the console's page shows; `wii` picks the GameCube/Wii page's second map.
+inline void ReadClassicConsole(EngineSettingsPage& e,std::size_t console,bool wii=false){
+    if(console>=Classic::Systems.size())throw std::out_of_range("classic console");
+    const auto& info=Classic::Systems[console];
+    e.classic=console;e.classic_wii=wii&&info.system==Classic::System::GameCube;
+    e.classic_options=Classic::ParseOptionInfo(ReadWholeFile(ClassicConsoleFile(console,L"options")).value_or(""));
+    e.classic_chosen=Classic::ParseConsoleOptions(ReadWholeFile(ClassicConsoleFile(console,L"txt")).value_or(""));
+    const auto base=ClassicDefaultButtons(e);
+    const auto controls=ReadWholeFile(ClassicControlsFile(console,e.classic_wii));
+    e.classic_buttons=controls?Classic::ParseButtons(*controls,base):base;
+    e.classic_bios.clear();
+    std::error_code ec;
+    for(const auto& bios:info.bios)
+        if(!bios.name.empty()&&std::filesystem::is_regular_file(ClassicSettingsRoot()/L"system"/std::filesystem::path{std::string{bios.name}},ec)){
+            e.classic_bios=bios.name;break;
+        }
+}
+inline bool WriteClassicConsoleText(std::size_t console,const std::string& text){
+    const auto path=ClassicConsoleFile(console,L"txt");
+    std::error_code ec;std::filesystem::create_directories(path.parent_path(),ec);
+    return WriteFileAtomically(path,text);
+}
+/// One of the emulator's settings to its next or previous value, kept for every game of the console.
+inline bool ChangeClassicOption(EngineSettingsPage& e,std::size_t option,bool previous){
+    if(option>=e.classic_options.size())return false;
+    const auto& def=e.classic_options[option];
+    const auto path=ClassicConsoleFile(e.classic,L"txt");
+    const auto bytes=ReadWholeFile(path);
+    if(!bytes&&std::filesystem::exists(path))return false;
+    const auto chosen=Classic::ParseConsoleOptions(bytes.value_or(""));
+    const auto next=Classic::NextValue(def,Classic::CurrentValue(def,chosen),previous);
+    const auto updated=Classic::SetConsoleOption(bytes.value_or(""),def.key,next,def.default_value);
+    if(!WriteClassicConsoleText(e.classic,updated))return false;
+    e.classic_chosen=Classic::ParseConsoleOptions(updated);return true;
+}
+inline bool RestoreClassicOptions(EngineSettingsPage& e){
+    const auto path=ClassicConsoleFile(e.classic,L"txt");
+    const auto bytes=ReadWholeFile(path);
+    if(!bytes){e.classic_chosen.clear();return !std::filesystem::exists(path);}
+    const auto updated=Classic::ClearConsoleOptions(*bytes);
+    if(!WriteClassicConsoleText(e.classic,updated))return false;
+    e.classic_chosen.clear();return true;
+}
+/// The Buttons page: one console button to the next or previous Xbox button, or every one back to default.
+inline bool SaveClassicButtons(EngineSettingsPage& e,const Classic::ButtonMap& map){
+    const auto path=ClassicControlsFile(e.classic,e.classic_wii);
+    std::error_code ec;std::filesystem::create_directories(path.parent_path(),ec);
+    if(!WriteFileAtomically(path,Classic::SerializeButtons(map)))return false;
+    e.classic_buttons=map;return true;
+}
+inline bool ChangeClassicButton(EngineSettingsPage& e,std::size_t row,bool previous){
+    if(row>=Classic::MappedButtons.size())return false;
+    auto map=e.classic_buttons;
+    map.xbox[row]=Classic::Cycle(map.xbox[row],previous?-1:1);
+    return SaveClassicButtons(e,map);
+}
 inline bool ChangeGlobalPs2Setting(Ps2GraphicsSettings& result,EngineSettingsPane pane,std::size_t row,bool previous){
     const bool image_profile=IsPs2ImageProfileRow(pane,row);
     const auto index=EnginePs2MenuIndex(pane,row);

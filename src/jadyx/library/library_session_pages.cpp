@@ -355,6 +355,13 @@ bool LibrarySession::HandleQuit() {
                 }else if(IsPs2Settings(e.pane)){
                     e.row=static_cast<std::size_t>(std::find(Ps2Panes.begin(),Ps2Panes.end(),e.pane)-Ps2Panes.begin());
                     e.pane=EngineSettingsPane::Ps2;
+                }else if(e.pane==EngineSettingsPane::ClassicButtons){
+                    // Back to the console's page, on the Buttons row it came from.
+                    const bool wii=e.classic_wii;
+                    try{ReadClassicConsole(e,e.classic,false);}catch(...){}
+                    e.pane=EngineSettingsPane::Classic;e.row=wii?1:0;
+                }else if(e.pane==EngineSettingsPane::Classic){
+                    e.row=EngineListFixedRows+e.classic;e.pane=EngineSettingsPane::List;
                 }else {e.row=e.pane==EngineSettingsPane::Switch?0:e.pane==EngineSettingsPane::Ps2?1:e.pane==EngineSettingsPane::Xenia?2:3;e.pane=EngineSettingsPane::List;}
                 configuration.selected=HomeGraphics;
                 configuration.notice.clear();
@@ -518,6 +525,10 @@ void LibrarySession::HandleConfigurationPage() {
                 configuration.notice.clear();
                 if(e.row==0){
                     e.pane=EngineSettingsPane::Switch;e.row=0;
+                }else if(e.row>=EngineListFixedRows){
+                    const auto console=e.row-EngineListFixedRows;
+                    try{ReadClassicConsole(e,console);e.pane=EngineSettingsPane::Classic;e.row=0;e.loaded=true;}
+                    catch(...){configuration.notice=Tr(T::SystemSaveFailed);}
                 }else{
                     e.pane=e.row==1?EngineSettingsPane::Ps2:e.row==2?EngineSettingsPane::Xenia:EngineSettingsPane::Gow3;
                     e.row=0;e.loaded=false;
@@ -603,6 +614,48 @@ void LibrarySession::HandleConfigurationPage() {
                             e.card_busy=true;configuration.notice.clear();
                         }catch(...){configuration.notice=Tr(T::SystemSaveFailed);}
                     }
+                }
+            }else if(e.pane==EngineSettingsPane::Classic){
+                // A classic console's page (engine_settings.h, ClassicRows).
+                const auto rows=ClassicRows(e);
+                const auto at=e.row<rows.size()?rows[e.row]:ClassicRowAt{ClassicRow::NoOptions};
+                if(at.kind==ClassicRow::Buttons||at.kind==ClassicRow::WiiButtons){
+                    if(actions&(Play|Right)){
+                        try{ReadClassicConsole(e,e.classic,at.kind==ClassicRow::WiiButtons);e.pane=EngineSettingsPane::ClassicButtons;e.row=0;configuration.notice.clear();}
+                        catch(...){configuration.notice=Tr(T::SystemSaveFailed);}
+                    }
+                }else if(at.kind==ClassicRow::ImportBios){
+                    if(actions&(Play|Right)){
+                        if(loading||setup_future.valid())configuration.notice=Tr(T::WaitForCheck);
+                        else{
+                            configuration.notice.clear();
+                            configuration.network_update=false;
+                            configuration.network_screen=network_portal.Status().running||StartPortal();
+                            configuration.network=network_portal.Status();
+                            configuration.network_action=1;
+                        }
+                    }
+                }else if(at.kind==ClassicRow::Bios){
+                    // The file may have come from the Portal or a drive since the page opened.
+                    if(actions&(Play|Left|Right)){try{ReadClassicConsole(e,e.classic);}catch(...){}}
+                }else if(at.kind==ClassicRow::Option&&(actions&(Play|Left|Right))){
+                    bool saved=false;
+                    try{saved=ChangeClassicOption(e,at.option,(actions&Left)!=0);}catch(...){}
+                    configuration.notice=Tr(saved?T::SettingsSaved:T::SystemSaveFailed);
+                }else if(at.kind==ClassicRow::RestoreOptions&&(actions&Play)){
+                    bool saved=false;
+                    try{saved=RestoreClassicOptions(e);}catch(...){}
+                    configuration.notice=Tr(saved?T::SettingsSaved:T::SystemSaveFailed);
+                }
+            }else if(e.pane==EngineSettingsPane::ClassicButtons){
+                if(e.row<Classic::MappedButtons.size()&&(actions&(Play|Left|Right))){
+                    bool saved=false;
+                    try{saved=ChangeClassicButton(e,e.row,(actions&Left)!=0);}catch(...){}
+                    configuration.notice=Tr(saved?T::SettingsSaved:T::SystemSaveFailed);
+                }else if(e.row==Classic::MappedButtons.size()&&(actions&Play)){
+                    bool saved=false;
+                    try{saved=SaveClassicButtons(e,ClassicDefaultButtons(e));}catch(...){}
+                    configuration.notice=Tr(saved?T::SettingsSaved:T::SystemSaveFailed);
                 }
             }else if(e.pane!=EngineSettingsPane::List && e.pane!=EngineSettingsPane::Ps2 && (actions&(Play|Left|Right))){
                 bool saved=false;
