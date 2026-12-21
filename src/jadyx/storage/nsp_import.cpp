@@ -241,6 +241,20 @@ std::string ValidateUploadedGame(const std::filesystem::path& path, const std::s
         }
         return "file";
     }
+    if (Classic::IsPlayStationBin(lower)) {
+        // One raw CD image: whole 2352-byte sectors, a sync pattern at the start, and in sector 16 the
+        // disc's ISO 9660 volume with "PLAYSTATION" as its system (mode 1 or mode 2 sectors).
+        constexpr std::size_t sector = 2352;
+        const auto size = file->GetSize();
+        if (size < 17 * sector) return "incomplete";
+        if (size % sector) return "psx_bin";
+        if (!Magic(file, 0, std::string_view{"\0\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\0", 12})) return "psx_bin";
+        const auto mode = file->ReadBytes(1, 16 * sector + 15);
+        if (mode.size() != 1 || (mode[0] != 1 && mode[0] != 2)) return "psx_bin";
+        const std::size_t data = 16 * sector + (mode[0] == 2 ? 24 : 16);
+        if (!Magic(file, data, "\x01" "CD001") || !Magic(file, data + 8, "PLAYSTATION")) return "psx_bin";
+        return {};
+    }
     if (const auto* classic = Classic::ForPath(lower)) {
         // A cartridge or a PlayStation program: catalogued by its name, the core checks the rest.
         const auto size = file->GetSize();

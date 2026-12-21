@@ -5,6 +5,7 @@
 #include <cstdio>
 
 #include "jadyx/library/engine_settings.h"
+#include "jadyx/library/game_library.h"
 
 using namespace Jadyx;
 
@@ -91,6 +92,15 @@ int main() {
     Check(ClassicRows(e).empty(), "no console, no rows");
     Check(EngineSettingsCount(EngineSettingsPane::ClassicButtons) == Classic::MappedButtons.size() + 1,
           "the Buttons page: every button and back to default");
+
+    // A PlayStation disc as one raw image: "<game>.ps1.bin", as the Portal names it. A plain .bin is
+    // a .cue's track or another console's cartridge, never a game of its own.
+    Check(Classic::ForMediaPath("games/Crash (USA).ps1.bin") == &Classic::Info(Classic::System::PlayStation), "a .ps1.bin is a PlayStation game");
+    Check(Classic::ForMediaPath("games/Crash.PSX.BIN") == &Classic::Info(Classic::System::PlayStation), "so is a .psx.bin, in any case");
+    Check(!Classic::ForMediaPath("games/ps1/Crash (Track 1).bin"), "a .cue's track is not listed");
+    Check(ClassifyMediaPath("games/Crash.ps1.bin") == MediaKind::ClassicRom, "the library takes a .ps1.bin");
+    Check(ClassifyMediaPath("games/Crash.bin") == MediaKind::Unknown, "and leaves a plain .bin");
+    Check(ClassifyMediaPath("dump/eboot.bin") == MediaKind::NativePortExecutable, "eboot.bin is still a port's");
 
     if (failures) return 1;
     std::puts("classic settings: ok");

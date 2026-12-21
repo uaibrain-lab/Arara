@@ -88,7 +88,7 @@ bool ValidName(const std::string& name, bool system_files = false, const std::st
                                         : lower.ends_with(".nsp") || lower.ends_with(".xci") || lower.ends_with(".nro") ||
                                           lower.ends_with(".nsz") || lower.ends_with(".xcz") || lower.ends_with(".nca") ||
                                           (tag.empty() && (lower.ends_with(".chd") || lower.ends_with(".xex") || lower.ends_with(".x360") ||
-                                              Classic::ForPath(lower) ||
+                                              Classic::ForPath(lower) || Classic::IsPlayStationBin(lower) ||
                                               (lower.size() > 8 && lower.ends_with(".ps2.iso")) ||
                                               (lower.size() > 9 && lower.ends_with(".x360.iso")) ||
                                               // PSP, GameCube and Wii discs carry their console in the name, as the page sets it.

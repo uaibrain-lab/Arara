@@ -888,6 +888,13 @@ assert.equal(routing.gameDestination('game.chd','game.chd','ps2',false),'game.ch
 assert.equal(routing.gameDestination('game.chd','game.chd','ps1',false),'game.ps1.chd');
 assert.equal(routing.gameDestination('game.chd','game.chd','dc',false),'game.dc.chd');
 assert.equal(routing.gameDestination('game.psx.chd','renamed.chd','',false),'renamed.ps1.chd');
+// A PlayStation disc as one raw image goes as "<game>.ps1.bin", whatever the platform field says.
+assert.equal(routing.gameDestination('Crash (USA).bin','Crash (USA).bin','',false),'Crash (USA).ps1.bin');
+assert.equal(routing.gameDestination('game.bin','game.bin','ps2',false),'game.ps1.bin');
+assert.equal(routing.gameDestination('game.ps1.bin','renamed.bin','',false),'renamed.ps1.bin');
+assert.equal(routing.gameDestination('game.PSX.BIN','game.PSX.BIN','',false),'game.ps1.bin');
+assert.throws(()=>routing.gameDestination('game.bin','game.chd','',false),/iso_platform/);
+assert.throws(()=>routing.gameDestination('game.bin','game.bin','ps2',true),/ps2_game_format/);
 assert.equal(routing.gameDestination('game.dc.chd','game.dc.chd','dc',false),'game.dc.chd');
 assert.throws(()=>routing.gameDestination('game.chd','game.chd','psp',false),/iso_platform/);
 assert.throws(()=>routing.gameDestination('game.dc.chd','game.chd','ps1',false),/iso_platform/);

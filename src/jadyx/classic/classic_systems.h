@@ -157,6 +157,14 @@ inline bool IsPlayStationChd(std::string_view path) {
     return lower.ends_with(".ps1.chd") || lower.ends_with(".psx.chd") || InPlayStationFolder(path);
 }
 
+/// A PlayStation disc as one raw image (.bin, 2352-byte sectors), named "<game>.ps1.bin" (or .psx.bin),
+/// as the Portal names one it receives. A plain .bin is never a game of its own: it is a track of the
+/// .cue beside it, or a cartridge of another console.
+inline bool IsPlayStationBin(std::string_view path) {
+    const auto lower = Lower(path);
+    return lower.ends_with(".ps1.bin") || lower.ends_with(".psx.bin");
+}
+
 /// The console of a file by its whole path: ForPath, and a PlayStation .chd.
 inline const SystemInfo* ForMediaPath(std::string_view path);
 
@@ -171,6 +179,7 @@ inline const SystemInfo* ForId(std::string_view id) {
 inline const SystemInfo* ForMediaPath(std::string_view path) {
     if (IsPspPath(path)) return &Info(System::Psp);
     if (IsDolphinPath(path)) return &Info(System::GameCube);
+    if (IsPlayStationBin(path)) return &Info(System::PlayStation);
     if (Lower(ExtensionOf(path)) == ".iso") return nullptr; // A PlayStation 2 or Xbox 360 disc.
     if (Lower(ExtensionOf(path)) == ".chd") {
         if (IsDreamcastChd(path)) return &Info(System::Dreamcast);

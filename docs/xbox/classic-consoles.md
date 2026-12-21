@@ -73,6 +73,10 @@ Genesis Plus GX, PicoDrive e Snes9x proíbem uso comercial e não podem ser junt
 - **Pelo Portal:** uma ISO ou CHD sem console no nome pede a plataforma (PS2, Xbox 360, PSP, GameCube,
   Wii, PlayStation ou Dreamcast), que vai no nome do arquivo (`.psp.iso`, `.gc.iso`, `.wii.iso`,
   `.ps1.chd`, `.dc.chd`).
+- **PlayStation em .bin:** um disco numa imagem crua só (setores de 2352 bytes) é um jogo quando se chama
+  `<jogo>.ps1.bin` (ou `.psx.bin`), como o Portal o grava ao receber um `.bin`; o Portal confere o
+  sincronismo, o volume ISO 9660 no setor 16 e o sistema "PLAYSTATION". Um `.bin` sem esse nome é a
+  faixa de um `.cue` ao lado (que é o listado) ou o cartucho de outro console, e não aparece sozinho.
 - **BIOS do PlayStation:** `scph5501.bin`, `scph5500.bin` ou `scph5502.bin`, 512 KiB, pelo Portal
   (tipo "PlayStation 1 BIOS") ou junto da BIOS do PS2 no pendrive.
 

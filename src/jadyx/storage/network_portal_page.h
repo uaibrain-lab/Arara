@@ -376,7 +376,7 @@ const words=pt?{
  receiving:'Recebendo',paused:'Pausado. Selecione o mesmo arquivo para continuar.',ready:'Aguardando validação',validating:'Validando arquivo',publishing:'Adicionando à biblioteca',complete:'Instalado na biblioteca',
  busy:'Aguarde o fim da operação no Arara.',exists:'Esse nome já existe. Altere o nome de destino e tente de novo.',space:'Não há espaço suficiente.',
  file:'Nome ou arquivo inválido. Selecione um NSP, NSZ, XCI, XCZ, NCA, NRO, CHD, XEX ou ISO.',base:'Somente jogos base são aceitos; não atualizações, DLC nem pacotes mistos.',
- nsp:'A estrutura do arquivo é inválida.',solid:'NSZ/XCZ com compressão sólida não é compatível. Use um com compressão em blocos.',incomplete:'O arquivo está incompleto.',keys:'Não foi possível ler os metadados. Verifique as chaves do seu console e o arquivo.',
+ nsp:'A estrutura do arquivo é inválida.',solid:'NSZ/XCZ com compressão sólida não é compatível. Use um com compressão em blocos.',incomplete:'O arquivo está incompleto.',psx_bin:'Esse .bin não é um disco de PlayStation inteiro. Envie um .bin de uma faixa (MODE2/2352), um PBP ou um CHD.',psx_single_file:'Envie o jogo de PlayStation em um arquivo só: BIN, PBP ou CHD. O CUE e o M3U precisam dos outros arquivos, que vão por pendrive.',keys:'Não foi possível ler os metadados. Verifique as chaves do seu console e o arquivo.',
  disk:'Não foi possível gravar ou publicar o arquivo.',interrupted:'Transferência interrompida. Você pode retomar a partir do progresso confirmado.',
  partial:'Há uma transferência pendente. Retome ou apague.',recovery:'Não foi possível recuperar o arquivo parcial. Apague-o antes de iniciar outro.',unavailable:'A importação não está disponível no momento.',destination:'O armazenamento dev (D:) não está disponível. Escolha o armazenamento interno.',
  attempts:'Tentativas demais. Aguarde um minuto.',version:'Versão de transferência incompatível. Recarregue a página.',idle:'Pronto para importar.'
@@ -391,7 +391,7 @@ const words=pt?{
  receiving:'Recibiendo',paused:'En pausa. Selecciona el mismo archivo para continuar.',ready:'Esperando a validar',validating:'Validando archivo',publishing:'Añadiendo a la biblioteca',complete:'Instalado en la biblioteca',
  busy:'Espera a que termine la operación en Arara.',exists:'Ese nombre ya existe. Cambia el nombre de destino y vuelve a intentarlo.',space:'No hay espacio suficiente.',
  file:'Nombre o archivo no válido. Selecciona un NSP, NSZ, XCI, XCZ, NCA, NRO, CHD, XEX o ISO.',base:'Solo se admiten juegos base; no actualizaciones, DLC ni paquetes mezclados.',
- nsp:'La estructura del archivo no es válida.',solid:'Los NSZ/XCZ con compresión sólida no son compatibles. Usa uno comprimido por bloques.',incomplete:'El archivo está incompleto.',keys:'No se pueden leer sus metadatos. Revisa las claves de tu consola y el archivo.',
+ nsp:'La estructura del archivo no es válida.',solid:'Los NSZ/XCZ con compresión sólida no son compatibles. Usa uno comprimido por bloques.',incomplete:'El archivo está incompleto.',psx_bin:'Ese .bin no es un disco de PlayStation entero. Envía un .bin de una pista (MODE2/2352), un PBP o un CHD.',psx_single_file:'Envía el juego de PlayStation en un solo archivo: BIN, PBP o CHD. El CUE y el M3U necesitan los otros archivos, que van por USB.',keys:'No se pueden leer sus metadatos. Revisa las claves de tu consola y el archivo.',
  disk:'No se pudo escribir o publicar el archivo.',interrupted:'Transferencia interrumpida. Puedes reanudar desde el progreso confirmado.',
  partial:'Hay una transferencia pendiente. Reanúdala o elimínala.',recovery:'No se pudo recuperar el parcial. Elimínalo antes de iniciar otro.',unavailable:'La importación no está disponible en este momento.',destination:'El almacenamiento dev (D:) no está disponible. Elige el almacenamiento interno.',
  attempts:'Demasiados intentos. Espera un minuto.',version:'Versión de transferencia incompatible. Recarga la página.',idle:'Listo para importar.'
@@ -400,7 +400,7 @@ const words=pt?{
  same:'A different file is pending. Select the same file to resume, or discard the partial upload.',receiving:'Receiving',paused:'Paused. Select the same file to continue.',
  ready:'Waiting for validation',validating:'Validating file',publishing:'Adding to library',complete:'Installed in your library',busy:'Wait for the operation in Arara to finish.',
  exists:'This destination already exists. Change its name and try again.',space:'Not enough free space.',file:'Invalid filename or file. Choose an NSP, NSZ, XCI, XCZ, NCA, NRO, CHD, XEX or ISO file.',
- base:'Base games only; updates, DLC and mixed packages are not supported.',nsp:'Invalid file structure.',solid:'Solid-compressed NSZ/XCZ is not supported. Use a block-compressed one.',incomplete:'The file is incomplete.',
+ base:'Base games only; updates, DLC and mixed packages are not supported.',nsp:'Invalid file structure.',solid:'Solid-compressed NSZ/XCZ is not supported. Use a block-compressed one.',incomplete:'The file is incomplete.',psx_bin:'That .bin is not a whole PlayStation disc. Send a single-track .bin (MODE2/2352), a PBP or a CHD.',psx_single_file:'Send the PlayStation game as one file: BIN, PBP or CHD. A CUE or M3U needs its other files, which go on a USB drive.',
  keys:'Cannot read its metadata. Check your console keys and the file.',disk:'Could not write or publish this file.',
  interrupted:'Transfer interrupted. You can resume from confirmed progress.',partial:'An upload is pending. Resume or discard it.',
  recovery:'Cannot recover the partial file. Discard it before starting another.',unavailable:'Import is currently unavailable.',destination:'Dev storage (D:) is not available. Choose internal storage.',
@@ -810,7 +810,7 @@ $('iso-platform-empty').textContent=pt?'Selecione a plataforma':es?'Selecciona l
 const isPs2GameName=name=>/(?:\.chd|\.ps2\.iso)$/i.test(name);
 let ps2GameMode=false;
 const allGameTypes=''; // An Xbox 360 package has no extension: a filter here would hide it.
-const allFormats=pt?'Switch: NSP, NSZ, XCI, XCZ, NCA, NRO · PS2: CHD ou ISO · Xbox 360: ISO, XEX ou pacote (Arcade e GOD) · Clássicos: NES, SNES, Master System, Game Gear, Mega Drive, Game Boy, GBC, GBA · PlayStation: PBP, CHD · Dreamcast: CDI, CHD · PSP: CSO, ISO · GameCube e Wii: RVZ, ISO, GCZ, WBFS, WIA':es?'Switch: NSP, NSZ, XCI, XCZ, NCA, NRO · PS2: CHD o ISO · Xbox 360: ISO, XEX o paquete (Arcade y GOD) · Clásicos: NES, SNES, Master System, Game Gear, Mega Drive, Game Boy, GBC, GBA · PlayStation: PBP, CHD · Dreamcast: CDI, CHD · PSP: CSO, ISO · GameCube y Wii: RVZ, ISO, GCZ, WBFS, WIA':'Switch: NSP, NSZ, XCI, XCZ, NCA, NRO · PS2: CHD or ISO · Xbox 360: ISO, XEX or package (Arcade and GOD) · Classics: NES, SNES, Master System, Game Gear, Mega Drive, Game Boy, GBC, GBA · PlayStation: PBP, CHD · Dreamcast: CDI, CHD · PSP: CSO, ISO · GameCube and Wii: RVZ, ISO, GCZ, WBFS, WIA';
+const allFormats=pt?'Switch: NSP, NSZ, XCI, XCZ, NCA, NRO · PS2: CHD ou ISO · Xbox 360: ISO, XEX ou pacote (Arcade e GOD) · Clássicos: NES, SNES, Master System, Game Gear, Mega Drive, Game Boy, GBC, GBA · PlayStation: BIN, PBP, CHD · Dreamcast: CDI, CHD · PSP: CSO, ISO · GameCube e Wii: RVZ, ISO, GCZ, WBFS, WIA':es?'Switch: NSP, NSZ, XCI, XCZ, NCA, NRO · PS2: CHD o ISO · Xbox 360: ISO, XEX o paquete (Arcade y GOD) · Clásicos: NES, SNES, Master System, Game Gear, Mega Drive, Game Boy, GBC, GBA · PlayStation: BIN, PBP, CHD · Dreamcast: CDI, CHD · PSP: CSO, ISO · GameCube y Wii: RVZ, ISO, GCZ, WBFS, WIA':'Switch: NSP, NSZ, XCI, XCZ, NCA, NRO · PS2: CHD or ISO · Xbox 360: ISO, XEX or package (Arcade and GOD) · Classics: NES, SNES, Master System, Game Gear, Mega Drive, Game Boy, GBC, GBA · PlayStation: BIN, PBP, CHD · Dreamcast: CDI, CHD · PSP: CSO, ISO · GameCube and Wii: RVZ, ISO, GCZ, WBFS, WIA';
 const x360GameTypes=[0x7000,0x4000,0xD0000,0x80000];
 /// What an Xbox 360 package says of itself, or nothing when the file is not one.
 async function x360Package(file){
@@ -843,6 +843,11 @@ function isoDestination(name,platform){
  return name.replace(/\.iso$/i,'.'+platform+'.iso');
 }
 function gameDestination(original,name,platform,ps2Only=false){
+ // A .bin is a PlayStation disc, the only one that comes as a raw image: "<game>.ps1.bin" on the console.
+ if(!ps2Only&&/\.bin$/i.test(original)){
+  if(!/\.bin$/i.test(name))throw Error('iso_platform');
+  return name.replace(/(?:\.(?:ps1|psx))?\.bin$/i,'.ps1.bin');
+ }
  if(ps2Only&&(!/\.(chd|iso)$/i.test(original)||/\.(x360|psp|gc|wii)\.iso$/i.test(original)||chdTag(original)))throw Error('ps2_game_format');
  if(!ps2Only&&/\.chd$/i.test(original)&&/\.chd$/i.test(name)){
   // PlayStation 2 by default; PlayStation or Dreamcast when the name or the platform field says so.
