@@ -101,14 +101,30 @@ static int MenuChecks() {
         CHECK(BuildPage(o, Say).rows[o.row].value == L"Disc 1 of 2");
         CHECK(Choose(o) == Command::DiscChanged && o.disc == 1 && BuildPage(o, Say).rows[o.row].value == L"Disco B");
         o.Select(Options);
-        CHECK(Choose(o) == Command::None && o.page == Page::Options && BuildPage(o, Say).rows.size() == 3);
-        CHECK(BuildPage(o, Say).rows[0].detail == L"Changed" && BuildPage(o, Say).rows[1].detail.empty() && !BuildPage(o, Say).note.empty());
+        // Settings Arara does not name go under Advanced; the page lists the groups, then "back to default".
+        CHECK(Choose(o) == Command::None && o.page == Page::Options && BuildPage(o, Say).rows.size() == 2);
+        CHECK(BuildPage(o, Say).rows[0].label == L"Advanced" && BuildPage(o, Say).rows[0].value == L"2");
+        CHECK(BuildPage(o, Say).rows[0].detail.starts_with(L"1 changed"));
+        CHECK(Choose(o) == Command::None && o.page == Page::OptionGroup && BuildPage(o, Say).rows.size() == 2);
+        CHECK(BuildPage(o, Say).title == L"Advanced" && BuildPage(o, Say).rows[0].detail == L"Changed" &&
+              BuildPage(o, Say).rows[1].detail.empty() && !BuildPage(o, Say).note.empty());
         Move(o, 1);
         CHECK(Choose(o) == Command::OptionChanged && o.changed == 1 && o.options[1].ValueLabel() == L"Português");
+        CHECK(Back(o) == Command::None && o.page == Page::Options && o.row == 0);
         Move(o, 1);
         CHECK(Choose(o) == Command::OptionsRestored && o.options[0].value == "1x" && o.options[1].value == "en");
         CHECK(Choose(o) == Command::None);
         CHECK(Back(o) == Command::None && o.MainRow() == Options);
+        // A setting Arara names goes to its group, first, in the player's words.
+        Model g;
+        g.options.push_back({"swanstation_CPU_Overclock", L"CPU Overclock", L"", {{"100", L"100%"}, {"200", L"200%"}}, "100", "100"});
+        g.options.push_back({"swanstation_GPU_ResolutionScale", L"Internal resolution", L"", {{"1", L"1x"}, {"4", L"4x"}}, "4", "4"});
+        const auto sections = g.Sections();
+        CHECK(sections.size() == 2 && sections[0].group == Guide::Group::Picture && sections[0].options == std::vector<std::size_t>{1} &&
+              sections[1].group == Guide::Group::Advanced);
+        CHECK(Guide::Hidden("swanstation_BIOS_PathPAL") && Guide::Hidden("ppsspp_change_mac_address03") && !Guide::Hidden("swanstation_GPU_PGXPEnable"));
+        CHECK(Guide::ValueLabel(L"Enabled", 1) == L"Ligado" && Guide::ValueLabel(L"4x", 1) == L"4x");
+        CHECK(Guide::StartValues().at("swanstation_GPU_ResolutionScale") == "4");
         const std::vector<std::pair<std::string, std::string>> backends{{"auto", "Automatic"}, {"vulkan", "Vulkan"}};
         const std::vector<std::pair<std::string, std::string>> scales{{"1x", "1x"}, {"2x", "2x"}};
         CHECK(HiddenCoreOption("ppsspp_backend", backends) && HiddenCoreOption("dolphin_renderer", scales) &&
@@ -199,7 +215,7 @@ int main(int argc, char** argv) {
     CHECK(ForPath("a/Shenmue.cdi")->id == "dreamcast" && ForPath("a/b.GDI")->gpu && !NeedsBios(*ForPath("a/b.gdi")));
     CHECK(ForMediaPath("jogos/Dreamcast/Sonic.chd")->system == System::Dreamcast && ForMediaPath("x/Sonic.dc.chd")->gpu);
     CHECK(ForMediaPath("jogos/psx/Crash.chd")->system == System::PlayStation && !ForMediaPath("jogos/God.chd"));
-    CHECK(!ForMediaPath("dc.chd") && !ForMediaPath("dreamcast/") && !ForPath("a/b.cue")->gpu);
+    CHECK(!ForMediaPath("dc.chd") && !ForMediaPath("dreamcast/") && ForPath("a/b.cue")->gpu && !ForPath("a/b.nes")->gpu);
     CHECK(ForPath("a/b.cso")->id == "psp" && !Info(System::Psp).assets.empty() && Info(System::Dreamcast).assets.empty());
     CHECK(ForMediaPath("jogos/PSP/God of War.iso")->system == System::Psp && ForMediaPath("x/Patapon.psp.pbp")->gpu);
     CHECK(ForMediaPath("jogos/ps1/Crash.pbp")->system == System::PlayStation && !ForMediaPath("jogos/God.iso"));
@@ -258,6 +274,10 @@ int main(int argc, char** argv) {
     // The left stick works the D-pad only on the consoles whose pad has no stick.
     CHECK(HasAnalogStick(System::GameCube) && HasAnalogStick(System::Psp) && HasAnalogStick(System::Dreamcast) &&
           HasAnalogStick(System::PlayStation) && !HasAnalogStick(System::Snes) && !HasAnalogStick(System::GameBoyAdvance));
+    // The left stick works the D-pad there and on the PlayStation, whose first pad had no stick.
+    CHECK(StickMovesDpad(System::Snes) && StickMovesDpad(System::PlayStation) && !StickMovesDpad(System::GameCube) &&
+          !StickMovesDpad(System::Psp) && !StickMovesDpad(System::Dreamcast));
+    CHECK(Info(System::PlayStation).gpu); // SwanStation draws on the graphics device
 
     {
         auto core = Boot(fake, root);

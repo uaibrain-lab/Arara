@@ -360,6 +360,12 @@ bool LibrarySession::HandleQuit() {
                     const bool wii=e.classic_wii;
                     try{ReadClassicConsole(e,e.classic,false);}catch(...){}
                     e.pane=EngineSettingsPane::Classic;e.row=wii?1:0;
+                }else if(e.pane==EngineSettingsPane::ClassicOptions){
+                    // Back to the console's page, on the group it came from.
+                    const auto rows=ClassicRows(e);
+                    std::size_t at=0;
+                    for(std::size_t i=0;i<rows.size();++i)if(rows[i].kind==ClassicRow::Group&&rows[i].option==e.classic_section)at=i;
+                    e.pane=EngineSettingsPane::Classic;e.row=at;
                 }else if(e.pane==EngineSettingsPane::Classic){
                     e.row=EngineListFixedRows+e.classic;e.pane=EngineSettingsPane::List;
                 }else {e.row=e.pane==EngineSettingsPane::Switch?0:e.pane==EngineSettingsPane::Ps2?1:e.pane==EngineSettingsPane::Xenia?2:3;e.pane=EngineSettingsPane::List;}
@@ -638,13 +644,19 @@ void LibrarySession::HandleConfigurationPage() {
                 }else if(at.kind==ClassicRow::Bios){
                     // The file may have come from the Portal or a drive since the page opened.
                     if(actions&(Play|Left|Right)){try{ReadClassicConsole(e,e.classic);}catch(...){}}
-                }else if(at.kind==ClassicRow::Option&&(actions&(Play|Left|Right))){
-                    bool saved=false;
-                    try{saved=ChangeClassicOption(e,at.option,(actions&Left)!=0);}catch(...){}
-                    configuration.notice=Tr(saved?T::SettingsSaved:T::SystemSaveFailed);
+                }else if(at.kind==ClassicRow::Group&&(actions&(Play|Right))){
+                    // The group's settings, read again: a game may have changed them since.
+                    try{ReadClassicConsole(e,e.classic);}catch(...){}
+                    e.classic_section=at.option;e.pane=EngineSettingsPane::ClassicOptions;e.row=0;configuration.notice.clear();
                 }else if(at.kind==ClassicRow::RestoreOptions&&(actions&Play)){
                     bool saved=false;
                     try{saved=RestoreClassicOptions(e);}catch(...){}
+                    configuration.notice=Tr(saved?T::SettingsSaved:T::SystemSaveFailed);
+                }
+            }else if(e.pane==EngineSettingsPane::ClassicOptions){
+                if(actions&(Play|Left|Right)){
+                    bool saved=false;
+                    try{saved=ChangeClassicOption(e,ClassicOptionAt(e,e.row),(actions&Left)!=0);}catch(...){}
                     configuration.notice=Tr(saved?T::SettingsSaved:T::SystemSaveFailed);
                 }
             }else if(e.pane==EngineSettingsPane::ClassicButtons){

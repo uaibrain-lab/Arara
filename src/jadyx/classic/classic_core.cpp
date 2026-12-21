@@ -215,15 +215,18 @@ std::unique_ptr<Core> Core::Open(std::unique_ptr<Library> core_library, CoreSetu
 
 Core::~Core() {
     if (active != this) return;
+    // Each step goes to the log before it runs: a core that stops on the way out is found by the last line.
     if (loaded) {
         FlushSaveRam();
         // The device goes before the game: the core lets go of what it made on it.
-        if (hw_ready && hw_destroy) hw_destroy();
+        if (hw_ready && hw_destroy) { Log(2, "closing: the graphics device"); hw_destroy(); }
+        Log(2, "closing: the game");
         api->unload_game();
     }
-    if (initialized) api->deinit();
+    if (initialized) { Log(2, "closing: the core"); api->deinit(); }
     active = nullptr;
     // The library closes after its last call returned.
+    Log(2, "closing: the library");
     api.reset();
     library.reset();
 }
@@ -525,6 +528,9 @@ bool Core::Environment(unsigned command, void* data) {
             option.values.emplace_back(values[i].value, values[i].label ? values[i].label : values[i].value);
         if (option.values.empty()) return;
         option.value = fallback && *fallback ? fallback : option.values.front().first;
+        if (const auto start = setup.start_values.find(option.key); start != setup.start_values.end())
+            for (const auto& v : option.values)
+                if (v.first == start->second) option.value = start->second;
         option.default_value = option.value;
         if (const auto chosen = setup.options.find(option.key); chosen != setup.options.end()) {
             for (const auto& v : option.values)

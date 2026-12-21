@@ -15,6 +15,7 @@
 #include <vector>
 
 #include "jadyx/classic/classic_controls.h"
+#include "jadyx/classic/classic_option_guide.h"
 #include "jadyx/classic/classic_states.h"
 #include "jadyx/game/engine_menu_view.h"
 
@@ -24,7 +25,8 @@ namespace Jadyx::Classic::Menu {
 /// has more than one, Options when the core has any: MainRows() lists those in view, in this order.
 enum Row : unsigned { Continue, SaveState, LoadState, Picture, Resolution, Disc, Buttons, Options, Reset, SaveAndExit, Exit, RowCount };
 
-enum class Page : std::uint8_t { Main, Save, Load, Buttons, Options };
+/// Options lists the groups of the core's settings (classic_option_guide.h); OptionGroup, one group's.
+enum class Page : std::uint8_t { Main, Save, Load, Buttons, Options, OptionGroup };
 
 enum class Notice : std::uint8_t { None, Saved, Loaded, Failed, Empty, ConfirmReplace, ConfirmReset, ConfirmLoad, ButtonsRestored, OptionsRestored, DiscInserted };
 
@@ -67,6 +69,7 @@ struct Model {
     /// The Options page: the core's settings in view; `resolution` is the one the first page shows as
     /// Resolution (-1: none). `changed` is the one the last OptionChanged is about.
     std::vector<OptionRow> options;
+    std::size_t section{}; ///< The group OptionGroup shows, by its place in Sections().
     int resolution{-1};
     std::size_t changed{};
     /// The game's discs: how many, which is in, and their names (empty: "Disc n").
@@ -96,12 +99,24 @@ struct Model {
             if (rows[i] == which) { row = i; return; }
         row = 0;
     }
+    /// The settings in view, grouped as the Options page lists them.
+    [[nodiscard]] std::vector<Guide::Section> Sections() const { return Guide::Sections(options); }
+    /// On OptionGroup, the setting under the cursor (its place in `options`); otherwise none.
+    [[nodiscard]] std::size_t GroupOption() const {
+        const auto sections = Sections();
+        if (page != Page::OptionGroup || section >= sections.size() || row >= sections[section].options.size()) return options.size();
+        return sections[section].options[row];
+    }
     /// Slot `slot()` of the list in view.
     [[nodiscard]] unsigned ListSlot() const { return page == Page::Save ? row + 1 : row; }
     [[nodiscard]] unsigned ListLength() const {
         if (page == Page::Main) return static_cast<unsigned>(MainRows().size());
         if (page == Page::Buttons) return static_cast<unsigned>(MappedButtons.size()) + 1; // and "back to default"
-        if (page == Page::Options) return static_cast<unsigned>(options.size()) + 1;
+        if (page == Page::Options) return static_cast<unsigned>(Sections().size()) + 1; // and "back to default"
+        if (page == Page::OptionGroup) {
+            const auto sections = Sections();
+            return section < sections.size() ? static_cast<unsigned>(sections[section].options.size()) : 0u;
+        }
         return page == Page::Save ? SlotCount - 1 : SlotCount;
     }
 };
@@ -139,6 +154,11 @@ inline std::wstring PictureName(SayFn say, PictureMode mode) {
 inline Command Back(Model& m) {
     m.notice = Notice::None;
     if (m.page == Page::Main) return Command::Resume;
+    if (m.page == Page::OptionGroup) {
+        m.page = Page::Options;
+        m.row = static_cast<unsigned>(m.section);
+        return Command::None;
+    }
     const Row from = m.page == Page::Save ? SaveState : m.page == Page::Load ? LoadState : m.page == Page::Buttons ? Buttons : Options;
     m.page = Page::Main;
     m.Select(from);
@@ -149,7 +169,7 @@ inline void Move(Model& m, int delta) {
     const unsigned length = std::max(1u, m.ListLength());
     m.row = static_cast<unsigned>((static_cast<int>(m.row) + delta % static_cast<int>(length) + static_cast<int>(length)) % static_cast<int>(length));
     if (m.notice != Notice::Saved && m.notice != Notice::Loaded && m.notice != Notice::Failed) m.notice = Notice::None;
-    if (m.page == Page::Buttons || m.page == Page::Options) m.notice = Notice::None;
+    if (m.page == Page::Buttons || m.page == Page::Options || m.page == Page::OptionGroup) m.notice = Notice::None;
 }
 
 /// One setting to its next or previous value.
@@ -174,7 +194,7 @@ inline Command Change(Model& m, int delta) {
         m.notice = Notice::None;
         return Command::ButtonsChanged;
     }
-    if (m.page == Page::Options) return CycleOption(m, m.row, delta);
+    if (m.page == Page::OptionGroup) return CycleOption(m, m.GroupOption(), delta);
     if (m.page != Page::Main) return Command::None;
     switch (m.MainRow()) {
     case Picture: {
@@ -220,8 +240,15 @@ inline Command Choose(Model& m) {
         m.notice = Notice::ButtonsRestored;
         return Command::ButtonsChanged;
     }
+    if (m.page == Page::OptionGroup) return Change(m, 1);
     if (m.page == Page::Options) {
-        if (m.row < m.options.size()) return Change(m, 1);
+        if (m.row < m.Sections().size()) {
+            m.section = m.row;
+            m.page = Page::OptionGroup;
+            m.row = 0;
+            m.notice = Notice::None;
+            return Command::None;
+        }
         bool changed = false;
         for (auto& option : m.options)
             if (option.value != option.default_value) { option.value = option.default_value; changed = true; }
@@ -281,11 +308,39 @@ inline EngineMenuPage BuildPage(const Model& m, SayFn say) {
         page.icon = UiIcon::Settings;
         page.title = say(L"Emulator options", L"Opções do emulador", L"Opciones del emulador");
         page.back = L"Arara";
-        for (const auto& option : m.options)
-            page.rows.push_back({option.label, option.ValueLabel(), Kind::Choice,
-                                 option.value == option.default_value ? option.info : say(L"Changed", L"Alterado", L"Cambiado")});
+        for (const auto& section : m.Sections()) {
+            const auto name = Guide::GroupName(section.group), hint = Guide::GroupHint(section.group);
+            std::size_t changed = 0;
+            for (const auto i : section.options) changed += m.options[i].value != m.options[i].default_value;
+            std::wstring detail{say(hint[0].data(), hint[1].data(), hint[2].data())};
+            if (changed) detail = std::to_wstring(changed) + say(L" changed · ", L" alterada(s) · ", L" cambiada(s) · ") + detail;
+            page.rows.push_back({std::wstring{say(name[0].data(), name[1].data(), name[2].data())}, std::to_wstring(section.options.size()),
+                                 Kind::Page, std::move(detail)});
+        }
         page.rows.push_back({say(L"Back to default", L"Voltar ao padrão", L"Volver a los de siempre"), {}, Kind::Action,
                              say(L"Every setting as it first was", L"Todas as opções como eram no início", L"Todas las opciones como al principio")});
+        page.selected = m.row;
+        page.keep_note_room = true;
+        if (page.note.empty())
+            page.note = say(L"Kept for every game of this console. Some apply when the game opens again",
+                            L"Valem para todos os jogos deste console. Algumas só valem quando o jogo abre de novo",
+                            L"Valen para todos los juegos de esta consola. Algunas se aplican al volver a abrir el juego");
+        page.prompts = {{L"A", say(L"Change", L"Trocar", L"Cambiar")}, {L"B", back}};
+        return page;
+    }
+    if (m.page == Page::OptionGroup) {
+        const auto sections = m.Sections();
+        page.icon = UiIcon::Settings;
+        page.back = say(L"Emulator options", L"Opções do emulador", L"Opciones del emulador");
+        if (m.section < sections.size()) {
+            const auto name = Guide::GroupName(sections[m.section].group);
+            page.title = say(name[0].data(), name[1].data(), name[2].data());
+            for (const auto i : sections[m.section].options) {
+                const auto& option = m.options[i];
+                page.rows.push_back({option.label, option.ValueLabel(), Kind::Choice,
+                                     option.value == option.default_value ? option.info : say(L"Changed", L"Alterado", L"Cambiado")});
+            }
+        }
         page.selected = m.row;
         page.keep_note_room = true;
         if (page.note.empty())
@@ -340,14 +395,16 @@ inline EngineMenuPage BuildPage(const Model& m, SayFn say) {
 }
 
 /// The core's setting the Resolution row shows, by its key, for the cores that draw 3D at a scale.
-inline constexpr std::array<std::string_view, 4> ResolutionKeys{
-    "dolphin_efb_scale", "ppsspp_internal_resolution", "reicast_internal_resolution", "flycast_internal_resolution"};
+inline constexpr std::array<std::string_view, 5> ResolutionKeys{
+    "dolphin_efb_scale", "ppsspp_internal_resolution", "reicast_internal_resolution", "flycast_internal_resolution",
+    "swanstation_GPU_ResolutionScale"};
 
 /// A setting that would take the game away from the picture Arara shows: which graphics API or renderer
 /// the core draws with (it draws on Arara's device, or in memory). Never on the Options page.
 template <class Values>
 inline bool HiddenCoreOption(std::string_view key, const Values& values) {
     if (key == "dolphin_renderer") return true; // Hardware, Software or none at all
+    if (Guide::Hidden(key)) return true;        // Nothing on the console, or off the screen
     for (const auto& value : values) {
         std::string lower{value.first};
         for (auto& c : lower) c = static_cast<char>(c >= 'A' && c <= 'Z' ? c - 'A' + 'a' : c);

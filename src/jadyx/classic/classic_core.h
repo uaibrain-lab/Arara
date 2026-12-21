@@ -88,6 +88,9 @@ struct CoreSetup {
     std::filesystem::path save_dir;   ///< The game's battery save and anything the core keeps.
     std::string language{"en"};       ///< The interface language, "pt" etc.
     std::map<std::string, std::string> options; ///< Values chosen before; others start as the core says.
+    /// Where Arara starts a setting at a value of its own (classic_option_guide.h): that value is then the
+    /// setting's default, the one "back to default" gives, when it is one of the core's values.
+    std::map<std::string, std::string> start_values;
     std::function<void(int level, const std::string&)> log; ///< 0 debug ... 3 error.
     HardwareRender* hardware{}; ///< Null: software pictures only.
 };

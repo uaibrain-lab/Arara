@@ -2076,13 +2076,21 @@ private:
                     case ClassicRow::ImportBios:
                         rows.push_back({Kind::Open,pt?L"Importar BIOS":es?L"Importar BIOS":L"Import BIOS",{},std::wstring{L"Portal Arara"}});
                         break;
-                    case ClassicRow::Option:{
-                        const auto& option=e.classic_options[at.option];
-                        const auto& value=Classic::CurrentValue(option,e.classic_chosen);
-                        std::wstring label;
-                        for(const auto& [v,text]:option.values)if(v==value){label=Utf8ToUtf16(text.empty()?v:text);break;}
-                        rows.push_back({Kind::Choice,Utf8ToUtf16(option.label.empty()?option.key:option.label),
-                            value==option.default_value?Utf8ToUtf16(option.info):std::wstring{pt?L"Alterado":es?L"Cambiado":L"Changed"},std::move(label)});
+                    case ClassicRow::Group:{
+                        // A group of the emulator's settings (classic_option_guide.h), with how many it holds.
+                        const auto sections=Classic::Guide::Sections(e.classic_options);
+                        if(at.option>=sections.size())break;
+                        const auto& section=sections[at.option];
+                        const auto name=Classic::Guide::GroupName(section.group),hint=Classic::Guide::GroupHint(section.group);
+                        const std::size_t lang=pt?1:es?2:0;
+                        std::size_t changed=0;
+                        for(const auto i:section.options){
+                            const auto& o=e.classic_options[i];
+                            changed+=Classic::CurrentValue(o,e.classic_chosen)!=o.default_value;
+                        }
+                        std::wstring detail{hint[lang]};
+                        if(changed)detail=std::to_wstring(changed)+(pt?L" alterada(s) · ":es?L" cambiada(s) · ":L" changed · ")+detail;
+                        rows.push_back({Kind::Open,std::wstring{name[lang]},std::move(detail),std::to_wstring(section.options.size())});
                         break;}
                     case ClassicRow::RestoreOptions:
                         rows.push_back({Kind::Open,pt?L"Voltar ao padrão":es?L"Volver a los de siempre":L"Back to default",
@@ -2094,6 +2102,26 @@ private:
                         break;
                     }
                 }
+            }else if(e.pane==EngineSettingsPane::ClassicOptions){
+                // One group's settings, in Arara's words where it names them (classic_option_guide.h).
+                const auto sections=Classic::Guide::Sections(e.classic_options);
+                const std::size_t lang=pt?1:es?2:0;
+                if(e.classic_section<sections.size())
+                    for(const auto i:sections[e.classic_section].options){
+                        const auto& option=e.classic_options[i];
+                        const auto& value=Classic::CurrentValue(option,e.classic_chosen);
+                        std::wstring label;
+                        for(const auto& [v,text]:option.values)
+                            if(v==value){label=Classic::Guide::ValueLabel(Utf8ToUtf16(text.empty()?v:text),static_cast<int>(lang));break;}
+                        std::wstring title=Utf8ToUtf16(option.label.empty()?option.key:option.label),hint=Utf8ToUtf16(option.info);
+                        if(const auto* entry=Classic::Guide::Find(option.key)){
+                            const std::array<std::wstring_view,3> names{entry->en,entry->pt,entry->es},hints{entry->hint_en,entry->hint_pt,entry->hint_es};
+                            title=names[lang];
+                            if(!hints[lang].empty())hint=hints[lang];
+                        }
+                        rows.push_back({Kind::Choice,std::move(title),value==option.default_value?std::move(hint):std::wstring{pt?L"Alterado":es?L"Cambiado":L"Changed"},std::move(label)});
+                    }
+                if(rows.empty())rows.push_back({Kind::Value,pt?L"Nada neste grupo":es?L"Nada en este grupo":L"Nothing in this group",{},{}});
             }else if(e.pane==EngineSettingsPane::ClassicButtons&&e.classic<Classic::Systems.size()){
                 const auto& info=Classic::Systems[e.classic];
                 const auto names=Classic::ButtonNames(info.system,e.classic_wii);
@@ -3534,12 +3562,19 @@ private:
             else if(engine==EngineSettingsPane::Ps2ManageSaves)page_name=pt?L"Salvamentos":es?L"Partidas":L"Saved games";
             else page_name=pt?L"Excluir save?":es?L"¿Eliminar partida?":L"Delete save?";
         }
-        if(category==HomeGraphics&&!view.graphics.open&&(engine==EngineSettingsPane::Classic||engine==EngineSettingsPane::ClassicButtons)&&
+        if(category==HomeGraphics&&!view.graphics.open&&(engine==EngineSettingsPane::Classic||engine==EngineSettingsPane::ClassicButtons||engine==EngineSettingsPane::ClassicOptions)&&
            configuration.engines.classic<Classic::Systems.size()){
             const auto& info=Classic::Systems[configuration.engines.classic];
             const bool buttons=engine==EngineSettingsPane::ClassicButtons;
             page_name=buttons&&info.system==Classic::System::GameCube?std::wstring{configuration.engines.classic_wii?L"Wii":L"GameCube"}:std::wstring{info.short_name};
             if(buttons)page_name+=ui.starts_with(L"pt")?L" · Botões":ui.starts_with(L"es")?L" · Botones":L" · Buttons";
+            else if(engine==EngineSettingsPane::ClassicOptions){
+                const auto sections=Classic::Guide::Sections(configuration.engines.classic_options);
+                const std::size_t lang=ui.starts_with(L"pt")?1:ui.starts_with(L"es")?2:0;
+                page_name=std::wstring{info.short_name};
+                if(configuration.engines.classic_section<sections.size())
+                    page_name+=L" · "+std::wstring{Classic::Guide::GroupName(sections[configuration.engines.classic_section].group)[lang]};
+            }
             else page_name=std::wstring{info.name};
         }
         Type(page_name, TypeRole::HeadlineLarge, px, 122, pw, Palette::Text);
@@ -3554,7 +3589,7 @@ private:
             else if(engine==EngineSettingsPane::Ps2||IsPs2Settings(engine))manager_hint=pt?L"Vale para os jogos de PS2 sem ajuste próprio.":es?L"Para los juegos de PS2 sin ajustes propios.":L"For the PS2 games without settings of their own.";
             if(const auto& e=view.configuration.engines;engine==EngineSettingsPane::Ps2Graphics&&e.row>=1&&e.row-1<EnginePs2Rows(engine).size())
                 if(const auto hint=Ps2GraphicsHint(Ps2Rows[EnginePs2Index(engine,e.row-1)].key,pt,es);!hint.empty())manager_hint=hint;
-            if((engine==EngineSettingsPane::Classic||engine==EngineSettingsPane::ClassicButtons)&&view.configuration.engines.classic<Classic::Systems.size()){
+            if((engine==EngineSettingsPane::Classic||engine==EngineSettingsPane::ClassicButtons||engine==EngineSettingsPane::ClassicOptions)&&view.configuration.engines.classic<Classic::Systems.size()){
                 const auto core=Utf8ToUtf16(Classic::Systems[view.configuration.engines.classic].core_name);
                 manager_hint=engine==EngineSettingsPane::ClassicButtons?
                     std::wstring{pt?L"Vale para todos os jogos. Menu + View juntos abrem o menu do jogo.":es?L"Para todos los juegos. Menu + View juntos abren el menú del juego.":L"For every game. Menu and View together open the game's menu."}:

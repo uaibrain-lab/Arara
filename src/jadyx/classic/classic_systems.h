@@ -62,10 +62,11 @@ inline constexpr std::array Systems{
                L"mgba_libretro.dll", "mGBA", 10.0f / 9.0f, true, {}},
     SystemInfo{System::GameBoyAdvance, "gba", L"Game Boy Advance", L"GBA", {".gba"},
                L"mgba_libretro.dll", "mGBA", 3.0f / 2.0f, true, {}},
+    // SwanStation draws on the graphics device (Direct3D 11), where its resolution goes up to the TV's.
     SystemInfo{System::PlayStation, "psx", L"PlayStation", L"PlayStation", {".cue", ".pbp", ".m3u", ".ccd"},
                L"swanstation_libretro.dll", "SwanStation", 4.0f / 3.0f, false,
                {BiosFile{"scph5501.bin", L"América do Norte"}, BiosFile{"scph5500.bin", L"Japão"},
-                BiosFile{"scph5502.bin", L"Europa"}}},
+                BiosFile{"scph5502.bin", L"Europa"}}, true},
     // parallel-dc draws on the graphics device and has a BIOS of its own (a real one in the system
     // folder is used when it is there).
     SystemInfo{System::Dreamcast, "dreamcast", L"Dreamcast", L"Dreamcast", {".cdi", ".gdi"},
@@ -228,6 +229,13 @@ inline bool IsWiiDisc(std::string_view path, std::span<const std::uint8_t> head)
 inline constexpr bool HasAnalogStick(System system) {
     return system == System::PlayStation || system == System::Dreamcast || system == System::Psp ||
            system == System::GameCube;
+}
+
+/// The left stick also works the D-pad: on the consoles whose pad has no stick, and on the PlayStation,
+/// whose first pad had none and whose games mostly read the D-pad (the DualShock's sticks still reach
+/// the games that read them).
+inline constexpr bool StickMovesDpad(System system) {
+    return !HasAnalogStick(system) || system == System::PlayStation;
 }
 
 inline bool NeedsBios(const SystemInfo& info) { return !info.bios.front().name.empty(); }

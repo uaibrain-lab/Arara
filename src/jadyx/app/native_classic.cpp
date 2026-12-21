@@ -723,6 +723,7 @@ int RunNativeClassic(const winrt::Windows::UI::Core::CoreWindow& window, const B
         setup.language = winrt::to_string(winrt::hstring{tag});
     }
     setup.options = console_settings.options;
+    setup.start_values = Classic::Guide::StartValues();
     for (const auto& [key, value] : settings.options) setup.options[key] = value;
     setup.log = [core = std::string{info->core_name}](int level, const std::string& text) {
         if (level >= 2) WriteDiag("Classic (" + core + "): " + text);
@@ -800,9 +801,9 @@ int RunNativeClassic(const winrt::Windows::UI::Core::CoreWindow& window, const B
         std::optional<PlaySession> play;
         try { play.emplace(PlayLaunch{path}); } catch (...) { WriteDiag("Classic: play history unavailable"); }
 
-        // On a console whose pad has no stick, the left stick also works the D-pad. Where the pad has
-        // sticks (PlayStation, Dreamcast, PSP, GameCube), the D-pad is its own control in the games.
-        const bool stick_dpad = !Classic::HasAnalogStick(info->system);
+        // On a console whose pad has no stick, and on the PlayStation, the left stick also works the D-pad
+        // (Classic::StickMovesDpad). On Dreamcast, PSP and GameCube the D-pad is its own control in the games.
+        const bool stick_dpad = Classic::StickMovesDpad(info->system);
         // A GameCube game takes the Xbox pad's buttons by their letters; a Wii game keeps the RetroPad's
         // places, which Dolphin turns into the Wii Remote's buttons.
         const bool wii = info->system == Classic::System::GameCube &&
@@ -851,13 +852,24 @@ int RunNativeClassic(const winrt::Windows::UI::Core::CoreWindow& window, const B
             menu_dirty = true;
         };
         // The core's settings in view and the game's discs, as they are when the menu opens.
+        const std::size_t language = [] {
+            const auto tag = I18n::CurrentUiLanguage().tag;
+            return tag.starts_with(L"pt") ? std::size_t{1} : tag.starts_with(L"es") ? std::size_t{2} : std::size_t{0};
+        }();
         const auto refresh_core_rows = [&] {
             model.options.clear();
             model.resolution = -1;
             for (const auto& option : core->Options()) {
                 if (!option.visible || option.values.size() < 2 || Classic::Menu::HiddenCoreOption(option.key, option.values)) continue;
                 Classic::Menu::OptionRow row{option.key, Utf8ToUtf16(option.label), Utf8ToUtf16(option.info), {}, option.value, option.default_value};
-                for (const auto& [value, label] : option.values) row.values.emplace_back(value, Utf8ToUtf16(label));
+                // Arara's words for the settings it names, in the player's language (classic_option_guide.h).
+                if (const auto* entry = Classic::Guide::Find(option.key)) {
+                    const std::array<std::wstring_view, 3> label{entry->en, entry->pt, entry->es}, hint{entry->hint_en, entry->hint_pt, entry->hint_es};
+                    row.label = label[language];
+                    if (!hint[language].empty()) row.info = hint[language];
+                }
+                for (const auto& [value, label] : option.values)
+                    row.values.emplace_back(value, Classic::Guide::ValueLabel(Utf8ToUtf16(label), static_cast<int>(language)));
                 if (model.resolution < 0 && std::find(Classic::Menu::ResolutionKeys.begin(), Classic::Menu::ResolutionKeys.end(),
                                                       option.key) != Classic::Menu::ResolutionKeys.end())
                     model.resolution = static_cast<int>(model.options.size());
@@ -1039,6 +1051,21 @@ int RunNativeClassic(const winrt::Windows::UI::Core::CoreWindow& window, const B
                 }
             }
             if (!focused) {
+                // A pad that reads pressed means the app has the input again: Windows only gives a
+                // reading to the app in front. Its "activated" can go missing when a controller comes and
+                // goes, and the game must not wait for it forever.
+                bool input = false;
+                try {
+                    for (const auto& pad : Gamepad::Gamepads()) {
+                        const auto r = pad.GetCurrentReading();
+                        if (r.Buttons != GamepadButtons::None) input = true;
+                    }
+                } catch (...) {}
+                if (input) {
+                    WriteDiag("Classic: input came back without an activation; the game goes on");
+                    focused = true;
+                    continue;
+                }
                 ::Sleep(50);
                 last_present = Clock::now();
                 continue;
@@ -1060,12 +1087,22 @@ int RunNativeClassic(const winrt::Windows::UI::Core::CoreWindow& window, const B
                 for (const auto& pad : pads) if (pad == s.pad) return false;
                 return true;
             });
+            // The pad that opened the menu is gone (switched off, out of battery): any pad drives it now.
+            if (menu_pad) {
+                bool present = false;
+                for (const auto& pad : pads) if (pad == menu_pad) present = true;
+                if (!present) menu_pad = nullptr;
+            }
             std::array<Classic::PadState, 2> players{};
             unsigned player = 0;
             const auto now = Clock::now();
             for (const auto& pad : pads) {
                 GamepadReading reading{};
-                try { reading = pad.GetCurrentReading(); } catch (...) { continue; }
+                try { reading = pad.GetCurrentReading(); } catch (...) {
+                    // Gone between the listing and this read.
+                    if (pad == menu_pad) menu_pad = nullptr;
+                    continue;
+                }
                 auto known = std::find_if(seen.begin(), seen.end(), [&](const Seen& s) { return s.pad == pad; });
                 if (known == seen.end()) {
                     // Buttons held when a pad appears (or the menu closed) do nothing until let go.
@@ -1170,7 +1207,11 @@ int RunNativeClassic(const winrt::Windows::UI::Core::CoreWindow& window, const B
             last_present = presented;
             if (interval > 0.004 && interval < 0.05) refresh = refresh * 0.95 + interval * 0.05;
         }
-        if (save_on_leave && !save_exit_state(true)) WriteDiag("Classic: the state on exit could not be saved");
+        if (save_on_leave) {
+            WriteDiag("Classic: saving the state on exit");
+            if (!save_exit_state(true)) WriteDiag("Classic: the state on exit could not be saved");
+            else WriteDiag("Classic: the state on exit is saved");
+        }
         if (!core->FlushSaveRam()) WriteDiag("Classic: the game's save could not be written on exit");
         if (play) play->Finish();
         menu_surface.reset();

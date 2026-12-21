@@ -30,7 +30,7 @@ O Arara é GPL-3.0. Só entram núcleos com licença compatível:
 | SNES | bsnes | GPL-3.0 | No pacote (CI): compilado com o clang-cl do Visual Studio; o patch (`patches/bsnes.patch`) troca o que a biblioteca nall usa do Windows de desktop (arquivos, mapeamento, pastas do sistema, números aleatórios, relógio) pelas chamadas de app, e o libco usa as fibras `Ex` |
 | Mega Drive | clownmdemu | AGPL-3.0 | No pacote (CI) |
 | Master System, Game Gear | Gearsystem | GPL-3.0 | No pacote (CI) |
-| PlayStation | SwanStation | GPL-3.0 | No pacote (CI): imagem em software, recompilador ligado; o patch (`patches/swanstation.patch`) troca a memória do recompilador e da RAM pelas chamadas FromApp e desliga os espelhos do fastmem, que pedem endereços fixos; pede a BIOS |
+| PlayStation | SwanStation | GPL-3.0 | No pacote (CI): imagem pela placa de vídeo (Direct3D 11, o renderizador da libretro dele, com resolução interna 4x de início), recompilador ligado; o patch (`patches/swanstation.patch`) troca a memória do recompilador e da RAM pelas chamadas FromApp e desliga os espelhos do fastmem, que pedem endereços fixos; pede a BIOS |
 | Dreamcast | parallel-dc (Flycast da libretro) | GPL-2.0 ou posterior | No pacote (CI): compilado com o clang-cl, só com o renderizador Direct3D 11, que desenha na placa de vídeo que o Arara entrega ao núcleo; BIOS própria (HLE). `flycast/uwp.h` troca as chamadas de memória (recompilador, fastmem) pelas FromApp; o patch tira o que só existe com OpenGL. Ainda importa algumas funções do kernel32 pelo nome (arquivos, threads), a confirmar no console |
 | PSP | PPSSPP | GPL-2.0 ou posterior | No pacote (CI): o Makefile da libretro do próprio PPSSPP, que tem versão UWP, só com Direct3D 11 (o patch tira OpenGL, UPnP e o que o app UWP dele faz pela Windows Runtime). Os arquivos dele (fontes, shaders) vão junto no pacote, e a pasta de sistema do núcleo é a do pacote. Jogos: .cso, e .iso ou .pbp numa pasta psp (ou com nome .psp.iso) |
 | GameCube, Wii | Dolphin (núcleo da libretro) | GPL-2.0 ou posterior | No pacote (CI): o CMake do próprio Dolphin, compilado como para o desktop e ligado só com o WindowsApp.lib, para o que um app não pode chamar aparecer na ligação; o patch tira HTTP (curl), QoS, Wiimote de verdade pela árvore de dispositivos, a tabela de rotas e as pastas conhecidas, e o imgui sem área de transferência. A memória do JIT e o fastmem já usam as chamadas FromApp. A pasta Sys vai junto no pacote. Jogos: .rvz, .gcz, .gcm, .wbfs, .wia, .ciso, e .iso numa pasta gamecube, gc ou wii (ou com nome .gc.iso / .wii.iso) |
@@ -54,6 +54,13 @@ Genesis Plus GX, PicoDrive e Snes9x proíbem uso comercial e não podem ser junt
 - **Botões do jogador:** no menu do jogo, "Botões" lista os botões do console (com os nomes do console
   no PlayStation, PSP e GameCube) e o botão do Xbox em cada um; ← → troca, e "Voltar ao padrão"
   desfaz. Fica por console em `LocalState/classic/controls/<console>.txt` (o Wii em `gamecube-wii.txt`).
+- **Grupos de opções** (`classic_option_guide.h`): as opções do emulador aparecem em Imagem, Som, Controles e
+  Sistema (as que o Arara nomeia, traduzidas e com uma linha de explicação) e Avançadas (todas as outras, com os
+  nomes do núcleo). Opções que não fazem nada no console (caminhos de BIOS, log, rede, fastmem, VR) não aparecem.
+  Algumas começam com o valor do Arara: resolução interna 4x no PlayStation, 3x no PSP e 2x no Dreamcast, e o
+  PGXP (3D sem tremer) ligado no PlayStation.
+- **Analógico como direcional:** nos consoles sem analógico e no PlayStation (cujo primeiro controle não tinha), o
+  analógico esquerdo também move o direcional; os jogos de DualShock continuam lendo o analógico.
 - **Opções do emulador:** o menu do jogo lista os ajustes do próprio núcleo (menos os que escolhem a
   API gráfica ou o renderizador, que tirariam o jogo da tela do Arara); valem para todos os jogos do
   console, em `LocalState/classic/consoles/<console>.txt`. A linha "Resolução" é o atalho para a

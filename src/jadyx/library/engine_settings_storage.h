@@ -60,6 +60,8 @@ inline void ReadClassicConsole(EngineSettingsPage& e,std::size_t console,bool wi
     const auto& info=Classic::Systems[console];
     e.classic=console;e.classic_wii=wii&&info.system==Classic::System::GameCube;
     e.classic_options=Classic::ParseOptionInfo(ReadWholeFile(ClassicConsoleFile(console,L"options")).value_or(""));
+    // A list an older game menu wrote can hold settings Arara no longer shows.
+    std::erase_if(e.classic_options,[](const Classic::OptionInfo& o){return Classic::Guide::Hidden(o.key);});
     e.classic_chosen=Classic::ParseConsoleOptions(ReadWholeFile(ClassicConsoleFile(console,L"txt")).value_or(""));
     const auto base=ClassicDefaultButtons(e);
     const auto controls=ReadWholeFile(ClassicControlsFile(console,e.classic_wii));

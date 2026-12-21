@@ -78,9 +78,18 @@ int main() {
     e.classic = IndexOf(Classic::System::PlayStation);
     e.classic_options = list;
     rows = ClassicRows(e);
+    // dolphin_efb_scale is a setting Arara names (Picture); the other is the core's own (Advanced).
     Check(rows.size() == 6 && rows[1].kind == ClassicRow::Bios && rows[2].kind == ClassicRow::ImportBios &&
-              rows[3].kind == ClassicRow::Option && rows[4].option == 1 && rows[5].kind == ClassicRow::RestoreOptions,
-          "the PlayStation: buttons, BIOS, import, its options and back to default");
+              rows[3].kind == ClassicRow::Group && rows[3].option == 0 && rows[4].kind == ClassicRow::Group &&
+              rows[4].option == 1 && rows[5].kind == ClassicRow::RestoreOptions,
+          "the PlayStation: buttons, BIOS, import, the groups of its options and back to default");
+    e.pane = EngineSettingsPane::ClassicOptions;
+    e.classic_section = 0;
+    Check(EngineSettingsCount(e) == 1 && ClassicOptionAt(e, 0) == 0 && ClassicOptionAt(e, 1) == e.classic_options.size(),
+          "a group's page lists its settings");
+    e.classic_section = 1;
+    Check(ClassicOptionAt(e, 0) == 1, "the second group holds the other setting");
+    e.pane = EngineSettingsPane::Classic;
     e.classic = IndexOf(Classic::System::GameCube);
     e.classic_options.clear();
     rows = ClassicRows(e);

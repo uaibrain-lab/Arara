@@ -4,12 +4,13 @@
 #include "jadyx/library/gow3_graphics_settings.h"
 #include "jadyx/library/xenia_display_settings.h"
 #include "jadyx/classic/classic_controls.h"
+#include "jadyx/classic/classic_option_guide.h"
 #include "jadyx/classic/classic_settings.h"
 #include "jadyx/classic/classic_systems.h"
 #include <map>
 
 namespace Jadyx {
-enum class EngineSettingsPane { Closed, List, Ps2, Xenia, Gow3, Ps2Graphics, Ps2Audio, Ps2Controls, Ps2System, Ps2Saves, Ps2ManageCards, Ps2ManageSaves, Ps2SaveActions, Ps2CopyDestination, Ps2ConfirmDelete, Switch, Classic, ClassicButtons };
+enum class EngineSettingsPane { Closed, List, Ps2, Xenia, Gow3, Ps2Graphics, Ps2Audio, Ps2Controls, Ps2System, Ps2Saves, Ps2ManageCards, Ps2ManageSaves, Ps2SaveActions, Ps2CopyDestination, Ps2ConfirmDelete, Switch, Classic, ClassicButtons, ClassicOptions };
 struct Ps2ManagedSave {std::string id;std::wstring title;std::size_t bytes{};std::vector<std::uint32_t> icon;std::vector<std::uint8_t> icon_model,delete_model,copy_model;};
 inline constexpr std::size_t Ps2SaveGridColumns=5,Ps2SaveGridRows=3;
 struct Ps2SaveManagerResult {
@@ -39,14 +40,16 @@ struct EngineSettingsPage {
     std::map<std::string,std::string> classic_chosen;
     Classic::ButtonMap classic_buttons{Classic::DefaultButtons()};
     std::string classic_bios;                   ///< The BIOS file found in the system folder, if any.
+    std::size_t classic_section{};              ///< The group of settings ClassicOptions shows.
 };
 /// The Emulators list: Switch, PS2, Xbox 360 and God of War III, then each classic console.
 inline constexpr std::size_t EngineListFixedRows=4;
 inline constexpr std::size_t EngineListRows=EngineListFixedRows+Classic::Systems.size();
 /// A classic console's page, row by row: its buttons (the Wii's apart on the GameCube/Wii page), its
-/// BIOS where it needs one, then the emulator's own settings and "back to default".
-enum class ClassicRow { Buttons, WiiButtons, Bios, ImportBios, Option, RestoreOptions, NoOptions };
-struct ClassicRowAt { ClassicRow kind; std::size_t option{}; };
+/// BIOS where it needs one, then the groups of the emulator's own settings (classic_option_guide.h:
+/// Picture, Sound, Controls, System, Advanced) and "back to default".
+enum class ClassicRow { Buttons, WiiButtons, Bios, ImportBios, Group, RestoreOptions, NoOptions };
+struct ClassicRowAt { ClassicRow kind; std::size_t option{}; }; ///< `option`: the group's place in the sections.
 inline std::vector<ClassicRowAt> ClassicRows(const EngineSettingsPage& e){
     std::vector<ClassicRowAt> rows;
     if(e.classic>=Classic::Systems.size())return rows;
@@ -54,9 +57,16 @@ inline std::vector<ClassicRowAt> ClassicRows(const EngineSettingsPage& e){
     rows.push_back({ClassicRow::Buttons});
     if(info.system==Classic::System::GameCube)rows.push_back({ClassicRow::WiiButtons});
     if(Classic::NeedsBios(info)){rows.push_back({ClassicRow::Bios});rows.push_back({ClassicRow::ImportBios});}
-    for(std::size_t i=0;i<e.classic_options.size();++i)rows.push_back({ClassicRow::Option,i});
+    const auto sections=Classic::Guide::Sections(e.classic_options);
+    for(std::size_t i=0;i<sections.size();++i)rows.push_back({ClassicRow::Group,i});
     rows.push_back({e.classic_options.empty()?ClassicRow::NoOptions:ClassicRow::RestoreOptions});
     return rows;
+}
+/// The setting under the cursor on ClassicOptions, by its place in classic_options (none: their count).
+inline std::size_t ClassicOptionAt(const EngineSettingsPage& e,std::size_t row){
+    const auto sections=Classic::Guide::Sections(e.classic_options);
+    if(e.classic_section>=sections.size()||row>=sections[e.classic_section].options.size())return e.classic_options.size();
+    return sections[e.classic_section].options[row];
 }
 inline constexpr std::size_t ClassicButtonRows=Classic::MappedButtons.size()+1; // and "back to default"
 /// What the Buttons page starts with: the GameCube's buttons by their letters, any other by place.
@@ -214,7 +224,8 @@ inline constexpr std::array<std::wstring_view,6> Ps2CardKindLabels{L"PS2 8 MB",L
 inline constexpr std::size_t EngineSettingsCount(EngineSettingsPane p) {
     switch(p){case EngineSettingsPane::List:return EngineListRows;
     case EngineSettingsPane::ClassicButtons:return ClassicButtonRows;
-    case EngineSettingsPane::Classic:return 1; // The page's own count: EngineSettingsCount(page).
+    case EngineSettingsPane::Classic:
+    case EngineSettingsPane::ClassicOptions:return 1; // The page's own count: EngineSettingsCount(page).
     case EngineSettingsPane::Switch:return 4;
     case EngineSettingsPane::Xenia:return XeniaDisplayRows;
     case EngineSettingsPane::Ps2:return Ps2Panes.size();
@@ -232,6 +243,10 @@ inline std::size_t EngineSettingsCount(const EngineSettingsPage& e){
     if(e.pane==EngineSettingsPane::Ps2CopyDestination)return std::max<std::size_t>(1,e.copy_cards.size());
     if(e.pane==EngineSettingsPane::Ps2ManageSaves)return std::max<std::size_t>(1,e.managed_saves.size());
     if(e.pane==EngineSettingsPane::Classic)return std::max<std::size_t>(1,ClassicRows(e).size());
+    if(e.pane==EngineSettingsPane::ClassicOptions){
+        const auto sections=Classic::Guide::Sections(e.classic_options);
+        return std::max<std::size_t>(1,e.classic_section<sections.size()?sections[e.classic_section].options.size():0);
+    }
     return EngineSettingsCount(e.pane);
 }
 }
