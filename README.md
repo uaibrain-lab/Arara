@@ -4,7 +4,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/uaibrain-lab/Arara/feature/universal-hub/dist/uwp/Assets/AraraLockup.svg" alt="Arara" width="300">
+  <img src="docs/assets/readme/arara-card.png" alt="Arara: one library, multiple systems, for Xbox Series X|S in Developer Mode" width="860">
 </p>
 
 <h1 align="center">Arara</h1>
@@ -29,6 +29,18 @@ SPDX-License-Identifier: GPL-3.0-or-later
 Arara brings multiple emulation engines together in a single Xbox-oriented UWP application, with a shared library, consistent navigation, local game management and a unified visual identity. It is designed around a controller and a television, rather than a desktop interface or a collection of separate emulator launchers.
 
 The project evolves from the original Jadyx/Eden Xbox port, but its scope is now multi-system. Each engine is a peer: Nintendo Switch is not the primary platform around which the other systems are organized.
+
+## A look inside
+
+<p align="center">
+  <img src="docs/assets/readme/platforms.png" alt="Every platform in Arara, with its engine and status" width="860">
+</p>
+
+| Settings > Emulators | A classic console's page | Its buttons |
+| --- | --- | --- |
+| <img src="docs/assets/readme/settings-emulators.png" alt="Settings, Emulators: Switch, PS2, Xbox 360, God of War III and each classic console with its emulator" width="280"> | <img src="docs/assets/readme/settings-playstation.png" alt="The PlayStation page: buttons, BIOS, BIOS import and emulator options" width="280"> | <img src="docs/assets/readme/settings-playstation-buttons.png" alt="The PlayStation buttons page: which Xbox button plays each console button" width="280"> |
+
+<sub>Illustrations drawn from the interface code (its layout, colours, fonts and text), not screenshots taken on a console. The scripts that draw them are in <code>tools/xbox/readme-art</code>.</sub>
 
 ## Platforms
 
