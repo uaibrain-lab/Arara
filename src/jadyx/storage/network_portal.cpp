@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: Copyright 2026 Jadyx Project
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "jadyx/classic/classic_bios.h"
+#include "jadyx/library/library_overrides.h"
 #include "jadyx/storage/network_portal.h"
 #include "jadyx/library/ps2_bios.h"
 #include "jadyx/storage/log_export.h"
@@ -634,7 +635,9 @@ struct NetworkPortal::Impl {
                 (request.has_header("Content-Length") &&
                  (!Unsigned(request.get_header_value("Content-Length"), length) || length > (patch ? NspUpload::MaxChunk :
                      request.path == "/api/v1/pair" ? 1024 : request.path == "/api/v1/profiles/avatar" && request.method == "POST" ? 262144 :
-                     request.path == "/api/v1/dumps" && request.method == "POST" ? DumpListLimit : 4096)))) {
+                     request.path == "/api/v1/dumps" && request.method == "POST" ? DumpListLimit :
+                     request.method == "POST" && request.path.starts_with("/api/v1/library/") && request.path.ends_with("/cover") ?
+                         Overrides::CoverLimit : 4096)))) {
                 response.set_header("Connection", "close");
                 Reply(response, 413, {{"error", "chunk"}});
                 return httplib::Server::HandlerResponse::Handled;
@@ -1249,6 +1252,35 @@ struct NetworkPortal::Impl {
         });
         server->Delete("/api/v1/library/([0-9a-f]{16})", [this](const auto& request, auto& response) {
             RequestRemoval(request.matches[1].str(), {}, response);
+        });
+        // The pencil: the name and cover the library shows. Only small files of the app's own change.
+        const auto edited = [](httplib::Response& response, const std::string& error) {
+            if (error.empty()) { response.status = 204; return; }
+            Reply(response, error == "game" ? 404 : error == "disk" ? 500 : 400, {{"error", error}});
+        };
+        server->Post("/api/v1/library/([0-9a-f]{16})/name", [this, edited](const auto& request, auto& response) {
+            std::uint64_t id{};
+            if (!library.rename || !ParseHex16(request.matches[1].str(), id)) { Reply(response, 404, {{"error", "game"}}); return; }
+            const auto body = Json::parse(request.body, nullptr, false);
+            if (!body.is_object() || !body.contains("name") || !body["name"].is_string()) { Reply(response, 400, {{"error", "name"}}); return; }
+            std::string error;
+            try { error = library.rename(id, body["name"].template get<std::string>()); } catch (...) { error = "disk"; }
+            edited(response, error);
+        });
+        server->Post("/api/v1/library/([0-9a-f]{16})/cover", [this, edited](const auto& request, auto& response) {
+            std::uint64_t id{};
+            if (!library.set_cover || !ParseHex16(request.matches[1].str(), id)) { Reply(response, 404, {{"error", "game"}}); return; }
+            if (request.body.empty()) { Reply(response, 400, {{"error", "picture"}}); return; }
+            std::string error;
+            try { error = library.set_cover(id, request.body); } catch (...) { error = "disk"; }
+            edited(response, error);
+        });
+        server->Delete("/api/v1/library/([0-9a-f]{16})/cover", [this, edited](const auto& request, auto& response) {
+            std::uint64_t id{};
+            if (!library.set_cover || !ParseHex16(request.matches[1].str(), id)) { Reply(response, 404, {{"error", "game"}}); return; }
+            std::string error;
+            try { error = library.set_cover(id, {}); } catch (...) { error = "disk"; }
+            edited(response, error);
         });
         server->Delete("/api/v1/library/([0-9a-f]{16})/content/([0-9a-f]{64})", [this](const auto& request, auto& response) {
             RequestRemoval(request.matches[1].str(), request.matches[2].str(), response);

@@ -20,6 +20,7 @@
 #endif
 #include "jadyx/storage/uwp_drive_saves.h"
 #include "jadyx/storage/uwp_rom_storage.h"
+#include "jadyx/library/library_overrides.h"
 #include "jadyx/storage/storage_path.h"
 #include "jadyx/storage/storage_location.h"
 #include "jadyx/storage/uwp_file_manager.h"
@@ -427,6 +428,7 @@ private:
     std::jthread console_rename_worker;
     std::string console_renaming;            ///< The path it had.
     bool console_folder{};                   ///< Asking for each such disc of a folder just added.
+    std::uint32_t override_changes = Overrides::Changes.load(); ///< The Portal's pencil, as last read.
     bool menu_hint{};                    ///< Open: the game chosen waits for the player to have read it.
     std::optional<bool> menu_hint_known; ///< Whether it was shown before, once asked.
     DriveSaves::Launch drive_launch;

@@ -6,6 +6,7 @@
 
 #include "jadyx/library/engine_settings.h"
 #include "jadyx/library/game_library.h"
+#include "jadyx/library/library_overrides.h"
 
 using namespace Jadyx;
 
@@ -135,6 +136,27 @@ int main() {
     }
     Check(TaggedDiscName("noextension", "ps2").empty() && TaggedDiscName(".iso", "ps2").empty(),
           "a name without an extension is left alone");
+
+    // The pencil: a name and a cover kept beside the game, never in it, and taken away with an empty one.
+    {
+        namespace fs = std::filesystem;
+        const auto folder = Overrides::Folder(fs::temp_directory_path() / "arara-overrides-test");
+        std::error_code ec; fs::remove_all(folder, ec);
+        const std::string game = "jadyx-usb:/token/Jogos/Crash.ps1.bin";
+        Check(Overrides::Key(game).size() == 16 && Overrides::Key(game) == Overrides::Key(game) &&
+              Overrides::Key(game) != Overrides::Key(game + "x"), "each game has its own key");
+        Check(Overrides::CleanName("  Meu\tJogo \n") == "Meu Jogo" && Overrides::CleanName("   ").empty() &&
+              Overrides::CleanName(std::string(121, 'a')).empty(), "a name is one trimmed line of at most 120 bytes");
+        Check(!Overrides::Name(folder, game), "no name before the pencil");
+        Check(Overrides::SetName(folder, game, "Crash Bandicoot (meu)") && Overrides::Name(folder, game) == "Crash Bandicoot (meu)",
+              "the name chosen is the one read");
+        Check(Overrides::SetName(folder, game, "") && !Overrides::Name(folder, game), "an empty name brings the game's own back");
+        const std::string png = std::string{"\x89PNG\r\n\x1a\n", 8} + "data";
+        Check(!Overrides::SetCover(folder, game, "not a picture") && !Overrides::Cover(folder, game), "only a picture is a cover");
+        Check(Overrides::SetCover(folder, game, png) && Overrides::Cover(folder, game) == png, "a PNG cover is kept");
+        Check(Overrides::SetCover(folder, game, {}) && !Overrides::Cover(folder, game), "an empty cover brings the game's own back");
+        fs::remove_all(folder.parent_path(), ec);
+    }
 
     if (failures) return 1;
     std::puts("classic settings: ok");

@@ -236,6 +236,12 @@ std::optional<std::string> LibrarySession::Run() {
         HandleDriveSaves(now);
         HandleDriveQuestion();
         HandleConsoleQuestion();
+        // A name or a cover changed in the Portal: the games read theirs again.
+        if (const auto changes = Overrides::Changes.load(); changes != override_changes) {
+            override_changes = changes;
+            ReloadMetadata();
+            if (canvas) canvas->InvalidateCovers();
+        }
         HandleMenuHint();
         if (HandleMissingContent()) return launch;
         if (PollValidation()) return launch;

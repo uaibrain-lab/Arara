@@ -4,6 +4,8 @@
 #include "jadyx/app/boot_diag.h"
 #include "jadyx/library/classic_cover_lookup.h"
 #include "jadyx/library/cover_picture.h"
+#include "jadyx/library/library_overrides.h"
+#include "common/fs/path_util.h"
 #include "jadyx/library/ps2_cover_lookup.h"
 #include "jadyx/library/x360_cover_lookup.h"
 #include "jadyx/library/x360_player.h"
@@ -438,6 +440,19 @@ void ReadLibraryMetadata(const std::filesystem::path& root, std::vector<LibraryE
             // and placeholder; one entry must not take down the whole library.
         } catch (const winrt::hresult_error&) {}
     }
+    // The name and cover the player chose in the Portal win over the game's own.
+    try {
+        const auto folder = Overrides::Folder(Common::FS::GetEdenPath(Common::FS::EdenPath::EdenDir));
+        if (std::error_code ec; std::filesystem::is_directory(folder, ec))
+            for (auto& entry : entries) {
+                if (const auto name = Overrides::Name(folder, entry.launch_path)) {
+                    entry.name = Utf8ToUtf16(*name);
+                    entry.title_loaded = true;
+                }
+                if (options.icons)
+                    if (const auto cover = Overrides::Cover(folder, entry.launch_path)) entry.icon.assign(cover->begin(), cover->end());
+            }
+    } catch (...) {}
     Settings::values.language_index = options.language;
 }
 }

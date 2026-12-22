@@ -15,6 +15,7 @@
 #include "jadyx/content/content_actions.h"
 #include "jadyx/content/content_service.h"
 #include "jadyx/library/foreign_game_files.h"
+#include "jadyx/library/library_overrides.h"
 #include "jadyx/library/save_transfer.h"
 #include "jadyx/library/uwp_library_metadata.h"
 #include "jadyx/library/x360_player.h"
@@ -230,6 +231,24 @@ PortalLibrary PortalLibrarySource::View() {
                                 .detail = std::move(save.detail), .modified = save.modified, .bytes = save.bytes});
             return list;
         },
+        .rename = [this](std::uint64_t application, const std::string& name) -> std::string {
+            const auto game = Find(application);
+            if (!game) return "game";
+            if (!name.empty() && Overrides::CleanName(name).empty()) return "name";
+            const auto folder = Overrides::Folder(Common::FS::GetEdenPath(Common::FS::EdenPath::EdenDir));
+            if (!Overrides::SetName(folder, game->launch_path, name)) return "disk";
+            ++Overrides::Changes;
+            return {};
+        },
+        .set_cover = [this](std::uint64_t application, const std::string& bytes) -> std::string {
+            const auto game = Find(application);
+            if (!game) return "game";
+            if (!bytes.empty() && !Overrides::IsCoverPicture(bytes)) return "picture";
+            const auto folder = Overrides::Folder(Common::FS::GetEdenPath(Common::FS::EdenPath::EdenDir));
+            if (!Overrides::SetCover(folder, game->launch_path, bytes)) return "disk";
+            ++Overrides::Changes;
+            return {};
+        },
         .native_save_export = [this](std::uint64_t application, const std::string& id, std::string& zip) -> std::string {
             const auto game = Find(application);
             if (!game || !game->info.native) return "game";
@@ -329,6 +348,10 @@ std::optional<std::string> PortalLibrarySource::Cover(std::uint64_t application)
     const auto found = Find(application);
     if (!found) return std::nullopt;
     const auto& game = *found;
+    try {
+        if (auto chosen = Overrides::Cover(Overrides::Folder(Common::FS::GetEdenPath(Common::FS::EdenPath::EdenDir)), game.launch_path))
+            return chosen;
+    } catch (...) {}
     if (game.info.native && !IsStoragePath(game.launch_path))
         if (auto icon = DumpIcon(root / game.relative_path)) return icon;
     if (game.info.ps2 || game.info.native || game.info.classic || (game.info.x360 && game.x360_title)) {

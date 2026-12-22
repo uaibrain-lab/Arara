@@ -348,6 +348,7 @@ async function libraryScenario(language){
  let games=[{id:app,name:'Game',developer:'Dev',version:'1.0.0',removable:true,platform:'switch'},{id:ps2,name:'PS2 Game',developer:'PlayStation 2',version:'',removable:false,platform:'ps2'}],contents=[{id:item,kind:'update',name:'Update',version:'1.0.1',bytes:1048576,internal:true}];
  let removal={serial:0,game:'',content:'',phase:'',error:''},content={},revision=1;
  const response=(status,data={},headers={})=>({status,ok:status>=200&&status<300,json:async()=>JSON.parse(JSON.stringify(data)),headers:{get:k=>headers[k]??null}});
+ let renamed=null;
  const fetch=async(url,request={})=>{
   if(url==='/api/v1/pair')return response(200,{session:'test-session'});
   assert.equal(request.headers.Authorization,'Bearer test-session');requests.push((request.method||'GET')+' '+url);
@@ -358,6 +359,7 @@ async function libraryScenario(language){
    return response(200,{uploads:true,transfer:{},library:true,content,install:{done:0,total:0},removal});
   }
   if(url==='/api/v1/library')return response(200,{revision,games});
+  if(request.method==='POST'&&url.endsWith('/name')){renamed=JSON.parse(request.body).name;return response(204,{});}
   if(url.endsWith('/cover'))return response(404,{error:'cover'});
   if(url==='/api/v1/library/'+app+'/content')return response(200,{contents});
   if(request.method==='DELETE'&&url.startsWith('/api/v1/library/'+app)){
@@ -397,6 +399,11 @@ async function libraryScenario(language){
   assert.ok(!requests.some(r=>r.startsWith('DELETE')),'the bin never deletes without its confirmation');}
  click(element('games').children.filter(c=>c.id!=='games-add')[1]);await delay();
  assert.equal(element('game-name').textContent,'PS2 Game');
+ // The pencil's editor: the name goes to the console, and an empty one is refused here.
+ assert.equal(element('game-rename').value,'PS2 Game');
+ element('game-rename').value='  ';click(element('game-rename-save'));await delay();assert.equal(renamed,null);
+ element('game-rename').value='Meu Jogo';click(element('game-rename-save'));await delay();
+ assert.equal(renamed,'Meu Jogo');assert.ok(requests.some(r=>r.startsWith('POST ')&&r.endsWith('/name')));
  assert.equal(element('switch-game-tools').hidden,true);
  assert.equal(element('ps2-game-tools').hidden,false);
  assert.equal(element('game-remove').hidden,true);

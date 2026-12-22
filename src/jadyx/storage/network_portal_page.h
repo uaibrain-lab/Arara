@@ -73,7 +73,7 @@ body:has(#pair[hidden]) .status-off{display:none}body:has(#pair[hidden]) .status
 .drop:hover,.drop.over{border-color:rgba(255,255,255,.5);background:rgba(255,255,255,.05)}
 .drop:focus-within,.folder:focus-within{outline:2px solid var(--text);outline-offset:3px}
 .drop:has(input:disabled){opacity:.45;cursor:default}.drop:has(input:disabled) input{cursor:default}
-.field{margin-top:20px}.field label{display:block;font-size:14px;font-weight:500;color:var(--hint);margin-bottom:8px}
+label.field{display:block;margin-top:16px}label.field>span{display:block;font-size:14px;font-weight:500;color:var(--hint);margin-bottom:8px}label.field>input{width:100%}#game-edit summary{cursor:pointer;font-weight:600}.field{margin-top:20px}.field label{display:block;font-size:14px;font-weight:500;color:var(--hint);margin-bottom:8px}
 input#name{width:100%;height:48px;padding:0 16px;font:inherit;background:var(--canvas);color:var(--text);border:1px solid var(--field);border-radius:12px}
 input#name:focus{outline:none;border-color:var(--text)}input#name:disabled{opacity:.5}
 button{font-size:14px;font-weight:600;line-height:1;height:44px;padding:0 22px;border-radius:999px;border:1px solid var(--line);cursor:pointer;color:var(--text);background:var(--graphite);
@@ -295,6 +295,12 @@ a.pill#nx-open{color:var(--canvas);background:var(--text);border-color:transpare
 <p id="save-batch-rate"></p><p id="save-batch-eta"></p></details></div>
 <div id="game" hidden><button class="back" id="game-back">← Library</button>
 <div class="hero"><div class="art" id="game-art"></div><div><h2 id="game-name"></h2><p id="game-meta"></p></div></div>
+<details class="panel" id="game-edit"><summary id="game-edit-title"></summary>
+<label class="field"><span id="game-rename-label"></span><input id="game-rename" maxlength="120" autocomplete="off" spellcheck="false"></label>
+<div class="actions"><button class="primary" id="game-rename-save" type="button"></button><button id="game-rename-reset" type="button"></button></div>
+<label class="folder"><input id="game-cover-file" type="file" accept="image/png,image/jpeg"><span id="game-cover-pick"></span></label>
+<div class="actions"><button id="game-cover-reset" type="button"></button></div>
+<p id="game-edit-note" role="status" aria-live="polite"></p></details>
 <div id="ps2-game-tools" hidden><div class="actions"><button id="ps2-game-cards" class="primary" type="button">Memory cards</button></div><p id="ps2-game-note"></p></div>
 <div id="native-game-tools" hidden><div class="head"><h3 id="native-saves-title"></h3><p id="native-saves-note"></p></div><ul class="items" id="native-saves"></ul></div>
 <div id="switch-game-tools"><nav class="seg" role="tablist"><button id="kind-update" role="tab" aria-selected="true">Updates</button><button id="kind-dlc" role="tab" aria-selected="false">DLC</button><button id="kind-save" role="tab" aria-selected="false">Save</button></nav>
@@ -1420,7 +1426,7 @@ function gameTile(game){
  const open=()=>{if(!batchRunning)openGame(game.id,true);};asButton(tile,open);
  // The pencil opens the game's page (name, DLC and updates, saves); the bin asks before deleting.
  const tools=node('div','tile-tools'),edit=toolButton('edit',say3('Edit','Editar','Editar'),pencilIcon);
- edit.addEventListener('click',e=>{e?.stopPropagation?.();open();});tools.append(edit);
+ edit.addEventListener('click',e=>{e?.stopPropagation?.();open();const panel=$('game-edit');if(panel&&gameId===game.id)panel.open=true;});tools.append(edit);
  if(game.removable){const bin=toolButton('delete',say3('Delete','Apagar','Borrar'),binIcon);bin.addEventListener('click',e=>{e?.stopPropagation?.();askDelete(game.id);});tools.append(bin);}
  tile.append(tools);return tile;
 }
@@ -1500,7 +1506,27 @@ function openGame(id,fresh){
   $('save-file').value='';$('save-picked').textContent='';resetSaveFolder();clearSaveError();showSaveHelp(false);}
  $('game-name').textContent=game.name;$('game-meta').textContent=[platformName(game),game.developer===platformName(game)?'':game.developer,game.version].filter(Boolean).join(' · ');
  showCover($('game-art'),id);loadContents();render();
+ if(fresh){$('game-edit').open=false;$('game-rename').value=game.name;$('game-edit-note').textContent='';$('game-cover-file').value='';}
 }
+// The pencil's own part: the name and cover the library shows on the console and here.
+const editWords=pt?{title:'Editar nome e capa',name:'Nome na biblioteca',save:'Salvar nome',reset_name:'Voltar ao nome original',cover:'Escolher uma capa (PNG ou JPEG)',reset_cover:'Voltar à capa original',saved:'Pronto. O console já mostra a mudança.',bad_name:'Use um nome de até 120 caracteres.',bad_picture:'Escolha uma imagem PNG ou JPEG de até 8 MB.'}:
+ es?{title:'Editar nombre y portada',name:'Nombre en la biblioteca',save:'Guardar nombre',reset_name:'Volver al nombre original',cover:'Elegir una portada (PNG o JPEG)',reset_cover:'Volver a la portada original',saved:'Listo. La consola ya muestra el cambio.',bad_name:'Usa un nombre de hasta 120 caracteres.',bad_picture:'Elige una imagen PNG o JPEG de hasta 8 MB.'}:
+ {title:'Edit name and cover',name:'Name in the library',save:'Save name',reset_name:'Back to the original name',cover:'Choose a cover (PNG or JPEG)',reset_cover:'Back to the original cover',saved:'Done. The console shows the change already.',bad_name:'Use a name of up to 120 characters.',bad_picture:'Choose a PNG or JPEG picture of up to 8 MB.'};
+for(const [id,word] of [['game-edit-title','title'],['game-rename-label','name'],['game-rename-save','save'],['game-rename-reset','reset_name'],['game-cover-pick','cover'],['game-cover-reset','reset_cover']])$(id).textContent=editWords[word];
+async function editGame(path,options){
+ const id=gameId;if(!id)return;const note=$('game-edit-note');
+ try{await api('/api/v1/library/'+id+path,options);note.textContent=editWords.saved;
+  if(path==='/cover'){covers.delete(id);showCover($('game-art'),id);}
+  await loadLibrary();
+ }catch(error){note.textContent=error.message==='name'?editWords.bad_name:error.message==='picture'||error.message==='chunk'?editWords.bad_picture:reason(error);}
+}
+const rename=name=>editGame('/name',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name})});
+$('game-rename-save').addEventListener('click',()=>{const name=$('game-rename').value.trim();if(!name||name.length>120){$('game-edit-note').textContent=editWords.bad_name;return;}rename(name);});
+$('game-rename-reset').addEventListener('click',()=>rename(''));
+$('game-cover-file').addEventListener('change',()=>{const file=$('game-cover-file').files?.[0];if(!file)return;
+ if(file.size>8*1024*1024||!/^image\/(png|jpeg)$/.test(file.type||'')){$('game-edit-note').textContent=editWords.bad_picture;return;}
+ editGame('/cover',{method:'POST',headers:{'Content-Type':'application/octet-stream'},body:file});});
+$('game-cover-reset').addEventListener('click',()=>editGame('/cover',{method:'DELETE'}));
 // First steps, the portal's side of the console's assistant: what each platform needs, what is
 // already there and where to send the rest. Nothing is required: each player uses some of it.
 const guideWords=pt?{title:'Primeiros passos',intro:'Você só precisa do que vai jogar. Pule o resto quando quiser.',skip:'Pular por agora',open:'Primeiros passos',done:'Pronto',

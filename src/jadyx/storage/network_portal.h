@@ -114,6 +114,10 @@ struct PortalLibrary {
     /// The saves of a native game, and one of them zipped into the string (an error word).
     std::function<std::vector<PortalSave>(std::uint64_t)> native_saves;
     std::function<std::string(std::uint64_t, const std::string& id, std::string&)> native_save_export;
+    /// The pencil: the name the library shows and its cover (PNG or JPEG). Empty puts the game's own
+    /// back. Return an error word, empty on success.
+    std::function<std::string(std::uint64_t, const std::string& name)> rename;
+    std::function<std::string(std::uint64_t, const std::string& bytes)> set_cover;
 };
 
 struct PortalAmiiboFile {
