@@ -7,6 +7,7 @@
 #include <cstring>
 #include <system_error>
 
+#include "jadyx/classic/classic_chd_reader.h"
 #include "jadyx/classic/classic_core.h"
 #include "jadyx/storage/atomic_file.h"
 
@@ -75,12 +76,6 @@ bool ForgetRaAccount(const std::filesystem::path& classic_root) {
 namespace {
 constexpr const char* Agent = "Arara/0.5 rcheevos/11.6";
 
-/// Discs are read for their hash as RetroAchievements reads them (cue, iso); rcheevos' own file
-/// reader takes UTF-8 names on Windows.
-void UseDiscReader() {
-    static std::once_flag once;
-    std::call_once(once, [] { rc_hash_init_default_cdreader(); });
-}
 } // namespace
 
 RaSignIn SignInToRetroAchievements(const std::string& user, const std::string& password, const RaSender& send, std::stop_token stop) {
@@ -212,7 +207,7 @@ struct Achievements::Impl {
 
 Achievements::Achievements(Core& core, unsigned console, RaAccount account, RaSender send)
     : impl{std::make_unique<Impl>(core, console, std::move(account), std::move(send))} {
-    UseDiscReader();
+    UseClassicDiscReader();
     Impl::active = impl.get();
     impl->client = rc_client_create(&Impl::ReadMemory, &Impl::ServerCall);
     if (!impl->client) return;

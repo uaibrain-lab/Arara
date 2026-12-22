@@ -45,12 +45,18 @@ jobs:
           /tmp/classic-core --fake /tmp/classic-fake-core.so
       - name: RetroAchievements against a test core and a pretend server
         run: |
-          mkdir -p /tmp/rc
+          sudo apt-get install -y -qq libzstd-dev >/dev/null
+          mkdir -p /tmp/rc /tmp/chdr
+          for f in $(sed -n 's#^ *\(\(src\|deps\)/.*\.c\).*#\1#p' externals/libchdr/CMakeLists.txt | tr ' ' '\n' | grep '\.c$'); do
+            gcc -O1 -DCHDR_SYSTEM_ZSTD -DWANT_RAW_DATA_SECTOR=1 -DWANT_SUBCODE=1 -DVERIFY_BLOCK_CRC=1 -DMINIZ_NO_ARCHIVE_APIS -DMINIZ_NO_DEFLATE_APIS -DMINIZ_NO_STDIO -DMINIZ_NO_TIME -Iexternals/libchdr/include -c "externals/libchdr/$f" -o "/tmp/chdr/$(echo "$f" | tr / _).o"
+          done
           for f in $(sed -n 's#^ *\(src/.*\.c\).*#\1#p' externals/rcheevos/CMakeLists.txt | tr ' ' '\n' | grep '\.c$'); do
             gcc -O1 -g -fsanitize=address,undefined -DRC_CLIENT_SUPPORTS_HASH -DRC_DISABLE_LUA -Iexternals/rcheevos/include -Iexternals/rcheevos/src -Isrc/jadyx/classic -c "externals/rcheevos/$f" -o "/tmp/rc/$(echo "$f" | tr / _).o"
           done
-          g++ -std=c++20 -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all -DRC_CLIENT_SUPPORTS_HASH -include tools/xbox/tests/posix-localtime.h -Isrc -Iexternals/rcheevos/include -Iexternals/rcheevos/src -Isrc/jadyx/classic tools/xbox/tests/classic-achievements.cpp src/jadyx/classic/classic_achievements.cpp src/jadyx/classic/classic_core.cpp /tmp/rc/*.o -ldl -lpthread -o /tmp/classic-achievements
+          g++ -std=c++20 -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all -DRC_CLIENT_SUPPORTS_HASH -include tools/xbox/tests/posix-localtime.h -Isrc -Iexternals/rcheevos/include -Iexternals/rcheevos/src -Isrc/jadyx/classic -Iexternals/libchdr/include tools/xbox/tests/classic-achievements.cpp src/jadyx/classic/classic_achievements.cpp src/jadyx/classic/classic_chd_reader.cpp src/jadyx/classic/classic_core.cpp /tmp/rc/*.o /tmp/chdr/*.o -lzstd -ldl -lpthread -o /tmp/classic-achievements
           /tmp/classic-achievements /tmp/classic-fake-core.so
+          g++ -std=c++20 -O1 -g -fsanitize=address,undefined -DRC_CLIENT_SUPPORTS_HASH -Isrc -Iexternals/rcheevos/include -Iexternals/libchdr/include tools/xbox/tests/classic-chd.cpp src/jadyx/classic/classic_chd_reader.cpp /tmp/rc/*.o /tmp/chdr/*.o -lzstd -o /tmp/classic-chd
+          /tmp/classic-chd
       - name: Classic consoles' box art lookup
         run: |
           g++ -std=c++20 -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all -Isrc tools/xbox/tests/classic-covers.cpp -o /tmp/classic-covers

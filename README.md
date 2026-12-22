@@ -158,6 +158,7 @@ Arara is an independent project by [uaibrain-lab](https://github.com/uaibrain-la
 - [Dolphin](https://github.com/libretro/dolphin), libretro's core of [Dolphin](https://dolphin-emu.org/) by the Dolphin Emulator Project (GPL-2.0-or-later), with its Sys files — GameCube and Wii.
 - [libretro-thumbnails](https://github.com/libretro-thumbnails/libretro-thumbnails) by the libretro team and contributors — the box art collection the app looks up for classic games.
 - [rcheevos](https://github.com/RetroAchievements/rcheevos) by the RetroAchievements team (MIT) — RetroAchievements' own library, which recognizes a game and follows its achievements.
+- [libchdr](https://github.com/rtissera/libchdr) by Romain Tisserand and contributors (BSD-3-Clause), with miniz (MIT) and the LZMA SDK (public domain) — reads compressed discs (.chd) for RetroAchievements.
 
 **Shared technology**
 

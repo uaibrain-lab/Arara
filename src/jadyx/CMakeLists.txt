@@ -34,6 +34,8 @@ add_executable(jadyx WIN32
     app/native_classic.h
     classic/classic_achievements.cpp
     classic/classic_achievements.h
+    classic/classic_chd_reader.cpp
+    classic/classic_chd_reader.h
     classic/classic_audio.h
     classic/classic_core.cpp
     classic/classic_core.h
@@ -325,8 +327,10 @@ list(FILTER _arara_rc_options EXCLUDE REGEX "^/we[0-9]+$|^/std:c\\+\\+|^/EHsc$|^
 set_directory_properties(PROPERTIES COMPILE_OPTIONS "${_arara_rc_options}")
 set(ARARA_LIBRETRO_INCLUDE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/classic")
 add_subdirectory("${CMAKE_SOURCE_DIR}/externals/rcheevos" "${CMAKE_CURRENT_BINARY_DIR}/rcheevos" EXCLUDE_FROM_ALL)
+# libchdr (externals/libchdr, BSD-3-Clause): RetroAchievements' hash of a compressed disc (.chd).
+add_subdirectory("${CMAKE_SOURCE_DIR}/externals/libchdr" "${CMAKE_CURRENT_BINARY_DIR}/libchdr" EXCLUDE_FROM_ALL)
 set_directory_properties(PROPERTIES COMPILE_OPTIONS "${_arara_rc_saved}")
-target_link_libraries(jadyx PRIVATE rcheevos)
+target_link_libraries(jadyx PRIVATE rcheevos arara_chdr)
 
 # Achievement core is supplied as a pinned local checkout and an explicit
 # x64 UWP SQLite static library. Do not resolve a desktop SQLite by accident.
