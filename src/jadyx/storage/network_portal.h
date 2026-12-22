@@ -130,6 +130,9 @@ struct PortalLibrary {
     std::function<PortalClassicSaves(std::uint64_t)> classic_saves;
     std::function<std::string(std::uint64_t, const std::string& name, const std::string& bytes)> classic_save_put;
     std::function<std::string(std::uint64_t)> classic_save_delete;
+    /// Box art to choose from for a classic game, found by `query`, and the n-th's picture (PNG).
+    std::function<std::vector<std::string>(std::uint64_t, const std::string& query)> cover_choices;
+    std::function<std::optional<std::string>(std::uint64_t, const std::string& query, std::size_t)> cover_choice;
     /// One of a native game's saves zipped into the string (an error word). Last: View() names them in order.
     std::function<std::string(std::uint64_t, const std::string& id, std::string&)> native_save_export;
 };

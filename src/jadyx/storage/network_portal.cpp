@@ -1280,6 +1280,28 @@ struct NetworkPortal::Impl {
             try { error = library.set_cover(id, request.body); } catch (...) { error = "disk"; }
             edited(response, error);
         });
+        // A classic game's box art to choose from, by name, and each one's picture.
+        server->Get("/api/v1/library/([0-9a-f]{16})/cover-choices", [this](const auto& request, auto& response) {
+            std::uint64_t id{};
+            if (!library.cover_choices || !ParseHex16(request.matches[1].str(), id) || !KnownClassic(id) ||
+                request.get_param_value_count("q") != 1 || request.get_param_value("q").size() > 120) { Reply(response, 404, {{"error", "game"}}); return; }
+            try {
+                auto list = Json::array();
+                for (const auto& name : library.cover_choices(id, request.get_param_value("q"))) list.push_back(name);
+                Reply(response, 200, {{"choices", std::move(list)}});
+            } catch (...) { Reply(response, 500, {{"error", "library"}}); }
+        });
+        server->Get("/api/v1/library/([0-9a-f]{16})/cover-choices/picture", [this](const auto& request, auto& response) {
+            std::uint64_t id{}, index{};
+            if (!library.cover_choice || !ParseHex16(request.matches[1].str(), id) || !KnownClassic(id) ||
+                request.get_param_value_count("q") != 1 || request.get_param_value_count("n") != 1 ||
+                !Unsigned(request.get_param_value("n"), index) || index >= 64) { Reply(response, 404, {{"error", "cover"}}); return; }
+            try {
+                auto bytes = library.cover_choice(id, request.get_param_value("q"), static_cast<std::size_t>(index));
+                if (!bytes) { Reply(response, 404, {{"error", "cover"}}); return; }
+                response.set_content(std::move(*bytes), "image/png");
+            } catch (...) { Reply(response, 500, {{"error", "cover"}}); }
+        });
         // A classic game's saves: the list, the zip, one sent from the browser, and deleting them.
         server->Get("/api/v1/library/([0-9a-f]{16})/classic-saves", [this](const auto& request, auto& response) {
             std::uint64_t id{};

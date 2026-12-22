@@ -49,5 +49,15 @@ int main() {
     const std::string tree = R"({"tree":[{"path":"A (USA).png","type":"blob"},{"path":"readme.txt","type":"blob"},{"path":"x","type":"tree"}]})";
     CHECK(PictureNames(tree) == std::vector<std::string>{"A (USA).png"} && PictureNames("[").empty());
     CHECK(IsPng(std::string{"\x89PNG\r\n\x1a\n", 8} + "data") && !IsPng("GIF89a....."));
+    // The pencil's choices: every word of what the player typed, the best releases first.
+    {
+        const std::vector<std::string> names{"Crash Bandicoot (Europe).png", "Crash Bandicoot (USA).png",
+                                             "Crash Bandicoot 2 - Cortex Strikes Back (USA).png", "Spyro the Dragon (USA).png",
+                                             "Crash Bandicoot (USA) (Demo).png"};
+        const auto found = Candidates(names, "crash bandicoot");
+        CHECK(found.size() == 4 && found[0] == "Crash Bandicoot (USA).png" && found.back() == "Crash Bandicoot (USA) (Demo).png");
+        CHECK(Candidates(names, "cortex").size() == 1 && Candidates(names, "zelda").empty() && Candidates(names, "  ").empty());
+        CHECK(Candidates(names, "crash", 2).size() == 2);
+    }
     std::puts("classic covers: ok");
 }

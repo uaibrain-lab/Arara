@@ -412,6 +412,16 @@ PortalLibrary PortalLibrarySource::View() {
             for (const auto& file : saves.states) { std::filesystem::remove(file.path, ec); failed |= !!ec; ec.clear(); }
             return failed ? "disk" : "";
         },
+        .cover_choices = [this](std::uint64_t application, const std::string& query) {
+            const auto game = Find(application);
+            if (!game || !game->info.classic) return std::vector<std::string>{};
+            return ClassicCoverChoices(game->launch_path, query);
+        },
+        .cover_choice = [this](std::uint64_t application, const std::string& query, std::size_t index) -> std::optional<std::string> {
+            const auto game = Find(application);
+            if (!game || !game->info.classic) return std::nullopt;
+            return ClassicCoverChoice(game->launch_path, query, index);
+        },
         .native_save_export = [this](std::uint64_t application, const std::string& id, std::string& zip) -> std::string {
             const auto game = Find(application);
             if (!game || !game->info.native) return "game";

@@ -187,6 +187,29 @@ inline std::string BestPicture(const std::vector<std::string>& names, std::strin
     return best ? *best : std::string{};
 }
 
+/// The pictures a player can choose from for `query` (any part of a name): those whose title has every
+/// word of it, the best releases first, at most `limit`.
+inline std::vector<std::string> Candidates(const std::vector<std::string>& names, std::string_view query, std::size_t limit = 12) {
+    const auto key = TitleKey(query);
+    std::vector<std::string> words;
+    for (std::size_t start = 0; start < key.size();) {
+        const auto end = std::min(key.find(' ', start), key.size());
+        if (end > start) words.emplace_back(key.substr(start, end - start));
+        start = end + 1;
+    }
+    std::vector<std::pair<int, const std::string*>> found;
+    if (words.empty()) return {};
+    for (const auto& name : names) {
+        const auto title = " " + TitleKey(name) + " ";
+        if (std::all_of(words.begin(), words.end(), [&](const std::string& w) { return title.find(" " + w) != std::string::npos; }))
+            found.emplace_back(Score(name, {}) - static_cast<int>(title.size()) / 8, &name);
+    }
+    std::sort(found.begin(), found.end(), [](const auto& a, const auto& b) { return a.first != b.first ? a.first > b.first : *a.second < *b.second; });
+    std::vector<std::string> out;
+    for (std::size_t i = 0; i < found.size() && out.size() < limit; ++i) out.push_back(*found[i].second);
+    return out;
+}
+
 inline bool IsPng(std::string_view bytes) {
     return bytes.size() > 8 && bytes.substr(0, 8) == std::string_view{"\x89PNG\r\n\x1a\n", 8};
 }

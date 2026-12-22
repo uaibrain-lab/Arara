@@ -73,7 +73,7 @@ body:has(#pair[hidden]) .status-off{display:none}body:has(#pair[hidden]) .status
 .drop:hover,.drop.over{border-color:rgba(255,255,255,.5);background:rgba(255,255,255,.05)}
 .drop:focus-within,.folder:focus-within{outline:2px solid var(--text);outline-offset:3px}
 .drop:has(input:disabled){opacity:.45;cursor:default}.drop:has(input:disabled) input{cursor:default}
-.queue-list li.q-sending b{color:var(--text)}.queue-list li.q-done small{color:var(--hint)}.queue-list li.q-failed small{color:var(--warn,#f0c27a)}.queue-list li.q-waiting{opacity:.7}label.field{display:block;margin-top:16px}label.field>span{display:block;font-size:14px;font-weight:500;color:var(--hint);margin-bottom:8px}label.field>input{width:100%}#game-edit summary{cursor:pointer;font-weight:600}.field{margin-top:20px}.field label{display:block;font-size:14px;font-weight:500;color:var(--hint);margin-bottom:8px}
+.queue-list li.q-sending b{color:var(--text)}.queue-list li.q-done small{color:var(--hint)}.queue-list li.q-failed small{color:var(--warn,#f0c27a)}.queue-list li.q-waiting{opacity:.7}.cover-choices{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:12px;margin-top:12px}.cover-choice{display:flex;flex-direction:column;gap:6px;padding:8px;border-radius:12px;background:var(--surface);border:1px solid var(--line);text-align:left;cursor:pointer}.cover-choice .art{aspect-ratio:3/4;border-radius:8px;background:var(--graphite) center/cover no-repeat}.cover-choice small{font-size:12px;color:var(--hint);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}label.field{display:block;margin-top:16px}label.field>span{display:block;font-size:14px;font-weight:500;color:var(--hint);margin-bottom:8px}label.field>input{width:100%}#game-edit summary{cursor:pointer;font-weight:600}.field{margin-top:20px}.field label{display:block;font-size:14px;font-weight:500;color:var(--hint);margin-bottom:8px}
 input#name{width:100%;height:48px;padding:0 16px;font:inherit;background:var(--canvas);color:var(--text);border:1px solid var(--field);border-radius:12px}
 input#name:focus{outline:none;border-color:var(--text)}input#name:disabled{opacity:.5}
 button{font-size:14px;font-weight:600;line-height:1;height:44px;padding:0 22px;border-radius:999px;border:1px solid var(--line);cursor:pointer;color:var(--text);background:var(--graphite);
@@ -301,6 +301,8 @@ a.pill#nx-open{color:var(--canvas);background:var(--text);border-color:transpare
 <div class="actions"><button class="primary" id="game-rename-save" type="button"></button><button id="game-rename-reset" type="button"></button></div>
 <label class="folder"><input id="game-cover-file" type="file" accept="image/png,image/jpeg"><span id="game-cover-pick"></span></label>
 <div class="actions"><button id="game-cover-reset" type="button"></button></div>
+<div id="cover-search" hidden><label class="field"><span id="cover-search-label"></span><input id="cover-query" maxlength="120" autocomplete="off" spellcheck="false"></label>
+<div class="actions"><button id="cover-find" type="button"></button></div><div class="cover-choices" id="cover-choices"></div></div>
 <p id="game-edit-note" role="status" aria-live="polite"></p></details>
 <div id="ps2-game-tools" hidden><div class="actions"><button id="ps2-game-cards" class="primary" type="button">Memory cards</button></div><p id="ps2-game-note"></p></div>
 <div id="classic-game-tools" hidden><div class="head"><h3 id="classic-saves-title"></h3><p id="classic-saves-note"></p></div><ul class="items" id="classic-saves"></ul>
@@ -1525,13 +1527,36 @@ function openGame(id,fresh){
   $('save-file').value='';$('save-picked').textContent='';resetSaveFolder();clearSaveError();showSaveHelp(false);}
  $('game-name').textContent=game.name;$('game-meta').textContent=[platformName(game),game.developer===platformName(game)?'':game.developer,game.version].filter(Boolean).join(' · ');
  showCover($('game-art'),id);loadContents();if(game.platform==='classic'&&fresh)loadClassicSaves();render();
- if(fresh){$('game-edit').open=false;$('game-rename').value=game.name;$('game-edit-note').textContent='';$('game-cover-file').value='';}
+ if(fresh){$('game-edit').open=false;$('game-rename').value=game.name;$('game-edit-note').textContent='';$('game-cover-file').value='';
+  $('cover-search').hidden=game.platform!=='classic';$('cover-query').value=game.name;$('cover-choices').replaceChildren();}
 }
 // The pencil's own part: the name and cover the library shows on the console and here.
 const editWords=pt?{title:'Editar nome e capa',name:'Nome na biblioteca',save:'Salvar nome',reset_name:'Voltar ao nome original',cover:'Escolher uma capa (PNG ou JPEG)',reset_cover:'Voltar à capa original',saved:'Pronto. O console já mostra a mudança.',bad_name:'Use um nome de até 120 caracteres.',bad_picture:'Escolha uma imagem PNG ou JPEG de até 8 MB.'}:
  es?{title:'Editar nombre y portada',name:'Nombre en la biblioteca',save:'Guardar nombre',reset_name:'Volver al nombre original',cover:'Elegir una portada (PNG o JPEG)',reset_cover:'Volver a la portada original',saved:'Listo. La consola ya muestra el cambio.',bad_name:'Usa un nombre de hasta 120 caracteres.',bad_picture:'Elige una imagen PNG o JPEG de hasta 8 MB.'}:
  {title:'Edit name and cover',name:'Name in the library',save:'Save name',reset_name:'Back to the original name',cover:'Choose a cover (PNG or JPEG)',reset_cover:'Back to the original cover',saved:'Done. The console shows the change already.',bad_name:'Use a name of up to 120 characters.',bad_picture:'Choose a PNG or JPEG picture of up to 8 MB.'};
 for(const [id,word] of [['game-edit-title','title'],['game-rename-label','name'],['game-rename-save','save'],['game-rename-reset','reset_name'],['game-cover-pick','cover'],['game-cover-reset','reset_cover']])$(id).textContent=editWords[word];
+// Box art found by name (the classic consoles' collection): the console fetches each picture, a tap keeps it.
+const coverWords=pt?{label:'Procurar capa pelo nome',find:'Procurar',none:'Nenhuma capa com esse nome. Tente menos palavras.',looking:'Procurando…',failed:'O console não conseguiu procurar agora. Ele precisa de internet.',pick:'Usar esta capa'}:
+ es?{label:'Buscar portada por nombre',find:'Buscar',none:'Ninguna portada con ese nombre. Prueba con menos palabras.',looking:'Buscando…',failed:'La consola no pudo buscar ahora. Necesita internet.',pick:'Usar esta portada'}:
+ {label:'Find a cover by name',find:'Find',none:'No cover with that name. Try fewer words.',looking:'Looking…',failed:'The console could not look just now. It needs the internet.',pick:'Use this cover'};
+$('cover-search-label').textContent=coverWords.label;$('cover-find').textContent=coverWords.find;
+async function findCovers(){
+ const id=gameId,query=$('cover-query').value.trim();if(!id||!query)return;const box=$('cover-choices'),note=$('game-edit-note');
+ box.replaceChildren();note.textContent=coverWords.looking;
+ let names=[];
+ try{names=(await(await api('/api/v1/library/'+id+'/cover-choices?q='+encodeURIComponent(query))).json()).choices||[];}
+ catch{if(id===gameId)note.textContent=coverWords.failed;return;}
+ if(id!==gameId)return;note.textContent=names.length?'':coverWords.none;
+ box.replaceChildren(...names.map((name,n)=>{
+  const tile=node('button','cover-choice');tile.type='button';tile.title=name;tile.setAttribute('aria-label',coverWords.pick+': '+name);
+  const art=node('div','art');tile.append(art,node('small','',name.replace(/\.png$/,'')));
+  let blob=null;
+  api('/api/v1/library/'+id+'/cover-choices/picture?q='+encodeURIComponent(query)+'&n='+n).then(r=>r.blob()).then(b=>{blob=b;art.style.backgroundImage='url("'+URL.createObjectURL(b)+'")';}).catch(()=>{tile.disabled=true;});
+  tile.addEventListener('click',()=>{if(blob)editGame('/cover',{method:'POST',headers:{'Content-Type':'application/octet-stream'},body:blob});});
+  return tile;
+ }));
+}
+$('cover-find').addEventListener('click',findCovers);
 async function editGame(path,options){
  const id=gameId;if(!id)return;const note=$('game-edit-note');
  try{await api('/api/v1/library/'+id+path,options);note.textContent=editWords.saved;

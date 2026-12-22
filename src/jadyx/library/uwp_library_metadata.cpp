@@ -268,6 +268,47 @@ void ReadClassicCover(const std::filesystem::path& root, LibraryEntry& entry, co
 }
 } // namespace
 
+namespace {
+/// The repositories a classic game's box art may be in: its console's, both for a GameCube disc that
+/// does not say which.
+std::vector<std::string_view> CoverRepositories(const Classic::SystemInfo& info, std::string_view launch_path) {
+    std::vector<std::string_view> repositories{ClassicCover::Repository(info.system)};
+    if (info.system == Classic::System::GameCube) {
+        if (Classic::IsWiiDisc(launch_path, {})) repositories = {ClassicCover::Repository(info.system, true)};
+        else if (!Classic::Lower(std::string{launch_path}).ends_with(".gc.iso")) repositories.push_back(ClassicCover::Repository(info.system, true));
+    }
+    return repositories;
+}
+std::vector<std::pair<std::string_view, std::string>> CoverChoiceList(std::string_view launch_path, std::string_view query, std::stop_token stop) {
+    std::vector<std::pair<std::string_view, std::string>> list;
+    const auto* info = Classic::ForMediaPath(launch_path);
+    if (!info) return list;
+    for (const auto repository : CoverRepositories(*info, launch_path)) {
+        const auto names = ClassicCoverIndex(repository, stop);
+        if (!names) continue;
+        for (auto& name : ClassicCover::Candidates(*names, query)) list.emplace_back(repository, std::move(name));
+    }
+    if (list.size() > 12) list.resize(12);
+    return list;
+}
+} // namespace
+
+std::vector<std::string> ClassicCoverChoices(std::string_view launch_path, std::string_view query, std::stop_token stop) {
+    std::vector<std::string> names;
+    try { for (auto& [repository, name] : CoverChoiceList(launch_path, query, stop)) names.push_back(std::move(name)); } catch (...) {}
+    return names;
+}
+
+std::optional<std::string> ClassicCoverChoice(std::string_view launch_path, std::string_view query, std::size_t index, std::stop_token stop) {
+    try {
+        const auto list = CoverChoiceList(launch_path, query, stop);
+        if (index >= list.size()) return std::nullopt;
+        auto bytes = Http::Get(ClassicCover::PictureUrl(list[index].first, list[index].second), stop, LibraryCache::MaxIcon);
+        if (!bytes || !ClassicCover::IsPng(*bytes)) return std::nullopt;
+        return std::string{bytes->begin(), bytes->end()};
+    } catch (...) { return std::nullopt; }
+}
+
 std::vector<unsigned char> ReadForeignCover(const std::filesystem::path& root, LibraryEntry entry,
                                             const LibraryCache& cache, bool cache_only, std::stop_token stop) {
     const MetadataOptions options{.icons = true, .cache_only = cache_only};
