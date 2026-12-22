@@ -70,7 +70,8 @@ inline MediaKind ClassifyMediaPath(std::string_view path) {
     std::transform(ext.begin(), ext.end(), ext.begin(),
                    [](unsigned char ch) { return static_cast<char>(std::tolower(ch)); });
     const auto kind = ClassifyMediaExtension(ext);
-    if (kind == MediaKind::PS2Disc && ext == ".chd" && (Classic::IsPlayStationChd(path) || Classic::IsDreamcastChd(path)))
+    if (kind == MediaKind::PS2Disc && ext == ".chd" && (Classic::IsPlayStationChd(path) || Classic::IsDreamcastChd(path) ||
+                                                           Classic::IsSaturnPath(path) || Classic::IsPcEngineCdPath(path)))
         return MediaKind::ClassicRom;
     if (Classic::IsPspPath(path) || Classic::IsDolphinPath(path) || Classic::IsPlayStationBin(path)) return MediaKind::ClassicRom;
     if (kind != MediaKind::AmbiguousDisc) return kind;
@@ -166,7 +167,8 @@ inline std::wstring LibraryDisplayTitle(const LibraryEntry& entry) {
             strip_suffix(L".iso"); strip_suffix(L".ps2"); strip_suffix(L".chd");
         }
     } else if (entry.platform == GamePlatform::Classic) {
-        strip_suffix(L".ps1"); strip_suffix(L".psx"); // The stem of "<game>.ps1.chd".
+        // The stem of "<game>.ps1.chd", "<game>.saturn.cue"...
+        strip_suffix(L".ps1"); strip_suffix(L".psx"); strip_suffix(L".saturn"); strip_suffix(L".pcecd");
     } else if (entry.platform == GamePlatform::Xbox360) {
         if (!strip_suffix(L".x360.iso")) {
             strip_suffix(L".iso"); strip_suffix(L".x360"); strip_suffix(L".xex");

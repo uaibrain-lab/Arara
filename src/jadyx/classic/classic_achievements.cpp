@@ -35,6 +35,10 @@ unsigned RaConsole(System system, bool wii) {
     case System::Dreamcast: return RC_CONSOLE_DREAMCAST;
     case System::Psp: return RC_CONSOLE_PSP;
     case System::GameCube: return wii ? RC_CONSOLE_WII : RC_CONSOLE_GAMECUBE;
+    case System::PcEngine: return RC_CONSOLE_PC_ENGINE;
+    case System::PcEngineCd: return RC_CONSOLE_PC_ENGINE_CD;
+    case System::Saturn: return RC_CONSOLE_SATURN;
+    case System::NintendoDs: return RC_CONSOLE_NINTENDO_DS;
     }
     return 0;
 }

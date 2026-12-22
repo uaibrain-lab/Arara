@@ -18,7 +18,8 @@
 namespace Jadyx::Classic {
 
 enum class System : std::uint8_t {
-    Nes, Snes, MegaDrive, MasterSystem, GameGear, GameBoy, GameBoyColor, GameBoyAdvance, PlayStation, Dreamcast, Psp, GameCube
+    Nes, Snes, MegaDrive, MasterSystem, GameGear, GameBoy, GameBoyColor, GameBoyAdvance, PlayStation, Dreamcast, Psp, GameCube,
+    PcEngine, PcEngineCd, Saturn, NintendoDs
 };
 
 /// A file the console's core needs before any game starts (a BIOS), looked for in the system folder.
@@ -79,6 +80,20 @@ inline constexpr std::array Systems{
     // A plain disc image (.iso) is told from a PlayStation 2 one by its folder or its name (IsDolphinPath).
     SystemInfo{System::GameCube, "gamecube", L"GameCube / Wii", L"GameCube / Wii", {".rvz", ".gcz", ".gcm", ".wbfs", ".wia", ".ciso"},
                L"dolphin_libretro.dll", "Dolphin", 4.0f / 3.0f, false, {}, true, L"dolphin-emu"},
+    // HuCards and the SuperGrafx's; the CD games are the next row, by their folder (IsPcEngineCdPath).
+    SystemInfo{System::PcEngine, "pce", L"PC Engine / TurboGrafx-16", L"PC Engine", {".pce", ".sgx"},
+               L"mednafen_pce_fast_libretro.dll", "Beetle PCE Fast", 4.0f / 3.0f, false, {}},
+    SystemInfo{System::PcEngineCd, "pcecd", L"PC Engine CD / TurboGrafx-CD", L"PC Engine CD", {},
+               L"mednafen_pce_fast_libretro.dll", "Beetle PCE Fast", 4.0f / 3.0f, false,
+               {BiosFile{"syscard3.pce", L"Super CD-ROM² System 3.0"}, BiosFile{"syscard2.pce", L"CD-ROM² System 2.0"},
+                BiosFile{"syscard1.pce", L"CD-ROM² System 1.0"}}},
+    // A Saturn disc (.cue, .chd, .ccd) by its folder or its name (IsSaturnPath), as a PlayStation one is.
+    SystemInfo{System::Saturn, "saturn", L"Sega Saturn", L"Saturn", {},
+               L"mednafen_saturn_libretro.dll", "Beetle Saturn", 4.0f / 3.0f, false,
+               {BiosFile{"mpr-17933.bin", L"América do Norte e Europa"}, BiosFile{"sega_101.bin", L"Japão"}}},
+    // Both screens, one above the other: a picture as tall as it is wide times one and a half.
+    SystemInfo{System::NintendoDs, "nds", L"Nintendo DS", L"Nintendo DS", {".nds"},
+               L"melonds_libretro.dll", "melonDS", 2.0f / 3.0f, true, {}},
 };
 
 inline std::string Lower(std::string_view text) {
@@ -166,6 +181,24 @@ inline bool IsPlayStationBin(std::string_view path) {
     return lower.ends_with(".ps1.bin") || lower.ends_with(".psx.bin");
 }
 
+/// A disc of a console that shares the PlayStation's images (.cue, .chd, .ccd): by its folder anywhere
+/// above it, or by its name ("<game>.saturn.cue", "<game>.pcecd.chd").
+inline bool IsDiscImage(std::string_view lower) {
+    return lower.ends_with(".cue") || lower.ends_with(".chd") || lower.ends_with(".ccd");
+}
+inline bool IsSaturnPath(std::string_view path) {
+    const auto lower = Lower(path);
+    if (!IsDiscImage(lower)) return false;
+    return lower.find(".saturn.") != std::string::npos ||
+           InFolderNamed(path, std::array<std::string_view, 2>{"saturn", "sega saturn"});
+}
+inline bool IsPcEngineCdPath(std::string_view path) {
+    const auto lower = Lower(path);
+    if (!IsDiscImage(lower)) return false;
+    return lower.find(".pcecd.") != std::string::npos ||
+           InFolderNamed(path, std::array<std::string_view, 6>{"pcecd", "pce-cd", "pce cd", "pc engine cd", "turbografx-cd", "tg16cd"});
+}
+
 /// The console of a file by its whole path: ForPath, and a PlayStation .chd.
 inline const SystemInfo* ForMediaPath(std::string_view path);
 
@@ -178,6 +211,8 @@ inline const SystemInfo* ForId(std::string_view id) {
 }
 
 inline const SystemInfo* ForMediaPath(std::string_view path) {
+    if (IsSaturnPath(path)) return &Info(System::Saturn);
+    if (IsPcEngineCdPath(path)) return &Info(System::PcEngineCd);
     if (IsPspPath(path)) return &Info(System::Psp);
     if (IsDolphinPath(path)) return &Info(System::GameCube);
     if (IsPlayStationBin(path)) return &Info(System::PlayStation);
@@ -250,6 +285,22 @@ inline bool IsBiosName(System system, std::string_view name) {
 
 /// The size every PlayStation BIOS has: 512 KiB.
 inline constexpr std::uint64_t PlayStationBiosSize = 512 * 1024;
+
+/// The console whose core looks for a BIOS by this file name (any case); none for any other name.
+inline const SystemInfo* ForBiosName(std::string_view name) {
+    for (const auto& info : Systems)
+        if (IsBiosName(info.system, name)) return &info;
+    return nullptr;
+}
+/// Whether a BIOS file of that console can be this big: the PlayStation's and the Saturn's are 512 KiB,
+/// a PC Engine CD System Card 256 KiB (with a 512-byte header on some dumps).
+inline bool BiosSizeFits(System system, std::uint64_t size) {
+    switch (system) {
+    case System::PlayStation: case System::Saturn: return size == 512 * 1024;
+    case System::PcEngineCd: return size == 256 * 1024 || size == 256 * 1024 + 512;
+    default: return false;
+    }
+}
 
 /// Every extension of every console, for the portal's file picker and the drive scan.
 inline std::string AllExtensions(char separator = ',') {

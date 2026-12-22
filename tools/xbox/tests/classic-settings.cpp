@@ -111,6 +111,21 @@ int main() {
     Check(Classic::ForMediaPath("games/Crash (USA).ps1.bin") == &Classic::Info(Classic::System::PlayStation), "a .ps1.bin is a PlayStation game");
     Check(Classic::ForMediaPath("games/Crash.PSX.BIN") == &Classic::Info(Classic::System::PlayStation), "so is a .psx.bin, in any case");
     Check(!Classic::ForMediaPath("games/ps1/Crash (Track 1).bin"), "a .cue's track is not listed");
+    // Saturn and PC Engine CD discs: by their folder or their name, never taken for PlayStation ones.
+    Check(Classic::ForMediaPath("games/Saturn/Nights (USA).cue") == &Classic::Info(Classic::System::Saturn), "a .cue in a saturn folder");
+    Check(Classic::ForMediaPath("games/Panzer Dragoon.saturn.chd") == &Classic::Info(Classic::System::Saturn), "a .saturn.chd");
+    Check(Classic::ForMediaPath("games/PC Engine CD/Rondo.cue") == &Classic::Info(Classic::System::PcEngineCd), "a .cue in a pc engine cd folder");
+    Check(Classic::ForMediaPath("games/Rondo.pcecd.chd") == &Classic::Info(Classic::System::PcEngineCd), "a .pcecd.chd");
+    Check(Classic::ForMediaPath("games/ps1/Crash.cue") == &Classic::Info(Classic::System::PlayStation), "a PlayStation .cue stays one");
+    Check(Classic::ForMediaPath("games/Bonk.pce") == &Classic::Info(Classic::System::PcEngine), "a HuCard");
+    Check(Classic::ForMediaPath("games/Mario Kart DS.nds") == &Classic::Info(Classic::System::NintendoDs), "a DS game");
+    // Their BIOS files, by name and size.
+    Check(Classic::ForBiosName("mpr-17933.bin") == &Classic::Info(Classic::System::Saturn), "the Saturn's BIOS");
+    Check(Classic::ForBiosName("SYSCARD3.PCE") == &Classic::Info(Classic::System::PcEngineCd), "the System Card, in any case");
+    Check(Classic::ForBiosName("scph5501.bin") == &Classic::Info(Classic::System::PlayStation), "the PlayStation's still");
+    Check(!Classic::ForBiosName("game.bin"), "no other name");
+    Check(Classic::BiosSizeFits(Classic::System::Saturn, 512 * 1024) && !Classic::BiosSizeFits(Classic::System::Saturn, 256 * 1024), "the Saturn's size");
+    Check(Classic::BiosSizeFits(Classic::System::PcEngineCd, 256 * 1024 + 512), "a System Card with its header");
     Check(ClassifyMediaPath("games/Crash.ps1.bin") == MediaKind::ClassicRom, "the library takes a .ps1.bin");
     Check(ClassifyMediaPath("games/Crash.bin") == MediaKind::Unknown, "and leaves a plain .bin");
     Check(ClassifyMediaPath("dump/eboot.bin") == MediaKind::NativePortExecutable, "eboot.bin is still a port's");

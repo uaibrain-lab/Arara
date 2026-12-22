@@ -270,7 +270,7 @@ a.pill#nx-open{color:var(--canvas);background:var(--text);border-color:transpare
 <nav class="seg" id="where" role="tablist" hidden><button id="where-internal" role="tab" aria-selected="true">Internal storage</button><button id="where-developer" role="tab" aria-selected="false">Dev storage (D:)</button></nav>
 <label class="drop" id="files-zone"><input id="files" type="file" multiple><svg class="ico" viewBox="0 0 24 24"><path d="M12 15V4m0 0L8 8m4-4 4 4"/><path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg>
 <strong id="fileslabel">Choose games</strong><span id="files-drop">or drop them here</span><span id="game-formats">Switch: NSP, NSZ, XCI, XCZ, NCA, NRO · PS2: CHD, ISO</span><span class="picked" id="files-picked"></span></label>
-<div class="field" id="iso-platform-field" hidden><label for="iso-platform" id="iso-platform-label">ISO platform</label><select id="iso-platform"><option value="" id="iso-platform-empty">Choose platform</option><option value="ps2">PlayStation 2</option><option value="x360">Xbox 360</option><option value="psp">PSP</option><option value="gc">GameCube</option><option value="wii">Wii</option><option value="ps1">PlayStation</option><option value="dc">Dreamcast</option></select><div class="chips" id="console-chips" role="group"></div></div>
+<div class="field" id="iso-platform-field" hidden><label for="iso-platform" id="iso-platform-label">ISO platform</label><select id="iso-platform"><option value="" id="iso-platform-empty">Choose platform</option><option value="ps2">PlayStation 2</option><option value="x360">Xbox 360</option><option value="psp">PSP</option><option value="gc">GameCube</option><option value="wii">Wii</option><option value="ps1">PlayStation</option><option value="dc">Dreamcast</option><option value="saturn">Sega Saturn</option><option value="pcecd">PC Engine CD</option></select><div class="chips" id="console-chips" role="group"></div></div>
 <div class="field" id="name-field" hidden><label id="namelabel" for="name">Destination name (one file)</label><input id="name" maxlength="100" autocomplete="off"></div>
 <div class="actions"><button id="send" class="primary">Send to console</button><button id="pause">Pause</button><button id="rename">Rename pending file</button>
 <button class="danger" id="discard">Discard partial file</button></div>
@@ -370,7 +370,7 @@ a.pill#nx-open{color:var(--canvas);background:var(--text);border-color:transpare
 <strong id="amiibo-key-pick"></strong><span class="picked" id="amiibo-key-picked"></span></label>
 <div class="actions"><button id="amiibo-key-send" class="primary"></button><button class="danger" id="amiibo-key-remove"></button></div></div></section></div>
 <section class="card" id="ps2-import" hidden><div class="head"><h2 id="ps2-import-title">PlayStation 2</h2><p id="ps2-import-hint">BIOS and memory cards</p></div>
-<div class="panel ps2-status"><p id="ps2-bios-status" role="status"></p><p id="ps2-cards-status" role="status"></p></div><div class="field"><label for="ps2-import-kind" id="ps2-kind-label">Type</label><select id="ps2-import-kind"><option value="ps2bios">BIOS</option><option value="psxbios">PlayStation 1 BIOS (scph5501.bin)</option><option value="ps2card">Memory card</option><option value="ps2hdd">HDD image (.raw)</option><option value="ps2usb">USB image</option></select></div>
+<div class="panel ps2-status"><p id="ps2-bios-status" role="status"></p><p id="ps2-cards-status" role="status"></p></div><div class="field"><label for="ps2-import-kind" id="ps2-kind-label">Type</label><select id="ps2-import-kind"><option value="ps2bios">BIOS</option><option value="psxbios">Classic console BIOS (PS1, Saturn, PC Engine CD)</option><option value="ps2card">Memory card</option><option value="ps2hdd">HDD image (.raw)</option><option value="ps2usb">USB image</option></select></div>
 <label class="drop"><input id="ps2-import-file" type="file" accept=".bin,.rom"><strong id="ps2-import-pick">Choose file</strong><span class="picked" id="ps2-picked"></span></label><div class="actions"><button class="primary" id="ps2-import-send">Import</button><button id="ps2-import-pause">Pause</button><button class="danger" id="ps2-import-discard">Discard partial</button></div><p id="ps2-import-note" role="status" aria-live="polite"></p><p id="ps2-import-rate"></p><p id="ps2-import-eta"></p>
 <div class="panel"><h3 id="ps2-step-one">Memory cards</h3><div class="actions"><button id="ps2-wizard-import" class="primary" type="button">Import saves</button><button id="ps2-wizard-export" type="button">Export saves</button><button id="ps2-cards-list" type="button">Manage memory cards</button></div><div id="ps2-card-export" class="ps2-card-manager" hidden><p id="ps2-wizard-step" role="status"></p><ul id="ps2-card-items" class="items"></ul><p id="ps2-card-note" role="status" aria-live="polite"></p></div></div></section>
 <div class="stack" id="view-profiles" hidden><div class="head"><h2 id="profile-title">Profile</h2><p id="profile-intro"></p></div>
@@ -625,7 +625,9 @@ function renderChecklist(){
  if(state.system_supported&&sw.known)rows.push(['Nintendo Switch','',[[say3('Keys','Chaves','Claves'),!!sw.keys,()=>openSystem('keys')],['Firmware',!!sw.firmware,()=>openSystem('firmware')]]]);
  if(ps2.known&&ps2On)rows.push(['PlayStation 2','',[['BIOS',!!ps2.active_bios,()=>openPs2Kind('ps2bios')]]]);
  if(classic.known&&ps2On)rows.push(['PlayStation','scph5501.bin · scph5500.bin · scph5502.bin',[['BIOS',!!classic.psx_bios,()=>openPs2Kind('psxbios')]]]);
- rows.push([say3('Other consoles','Outros consoles','Otras consolas'),'Xbox 360 · NES · SNES · Mega Drive · Master System · Game Gear · Game Boy · GBA · Dreamcast · PSP · GameCube · Wii',
+ if(classic.known&&ps2On)rows.push(['Sega Saturn','mpr-17933.bin · sega_101.bin',[['BIOS',!!classic.saturn_bios,()=>openPs2Kind('psxbios')]]]);
+ if(classic.known&&ps2On)rows.push(['PC Engine CD','syscard3.pce · '+say3('only for CD games','só para os jogos em CD','solo para los juegos en CD'),[['System Card',!!classic.pcecd_bios,()=>openPs2Kind('psxbios')]]]);
+ rows.push([say3('Other consoles','Outros consoles','Otras consolas'),'Xbox 360 · NES · SNES · Mega Drive · Master System · Game Gear · Game Boy · GBA · Dreamcast · PSP · GameCube · Wii · PC Engine · Nintendo DS',
   [[say3('Nothing else needed','Não precisa de arquivos','No necesita archivos'),true,null]]]);
  $('check-list').replaceChildren(...rows.map(([name,note,items])=>{
   const li=node('li','check-row'),head=node('div','check-name'),list=node('div','check-items');
@@ -905,14 +907,14 @@ const x360Words=pt?{
  x360_save:'That is not an Xbox 360 save: the 00000001 folder is missing.',x360_save_other:'That save is for another game.',
  x360_is_content:'That package is an update, DLC or save. Open the game in the library and upload it there.',x360_folder:'That game is split: use Send folder, below, and choose the folder that has the file and its .data folder.'
 };
-const isoUnassigned=name=>/\.iso$/i.test(name)&&!/\.(ps2|x360|psp|gc|wii)\.iso$/i.test(name),chdUnassigned=name=>/\.chd$/i.test(name)&&!/\.(ps1|psx|dc)\.chd$/i.test(name),isoTags=['ps2','x360','psp','gc','wii'],chdTags=['ps1','dc'],isoTag=name=>name.match(/\.(ps2|x360|psp|gc|wii)\.iso$/i)?.[1].toLowerCase(),chdTag=name=>name.match(/\.(ps1|psx|dc)\.chd$/i)?.[1].toLowerCase().replace('psx','ps1');
+const isoUnassigned=name=>/\.iso$/i.test(name)&&!/\.(ps2|x360|psp|gc|wii)\.iso$/i.test(name),chdUnassigned=name=>/\.chd$/i.test(name)&&!/\.(ps1|psx|dc|saturn|pcecd)\.chd$/i.test(name),isoTags=['ps2','x360','psp','gc','wii'],chdTags=['ps1','dc','saturn','pcecd'],isoTag=name=>name.match(/\.(ps2|x360|psp|gc|wii)\.iso$/i)?.[1].toLowerCase(),chdTag=name=>name.match(/\.(ps1|psx|dc|saturn|pcecd)\.chd$/i)?.[1].toLowerCase().replace('psx','ps1');
 const isoField=$('iso-platform-field'),isoPlatform=$('iso-platform');
 $('iso-platform-label').textContent=pt?'De qual console é este jogo?':es?'¿De qué consola es este juego?':'Which console is this game for?';
 $('iso-platform-empty').textContent=pt?'Selecione a plataforma':es?'Selecciona la plataforma':'Choose platform';
 const isPs2GameName=name=>/(?:\.chd|\.ps2\.iso)$/i.test(name);
 let ps2GameMode=false;
 const allGameTypes=''; // An Xbox 360 package has no extension: a filter here would hide it.
-const allFormats=pt?'Switch: NSP, NSZ, XCI, XCZ, NCA, NRO · PS2: CHD ou ISO · Xbox 360: ISO, XEX ou pacote (Arcade e GOD) · Clássicos: NES, SNES, Master System, Game Gear, Mega Drive, Game Boy, GBC, GBA · PlayStation: BIN, PBP, CHD · Dreamcast: CDI, CHD · PSP: CSO, ISO · GameCube e Wii: RVZ, ISO, GCZ, WBFS, WIA':es?'Switch: NSP, NSZ, XCI, XCZ, NCA, NRO · PS2: CHD o ISO · Xbox 360: ISO, XEX o paquete (Arcade y GOD) · Clásicos: NES, SNES, Master System, Game Gear, Mega Drive, Game Boy, GBC, GBA · PlayStation: BIN, PBP, CHD · Dreamcast: CDI, CHD · PSP: CSO, ISO · GameCube y Wii: RVZ, ISO, GCZ, WBFS, WIA':'Switch: NSP, NSZ, XCI, XCZ, NCA, NRO · PS2: CHD or ISO · Xbox 360: ISO, XEX or package (Arcade and GOD) · Classics: NES, SNES, Master System, Game Gear, Mega Drive, Game Boy, GBC, GBA · PlayStation: BIN, PBP, CHD · Dreamcast: CDI, CHD · PSP: CSO, ISO · GameCube and Wii: RVZ, ISO, GCZ, WBFS, WIA';
+const allFormats=pt?'Switch: NSP, NSZ, XCI, XCZ, NCA, NRO · PS2: CHD ou ISO · Xbox 360: ISO, XEX ou pacote (Arcade e GOD) · Clássicos: NES, SNES, Master System, Game Gear, Mega Drive, Game Boy, GBC, GBA · PlayStation: BIN, PBP, CHD · Dreamcast: CDI, CHD · PSP: CSO, ISO · GameCube e Wii: RVZ, ISO, GCZ, WBFS, WIA · PC Engine: PCE, SGX · Saturn e PC Engine CD: CUE ou CHD numa pasta saturn ou pcecd · Nintendo DS: NDS':es?'Switch: NSP, NSZ, XCI, XCZ, NCA, NRO · PS2: CHD o ISO · Xbox 360: ISO, XEX o paquete (Arcade y GOD) · Clásicos: NES, SNES, Master System, Game Gear, Mega Drive, Game Boy, GBC, GBA · PlayStation: BIN, PBP, CHD · Dreamcast: CDI, CHD · PSP: CSO, ISO · GameCube y Wii: RVZ, ISO, GCZ, WBFS, WIA · PC Engine: PCE, SGX · Saturn y PC Engine CD: CUE o CHD en una carpeta saturn o pcecd · Nintendo DS: NDS':'Switch: NSP, NSZ, XCI, XCZ, NCA, NRO · PS2: CHD or ISO · Xbox 360: ISO, XEX or package (Arcade and GOD) · Classics: NES, SNES, Master System, Game Gear, Mega Drive, Game Boy, GBC, GBA · PlayStation: BIN, PBP, CHD · Dreamcast: CDI, CHD · PSP: CSO, ISO · GameCube and Wii: RVZ, ISO, GCZ, WBFS, WIA · PC Engine: PCE, SGX · Saturn and PC Engine CD: CUE or CHD in a saturn or pcecd folder · Nintendo DS: NDS';
 const x360GameTypes=[0x7000,0x4000,0xD0000,0x80000];
 /// What an Xbox 360 package says of itself, or nothing when the file is not one.
 async function x360Package(file){
@@ -952,12 +954,12 @@ function gameDestination(original,name,platform,ps2Only=false){
  }
  if(ps2Only&&(!/\.(chd|iso)$/i.test(original)||/\.(x360|psp|gc|wii)\.iso$/i.test(original)||chdTag(original)))throw Error('ps2_game_format');
  if(!ps2Only&&/\.chd$/i.test(original)&&/\.chd$/i.test(name)){
-  // PlayStation 2 by default; PlayStation or Dreamcast when the name or the platform field says so.
+  // PlayStation 2 by default; PlayStation, Dreamcast, Saturn or PC Engine CD when the name or the platform field says so.
   const source=chdTag(original),dest=chdTag(name),picked=chdTags.includes(platform)?platform:'';
   if(platform&&platform!=='ps2'&&!picked)throw Error('iso_platform');
   const chosen=source||picked||dest||'';
   if((source&&source!==chosen)||(dest&&dest!==chosen)||(picked&&picked!==chosen)||(platform==='ps2'&&(source||dest)))throw Error('iso_platform');
-  const base=name.replace(/\.(ps1|psx|dc)\.chd$/i,'.chd');
+  const base=name.replace(/\.(ps1|psx|dc|saturn|pcecd)\.chd$/i,'.chd');
   return chosen?base.replace(/\.chd$/i,'.'+chosen+'.chd'):base;
  }
  if(!/\.iso$/i.test(original)){
@@ -1683,21 +1685,21 @@ $('classic-save-file').addEventListener('change',async()=>{
 // First steps, the portal's side of the console's assistant: what each platform needs, what is
 // already there and where to send the rest. Nothing is required: each player uses some of it.
 const guideWords=pt?{title:'Primeiros passos',intro:'Você só precisa do que vai jogar. Pule o resto quando quiser.',skip:'Pular por agora',open:'Primeiros passos',done:'Pronto',
- games:['Jogos','Envie jogos de Switch, PS2, Xbox 360 (ISO, XEX ou pacote) e consoles clássicos (NES, SNES, Master System, Game Gear, Mega Drive, Game Boy, Game Boy Color, Game Boy Advance, PlayStation, Dreamcast, PSP, GameCube e Wii) ou conecte um pendrive no console: no Arara, abra Configurações › Gerenciador de arquivos › Adicionar uma pasta de jogos. Os jogos rodam direto do pendrive.','Adicionar jogos'],
+ games:['Jogos','Envie jogos de Switch, PS2, Xbox 360 (ISO, XEX ou pacote) e consoles clássicos (NES, SNES, Master System, Game Gear, Mega Drive, Game Boy, Game Boy Color, Game Boy Advance, PlayStation, Dreamcast, PSP, GameCube, Wii, PC Engine, Saturn e Nintendo DS) ou conecte um pendrive no console: no Arara, abra Configurações › Gerenciador de arquivos › Adicionar uma pasta de jogos. Os jogos rodam direto do pendrive.','Adicionar jogos'],
  keys:['Nintendo Switch','Os jogos de Switch precisam das chaves (prod.keys) do seu próprio console. Envie também o firmware: alguns jogos pedem.','Enviar chaves'],
  firmware:['Nintendo Switch · firmware','As chaves já estão no console. Falta o firmware, que alguns jogos pedem.','Enviar firmware'],
  ps2:['PlayStation 2','Os jogos de PS2 precisam da BIOS do seu próprio PlayStation 2.','Enviar BIOS'],
  psx:['PlayStation','Os jogos de PlayStation precisam da BIOS do seu próprio console (scph5501.bin, scph5500.bin ou scph5502.bin). Os outros clássicos não precisam de nada.','Enviar BIOS'],
  gow3:['God of War III Remastered','Não precisa de BIOS nem de chaves. Envie a pasta inteira do seu jogo, a que tem o eboot.bin.','Enviar pasta']}:
 es?{title:'Primeros pasos',intro:'Solo necesitas lo que vas a jugar. Omite el resto cuando quieras.',skip:'Omitir por ahora',open:'Primeros pasos',done:'Listo',
- games:['Juegos','Envía juegos de Switch, PS2, Xbox 360 (ISO, XEX o paquete) y consolas clásicas (NES, SNES, Master System, Game Gear, Mega Drive, Game Boy, Game Boy Color, Game Boy Advance, PlayStation, Dreamcast, PSP, GameCube y Wii) o conecta un USB a la consola: en Arara, abre Ajustes › Gestor de archivos y añade la carpeta. Los juegos funcionan directamente desde el USB.','Añadir juegos'],
+ games:['Juegos','Envía juegos de Switch, PS2, Xbox 360 (ISO, XEX o paquete) y consolas clásicas (NES, SNES, Master System, Game Gear, Mega Drive, Game Boy, Game Boy Color, Game Boy Advance, PlayStation, Dreamcast, PSP, GameCube, Wii, PC Engine, Saturn y Nintendo DS) o conecta un USB a la consola: en Arara, abre Ajustes › Gestor de archivos y añade la carpeta. Los juegos funcionan directamente desde el USB.','Añadir juegos'],
  keys:['Nintendo Switch','Los juegos de Switch necesitan las claves (prod.keys) de tu propia consola. Envía también el firmware: algunos juegos lo piden.','Enviar claves'],
  firmware:['Nintendo Switch · firmware','Las claves ya están en la consola. Falta el firmware, que algunos juegos piden.','Enviar firmware'],
  ps2:['PlayStation 2','Los juegos de PS2 necesitan la BIOS de tu propia PlayStation 2.','Enviar BIOS'],
  psx:['PlayStation','Los juegos de PlayStation necesitan la BIOS de tu propia consola (scph5501.bin, scph5500.bin o scph5502.bin). Las demás clásicas no necesitan nada.','Enviar BIOS'],
  gow3:['God of War III Remastered','No necesita BIOS ni claves. Envía la carpeta entera de tu juego, la que tiene eboot.bin.','Enviar carpeta']}:
 {title:'First steps',intro:'You only need what you are going to play. Skip the rest at any time.',skip:'Skip for now',open:'First steps',done:'Done',
- games:['Games','Send Switch, PS2, Xbox 360 (ISO, XEX or package) and classic console games (NES, SNES, Master System, Game Gear, Mega Drive, Game Boy, Game Boy Color, Game Boy Advance, PlayStation, Dreamcast, PSP, GameCube and Wii), or plug a USB drive into the console: in Arara, open Settings › File manager and add its folder. Games run straight from the drive.','Add games'],
+ games:['Games','Send Switch, PS2, Xbox 360 (ISO, XEX or package) and classic console games (NES, SNES, Master System, Game Gear, Mega Drive, Game Boy, Game Boy Color, Game Boy Advance, PlayStation, Dreamcast, PSP, GameCube, Wii, PC Engine, Saturn and Nintendo DS), or plug a USB drive into the console: in Arara, open Settings › File manager and add its folder. Games run straight from the drive.','Add games'],
  keys:['Nintendo Switch','Switch games need the keys (prod.keys) from your own console. Send its firmware too: some games ask for it.','Send keys'],
  firmware:['Nintendo Switch · firmware','The keys are on the console. The firmware is missing, and some games ask for it.','Send firmware'],
  ps2:['PlayStation 2','PS2 games need the BIOS from your own PlayStation 2.','Send BIOS'],
@@ -1989,7 +1991,7 @@ $('delete-export').addEventListener('click',()=>{
 });
 $('tour-ok').addEventListener('click',()=>{try{localStorage.setItem('arara-portal-tour','1');}catch{}$('portal-tour').hidden=true;});
 // The console of a disc whose file does not say: one card each, over the field it fills.
-const consoleChoices=[['ps2','PlayStation 2','PS2'],['ps1','PlayStation','PS1'],['psp','PSP',''],['x360','Xbox 360',''],['gc','GameCube',''],['wii','Wii',''],['dc','Dreamcast','']];
+const consoleChoices=[['ps2','PlayStation 2','PS2'],['ps1','PlayStation','PS1'],['psp','PSP',''],['x360','Xbox 360',''],['gc','GameCube',''],['wii','Wii',''],['dc','Dreamcast',''],['saturn','Sega Saturn',''],['pcecd','PC Engine CD','']];
 function renderConsoleChips(){
  const box=$('console-chips');if(!box||typeof document.createElement!=='function')return;
  box.replaceChildren(...consoleChoices.map(([value,name,short])=>{
@@ -2253,7 +2255,7 @@ $('ps2-import-send').textContent=pt||es?'Importar':'Import';
 $('ps2-import-pause').textContent=pt||es?'Pausar':'Pause';
 // The options in the page's language; PlayStation 1's BIOS goes in here too, as the console says.
 for(const [value,words] of Object.entries({ps2bios:['BIOS do PlayStation 2','BIOS de PlayStation 2','PlayStation 2 BIOS'],
- psxbios:['BIOS do PlayStation 1 (scph5501.bin)','BIOS de PlayStation 1 (scph5501.bin)','PlayStation 1 BIOS (scph5501.bin)'],
+ psxbios:['BIOS de console clássico (PS1, Saturn, PC Engine CD)','BIOS de consola clásica (PS1, Saturn, PC Engine CD)','Classic console BIOS (PS1, Saturn, PC Engine CD)'],
  ps2card:['Memory card','Tarjeta de memoria','Memory card'],ps2hdd:['Imagem de HD (.raw)','Imagen de disco duro (.raw)','HDD image (.raw)'],
  ps2usb:['Imagem de USB','Imagen USB','USB image']})){
  const option=$('ps2-import-kind').querySelector?.('option[value="'+value+'"]');if(option)option.textContent=words[pt?0:es?1:2];
@@ -3408,7 +3410,7 @@ for(const [id,mode] of [['ps2-wizard-import','import'],['ps2-wizard-export','exp
 }
 $('ps2-step-one').textContent=pt?'Memory cards':es?'Tarjetas de memoria':'Memory cards';
 $('ps2-cards-list').textContent=pt?'Gerenciar memory cards':es?'Gestionar tarjetas':'Manage memory cards';
-const ps2Accept={ps2bios:'.bin,.rom',psxbios:'.bin',ps2card:'.ps2,.mcr,.mcd,.mc2,.bin,.zip',ps2hdd:'.raw',ps2usb:'.raw,.img,.bin'};
+const ps2Accept={ps2bios:'.bin,.rom',psxbios:'.bin,.pce',ps2card:'.ps2,.mcr,.mcd,.mc2,.bin,.zip',ps2hdd:'.raw',ps2usb:'.raw,.img,.bin'};
 $('ps2-import-kind').addEventListener('change',()=>{$('ps2-import-file').accept=ps2Accept[$('ps2-import-kind').value]||'';$('ps2-import-file').value='';$('ps2-picked').textContent='';clearPs2Notice();render();});
 $('ps2-import-file').addEventListener('change',()=>{clearPs2Notice();picked('ps2-picked','ps2-import-file');});
 $('ps2-import-send').addEventListener('click',async()=>{

@@ -80,7 +80,7 @@ bool ValidName(const std::string& name, bool system_files = false, const std::st
     std::transform(lower.begin(), lower.end(), lower.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
     const bool allowed = package ? true : system_files ? lower.ends_with(".zip") || lower.ends_with(".nca") || lower=="prod.keys" || lower=="title.keys"
                          : tag == "ps2bios" ? lower.ends_with(".bin") || lower.ends_with(".rom")
-                         : tag == "psxbios" ? Classic::IsBiosName(Classic::System::PlayStation, lower)
+                         : tag == "psxbios" ? Classic::ForBiosName(lower) != nullptr
                          : (tag == "ps2card" || tag.starts_with("ps2edit:")) ? lower.ends_with(".ps2") || lower.ends_with(".zip") || lower.ends_with(".mcr") || lower.ends_with(".mcd") || lower.ends_with(".mc2") || lower.ends_with(".bin")
                          : tag == "ps2hdd" ? lower.ends_with(".raw")
                          : tag == "ps2usb" ? lower.ends_with(".raw") || lower.ends_with(".img") || lower.ends_with(".bin")

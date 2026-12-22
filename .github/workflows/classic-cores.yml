@@ -19,9 +19,14 @@ jobs:
           persist-credentials: false
       - name: Build the pinned cores for UWP
         shell: pwsh
+        env:
+          # A line "classic-only: melonds,mednafen_saturn" in the pushed commit's message builds only those.
+          COMMIT_MESSAGE: ${{ github.event.head_commit.message }}
         run: |
           $ErrorActionPreference = 'Stop'
-          try { & tools/xbox/build-classic-cores.ps1 -WorkDir (Join-Path $env:RUNNER_TEMP 'classic') -OutDir classic-out }
+          $only = ''
+          if ("$env:COMMIT_MESSAGE" -match '(?m)^classic-only:\s*([a-z0-9_,\s]+?)\s*$') { $only = $Matches[1] }
+          try { & tools/xbox/build-classic-cores.ps1 -WorkDir (Join-Path $env:RUNNER_TEMP 'classic') -OutDir classic-out -Only $only }
           catch { Write-Host "::error title=classic cores::$($_ -replace "`r",'' -replace "`n",'%0A')"; exit 1 }
           Get-Content classic-out/Classic-Cores.json
       - uses: actions/upload-artifact@v7

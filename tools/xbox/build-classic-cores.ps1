@@ -6,7 +6,7 @@
 # Each DLL is checked before it is kept: the libretro functions are exported, and it imports nothing a
 # UWP app may not load.
 #
-#   tools/xbox/build-classic-cores.ps1 -WorkDir C:\work\classic -OutDir classic-out [-Only mesen]
+#   tools/xbox/build-classic-cores.ps1 -WorkDir C:\work\classic -OutDir classic-out [-Only mesen[,melonds]]
 param(
     [Parameter(Mandatory = $true)] [string] $WorkDir,
     [Parameter(Mandatory = $true)] [string] $OutDir,
@@ -42,7 +42,7 @@ $failed = @()
 foreach ($line in Get-Content (Join-Path $repo 'tools\xbox\classic-cores.txt')) {
     if ($line -match '^\s*(#|$)') { continue }
     $name, $url, $revision, $method, $licence = $line -split '\s+'
-    if ($Only -and $name -ne $Only) { continue }
+    if ($Only -and ($Only -split ',' | ForEach-Object { $_.Trim() }) -notcontains $name) { continue }
     # Every core is tried: one that fails does not hide what the others do.
     try {
     if ($revision -notmatch '^[0-9a-f]{40}$') { throw "$name : the revision must be a full commit" }

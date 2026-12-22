@@ -54,13 +54,13 @@ inline XboxButton Bound(const ButtonMap& map, std::size_t row) { return Bound(co
 
 /// Consoles that play with the triggers (L2/R2, or the GameCube's and Dreamcast's analog L and R).
 inline bool UsesTriggers(System system) {
-    return system == System::PlayStation || system == System::GameCube || system == System::Dreamcast;
+    return system == System::PlayStation || system == System::GameCube || system == System::Dreamcast || system == System::Saturn;
 }
 /// Going back in time keeps a few seconds of the game in memory: only consoles whose moment is small.
 inline bool RewindSupported(System system) {
     switch (system) {
     case System::Nes: case System::Snes: case System::MegaDrive: case System::MasterSystem: case System::GameGear:
-    case System::GameBoy: case System::GameBoyColor: case System::GameBoyAdvance: return true;
+    case System::GameBoy: case System::GameBoyColor: case System::GameBoyAdvance: case System::PcEngine: return true;
     default: return false;
     }
 }
@@ -93,6 +93,14 @@ inline std::array<std::wstring_view, MappedButtons.size()> ButtonNames(System sy
         return {L"Cross", L"Circle", L"Square", L"Triangle", L"L", L"R", L"L2", L"R2", L"L3", L"R3", L"Start", L"Select"};
     if (system == System::GameCube && !wii)
         return {L"B", L"A", L"Y", L"X", L"L1", L"Z", L"L", L"R", L"L3", L"R3", L"Start", L"Select"};
+    // Beetle's RetroPad: the Saturn pad's A B C below, X Y Z above, L and R on the triggers.
+    if (system == System::Saturn)
+        return {L"A", L"B", L"X", L"Y", L"Z", L"C", L"L", L"R", L"L3", L"R3", L"Start", L"Mode"};
+    if (system == System::PcEngine || system == System::PcEngineCd)
+        return {L"II", L"I", L"III", L"IV", L"V", L"VI", L"Mode", L"R2", L"L3", L"R3", L"Run", L"Select"};
+    // melonDS: the right stick moves the stylus and R3 touches; L3 closes the lid.
+    if (system == System::NintendoDs)
+        return {L"B", L"A", L"Y", L"X", L"L", L"R", L"L2", L"R2", L"Lid", L"Touch", L"Start", L"Select"};
     return {L"B", L"A", L"Y", L"X", L"L", L"R", L"L2", L"R2", L"L3", L"R3", L"Start", L"Select"};
 }
 

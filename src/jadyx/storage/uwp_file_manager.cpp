@@ -276,11 +276,12 @@ std::string ImportPs2BiosFolder(const StorageFolder& chosen,FileImportProgress& 
             for(const auto& file:folder.GetFilesAsync(Search::CommonFileQuery::DefaultQuery,0,512).get()){
                 if(stop.stop_requested())break;
                 const auto lower=LowerName(file);
-                if(!lower.ends_with(".bin")&&!lower.ends_with(".rom"))continue;
+                if(!lower.ends_with(".bin")&&!lower.ends_with(".rom")&&!lower.ends_with(".pce"))continue;
                 // Never copy a disc image to find out that it is not a BIOS.
                 const auto size=file.GetBasicPropertiesAsync().get().Size();
                 // The PlayStation's BIOS often sits beside the PS2's: it goes to the classic consoles.
-                if(Classic::IsBiosName(Classic::System::PlayStation,lower)&&size==Classic::PlayStationBiosSize){
+                // As the Saturn's and the PC Engine CD's System Card.
+                if(const auto* console=Classic::ForBiosName(lower);console&&Classic::BiosSizeFits(console->system,size)){
                     try{
                         file.CopyAsync(target,L"psx.bin",NameCollisionOption::ReplaceExisting).get();
                         (void)Classic::ImportBios(stage/L"psx.bin",local/L"classic"/L"system",lower,stop);

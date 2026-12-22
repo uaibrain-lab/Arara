@@ -97,13 +97,14 @@ Json ClassicSetupStatus() {
         namespace fs=std::filesystem;
         const auto local=winrt::Windows::Storage::ApplicationData::Current().LocalFolder().Path();
         const auto dir=fs::path{local.c_str()}/L"classic"/L"system";
-        bool psx=false;
-        std::error_code ec;
-        for(const auto& file:Classic::Info(Classic::System::PlayStation).bios){
-            if(file.name.empty())continue;
-            if(fs::is_regular_file(dir/fs::path{std::string{file.name}},ec)){psx=true;break;}
-        }
-        result={{"known",true},{"psx_bios",psx}};
+        const auto present=[&](Classic::System system){
+            std::error_code ec;
+            for(const auto& file:Classic::Info(system).bios)
+                if(!file.name.empty()&&fs::is_regular_file(dir/fs::path{std::string{file.name}},ec))return true;
+            return false;
+        };
+        result={{"known",true},{"psx_bios",present(Classic::System::PlayStation)},{"saturn_bios",present(Classic::System::Saturn)},
+                {"pcecd_bios",present(Classic::System::PcEngineCd)}};
     } catch(...) {}
     return result;
 }

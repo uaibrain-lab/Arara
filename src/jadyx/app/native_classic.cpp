@@ -942,9 +942,9 @@ std::wstring NativeClassicBiosText(std::string_view path) {
     text += Say(L" needs its console's BIOS (", L" precisa da BIOS do console (", L" necesita la BIOS de la consola (");
     text += files;
     // Where the Portal has it: PlayStation 1's BIOS is a file type of the PlayStation 2 card.
-    text += Say(L"). Send it from the Portal, in System › PlayStation 2, as \"PlayStation 1 BIOS\", or put it on the USB drive beside the PS2 BIOS.",
-                L"). Envie pelo Portal, em Sistema › PlayStation 2, como \"BIOS do PlayStation 1\", ou coloque-a no pendrive junto da BIOS do PS2.",
-                L"). Envíala desde el Portal, en Sistema › PlayStation 2, como \"BIOS de PlayStation 1\", o ponla en el USB junto a la BIOS de PS2.");
+    text += Say(L"). Send it from the Portal, in System › PlayStation 2, as \"Classic console BIOS\", or put it on the USB drive beside the PS2 BIOS.",
+                L"). Envie pelo Portal, em Sistema › PlayStation 2, como \"BIOS de console clássico\", ou coloque-a no pendrive junto da BIOS do PS2.",
+                L"). Envíala desde el Portal, en Sistema › PlayStation 2, como \"BIOS de consola clásica\", o ponla en el USB junto a la BIOS de PS2.");
     return text;
 }
 

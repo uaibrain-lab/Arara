@@ -52,6 +52,13 @@ struct Entry {
 };
 
 inline constexpr std::array Entries{
+    // Nintendo DS (melonDS): the stylus on the right stick (R3 touches) and the 3D drawn on its own
+    // thread. Its screens stay one above the other (the picture's shape is the console's row).
+    Entry{"melonds_touch_mode", Group::Controls, L"Stylus", L"Caneta", L"Lápiz",
+          L"Joystick: the right stick moves it and R3 touches", L"Joystick: o direcional direito move e R3 toca", L"Joystick: el stick derecho lo mueve y R3 toca",
+          "Joystick"},
+    Entry{"melonds_threaded_renderer", Group::Picture, L"3D on its own thread", L"3D em uma thread própria", L"3D en un hilo propio",
+          L"Faster on the console's cores", L"Mais rápido nos núcleos do console", L"Más rápido en los núcleos de la consola", "enabled"},
     // PlayStation (SwanStation).
     Entry{"swanstation_GPU_ResolutionScale", Group::Picture, L"Internal resolution", L"Resolução interna", L"Resolución interna",
           L"4x is sharp on a 1080p TV; higher is slower", L"4x fica nítido numa TV 1080p; mais alto pesa mais", L"4x es nítido en una TV 1080p; más alto es más lento", "4"},
@@ -159,7 +166,8 @@ inline bool Hidden(std::string_view key) {
         "reicast_network_device", "reicast_dcnet", "reicast_dump_textures", "reicast_texture_debug", "reicast_custom_textures",
         "dolphin_renderer", "mesen_hdpacks", "mesen_ramstate"};
     if (std::find(exact.begin(), exact.end(), key) != exact.end()) return true;
-    for (const std::string_view prefix : {"ppsspp_change_mac_address", "ppsspp_pro_ad_hoc_server_address", "reicast_hdr_",
+    for (const std::string_view prefix : {"melonds_opengl", "melonds_jit", "melonds_screen_layout", "melonds_hybrid", "melonds_screen_gap",
+                                          "ppsspp_change_mac_address", "ppsspp_pro_ad_hoc_server_address", "reicast_hdr_",
                                           "swanstation_Controller3", "swanstation_Controller4", "swanstation_Controller5",
                                           "swanstation_Controller6", "swanstation_Controller7", "swanstation_Controller8"})
         if (key.starts_with(prefix)) return true;

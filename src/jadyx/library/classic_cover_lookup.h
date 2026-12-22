@@ -39,6 +39,10 @@ inline std::string_view Repository(Classic::System system, bool wii = false) {
     case System::Dreamcast: return "Sega_-_Dreamcast";
     case System::Psp: return "Sony_-_PlayStation_Portable";
     case System::GameCube: return wii ? "Nintendo_-_Wii" : "Nintendo_-_GameCube";
+    case System::PcEngine: return "NEC_-_PC_Engine_-_TurboGrafx_16";
+    case System::PcEngineCd: return "NEC_-_PC_Engine_CD_-_TurboGrafx-CD";
+    case System::Saturn: return "Sega_-_Saturn";
+    case System::NintendoDs: return "Nintendo_-_Nintendo_DS";
     }
     return {};
 }
