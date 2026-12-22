@@ -7,6 +7,8 @@
 #include "jadyx/library/engine_settings.h"
 #include "jadyx/library/game_library.h"
 #include "jadyx/library/library_overrides.h"
+#include "jadyx/classic/classic_saves.h"
+#include "jadyx/classic/classic_states.h"
 
 using namespace Jadyx;
 
@@ -156,6 +158,36 @@ int main() {
         Check(Overrides::SetCover(folder, game, png) && Overrides::Cover(folder, game) == png, "a PNG cover is kept");
         Check(Overrides::SetCover(folder, game, {}) && !Overrides::Cover(folder, game), "an empty cover brings the game's own back");
         fs::remove_all(folder.parent_path(), ec);
+    }
+
+    // A classic game's saves for the Portal: its own files and states; the shared memories are the console's.
+    {
+        namespace fs = std::filesystem;
+        const auto root = fs::temp_directory_path() / "arara-classic-saves-test";
+        std::error_code ec; fs::remove_all(root, ec);
+        const auto& psx = Classic::Info(Classic::System::PlayStation);
+        const std::string game = "jadyx-usb:/token/Jogos/Crash.ps1.bin";
+        Check(Classic::SaveStem(game) == "Crash.ps1" && Classic::SaveStem("C:\\g\\Mario.sfc") == "Mario", "a save starts with the game's name");
+        const auto saves = root / "saves" / std::string{psx.id};
+        fs::create_directories(saves);
+        (void)WriteFileAtomically(saves / "Crash.ps1.srm", "card");
+        (void)WriteFileAtomically(saves / "Crash.ps1_2.mcd", "card2");
+        (void)WriteFileAtomically(saves / "Crash.ps1x.srm", "another game");
+        const auto folder = Classic::GameFolder(root, psx.id, Classic::SaveStem(game));
+        (void)WriteFileAtomically(folder / "state-1.bin", "state");
+        (void)WriteFileAtomically(folder / "state-1.pic", "pic");
+        (void)WriteFileAtomically(folder / "settings.txt", "not a save");
+        const auto found = Classic::FindSaves(root, psx, game, folder);
+        Check(!found.shared && found.battery.size() == 2 && found.battery[0].name == "Crash.ps1.srm" &&
+              found.battery[1].name == "Crash.ps1_2.mcd", "the game's own battery save and card, no other game's");
+        Check(found.states.size() == 2 && found.battery[0].bytes == 4 && found.battery[0].modified > 0, "its states, sizes and dates");
+        Check(Classic::SharedSaves(Classic::System::Psp) && Classic::SharedSaves(Classic::System::GameCube) &&
+              !Classic::SharedSaves(Classic::System::Snes), "PSP, GameCube and Wii keep one memory for every game");
+        Check(Classic::IncomingSaveName("Crash.ps1", "backup/Whatever.SRM") == "Crash.ps1.srm" &&
+              Classic::IncomingSaveName("Crash.ps1", "Card_1.mcd") == "Crash.ps1_1.mcd" &&
+              Classic::IncomingSaveName("Crash.ps1", "noextension").empty() && Classic::IncomingSaveName("Crash.ps1", "x.tar.gz!").empty(),
+              "a save sent from the Portal takes the game's name");
+        fs::remove_all(root, ec);
     }
 
     if (failures) return 1;

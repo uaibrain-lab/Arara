@@ -302,6 +302,10 @@ a.pill#nx-open{color:var(--canvas);background:var(--text);border-color:transpare
 <div class="actions"><button id="game-cover-reset" type="button"></button></div>
 <p id="game-edit-note" role="status" aria-live="polite"></p></details>
 <div id="ps2-game-tools" hidden><div class="actions"><button id="ps2-game-cards" class="primary" type="button">Memory cards</button></div><p id="ps2-game-note"></p></div>
+<div id="classic-game-tools" hidden><div class="head"><h3 id="classic-saves-title"></h3><p id="classic-saves-note"></p></div><ul class="items" id="classic-saves"></ul>
+<div class="actions"><button class="primary" id="classic-saves-export" type="button"></button><button class="danger" id="classic-saves-delete" type="button"></button></div>
+<label class="drop" id="classic-save-zone"><input id="classic-save-file" type="file"><svg class="ico" viewBox="0 0 24 24"><path d="M12 15V4m0 0L8 8m4-4 4 4"/><path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg><strong id="classic-save-pick"></strong><span id="classic-save-drop"></span></label>
+<p id="classic-saves-status" role="status" aria-live="polite"></p></div>
 <div id="native-game-tools" hidden><div class="head"><h3 id="native-saves-title"></h3><p id="native-saves-note"></p></div><ul class="items" id="native-saves"></ul></div>
 <div id="switch-game-tools"><nav class="seg" role="tablist"><button id="kind-update" role="tab" aria-selected="true">Updates</button><button id="kind-dlc" role="tab" aria-selected="false">DLC</button><button id="kind-save" role="tab" aria-selected="false">Save</button></nav>
 <ul class="items" id="items"></ul>
@@ -1505,7 +1509,7 @@ function openGame(id,fresh){
  if(fresh){gameId=id;contents=null;armed='';if(game.platform!=='ps2'&&game.platform!=='native'&&game.platform!=='classic')chooseKind('update');nativeSaves=null;$('library-note').textContent='';$('content-files').value='';$('content-picked').textContent='';
   $('save-file').value='';$('save-picked').textContent='';resetSaveFolder();clearSaveError();showSaveHelp(false);}
  $('game-name').textContent=game.name;$('game-meta').textContent=[platformName(game),game.developer===platformName(game)?'':game.developer,game.version].filter(Boolean).join(' · ');
- showCover($('game-art'),id);loadContents();render();
+ showCover($('game-art'),id);loadContents();if(game.platform==='classic'&&fresh)loadClassicSaves();render();
  if(fresh){$('game-edit').open=false;$('game-rename').value=game.name;$('game-edit-note').textContent='';$('game-cover-file').value='';}
 }
 // The pencil's own part: the name and cover the library shows on the console and here.
@@ -1527,6 +1531,60 @@ $('game-cover-file').addEventListener('change',()=>{const file=$('game-cover-fil
  if(file.size>8*1024*1024||!/^image\/(png|jpeg)$/.test(file.type||'')){$('game-edit-note').textContent=editWords.bad_picture;return;}
  editGame('/cover',{method:'POST',headers:{'Content-Type':'application/octet-stream'},body:file});});
 $('game-cover-reset').addEventListener('click',()=>editGame('/cover',{method:'DELETE'}));
+// A classic game's saves: the core's files (battery save, memory cards) and Arara's states.
+const classicWords=pt?{title:'Saves',note:'O save do jogo e os estados salvos ficam no console. Exporte uma cópia antes de apagar.',shared:'Este console guarda um memory card para todos os jogos: exportar leva o cartão inteiro, e apagar leva só os estados deste jogo.',
+  states:n=>n===1?'1 estado salvo':n+' estados salvos',none:'Nenhum save deste jogo ainda.',loading:'Lendo os saves…',export:'Exportar saves (.zip)',remove:'Apagar saves',confirm:'Toque de novo para apagar',
+  pick:'Enviar um save (.srm, .sav, .mcd…)',drop:'ou solte o arquivo aqui. O save atual fica guardado como .old.',sent:'Save enviado. Ele vale na próxima vez que o jogo abrir.',removed:'Saves apagados.',
+  shared_put:'Este console usa um memory card para todos os jogos: envie o cartão pela aba Sistema.',bad:'Esse arquivo não parece um save.',busy:'O console está ocupado. Tente de novo daqui a pouco.'}:
+ es?{title:'Partidas',note:'La partida del juego y los estados guardados quedan en la consola. Exporta una copia antes de borrar.',shared:'Esta consola usa una tarjeta para todos los juegos: exportar lleva la tarjeta entera, y borrar solo los estados de este juego.',
+  states:n=>n===1?'1 estado guardado':n+' estados guardados',none:'Todavía no hay partidas de este juego.',loading:'Leyendo las partidas…',export:'Exportar partidas (.zip)',remove:'Borrar partidas',confirm:'Toca otra vez para borrar',
+  pick:'Enviar una partida (.srm, .sav, .mcd…)',drop:'o suelta el archivo aquí. La actual se guarda como .old.',sent:'Partida enviada. Vale la próxima vez que se abra el juego.',removed:'Partidas borradas.',
+  shared_put:'Esta consola usa una tarjeta para todos los juegos: envía la tarjeta desde la pestaña Sistema.',bad:'Ese archivo no parece una partida.',busy:'La consola está ocupada. Inténtalo de nuevo en un momento.'}:
+ {title:'Saves',note:'The game\'s save and its save states stay on the console. Export a copy before deleting.',shared:'This console keeps one memory card for every game: exporting takes the whole card, and deleting takes only this game\'s states.',
+  states:n=>n===1?'1 save state':n+' save states',none:'No saves of this game yet.',loading:'Reading the saves…',export:'Export saves (.zip)',remove:'Delete saves',confirm:'Tap again to delete',
+  pick:'Send a save (.srm, .sav, .mcd…)',drop:'or drop the file here. The current one is kept as .old.',sent:'Save sent. It counts the next time the game opens.',removed:'Saves deleted.',
+  shared_put:'This console uses one memory card for every game: send the card from the System tab.',bad:'That file does not look like a save.',busy:'The console is busy. Try again in a moment.'};
+let classicSaves=null,classicArmed=false;
+for(const [id,word] of [['classic-saves-title','title'],['classic-saves-export','export'],['classic-save-pick','pick'],['classic-save-drop','drop']])$(id).textContent=classicWords[word];
+async function loadClassicSaves(){
+ const id=gameId;classicSaves=null;classicArmed=false;renderClassicSaves();
+ try{const data=await(await api('/api/v1/library/'+id+'/classic-saves')).json();if(id===gameId){classicSaves=data;renderClassicSaves();}}
+ catch{if(id===gameId){classicSaves='failed';renderClassicSaves();}}
+}
+function renderClassicSaves(){
+ const data=classicSaves&&typeof classicSaves==='object'?classicSaves:null;
+ $('classic-saves-note').textContent=data?.shared?classicWords.shared:classicWords.note;
+ const rows=(data?.files||[]).map(file=>{const row=node('li'),text=node('span');
+  text.append(node('b','',file.name),node('small','',[file.modified?new Date(file.modified*1000).toLocaleString():'',file.bytes<1048576?Math.ceil(file.bytes/1024)+' KiB':size(file.bytes)].filter(Boolean).join(' · ')));row.append(text);return row;});
+ if(data?.states){const row=node('li'),text=node('span');text.append(node('b','',classicWords.states(data.states)),node('small','',size(data.state_bytes||0)));row.append(text);rows.push(row);}
+ if(!rows.length)rows.push(node('li','empty',classicSaves==='failed'?libraryWords.failed||classicWords.none:data?classicWords.none:classicWords.loading));
+ $('classic-saves').replaceChildren(...rows);
+ const any=!!data&&(data.files?.length||data.states);
+ $('classic-saves-export').disabled=!any;$('classic-saves-delete').disabled=!any;
+ $('classic-saves-delete').textContent=classicArmed?classicWords.confirm:classicWords.remove;
+ $('classic-save-zone').hidden=!!data?.shared;
+}
+$('classic-saves-export').addEventListener('click',async()=>{
+ const game=games.find(g=>g.id===gameId);if(!game)return;
+ try{const blob=await(await api('/api/v1/library/'+gameId+'/classic-saves/zip')).blob(),url=URL.createObjectURL(blob),link=document.createElement('a');
+  link.href=url;link.download=(game.name||'saves').replace(/[^A-Za-z0-9 _-]/g,'_')+'-saves.zip';link.click();setTimeout(()=>URL.revokeObjectURL(url),60000);
+ }catch(error){$('classic-saves-status').textContent=libraryReason(error);}
+});
+$('classic-saves-delete').addEventListener('click',async()=>{
+ if(!classicArmed){classicArmed=true;renderClassicSaves();return;}
+ classicArmed=false;
+ try{await api('/api/v1/library/'+gameId+'/classic-saves',{method:'DELETE'});$('classic-saves-status').textContent=classicWords.removed;}
+ catch(error){$('classic-saves-status').textContent=error.message==='busy'?classicWords.busy:libraryReason(error);}
+ await loadClassicSaves();
+});
+$('classic-save-file').addEventListener('change',async()=>{
+ const file=$('classic-save-file').files?.[0];if(!file)return;
+ if(!file.size||file.size>32*1024*1024||!/\.[A-Za-z0-9]{1,5}$/.test(file.name)){$('classic-saves-status').textContent=classicWords.bad;return;}
+ try{await api('/api/v1/library/'+gameId+'/classic-saves?name='+encodeURIComponent(file.name),{method:'POST',headers:{'Content-Type':'application/octet-stream'},body:file});
+  $('classic-saves-status').textContent=classicWords.sent;}
+ catch(error){$('classic-saves-status').textContent=error.message==='shared'?classicWords.shared_put:error.message==='save_name'?classicWords.bad:error.message==='busy'?classicWords.busy:libraryReason(error);}
+ $('classic-save-file').value='';await loadClassicSaves();
+});
 // First steps, the portal's side of the console's assistant: what each platform needs, what is
 // already there and where to send the rest. Nothing is required: each player uses some of it.
 const guideWords=pt?{title:'Primeiros passos',intro:'Você só precisa do que vai jogar. Pule o resto quando quiser.',skip:'Pular por agora',open:'Primeiros passos',done:'Pronto',
@@ -1759,6 +1817,7 @@ function renderLibrary(){
  if(!game)return;
  const ps2=game.platform==='ps2',native=game.platform==='native',x360=game.platform==='xbox360',classic=game.platform==='classic';
  $('switch-game-tools').hidden=ps2||native||classic;$('ps2-game-tools').hidden=!ps2;$('native-game-tools').hidden=!native;
+ $('classic-game-tools').hidden=!classic;if(classic)renderClassicSaves();
  $('game-remove').hidden=!game.removable;$('game-remove').disabled=libraryBusy();
  $('game-remove').textContent=armed==='game'?libraryWords.confirm:libraryWords.remove_game;
  const warning=ps2||native||x360||classic?game.removable?dumpWords[ps2?'remove_ps2':x360?'remove_x360':classic?'remove_classic':'remove_native']:x360?x360Words.external:classic?dumpWords.classic_tracks:libraryWords.external:'';

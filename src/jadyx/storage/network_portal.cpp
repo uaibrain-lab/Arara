@@ -270,6 +270,9 @@ std::string RandomCode() {
     return result;
 }
 
+/// A memory card or a battery save; a GameCube card is the largest.
+constexpr std::uint64_t ClassicSaveLimit = 32ull << 20;
+
 void Reply(httplib::Response& response, int status, const Json& body) {
     response.status = status;
     response.set_content(body.dump(), "application/json; charset=utf-8");
@@ -637,7 +640,9 @@ struct NetworkPortal::Impl {
                      request.path == "/api/v1/pair" ? 1024 : request.path == "/api/v1/profiles/avatar" && request.method == "POST" ? 262144 :
                      request.path == "/api/v1/dumps" && request.method == "POST" ? DumpListLimit :
                      request.method == "POST" && request.path.starts_with("/api/v1/library/") && request.path.ends_with("/cover") ?
-                         Overrides::CoverLimit : 4096)))) {
+                         Overrides::CoverLimit :
+                     request.method == "POST" && request.path.starts_with("/api/v1/library/") && request.path.ends_with("/classic-saves") ?
+                         ClassicSaveLimit : 4096)))) {
                 response.set_header("Connection", "close");
                 Reply(response, 413, {{"error", "chunk"}});
                 return httplib::Server::HandlerResponse::Handled;
@@ -1275,6 +1280,46 @@ struct NetworkPortal::Impl {
             try { error = library.set_cover(id, request.body); } catch (...) { error = "disk"; }
             edited(response, error);
         });
+        // A classic game's saves: the list, the zip, one sent from the browser, and deleting them.
+        server->Get("/api/v1/library/([0-9a-f]{16})/classic-saves", [this](const auto& request, auto& response) {
+            std::uint64_t id{};
+            if (!library.classic_saves || !ParseHex16(request.matches[1].str(), id) || !KnownClassic(id)) { Reply(response, 404, {{"error", "game"}}); return; }
+            try {
+                const auto saves = library.classic_saves(id);
+                auto files = Json::array();
+                for (const auto& file : saves.files)
+                    files.push_back({{"name", file.title}, {"bytes", file.bytes}, {"modified", file.modified}});
+                Reply(response, 200, {{"shared", saves.shared}, {"files", std::move(files)}, {"states", saves.states},
+                                      {"state_bytes", saves.state_bytes}});
+            } catch (...) { Reply(response, 500, {{"error", "library"}}); }
+        });
+        server->Get("/api/v1/library/([0-9a-f]{16})/classic-saves/zip", [this](const auto& request, auto& response) {
+            std::uint64_t id{};
+            if (!library.save_export || !ParseHex16(request.matches[1].str(), id) || !KnownClassic(id)) { Reply(response, 404, {{"error", "game"}}); return; }
+            std::string zip, error;
+            try { error = library.save_export(id, zip); } catch (...) { error = "disk"; }
+            if (!error.empty()) { Reply(response, error == "no_save" ? 404 : error == "save_limit" ? 413 : 500, {{"error", error}}); return; }
+            response.set_header("Content-Disposition", "attachment; filename=\"saves.zip\"");
+            response.set_content(std::move(zip), "application/zip");
+        });
+        server->Post("/api/v1/library/([0-9a-f]{16})/classic-saves", [this, edited](const auto& request, auto& response) {
+            std::uint64_t id{};
+            if (!library.classic_save_put || !ParseHex16(request.matches[1].str(), id) || !KnownClassic(id) ||
+                request.get_param_value_count("name") != 1) { Reply(response, 404, {{"error", "game"}}); return; }
+            { std::lock_guard admission_lock{admission}; if (!imports_available || RemovalActive()) { Reply(response, 409, {{"error", "busy"}}); return; } }
+            std::string error;
+            try { error = library.classic_save_put(id, request.get_param_value("name"), request.body); } catch (...) { error = "disk"; }
+            if (error == "shared") { Reply(response, 409, {{"error", error}}); return; }
+            edited(response, error);
+        });
+        server->Delete("/api/v1/library/([0-9a-f]{16})/classic-saves", [this, edited](const auto& request, auto& response) {
+            std::uint64_t id{};
+            if (!library.classic_save_delete || !ParseHex16(request.matches[1].str(), id) || !KnownClassic(id)) { Reply(response, 404, {{"error", "game"}}); return; }
+            { std::lock_guard admission_lock{admission}; if (!imports_available || RemovalActive()) { Reply(response, 409, {{"error", "busy"}}); return; } }
+            std::string error;
+            try { error = library.classic_save_delete(id); } catch (...) { error = "disk"; }
+            edited(response, error);
+        });
         server->Delete("/api/v1/library/([0-9a-f]{16})/cover", [this, edited](const auto& request, auto& response) {
             std::uint64_t id{};
             if (!library.set_cover || !ParseHex16(request.matches[1].str(), id)) { Reply(response, 404, {{"error", "game"}}); return; }
@@ -1386,6 +1431,13 @@ struct NetworkPortal::Impl {
         } catch (...) { return false; }
     }
 
+    bool KnownClassic(std::uint64_t id) const {
+        if (!library.games) return false;
+        try {
+            const auto games = library.games().second;
+            return std::any_of(games.begin(), games.end(), [&](const auto& game) { return game.program_id == id && game.classic; });
+        } catch (...) { return false; }
+    }
     bool KnownGame(std::uint64_t id, bool any_platform = false) const {
         if (!library.games) return false;
         try {

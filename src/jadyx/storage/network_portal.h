@@ -102,6 +102,13 @@ struct PortalSave {
     std::uint64_t bytes{};
 };
 
+struct PortalClassicSaves {
+    bool shared{};          ///< One memory for all the console's games (PSP, GameCube, Wii, Dreamcast).
+    std::vector<PortalSave> files;
+    unsigned states{};      ///< Save states (each a .bin with its picture).
+    std::uint64_t state_bytes{};
+};
+
 /// Read-only library view supplied by the coordinator. Every callback runs on a portal
 /// worker, must be thread safe and must outlive the server.
 struct PortalLibrary {
@@ -113,11 +120,17 @@ struct PortalLibrary {
     std::function<std::string(std::uint64_t, std::string&)> save_export;
     /// The saves of a native game, and one of them zipped into the string (an error word).
     std::function<std::vector<PortalSave>(std::uint64_t)> native_saves;
-    std::function<std::string(std::uint64_t, const std::string& id, std::string&)> native_save_export;
     /// The pencil: the name the library shows and its cover (PNG or JPEG). Empty puts the game's own
     /// back. Return an error word, empty on success.
     std::function<std::string(std::uint64_t, const std::string& name)> rename;
     std::function<std::string(std::uint64_t, const std::string& bytes)> set_cover;
+    /// A classic game's saves: what there is (the core's files, then the states), one more sent from
+    /// the browser (`name` its file's), and all of the game's own deleted. Error words, empty on success.
+    std::function<PortalClassicSaves(std::uint64_t)> classic_saves;
+    std::function<std::string(std::uint64_t, const std::string& name, const std::string& bytes)> classic_save_put;
+    std::function<std::string(std::uint64_t)> classic_save_delete;
+    /// One of a native game's saves zipped into the string (an error word). Last: View() names them in order.
+    std::function<std::string(std::uint64_t, const std::string& id, std::string&)> native_save_export;
 };
 
 struct PortalAmiiboFile {

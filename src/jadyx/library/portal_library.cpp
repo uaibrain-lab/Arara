@@ -16,6 +16,9 @@
 #include "jadyx/content/content_service.h"
 #include "jadyx/library/foreign_game_files.h"
 #include "jadyx/library/library_overrides.h"
+#include "jadyx/classic/classic_saves.h"
+#include "jadyx/classic/classic_states.h"
+#include <winrt/Windows.Storage.h>
 #include "jadyx/library/save_transfer.h"
 #include "jadyx/library/uwp_library_metadata.h"
 #include "jadyx/library/x360_player.h"
@@ -173,6 +176,39 @@ void PortalLibrarySource::Publish(const std::vector<LibraryEntry>& entries, std:
     ++revision;
 }
 
+namespace {
+std::filesystem::path ClassicFolder() {
+    return std::filesystem::path{winrt::Windows::Storage::ApplicationData::Current().LocalFolder().Path().c_str()} / L"classic";
+}
+Classic::GameSaves ClassicGameSaves(const Classic::SystemInfo& info, const std::string& launch_path) {
+    const auto root = ClassicFolder();
+    return Classic::FindSaves(root, info, launch_path, Classic::GameFolder(root, info.id, Classic::SaveStem(launch_path)));
+}
+/// The game's saves and states in one zip: saves/ and states/.
+std::string ExportClassicSaves(const Classic::GameSaves& saves, std::string& zip) {
+    namespace fs = std::filesystem;
+    if (saves.battery.empty() && saves.states.empty()) return "no_save";
+    const auto stage = ClassicFolder() / L"portal-export";
+    std::error_code ec;
+    fs::remove_all(stage, ec);
+    std::string error;
+    try {
+        const auto copy = [&](const std::vector<Classic::SaveFile>& files, const char* under) {
+            for (const auto& file : files) {
+                const auto target = stage / under / fs::path{std::u8string{file.name.begin(), file.name.end()}};
+                fs::create_directories(target.parent_path());
+                fs::copy_file(file.path, target, fs::copy_options::overwrite_existing);
+            }
+        };
+        copy(saves.battery, "saves");
+        copy(saves.states, "states");
+        error = ExportSaveFolder(stage, zip);
+    } catch (...) { error = "disk"; }
+    fs::remove_all(stage, ec);
+    return error;
+}
+} // namespace
+
 PortalLibrary PortalLibrarySource::View() {
     return {
         .games = [this] {
@@ -214,7 +250,11 @@ PortalLibrary PortalLibrarySource::View() {
         .progress = [this] { return std::pair{installed.load() >> 20, install_total.load() >> 20}; },
         .save_export = [this](std::uint64_t application, std::string& zip) -> std::string {
             const auto game = Find(application);
-            if (!game || game->info.ps2 || game->info.native || game->info.classic) return "game";
+            if (game && game->info.classic) {
+                const auto* info = Classic::ForMediaPath(game->launch_path);
+                return info ? ExportClassicSaves(ClassicGameSaves(*info, game->launch_path), zip) : "game";
+            }
+            if (!game || game->info.ps2 || game->info.native) return "game";
             if (game->info.x360) {
                 const PortalApartment apartment;
                 const auto title = Xbox360Title(*game);
@@ -248,6 +288,52 @@ PortalLibrary PortalLibrarySource::View() {
             if (!Overrides::SetCover(folder, game->launch_path, bytes)) return "disk";
             ++Overrides::Changes;
             return {};
+        },
+        .classic_saves = [this](std::uint64_t application) {
+            PortalClassicSaves result;
+            const auto game = Find(application);
+            const auto* info = game && game->info.classic ? Classic::ForMediaPath(game->launch_path) : nullptr;
+            if (!info) return result;
+            const auto saves = ClassicGameSaves(*info, game->launch_path);
+            result.shared = saves.shared;
+            for (const auto& file : saves.battery)
+                result.files.push_back({.id = file.name, .title = file.name, .modified = file.modified, .bytes = file.bytes});
+            for (const auto& file : saves.states)
+                if (file.name.ends_with(".bin")) { ++result.states; result.state_bytes += file.bytes; }
+            return result;
+        },
+        .classic_save_put = [this](std::uint64_t application, const std::string& name, const std::string& bytes) -> std::string {
+            namespace fs = std::filesystem;
+            const auto game = Find(application);
+            const auto* info = game && game->info.classic ? Classic::ForMediaPath(game->launch_path) : nullptr;
+            if (!info) return "game";
+            if (Classic::SharedSaves(info->system)) return "shared";
+            const auto target_name = Classic::IncomingSaveName(Classic::SaveStem(game->launch_path), name);
+            if (target_name.empty() || bytes.empty()) return "save_name";
+            const auto folder = ClassicFolder() / L"saves" / fs::path{std::u8string{info->id.begin(), info->id.end()}};
+            const auto target = folder / fs::path{std::u8string{target_name.begin(), target_name.end()}};
+            // The one it replaces stays beside it, once, as .old.
+            std::error_code ec;
+            if (fs::is_regular_file(target, ec)) {
+                auto old = target; old += L".old";
+                fs::remove(old, ec); ec.clear();
+                fs::copy_file(target, old, ec);
+                if (ec) return "disk";
+            }
+            return WriteFileAtomically(target, bytes) ? std::string{} : "disk";
+        },
+        .classic_save_delete = [this](std::uint64_t application) -> std::string {
+            const auto game = Find(application);
+            const auto* info = game && game->info.classic ? Classic::ForMediaPath(game->launch_path) : nullptr;
+            if (!info) return "game";
+            const auto saves = ClassicGameSaves(*info, game->launch_path);
+            // A shared memory belongs to every game of the console: only this game's states go.
+            std::error_code ec;
+            bool failed = false;
+            if (!saves.shared)
+                for (const auto& file : saves.battery) { std::filesystem::remove(file.path, ec); failed |= !!ec; ec.clear(); }
+            for (const auto& file : saves.states) { std::filesystem::remove(file.path, ec); failed |= !!ec; ec.clear(); }
+            return failed ? "disk" : "";
         },
         .native_save_export = [this](std::uint64_t application, const std::string& id, std::string& zip) -> std::string {
             const auto game = Find(application);
