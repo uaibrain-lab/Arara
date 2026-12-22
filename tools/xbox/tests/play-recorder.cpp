@@ -24,6 +24,9 @@ int main(){
     assert(PlayedGame(PlayPlatform::Ps2,0,"","Okami","").id=="ps2:file:Okami");
     std::string wide(399,'a');wide+="\xC3\xA9";
     assert(PlayedGame(PlayPlatform::Ps2,0,"",wide,"").id.size()==9+399);
+    // A classic game: its console in the id, "classic" as its platform, as the library registers it.
+    const auto hercules=PlayedGame(PlayPlatform::Classic,0,"psx","Hercules (USA)","");
+    assert(hercules.id=="psx:file:Hercules (USA)"&&hercules.platform=="classic");
 
     const auto path=std::filesystem::temp_directory_path()/"play-recorder.sqlite3";
     for(const char* tail:{"","-wal","-shm"})std::filesystem::remove(path.string()+tail);
@@ -34,6 +37,12 @@ int main(){
         assert(RegisterPlayedGame(store,zelda,{7200,4,1'700'000'000}));
         assert(!RegisterPlayedGame(store,zelda,{7300,5,1'700'000'100}));
         assert(store.recap("me").seconds==7200&&store.recap("me").sessions==4);
+        // The library's registration first, then a session of the same classic game: one game, no refusal.
+        {
+            auto listed=hercules;listed.platform="classic";
+            store.upsert_game(listed);
+            assert(!RegisterPlayedGame(store,hercules));
+        }
 
         {
             PlayRecorder recorder(store,sessions,[&]{return Make(zelda,"s1",{},{9000,6,1'700'000'200});},{},5ms);

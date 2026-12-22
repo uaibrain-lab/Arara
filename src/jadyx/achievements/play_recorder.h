@@ -50,6 +50,10 @@ inline arara::achievements::Game PlayedGame(PlayPlatform platform,std::uint64_t 
         key="file:"+std::string{stem};
     }
     game.id=game.platform+":"+key;
+    // A classic game's id keeps its console (psx:file:...), and its platform is "classic", as the
+    // library registers it (profile_library.cpp): a session under the console's id was refused as
+    // another platform's game, and the classic consoles' play time never reached the profile.
+    if(platform==PlayPlatform::Classic)game.platform="classic";
     game.title=title.empty()?std::string{file_stem.empty()?std::string_view{key}:file_stem}:std::string{title};
     return game;
 }
