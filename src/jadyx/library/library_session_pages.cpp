@@ -1177,6 +1177,7 @@ void LibrarySession::Draw() {
                   .missing_content = missing_content,
                   .menu_hint = menu_hint,
                   .drive_question = drive_question->open && !validation.valid() ? drive_question.get() : nullptr,
+                  .console_question = console_question.open ? &console_question : nullptr,
                   .rail = rail,
                   .tab = tab,
                   .filter = filter,

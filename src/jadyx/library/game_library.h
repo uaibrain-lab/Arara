@@ -84,6 +84,18 @@ inline MediaKind ClassifyMediaPath(std::string_view path) {
     return kind;
 }
 
+/// The consoles a bare .iso can be for, in the order the library asks, with the tag its name then
+/// carries ("Game.ps2.iso"): ClassifyMediaPath and classic_systems.h read the same tags.
+struct DiscConsole { std::string_view tag; std::wstring_view name; };
+inline constexpr std::array<DiscConsole, 5> DiscConsoles{{{"ps2", L"PlayStation 2"}, {"x360", L"Xbox 360"},
+                                                          {"psp", L"PSP"}, {"gc", L"GameCube"}, {"wii", L"Wii"}}};
+/// The file's name with the console's tag before its extension; empty for a name without one.
+inline std::string TaggedDiscName(std::string_view name, std::string_view tag) {
+    const auto dot = name.find_last_of('.');
+    if (dot == std::string_view::npos || dot == 0 || tag.empty()) return {};
+    return std::string{name.substr(0, dot)} + "." + std::string{tag} + std::string{name.substr(dot)};
+}
+
 inline GamePlatform PlatformForMedia(MediaKind kind) {
     switch (kind) {
     case MediaKind::NativePortExecutable: return GamePlatform::NativePort;

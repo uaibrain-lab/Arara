@@ -127,6 +127,15 @@ int main() {
         Check(classic==Classic::Systems.size()+1 && wii==1,"every classic console once, and the Wii apart");
     }
 
+    // A disc that does not say its console: the tag the player picks makes the library read it.
+    for (const auto& console : DiscConsoles) {
+        const auto named = TaggedDiscName("Game Name.iso", console.tag);
+        Check(named == "Game Name." + std::string{console.tag} + ".iso", "the console's tag goes before .iso");
+        Check(ClassifyMediaPath("games/" + named) != MediaKind::AmbiguousDisc, "and the renamed disc says its console");
+    }
+    Check(TaggedDiscName("noextension", "ps2").empty() && TaggedDiscName(".iso", "ps2").empty(),
+          "a name without an extension is left alone");
+
     if (failures) return 1;
     std::puts("classic settings: ok");
     return 0;

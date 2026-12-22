@@ -131,6 +131,7 @@ private:
     bool HandleMissingContent();
     void HandleDriveSaves(TimePoint now);
     void HandleDriveQuestion();
+    void HandleConsoleQuestion();
     void HandleMenuHint();
     bool PollValidation();
     void MergeMetadata();
@@ -420,6 +421,11 @@ private:
     std::string selected_path;
     /// Which save a game on a drive goes on from (drive_saves.h); the validation fills it.
     std::shared_ptr<DriveSaves::Question> drive_question = std::make_shared<DriveSaves::Question>();
+    ConsoleQuestion console_question;
+    std::future<std::string> console_rename; ///< The new path of the renamed disc; empty if it failed.
+    std::jthread console_rename_worker;
+    std::string console_renaming;            ///< The path it had.
+    bool console_folder{};                   ///< Asking for each such disc of a folder just added.
     bool menu_hint{};                    ///< Open: the game chosen waits for the player to have read it.
     std::optional<bool> menu_hint_known; ///< Whether it was shown before, once asked.
     DriveSaves::Launch drive_launch;

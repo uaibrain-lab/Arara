@@ -49,6 +49,13 @@ struct ControllerBattery {
     bool operator==(const ControllerBattery&) const = default;
 };
 /// Everything one frame of the library shows.
+/// A bare .iso's console, asked when it is started (DiscConsoles); its file is then renamed to say it.
+struct ConsoleQuestion {
+    bool open{};
+    std::string path;
+    std::wstring title;
+    unsigned choice{};
+};
 struct LibraryView {
     const LibraryScan& scan;
     std::size_t selected;
@@ -67,6 +74,7 @@ struct LibraryView {
     bool missing_content{};
     bool menu_hint{}; ///< How to open the menu over a game, once, before the first.
     const DriveSaves::Question* drive_question{}; ///< Which save the game goes on from, when asked.
+    const ConsoleQuestion* console_question{};    ///< Which console a disc without one is for, when asked.
     bool rail{}; ///< The focus is in the played games' row (library_layout.h).
     LibraryLayout::LibraryTab tab{};
     LibraryLayout::Filter filter{};
@@ -106,6 +114,7 @@ enum class LibraryHit : unsigned {
     NextendoRow,   ///< A row of the Nextendo view's left column (NextendoPage::Row).
     NextendoGame,  ///< A game of the Nextendo catalog list.
     Profile, ProfileEdit, ProfileRoute, FirstUseChoice, DriveSaveChoice,
+    ConsoleChoice,  ///< A console of the question for a disc without one (DiscConsoles).
     ShelfTool,      ///< A control of the Library tab's toolbar (LibraryLayout::ShelfTool).
     PlatformChoice, ///< A row of the toolbar's platform list.
 };

@@ -34,6 +34,9 @@ std::string CheckExternalGame(std::string_view path);
 std::wstring ResolveDirectExternalGame(std::string_view path);
 /// The same for any authorized folder, not only those with games.
 std::wstring ResolveAuthorizedFile(std::string_view path);
+/// MTA worker only. Renames a game's file where it is (the console's folder or a drive's) and gives
+/// its new path; empty when it could not, or a file of that name is already there.
+std::string RenameGameFile(std::string_view path, std::string_view new_name);
 // MTA worker only; validates the selected GoW III dump and resolves its native
 // directory for the existing loader. Empty for invalid or broker-only paths.
 std::wstring ResolveDirectGow3Dump(std::string_view path);

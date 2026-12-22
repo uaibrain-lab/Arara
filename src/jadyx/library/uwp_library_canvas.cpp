@@ -375,11 +375,13 @@ public:
 #endif
         if (view.missing_content) Content::DrawMissingContent(*this);
         if (view.drive_question) DrawDriveQuestion(*view.drive_question);
+        if (view.console_question) DrawConsoleQuestion(*view.console_question);
         if (view.menu_hint) DrawMenuHint();
         // Over the Home as it loads; any page opened meanwhile ends it.
         if (view.tab == LibraryTab::Home && !management && !configuration.open && !configuration.network_screen &&
             !configuration.confirm_import && !view.system.updates_open && !view.controller_panel &&
-            !view.missing_content && !view.drive_question && !view.menu_hint && !panel.BindingEditorOpen() && !view.system.name_editor)
+            !view.missing_content && !view.drive_question && !view.console_question && !view.menu_hint &&
+            !panel.BindingEditorOpen() && !view.system.name_editor)
             DrawIntro(now);
         else EndIntro();
         // A text whose fallback font the system cannot read (0x8007067D, now and then on the
@@ -1819,6 +1821,37 @@ private:
         float x = 208;
         x += ControlPrompt(Navigation::Play, Tr(T::Select), x, 540);
         ControlPrompt(Navigation::Back, Tr(T::Cancel), x, 540);
+    }
+    /// A disc whose file does not say its console: one card for each console it can be.
+    void DrawConsoleQuestion(const ConsoleQuestion& question) {
+        const auto tag = I18n::CurrentUiLanguage().tag;
+        const bool pt = tag.starts_with(L"pt"), es = tag.starts_with(L"es");
+        const auto tr = [&](const wchar_t* br, const wchar_t* en, const wchar_t* sp) { return pt ? br : es ? sp : en; };
+        hits.clear();
+        Round(0, 0, 1280, 720, 0, Palette::Canvas, 0.88f);
+        Card(160, 132, 960, 440, 24);
+        Type(question.title, TypeRole::LabelLarge, 208, 168, 864, Palette::TextSecondary);
+        Type(tr(L"De qual console é este jogo?", L"Which console is this game for?", L"¿De qué consola es este juego?"),
+             TypeRole::HeadlineMedium, 208, 194, 864, Palette::Text);
+        Type(tr(L"O arquivo não diz. O Arara põe o console no nome do arquivo, no pendrive ou no console, e não pergunta de novo.",
+                L"The file does not say. Arara puts the console in the file's name, on the drive or the console, and does not ask again.",
+                L"El archivo no lo dice. Arara pone la consola en el nombre del archivo, en el USB o en la consola, y no vuelve a preguntar."),
+             TypeRole::Body, 208, 240, 864, Palette::TextHint, 1, TextAlign::Leading, 2);
+        const float gap = 16, w = (864 - gap * (DiscConsoles.size() - 1)) / DiscConsoles.size(), h = 132, y = 316;
+        for (std::size_t i = 0; i < DiscConsoles.size(); ++i) {
+            const float x = 208 + static_cast<float>(i) * (w + gap);
+            const bool focused = question.choice == i;
+            if (focused) FocusGlow(x, y, w, h, 18, 1);
+            Round(x, y, w, h, 18, focused ? Palette::RowActive : Palette::Canvas, 0.95f);
+            Outline(x + 0.5f, y + 0.5f, w - 1, h - 1, 17.5f, focused ? Palette::Accent : 0xffffff, focused ? 0.9f : 0.08f);
+            Type(DiscConsoles[i].name, TypeRole::HeadlineSmall, x + 18, y + 30, w - 36, Palette::Text);
+            Type(L"." + Utf8ToUtf16(DiscConsoles[i].tag) + L".iso", TypeRole::Label, x + 18, y + 82, w - 36,
+                 focused ? Palette::TextHint : Palette::TextSecondary);
+            AddHit(x, y, w, h, LibraryHit::ConsoleChoice, i);
+        }
+        float x = 208;
+        x += ControlPrompt(Navigation::Play, Tr(T::Select), x, 508);
+        ControlPrompt(Navigation::Back, Tr(T::Cancel), x, 508);
     }
     /// Before the first game: how to come back. Every engine answers the same buttons.
     void DrawMenuHint() {

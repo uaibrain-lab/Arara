@@ -528,6 +528,31 @@ std::wstring ResolveAuthorizedFile(std::string_view path) {
     } catch (...) { return {}; }
 }
 
+std::string RenameGameFile(std::string_view path, std::string_view new_name) {
+    if (new_name.empty() || new_name.find_first_of("/\\:") != std::string_view::npos) return {};
+    try {
+        if (!IsStoragePath(path)) {
+            const auto from = std::filesystem::path{std::u8string{path.begin(), path.end()}};
+            const auto to = from.parent_path() / std::filesystem::path{std::u8string{new_name.begin(), new_name.end()}};
+            std::error_code ec;
+            if (std::filesystem::exists(to, ec) || ec) return {};
+            std::filesystem::rename(from, to, ec);
+            if (ec) return {};
+            const auto text = to.u8string();
+            return std::string{reinterpret_cast<const char*>(text.data()), text.size()};
+        }
+        const auto parsed = ParseStoragePath(path);
+        if (!parsed || parsed->relative.empty()) return {};
+        EnsureStorageApartment();
+        const auto slash = parsed->relative.rfind('/');
+        const auto parent = slash == std::string::npos ? std::string{} : parsed->relative.substr(0, slash);
+        const auto name = slash == std::string::npos ? parsed->relative : parsed->relative.substr(slash + 1);
+        auto file = ResolveFolder(*parsed, parent).GetFileAsync(winrt::to_hstring(name)).get();
+        file.RenameAsync(winrt::to_hstring(new_name), winrt::Windows::Storage::NameCollisionOption::FailIfExists).get();
+        return MakeStoragePath(parsed->token, parent.empty() ? std::string{new_name} : parent + "/" + std::string{new_name});
+    } catch (...) { return {}; }
+}
+
 // The existing GoW III loader expects a native dump directory, not a token
 // URI. Keep the token in the catalog and resolve it anew immediately before boot.
 std::wstring ResolveDirectGow3Dump(std::string_view path) {

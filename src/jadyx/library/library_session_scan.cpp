@@ -300,6 +300,8 @@ void LibrarySession::FinishScan() {
         if (notice.empty()) notice = std::move(after_scan);
         after_scan.clear();
         if (scan.limited) notice = Tr(T::ScanLimit);
+        // A folder just added asks, one at a time, the console of each disc that does not say it.
+        if (scan.added && scan.error.empty()) console_folder = true;
         dirty = true;
     }
 }
@@ -335,6 +337,15 @@ void LibrarySession::StartValidation(bool on_game) {
             (NativeXeniaCandidate(path) && NativeXeniaStaged()) ||
             (NativeGow3Candidate(path) && NativeGow3Staged()) ||
             (NativeClassicCandidate(path) && NativeClassicStaged(path));
+        if (media == MediaKind::AmbiguousDisc && !console_rename.valid()) {
+            // The file does not say its console: the player says it here, and its name keeps it.
+            console_question = {true, path, scan.entries[selected].name, 0};
+            notice.clear();
+            actions &= ~Play;
+            auto_pick = {};
+            dirty = true;
+            return;
+        }
         if (IsForeignMedia(media) && !native_ready) {
             notice = Tr(media == MediaKind::AmbiguousDisc ? T::UniversalDiscUnassigned :
                                                            T::UniversalEngineUnavailable);
@@ -494,6 +505,73 @@ void LibrarySession::HandleDriveQuestion() {
         notice = Tr(T::CheckingGame);
         validation = task.get_future();
         validation_worker = std::jthread(std::move(task));
+    }
+    if (actions) dirty = true;
+    actions = 0;
+    pressed_tab.reset();
+}
+
+void LibrarySession::HandleConsoleQuestion() {
+    const auto tag = I18n::CurrentUiLanguage().tag;
+    const bool pt = tag.starts_with(L"pt"), es = tag.starts_with(L"es");
+    if (console_rename.valid()) {
+        actions = 0;
+        if (console_rename.wait_for(std::chrono::seconds{0}) != std::future_status::ready) return;
+        std::string renamed;
+        try { renamed = console_rename.get(); } catch (...) {}
+        if (renamed.empty()) {
+            console_folder = false;
+            notice = pt ? L"Não foi possível renomear o arquivo. Confira se o pendrive aceita gravação e tente de novo." :
+                     es ? L"No se pudo renombrar el archivo. Comprueba que el USB admite escritura y vuelve a intentarlo." :
+                          L"The file could not be renamed. Check that the drive can be written to and try again.";
+        } else {
+            // The library finds it again under its new name, with the focus on it.
+            for (auto& entry : scan.entries)
+                if (entry.launch_path == console_renaming) entry.launch_path = renamed;
+            after_scan = console_folder ? std::wstring{} :
+                         pt ? L"Pronto. Aperte A para jogar." : es ? L"Listo. Pulsa A para jugar." : L"Done. Press A to play.";
+            keep_titles = 0;
+            StartScan();
+        }
+        console_renaming.clear();
+        dirty = true;
+        return;
+    }
+    if (console_folder && !console_question.open && !loading && !configuration.first_use.open && !validation.valid()) {
+        // The next disc of that folder, until none is left or the player says to leave it.
+        const auto ambiguous = std::ranges::find_if(scan.entries, [](const LibraryEntry& entry) {
+            return ClassifyMediaPath(entry.launch_path) == MediaKind::AmbiguousDisc;
+        });
+        if (ambiguous == scan.entries.end()) console_folder = false;
+        else {
+            selected = static_cast<std::size_t>(ambiguous - scan.entries.begin());
+            console_question = {true, ambiguous->launch_path, ambiguous->name, 0};
+            dirty = true;
+            actions = 0;  // The press that led here is not an answer.
+            pressed_tab.reset();
+            return;
+        }
+    }
+    if (!console_question.open || validation.valid()) return;
+    const auto count = static_cast<unsigned>(DiscConsoles.size());
+    if (actions & (Left | Up)) console_question.choice = (console_question.choice + count - 1) % count;
+    if (actions & (Right | Down)) console_question.choice = (console_question.choice + 1) % count;
+    if (actions & Quit) { console_question = {}; console_folder = false; }
+    else if (actions & Play) {
+        const auto path = console_question.path;
+        const auto slash = path.find_last_of("/\\");
+        const auto name = TaggedDiscName(std::string_view{path}.substr(slash == std::string::npos ? 0 : slash + 1),
+                                         DiscConsoles[console_question.choice % count].tag);
+        console_question = {};
+        console_renaming = path;
+        notice = pt ? L"Renomeando o arquivo…" : es ? L"Renombrando el archivo…" : L"Renaming the file…";
+        std::packaged_task<std::string()> task{[path, name] {
+            winrt::init_apartment(winrt::apartment_type::multi_threaded);
+            struct Uninitialize { ~Uninitialize() { winrt::uninit_apartment(); } } guard;
+            return name.empty() ? std::string{} : RenameGameFile(path, name);
+        }};
+        console_rename = task.get_future();
+        console_rename_worker = std::jthread(std::move(task));
     }
     if (actions) dirty = true;
     actions = 0;
