@@ -1549,15 +1549,15 @@ $('game-cover-reset').addEventListener('click',()=>editGame('/cover',{method:'DE
 // A classic game's saves: the core's files (battery save, memory cards) and Arara's states.
 const classicWords=pt?{title:'Saves',note:'O save do jogo e os estados salvos ficam no console. Exporte uma cópia antes de apagar.',shared:'Este console guarda um memory card para todos os jogos: exportar leva o cartão inteiro, enviar aceita o .zip exportado, e apagar leva só os estados deste jogo.',
   states:n=>n===1?'1 estado salvo':n+' estados salvos',none:'Nenhum save deste jogo ainda.',loading:'Lendo os saves…',export:'Exportar saves (.zip)',remove:'Apagar saves',confirm:'Toque de novo para apagar',
-  pick:'Enviar um save (.srm, .sav, .mcd… ou o .zip exportado)',drop:'ou solte o arquivo aqui. O save atual fica guardado como .old.',sent:'Save enviado. Ele vale na próxima vez que o jogo abrir.',removed:'Saves apagados.',
+  pick:'Enviar um save (.srm, .sav, .mcd…, o .zip exportado) ou códigos (.cht)',drop:'ou solte o arquivo aqui. O save atual fica guardado como .old.',sent:'Pronto. Vale na próxima vez que o jogo abrir.',cheats:n=>n===1?'1 código (ligue no menu do jogo)':n+' códigos (ligue no menu do jogo)',bad_cheats:'Esse .cht não tem nenhum código.',removed:'Saves apagados.',
   shared_put:'Este console usa um memory card para todos os jogos: envie o .zip exportado dele.',bad:'Esse arquivo não parece um save.',busy:'O console está ocupado. Tente de novo daqui a pouco.'}:
  es?{title:'Partidas',note:'La partida del juego y los estados guardados quedan en la consola. Exporta una copia antes de borrar.',shared:'Esta consola usa una tarjeta para todos los juegos: exportar lleva la tarjeta entera, enviar acepta el .zip exportado, y borrar solo los estados de este juego.',
   states:n=>n===1?'1 estado guardado':n+' estados guardados',none:'Todavía no hay partidas de este juego.',loading:'Leyendo las partidas…',export:'Exportar partidas (.zip)',remove:'Borrar partidas',confirm:'Toca otra vez para borrar',
-  pick:'Enviar una partida (.srm, .sav, .mcd… o el .zip exportado)',drop:'o suelta el archivo aquí. La actual se guarda como .old.',sent:'Partida enviada. Vale la próxima vez que se abra el juego.',removed:'Partidas borradas.',
+  pick:'Enviar una partida (.srm, .sav, .mcd…, el .zip exportado) o trucos (.cht)',drop:'o suelta el archivo aquí. La actual se guarda como .old.',sent:'Listo. Vale la próxima vez que se abra el juego.',cheats:n=>n===1?'1 truco (actívalo en el menú del juego)':n+' trucos (actívalos en el menú del juego)',bad_cheats:'Ese .cht no tiene ningún truco.',removed:'Partidas borradas.',
   shared_put:'Esta consola usa una tarjeta para todos los juegos: envía su .zip exportado.',bad:'Ese archivo no parece una partida.',busy:'La consola está ocupada. Inténtalo de nuevo en un momento.'}:
  {title:'Saves',note:'The game\'s save and its save states stay on the console. Export a copy before deleting.',shared:'This console keeps one memory card for every game: exporting takes the whole card, sending takes the exported .zip, and deleting takes only this game\'s states.',
   states:n=>n===1?'1 save state':n+' save states',none:'No saves of this game yet.',loading:'Reading the saves…',export:'Export saves (.zip)',remove:'Delete saves',confirm:'Tap again to delete',
-  pick:'Send a save (.srm, .sav, .mcd… or the exported .zip)',drop:'or drop the file here. The current one is kept as .old.',sent:'Save sent. It counts the next time the game opens.',removed:'Saves deleted.',
+  pick:'Send a save (.srm, .sav, .mcd…, the exported .zip) or cheats (.cht)',drop:'or drop the file here. The current one is kept as .old.',sent:'Done. It counts the next time the game opens.',cheats:n=>n===1?'1 cheat (turn it on in the game\'s menu)':n+' cheats (turn them on in the game\'s menu)',bad_cheats:'That .cht has no cheats.',removed:'Saves deleted.',
   shared_put:'This console uses one memory card for every game: send its exported .zip.',bad:'That file does not look like a save.',busy:'The console is busy. Try again in a moment.'};
 let classicSaves=null,classicArmed=false;
 for(const [id,word] of [['classic-saves-title','title'],['classic-saves-export','export'],['classic-save-pick','pick'],['classic-save-drop','drop']])$(id).textContent=classicWords[word];
@@ -1572,12 +1572,13 @@ function renderClassicSaves(){
  const rows=(data?.files||[]).map(file=>{const row=node('li'),text=node('span');
   text.append(node('b','',file.name),node('small','',[file.modified?new Date(file.modified*1000).toLocaleString():'',file.bytes<1048576?Math.ceil(file.bytes/1024)+' KiB':size(file.bytes)].filter(Boolean).join(' · ')));row.append(text);return row;});
  if(data?.states){const row=node('li'),text=node('span');text.append(node('b','',classicWords.states(data.states)),node('small','',size(data.state_bytes||0)));row.append(text);rows.push(row);}
+ if(data?.cheats){const row=node('li'),text=node('span');text.append(node('b','',classicWords.cheats(data.cheats)),node('small','','.cht'));row.append(text);rows.push(row);}
  if(!rows.length)rows.push(node('li','empty',classicSaves==='failed'?libraryWords.failed||classicWords.none:data?classicWords.none:classicWords.loading));
  $('classic-saves').replaceChildren(...rows);
  const any=!!data&&(data.files?.length||data.states);
  $('classic-saves-export').disabled=!any;$('classic-saves-delete').disabled=!any;
  $('classic-saves-delete').textContent=classicArmed?classicWords.confirm:classicWords.remove;
- $('classic-save-file').accept=data?.shared?'.zip':'';
+ $('classic-save-file').accept=data?.shared?'.zip,.cht':'';
 }
 $('classic-saves-export').addEventListener('click',async()=>{
  const game=games.find(g=>g.id===gameId);if(!game)return;
@@ -1597,7 +1598,7 @@ $('classic-save-file').addEventListener('change',async()=>{
  if(!file.size||file.size>32*1024*1024||!/\.[A-Za-z0-9]{1,5}$/.test(file.name)){$('classic-saves-status').textContent=classicWords.bad;return;}
  try{await api('/api/v1/library/'+gameId+'/classic-saves?name='+encodeURIComponent(file.name),{method:'POST',headers:{'Content-Type':'application/octet-stream'},body:file});
   $('classic-saves-status').textContent=classicWords.sent;}
- catch(error){$('classic-saves-status').textContent=error.message==='shared'?classicWords.shared_put:error.message==='save_name'?classicWords.bad:error.message==='busy'?classicWords.busy:libraryReason(error);}
+ catch(error){$('classic-saves-status').textContent=error.message==='shared'?classicWords.shared_put:error.message==='save_name'?classicWords.bad:error.message==='cheats'?classicWords.bad_cheats:error.message==='busy'?classicWords.busy:libraryReason(error);}
  $('classic-save-file').value='';await loadClassicSaves();
 });
 // First steps, the portal's side of the console's assistant: what each platform needs, what is

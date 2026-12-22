@@ -8,6 +8,7 @@
 #include "jadyx/library/game_library.h"
 #include "jadyx/library/library_overrides.h"
 #include "jadyx/classic/classic_saves.h"
+#include "jadyx/classic/classic_cheats.h"
 #include "jadyx/classic/classic_states.h"
 
 using namespace Jadyx;
@@ -145,6 +146,16 @@ int main() {
         Classic::XboxPress press{.buttons = 1u << static_cast<unsigned>(Classic::XboxButton::LT), .left_trigger = 1.0};
         Classic::ApplyButtons(snes, press, pad);
         Check(!(pad.buttons & Classic::L2) && pad.triggers[0] == 0, "the rewind trigger does not reach the game");
+    }
+
+    // Cheats: a RetroArch .cht read and written back, codes with no text left out.
+    {
+        const auto cheats = Classic::ParseCheats("cheats = 3\n\ncheat0_desc = \"Vidas infinitas\"\ncheat0_code = \"7E0DBE:05\"\ncheat0_enable = true\n"
+                                                 "cheat1_desc = \"Vazio\"\ncheat2_code = \"ABC-DEF\"\r\ncheat2_enable = false\n");
+        Check(cheats.size() == 2 && cheats[0].description == "Vidas infinitas" && cheats[0].code == "7E0DBE:05" && cheats[0].enabled &&
+              cheats[1].code == "ABC-DEF" && !cheats[1].enabled && cheats[1].description == "Cheat 2", "a .cht's codes, in order");
+        Check(Classic::ParseCheats(Classic::SerializeCheats(cheats)) == cheats && Classic::ParseCheats("nonsense").empty(),
+              "the codes survive their file");
     }
 
     // A disc that does not say its console: the tag the player picks makes the library read it.

@@ -106,6 +106,9 @@ struct Core::Api {
     void (*unload_game)(){};
     void* (*get_memory_data)(unsigned){};
     size_t (*get_memory_size)(unsigned){};
+    // Optional: a core without cheats has them as no-ops, or not at all.
+    void (*cheat_reset)(){};
+    void (*cheat_set)(unsigned, bool, const char*){};
 };
 
 struct Callbacks {
@@ -185,6 +188,8 @@ std::unique_ptr<Core> Core::Open(std::unique_ptr<Library> core_library, CoreSetu
     find(a.unload_game, "retro_unload_game");
     find(a.get_memory_data, "retro_get_memory_data");
     find(a.get_memory_size, "retro_get_memory_size");
+    a.cheat_reset = reinterpret_cast<decltype(a.cheat_reset)>(core->library->Symbol("retro_cheat_reset"));
+    a.cheat_set = reinterpret_cast<decltype(a.cheat_set)>(core->library->Symbol("retro_cheat_set"));
     if (!complete) {
         error = "the core lacks part of the libretro API";
         return nullptr;
@@ -372,6 +377,15 @@ void Core::RunFrame() {
 
 void Core::Reset() {
     if (loaded) api->reset();
+}
+
+bool Core::SetCheats(const std::vector<Cheat>& cheats) {
+    if (!loaded || !api->cheat_reset || !api->cheat_set) return false;
+    api->cheat_reset();
+    unsigned index = 0;
+    for (const auto& cheat : cheats)
+        if (cheat.enabled && !cheat.code.empty()) api->cheat_set(index++, true, cheat.code.c_str());
+    return true;
 }
 
 std::vector<std::int16_t> Core::TakeAudio() {

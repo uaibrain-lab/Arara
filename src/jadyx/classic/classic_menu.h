@@ -15,6 +15,8 @@
 #include <vector>
 
 #include "jadyx/classic/classic_controls.h"
+#include "jadyx/classic/classic_cheats.h"
+#include "jadyx/storage/utf8.h"
 #include "jadyx/classic/classic_option_guide.h"
 #include "jadyx/classic/classic_states.h"
 #include "jadyx/game/engine_menu_view.h"
@@ -23,16 +25,16 @@ namespace Jadyx::Classic::Menu {
 
 /// The rows of the first page. Resolution shows when the core has such a setting, Disc when the game
 /// has more than one, Options when the core has any: MainRows() lists those in view, in this order.
-enum Row : unsigned { Continue, SaveState, LoadState, Picture, Resolution, Disc, Buttons, Options, Reset, SaveAndExit, Exit, RowCount };
+enum Row : unsigned { Continue, SaveState, LoadState, Picture, Resolution, Disc, Buttons, Options, Cheats, Reset, SaveAndExit, Exit, RowCount };
 
 /// Options lists the groups of the core's settings (classic_option_guide.h); OptionGroup, one group's.
-enum class Page : std::uint8_t { Main, Save, Load, Buttons, Options, OptionGroup };
+enum class Page : std::uint8_t { Main, Save, Load, Buttons, Options, OptionGroup, Cheats };
 
 enum class Notice : std::uint8_t { None, Saved, Loaded, Failed, Empty, ConfirmReplace, ConfirmReset, ConfirmLoad, ButtonsRestored, OptionsRestored, DiscInserted };
 
 /// What the player picked on the menu; the loop does it, then the menu closes or stays.
 enum class Command : std::uint8_t { None, Resume, Save, Load, Reset, SaveAndExit, Exit, PictureChanged, ButtonsChanged,
-                                    OptionChanged, OptionsRestored, DiscChanged };
+                                    OptionChanged, OptionsRestored, DiscChanged, CheatsChanged };
 
 /// How the game's picture fills the TV.
 /// How the game fills the screen. TvLines draws it smooth with the dark lines between its lines that a
@@ -70,6 +72,7 @@ struct Model {
     ButtonMap default_buttons{DefaultButtons()};
     std::array<std::wstring_view, MappedButtons.size()> button_names{ButtonNames(System::Snes)};
     bool rewind{true}; ///< The console can go back in time (RewindSupported).
+    std::vector<Cheat> cheats; ///< The game's codes (classic_cheats.h), each on or off.
     unsigned speed{1}; ///< How fast the game runs now (Speeds), for the first page.
     /// The Options page: the core's settings in view; `resolution` is the one the first page shows as
     /// Resolution (-1: none). `changed` is the one the last OptionChanged is about.
@@ -117,6 +120,7 @@ struct Model {
     [[nodiscard]] unsigned ListLength() const {
         if (page == Page::Main) return static_cast<unsigned>(MainRows().size());
         if (page == Page::Buttons) return static_cast<unsigned>(ButtonRowCount) + 1; // and "back to default"
+        if (page == Page::Cheats) return static_cast<unsigned>(cheats.size());
         if (page == Page::Options) return static_cast<unsigned>(Sections().size()) + 1; // and "back to default"
         if (page == Page::OptionGroup) {
             const auto sections = Sections();
@@ -165,7 +169,8 @@ inline Command Back(Model& m) {
         m.row = static_cast<unsigned>(m.section);
         return Command::None;
     }
-    const Row from = m.page == Page::Save ? SaveState : m.page == Page::Load ? LoadState : m.page == Page::Buttons ? Buttons : Options;
+    const Row from = m.page == Page::Save ? SaveState : m.page == Page::Load ? LoadState : m.page == Page::Buttons ? Buttons :
+                     m.page == Page::Cheats ? Cheats : Options;
     m.page = Page::Main;
     m.Select(from);
     return Command::None;
@@ -201,6 +206,11 @@ inline Command Change(Model& m, int delta) {
         return Command::ButtonsChanged;
     }
     if (m.page == Page::OptionGroup) return CycleOption(m, m.GroupOption(), delta);
+    if (m.page == Page::Cheats) {
+        if (m.row >= m.cheats.size()) return Command::None;
+        m.cheats[m.row].enabled = !m.cheats[m.row].enabled;
+        return Command::CheatsChanged;
+    }
     if (m.page != Page::Main) return Command::None;
     switch (m.MainRow()) {
     case Picture: {
@@ -230,6 +240,7 @@ inline Command Choose(Model& m) {
         case Disc: return Change(m, 1);
         case Buttons: m.page = Page::Buttons; m.row = 0; m.notice = Notice::None; return Command::None;
         case Options: m.page = Page::Options; m.row = 0; m.notice = Notice::None; return Command::None;
+        case Cheats: m.page = Page::Cheats; m.row = 0; m.notice = Notice::None; return Command::None;
         case Reset:
             if (m.notice == Notice::ConfirmReset) { m.notice = Notice::None; return Command::Reset; }
             m.notice = Notice::ConfirmReset;
@@ -246,7 +257,7 @@ inline Command Choose(Model& m) {
         m.notice = Notice::ButtonsRestored;
         return Command::ButtonsChanged;
     }
-    if (m.page == Page::OptionGroup) return Change(m, 1);
+    if (m.page == Page::OptionGroup || m.page == Page::Cheats) return Change(m, 1);
     if (m.page == Page::Options) {
         if (m.row < m.Sections().size()) {
             m.section = m.row;
@@ -318,6 +329,23 @@ inline EngineMenuPage BuildPage(const Model& m, SayFn say) {
         page.selected = m.row;
         page.keep_note_room = true;
         page.prompts = {{L"A", say(L"Change", L"Trocar", L"Cambiar")}, {L"B", back}};
+        return page;
+    }
+    if (m.page == Page::Cheats) {
+        page.icon = UiIcon::Cheats;
+        page.title = say(L"Cheats", L"Códigos", L"Trucos");
+        page.back = L"Arara";
+        for (const auto& cheat : m.cheats) {
+            page.rows.push_back({Utf8ToUtf16(cheat.description), cheat.enabled ? say(L"On", L"Ligado", L"Activado") : say(L"Off", L"Desligado", L"Desactivado"),
+                                 Kind::Choice, {}});
+        }
+        if (m.cheats.empty())
+            page.rows.push_back({say(L"No cheats yet", L"Nenhum código ainda", L"Todavía no hay trucos"), {}, Kind::Action,
+                                 say(L"Send a .cht file from the game's pencil in the Portal", L"Envie um arquivo .cht pelo lápis do jogo no Portal",
+                                     L"Envía un archivo .cht desde el lápiz del juego en el Portal")});
+        page.selected = m.row;
+        page.keep_note_room = true;
+        page.prompts = {{L"A", say(L"On or off", L"Ligar ou desligar", L"Activar o desactivar")}, {L"B", back}};
         return page;
     }
     if (m.page == Page::Options) {
@@ -397,6 +425,14 @@ inline EngineMenuPage BuildPage(const Model& m, SayFn say) {
         case Disc: page.rows.push_back({say(L"Disc", L"Disco", L"Disco"), DiscName(m, say, m.disc), Kind::Choice, say(L"The game asks for it on its own screen", L"O próprio jogo diz quando trocar", L"El propio juego dice cuándo cambiarlo"), UiIcon::Archive}); break;
         case Buttons: page.rows.push_back({say(L"Buttons", L"Botões", L"Botones"), {}, Kind::Page, say(L"Which Xbox button plays each of the console's", L"Qual botão do Xbox faz cada botão do console", L"Qué botón del Xbox hace cada botón de la consola"), UiIcon::Controller}); break;
         case Options: page.rows.push_back({say(L"Emulator options", L"Opções do emulador", L"Opciones del emulador"), {}, Kind::Page, say(L"The emulator's own settings", L"Os ajustes do próprio emulador", L"Los ajustes del propio emulador"), UiIcon::Settings}); break;
+        case Cheats: {
+            std::size_t on = 0;
+            for (const auto& cheat : m.cheats) on += cheat.enabled;
+            page.rows.push_back({say(L"Cheats", L"Códigos", L"Trucos"), m.cheats.empty() ? std::wstring{} : std::to_wstring(on) + L"/" + std::to_wstring(m.cheats.size()),
+                                 Kind::Page, m.cheats.empty() ? say(L"Send a .cht file from the game's pencil in the Portal", L"Envie um arquivo .cht pelo lápis do jogo no Portal", L"Envía un archivo .cht desde el lápiz del juego en el Portal") :
+                                 say(L"Turn each code on or off", L"Ligue ou desligue cada código", L"Activa o desactiva cada truco"), UiIcon::Cheats});
+            break;
+        }
         case Reset: page.rows.push_back({say(L"Reset game", L"Reiniciar jogo", L"Reiniciar juego"), {}, Kind::Action, say(L"Progress not saved is lost", L"O que não foi salvo se perde", L"Lo no guardado se pierde"), UiIcon::Clock}); break;
         case SaveAndExit: page.rows.push_back({say(L"Save state and exit", L"Salvar estado e sair", L"Guardar estado y salir"), {}, Kind::Action, say(L"The game opens here next time", L"Na próxima vez, o jogo abre aqui", L"La próxima vez, el juego abre aquí"), UiIcon::Exit}); break;
         case Exit: page.rows.push_back({say(L"Exit without saving a state", L"Sair sem salvar estado", L"Salir sin guardar estado"), {}, Kind::Action, say(L"The game's own saves are kept", L"Os saves do próprio jogo são mantidos", L"Las partidas del juego se conservan"), UiIcon::Library}); break;

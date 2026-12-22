@@ -10,7 +10,9 @@
 // libretro calls back through plain functions with no user pointer, so one Core is alive at a
 // time in a process. Every call into the core happens on the thread that made the Core.
 
+#include "jadyx/classic/classic_cheats.h"
 #include <array>
+#include <vector>
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
@@ -125,6 +127,8 @@ public:
     /// One frame of the game: input read, picture and sound produced.
     void RunFrame();
     void Reset();
+    /// The codes turned on, from now on (and none of the others); false when the core takes no cheats.
+    bool SetCheats(const std::vector<Cheat>& cheats);
 
     [[nodiscard]] const Frame& LastFrame() const { return frame; }
     /// The last frame with its pixels, read back from the graphics device when the core drew it there.

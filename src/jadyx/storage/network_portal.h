@@ -106,6 +106,7 @@ struct PortalClassicSaves {
     bool shared{};          ///< One memory for all the console's games (PSP, GameCube, Wii, Dreamcast).
     std::vector<PortalSave> files;
     unsigned states{};      ///< Save states (each a .bin with its picture).
+    unsigned cheats{};      ///< Cheat codes kept for the game (a .cht sent here).
     std::uint64_t state_bytes{};
 };
 

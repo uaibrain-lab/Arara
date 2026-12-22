@@ -1290,7 +1290,7 @@ struct NetworkPortal::Impl {
                 for (const auto& file : saves.files)
                     files.push_back({{"name", file.title}, {"bytes", file.bytes}, {"modified", file.modified}});
                 Reply(response, 200, {{"shared", saves.shared}, {"files", std::move(files)}, {"states", saves.states},
-                                      {"state_bytes", saves.state_bytes}});
+                                      {"state_bytes", saves.state_bytes}, {"cheats", saves.cheats}});
             } catch (...) { Reply(response, 500, {{"error", "library"}}); }
         });
         server->Get("/api/v1/library/([0-9a-f]{16})/classic-saves/zip", [this](const auto& request, auto& response) {

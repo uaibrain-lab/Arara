@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "jadyx/library/portal_library.h"
 #include <algorithm>
+#include <cctype>
 #include <charconv>
 #include <fstream>
 #include <mutex>
@@ -17,6 +18,7 @@
 #include "jadyx/library/foreign_game_files.h"
 #include "jadyx/library/library_overrides.h"
 #include "jadyx/classic/classic_saves.h"
+#include "jadyx/classic/classic_cheats.h"
 #include "jadyx/classic/classic_states.h"
 #include "jadyx/mods/mod_archive.h"
 #include <winrt/Windows.Storage.h>
@@ -362,6 +364,9 @@ PortalLibrary PortalLibrarySource::View() {
                 result.files.push_back({.id = file.name, .title = file.name, .modified = file.modified, .bytes = file.bytes});
             for (const auto& file : saves.states)
                 if (file.name.ends_with(".bin")) { ++result.states; result.state_bytes += file.bytes; }
+            const auto root = ClassicFolder();
+            if (const auto text = ReadWholeFile(Classic::GameFolder(root, info->id, Classic::SaveStem(game->launch_path)) / L"cheats.cht"))
+                result.cheats = static_cast<unsigned>(Classic::ParseCheats(*text).size());
             return result;
         },
         .classic_save_put = [this](std::uint64_t application, const std::string& name, const std::string& bytes) -> std::string {
@@ -370,6 +375,15 @@ PortalLibrary PortalLibrarySource::View() {
             const auto* info = game && game->info.classic ? Classic::ForMediaPath(game->launch_path) : nullptr;
             if (!info) return "game";
             if (bytes.size() > 4 && bytes.starts_with("PK\x03\x04")) return ImportClassicZip(*info, game->launch_path, bytes);
+            // A .cht: the game's cheat codes, all off until the game's menu turns them on.
+            if (std::string lower = name; std::transform(lower.begin(), lower.end(), lower.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); }),
+                lower.ends_with(".cht")) {
+                auto cheats = Classic::ParseCheats(bytes);
+                if (cheats.empty() || bytes.size() > (1u << 20)) return "cheats";
+                for (auto& cheat : cheats) cheat.enabled = false;
+                const auto folder = Classic::GameFolder(ClassicFolder(), info->id, Classic::SaveStem(game->launch_path));
+                return WriteFileAtomically(folder / L"cheats.cht", Classic::SerializeCheats(cheats)) ? std::string{} : "disk";
+            }
             if (Classic::SharedSaves(info->system)) return "shared";
             const auto target_name = Classic::IncomingSaveName(Classic::SaveStem(game->launch_path), name);
             if (target_name.empty() || bytes.empty()) return "save_name";

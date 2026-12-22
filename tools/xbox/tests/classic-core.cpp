@@ -67,9 +67,11 @@ static int MenuChecks() {
     m.Select(Reset);
     CHECK(Choose(m) == Command::None && Choose(m) == Command::Reset);
     Move(m, -1);
+    CHECK(m.MainRow() == Cheats);
+    Move(m, -1);
     CHECK(m.MainRow() == Buttons);
     Move(m, -10);
-    CHECK(m.row == (4 + 8 * 2 - 10) % 8); // Buttons is the fifth of eight rows in view
+    CHECK(m.row == (4 + 9 * 2 - 10) % 9); // Buttons is the fifth of nine rows in view
     {
         // Buttons: one row a console button, then "back to default"; left and right change the Xbox button.
         Model b;
@@ -92,6 +94,19 @@ static int MenuChecks() {
         CHECK(Choose(b) == Command::ButtonsChanged && b.buttons == b.default_buttons && b.notice == Notice::ButtonsRestored);
         CHECK(Choose(b) == Command::None); // already as it was
         CHECK(Back(b) == Command::None && b.page == Page::Main && b.MainRow() == Buttons);
+    }
+    {
+        // Cheats: the row is always there (it says where codes come from); A turns one on or off.
+        Model c;
+        c.Select(Cheats);
+        CHECK(c.MainRow() == Cheats && Choose(c) == Command::None && c.page == Page::Cheats && BuildPage(c, Say).rows.size() == 1);
+        CHECK(Choose(c) == Command::None); // nothing to turn on
+        CHECK(Back(c) == Command::None && c.MainRow() == Cheats);
+        c.cheats = {{"Vidas", "7E0DBE:05", false}, {"Tempo", "7E0F00:63", true}};
+        CHECK(Choose(c) == Command::None && c.page == Page::Cheats && BuildPage(c, Say).rows.size() == 2);
+        CHECK(Choose(c) == Command::CheatsChanged && c.cheats[0].enabled && BuildPage(c, Say).rows[0].value == L"On");
+        Move(c, 1);
+        CHECK(Change(c, -1) == Command::CheatsChanged && !c.cheats[1].enabled);
     }
     m.Select(SaveAndExit);
     CHECK(Choose(m) == Command::SaveAndExit);

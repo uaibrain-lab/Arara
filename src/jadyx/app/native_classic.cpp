@@ -976,6 +976,10 @@ int RunNativeClassic(const winrt::Windows::UI::Core::CoreWindow& window, const B
         model.default_buttons = default_buttons;
         model.button_names = Classic::ButtonNames(info->system, wii);
         model.rewind = Classic::RewindSupported(info->system);
+        // The game's cheat codes, sent from the Portal; the ones left on apply from the start.
+        const auto cheats_file = game_folder / L"cheats.cht";
+        if (const auto text = ReadWholeFile(cheats_file)) model.cheats = Classic::ParseCheats(*text);
+        if (!model.cheats.empty() && !core->SetCheats(model.cheats)) WriteDiag("Classic: this emulator takes no cheats");
         // Faster: each press the next speed, then normal again. Rewind: held, back in time.
         unsigned speed = 1;
         Rewind history;
@@ -1159,6 +1163,10 @@ int RunNativeClassic(const winrt::Windows::UI::Core::CoreWindow& window, const B
             case Command::OptionsRestored:
                 for (const auto& option : model.options) keep_option(option);
                 save_console();
+                break;
+            case Command::CheatsChanged:
+                if (!WriteFileAtomically(cheats_file, Classic::SerializeCheats(model.cheats))) WriteDiag("Classic: the cheats could not be saved");
+                if (!core->SetCheats(model.cheats)) WriteDiag("Classic: this emulator takes no cheats");
                 break;
             case Command::DiscChanged: {
                 const bool ok = core->InsertDisc(model.disc);
