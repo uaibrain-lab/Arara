@@ -173,6 +173,13 @@ static int MenuChecks() {
         CHECK(BuildPage(ra, Say).rows.size() == 2 && BuildPage(ra, Say).rows[1].value == L"40/100 · 10 pts");
         Move(ra, 1);
         CHECK(ra.row == 1 && Back(ra) == Command::None && ra.MainRow() == Achievements);
+        // Hardcore: no state to load and no cheats in view.
+        Model hard;
+        const auto before = hard.MainRows().size();
+        hard.hardcore = true;
+        CHECK(hard.MainRows().size() == before - 2);
+        hard.Select(LoadState);
+        CHECK(hard.MainRow() == Continue);
     }
     return 0;
 }

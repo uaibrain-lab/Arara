@@ -37,6 +37,14 @@ int main(int argc, char** argv) {
     fs::create_directories(root);
     CHECK(!ReadRaAccount(root).Valid() && WriteRaAccount(root, kept) && ReadRaAccount(root) == kept);
     CHECK(ForgetRaAccount(root) && !ReadRaAccount(root).Valid());
+    RaAccount hard{"Gustavo", "t0k3n", true};
+    CHECK(ParseRaAccount(SerializeRaAccount(hard)) == hard && !ParseRaAccount(SerializeRaAccount(kept)).hardcore);
+    // The list kept for the Portal: tabs and new lines in the server's words never break a row.
+    const std::vector<Achievements::Row> rows{{"First\tsteps", "Clear 1-1\nfast", 5, true, ""}, {"Collector", "100 coins", 10, false, "40/100"}};
+    const auto list = Achievements::ParseList(Achievements::SerializeList("Super Game", rows));
+    CHECK(list.first == "Super Game" && list.second.size() == 2 && list.second[0].title == "First steps" &&
+          list.second[0].description == "Clear 1-1 fast" && list.second[0].unlocked && list.second[1] == rows[1]);
+    CHECK(Achievements::ParseList("").second.empty() && Achievements::ParseList("T\nbroken line\n").second.empty());
 
     auto signed_in = SignInToRetroAchievements("Gustavo", "right", Server);
     CHECK(signed_in.error.empty() && signed_in.account == kept);

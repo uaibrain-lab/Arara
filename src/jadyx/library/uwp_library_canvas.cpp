@@ -2235,8 +2235,9 @@ private:
                 // The player's own account, for the classic consoles' achievements (classic_achievements.h).
                 rows.push_back({Kind::Open,L"RetroAchievements",
                                 e.ra_user.empty()?(pt?L"Opcional: conquistas dos consoles clássicos com sua conta grátis":es?L"Opcional: logros de las consolas clásicas con tu cuenta gratuita":L"Optional: classic consoles' achievements with your free account"):
-                                                  (pt?L"Conquistas dos clássicos no seu perfil. A para sair da conta":es?L"Logros de las clásicas en tu perfil. A para cerrar sesión":L"Classic achievements on your profile. A to sign out"),
-                                e.ra_busy?(pt?L"Entrando…":es?L"Entrando…":L"Signing in…"):e.ra_user.empty()?(pt?L"Sem conta":es?L"Sin cuenta":L"Not signed in"):Utf8ToUtf16(e.ra_user)});
+                                                  (pt?L"Conquistas dos clássicos no seu perfil. Direita: hardcore. A: sair da conta":es?L"Logros de las clásicas en tu perfil. Derecha: hardcore. A: cerrar sesión":L"Classic achievements on your profile. Right: hardcore. A: sign out"),
+                                e.ra_busy?(pt?L"Entrando…":es?L"Entrando…":L"Signing in…"):e.ra_user.empty()?(pt?L"Sem conta":es?L"Sin cuenta":L"Not signed in"):
+                                    Utf8ToUtf16(e.ra_user)+(e.ra_hardcore?L" · Hardcore":L"")});
             }
         } else if (category == HomeGraphics) {
             // The sections, or the open one's rows (graphics_page.h).

@@ -24,6 +24,7 @@
 #include <windows.h>
 #include <d2d1_1.h>
 #include <dwrite.h>
+#include <wincodec.h>
 #include <d3d11.h>
 #include <d3dcompiler.h>
 #include <dxgi1_2.h>
@@ -309,6 +310,8 @@ public:
     /// A short notice in the screen's upper right corner, over the game.
     struct Toast {
         std::wstring title, detail;
+        std::string picture; ///< A badge (PNG) at its left, when there is one.
+        std::uint64_t serial{}; ///< Each toast its own, so that its picture is decoded once.
     };
 
     bool Resize(std::uint32_t width, std::uint32_t height) {
@@ -430,6 +433,8 @@ public:
         tv_mask.Reset();
         target.Reset();
         brush.Reset();
+        badge.Reset();
+        wic.Reset();
         title_format.Reset();
         detail_format.Reset();
         dwrite.Reset();
@@ -466,30 +471,61 @@ private:
                 format->SetTrimming(nullptr, nullptr);
             }
         }
+        if (toast.serial != badge_serial) {
+            badge_serial = toast.serial;
+            badge = DecodeBadge(toast.picture);
+        }
         const float width = std::min(sw * 0.4f, 620 * scale), pad = 18 * scale, margin = 36 * scale;
+        const float side = badge ? 64 * scale : 0, text_left = badge ? pad + side + 14 * scale : pad;
         ComPtr<IDWriteTextLayout> title, detail;
-        if (FAILED(dwrite->CreateTextLayout(toast.title.c_str(), static_cast<UINT32>(toast.title.size()), title_format.Get(), width - 2 * pad, sh, &title)))
+        if (FAILED(dwrite->CreateTextLayout(toast.title.c_str(), static_cast<UINT32>(toast.title.size()), title_format.Get(), width - text_left - pad, sh, &title)))
             return;
         if (!toast.detail.empty())
-            dwrite->CreateTextLayout(toast.detail.c_str(), static_cast<UINT32>(toast.detail.size()), detail_format.Get(), width - 2 * pad, sh, &detail);
+            dwrite->CreateTextLayout(toast.detail.c_str(), static_cast<UINT32>(toast.detail.size()), detail_format.Get(), width - text_left - pad, sh, &detail);
         DWRITE_TEXT_METRICS tm{}, dm{};
         title->GetMetrics(&tm);
         if (detail) detail->GetMetrics(&dm);
         const float gap = detail ? 6 * scale : 0;
-        const float height = std::min(sh * 0.4f, pad * 2 + tm.height + gap + dm.height);
+        const float height = std::min(sh * 0.4f, std::max(pad * 2 + side, pad * 2 + tm.height + gap + dm.height));
         const float x = sw - margin - width, y = margin;
         brush->SetColor(D2D1::ColorF(0.07f, 0.08f, 0.10f, 0.88f));
         dc->FillRoundedRectangle({{x, y, x + width, y + height}, 14 * scale, 14 * scale}, brush.Get());
         brush->SetColor(D2D1::ColorF(0.98f, 0.76f, 0.22f, 1)); // the trophy's gold, down its left edge
         dc->FillRectangle({x, y + 10 * scale, x + 5 * scale, y + height - 10 * scale}, brush.Get());
         dc->PushAxisAlignedClip({x, y, x + width, y + height}, D2D1_ANTIALIAS_MODE_ALIASED);
+        if (badge) dc->DrawBitmap(badge.Get(), {x + pad, y + pad, x + pad + side, y + pad + side}, 1.0f, D2D1_INTERPOLATION_MODE_HIGH_QUALITY_CUBIC);
         brush->SetColor(D2D1::ColorF(1, 1, 1, 1));
-        dc->DrawTextLayout({x + pad, y + pad}, title.Get(), brush.Get());
+        dc->DrawTextLayout({x + text_left, y + pad}, title.Get(), brush.Get());
         if (detail) {
             brush->SetColor(D2D1::ColorF(0.82f, 0.85f, 0.9f, 1));
-            dc->DrawTextLayout({x + pad, y + pad + tm.height + gap}, detail.Get(), brush.Get());
+            dc->DrawTextLayout({x + text_left, y + pad + tm.height + gap}, detail.Get(), brush.Get());
         }
         dc->PopAxisAlignedClip();
+    }
+
+    /// An achievement's badge, a PNG RetroAchievements gave, as a bitmap to draw; none when it is not one.
+    ComPtr<ID2D1Bitmap1> DecodeBadge(const std::string& png) {
+        if (png.empty()) return nullptr;
+        try {
+            if (!wic) winrt::check_hresult(CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&wic)));
+            ComPtr<IWICStream> stream;
+            ComPtr<IWICBitmapDecoder> decoder;
+            ComPtr<IWICBitmapFrameDecode> frame;
+            ComPtr<IWICFormatConverter> converter;
+            winrt::check_hresult(wic->CreateStream(&stream));
+            winrt::check_hresult(stream->InitializeFromMemory(reinterpret_cast<BYTE*>(const_cast<char*>(png.data())), static_cast<DWORD>(png.size())));
+            winrt::check_hresult(wic->CreateDecoderFromStream(stream.Get(), nullptr, WICDecodeMetadataCacheOnDemand, &decoder));
+            winrt::check_hresult(decoder->GetFrame(0, &frame));
+            UINT w = 0, h = 0;
+            winrt::check_hresult(frame->GetSize(&w, &h));
+            if (!w || !h || w > 512 || h > 512) return nullptr;
+            winrt::check_hresult(wic->CreateFormatConverter(&converter));
+            winrt::check_hresult(converter->Initialize(frame.Get(), GUID_WICPixelFormat32bppPBGRA, WICBitmapDitherTypeNone, nullptr, 0,
+                                                       WICBitmapPaletteTypeCustom));
+            ComPtr<ID2D1Bitmap1> bitmap;
+            winrt::check_hresult(dc->CreateBitmapFromWicBitmap(converter.Get(), nullptr, &bitmap));
+            return bitmap;
+        } catch (...) { return nullptr; }
     }
 
     /// One column of rows, TvLinePattern for each of the console's lines: black, by how much it darkens.
@@ -526,6 +562,9 @@ private:
     ComPtr<IDWriteFactory> dwrite;
     ComPtr<IDWriteTextFormat> title_format, detail_format;
     ComPtr<ID2D1SolidColorBrush> brush;
+    ComPtr<IWICImagingFactory> wic;
+    ComPtr<ID2D1Bitmap1> badge;
+    std::uint64_t badge_serial{~0ull};
     float toast_scale{};
     std::uint32_t tv_mask_lines{};
     std::pair<std::uint32_t, std::uint32_t> size{}, game_size{};
@@ -541,7 +580,14 @@ std::optional<Presenter::Toast> AchievementToast(const Classic::Achievements::No
     switch (notice.kind) {
     case Kind::Unlock:
         return Presenter::Toast{Say(L"Achievement unlocked: ", L"Conquista desbloqueada: ", L"Logro desbloqueado: ") + title,
-                                detail + (detail.empty() ? L"" : L" · ") + std::to_wstring(notice.points) + L" pts"};
+                                detail + (detail.empty() ? L"" : L" · ") + std::to_wstring(notice.points) + L" pts", notice.picture};
+    case Kind::LeaderboardStarted:
+        return Presenter::Toast{Say(L"Leaderboard: ", L"Placar: ", L"Clasificación: ") + title, detail};
+    case Kind::LeaderboardFailed:
+        return Presenter::Toast{Say(L"Leaderboard attempt over: ", L"Tentativa do placar encerrada: ", L"Intento de clasificación terminado: ") + title, {}};
+    case Kind::LeaderboardSubmitted:
+        return Presenter::Toast{Say(L"Score sent: ", L"Pontuação enviada: ", L"Puntuación enviada: ") + title, detail};
+    case Kind::Reset: return std::nullopt;
     case Kind::Mastered:
         return Presenter::Toast{Say(L"Every achievement of the game", L"Todas as conquistas do jogo", L"Todos los logros del juego"), title};
     case Kind::Game:
@@ -1019,8 +1065,11 @@ int RunNativeClassic(const winrt::Windows::UI::Core::CoreWindow& window, const B
     };
     keep_option_info();
 
-    // Back where the player left: the state saved on leaving, while its mark says it is current.
-    if (fs::exists(resume_mark, ec)) {
+    // Back where the player left: the state saved on leaving, while its mark says it is current. Not in
+    // RetroAchievements' hardcore, which loads no state: the game starts from its own save.
+    const bool ra_hardcore = ra_account.Valid() && ra_account.hardcore && Classic::RaConsole(info->system);
+    if (ra_hardcore && fs::exists(resume_mark, ec)) WriteDiag("Classic: hardcore; the state saved on exit is not loaded");
+    else if (fs::exists(resume_mark, ec)) {
         if (auto state = Classic::ReadState(game_folder, Classic::ExitSlot); state && core->LoadState(*state))
             WriteDiag("Classic: resumed from the state saved on exit");
         else WriteDiag("Classic: the state saved on exit could not be loaded; the game starts over");
@@ -1065,7 +1114,8 @@ int RunNativeClassic(const winrt::Windows::UI::Core::CoreWindow& window, const B
         const bool wii = info->system == Classic::System::GameCube &&
                          Classic::IsWiiDisc(Utf8(game_file), ReadAppFileStart(file, 0x8020));
         const bool buttons_by_name = info->system == Classic::System::GameCube && !wii;
-        // RetroAchievements, softcore (states, rewind and cheats stay), for a player who signed in.
+        // RetroAchievements for a player who signed in: softcore (states, rewind and cheats stay), or
+        // hardcore when the player chose it.
         std::optional<Classic::Achievements> ra;
         if (ra_account.Valid() && Classic::RaConsole(info->system, wii)) {
             try {
@@ -1078,6 +1128,17 @@ int RunNativeClassic(const winrt::Windows::UI::Core::CoreWindow& window, const B
         std::optional<Presenter::Toast> toast;
         auto toast_until = Clock::time_point{};
         std::deque<Presenter::Toast> toasts;
+        std::uint64_t toast_serial = 0;
+        // Hardcore: no state loaded, no rewind and no cheats while the game plays (RetroAchievements' rule).
+        const bool hardcore = ra && ra_account.hardcore;
+        const auto keep_achievement_list = [&] {
+            if (!ra || ra->Now() != Classic::Achievements::State::Ready) return;
+            const auto text = Classic::Achievements::SerializeList(ra->Title(), ra->List());
+            if (const auto old = ReadWholeFile(game_folder / L"achievements.txt"); old && *old == text) return;
+            std::error_code made;
+            fs::create_directories(game_folder, made);
+            WriteFileAtomically(game_folder / L"achievements.txt", text);
+        };
         // The player's buttons for this console (the Wii apart from the GameCube), kept between games.
         const auto controls_file = root / L"controls" / fs::path{std::u8string{info->id.begin(), info->id.end()} + (wii ? u8"-wii" : u8"") + u8".txt"};
         const auto default_buttons = Classic::DefaultButtons(buttons_by_name, info->system);
@@ -1096,10 +1157,12 @@ int RunNativeClassic(const winrt::Windows::UI::Core::CoreWindow& window, const B
         model.button_names = Classic::ButtonNames(info->system, wii);
         model.rewind = Classic::RewindSupported(info->system);
         model.achievements_on = ra.has_value();
+        model.hardcore = hardcore;
+        if (hardcore) model.rewind = false;
         // The game's cheat codes, sent from the Portal; the ones left on apply from the start.
         const auto cheats_file = game_folder / L"cheats.cht";
         if (const auto text = ReadWholeFile(cheats_file)) model.cheats = Classic::ParseCheats(*text);
-        if (!model.cheats.empty() && !core->SetCheats(model.cheats)) WriteDiag("Classic: this emulator takes no cheats");
+        if (!model.cheats.empty() && !hardcore && !core->SetCheats(model.cheats)) WriteDiag("Classic: this emulator takes no cheats");
         // Faster: each press the next speed, then normal again. Rewind: held, back in time.
         unsigned speed = 1;
         Rewind history;
@@ -1188,6 +1251,7 @@ int RunNativeClassic(const winrt::Windows::UI::Core::CoreWindow& window, const B
         };
         const auto refresh_achievements = [&] {
             if (!ra) return;
+            keep_achievement_list();
             using State = Classic::Achievements::State;
             model.achievements.clear();
             model.achievements_note.clear();
@@ -1198,6 +1262,9 @@ int RunNativeClassic(const winrt::Windows::UI::Core::CoreWindow& window, const B
                 const auto [have, of] = ra->Count();
                 model.achievements_value = of ? std::to_wstring(have) + L"/" + std::to_wstring(of) : Say(L"None yet", L"Nenhuma ainda", L"Ninguno aún");
                 model.achievements_note = Utf8ToUtf16(ra->Title());
+                if (hardcore) model.achievements_note += Say(L" · Hardcore: leaderboards on, no states loaded or cheats",
+                                                             L" · Hardcore: placares valem, sem carregar estado nem códigos",
+                                                             L" · Hardcore: clasificaciones activas, sin cargar estados ni trucos");
                 if (!of) model.achievements_value = Say(L"This game has none yet", L"Este jogo ainda não tem", L"Este juego aún no tiene");
                 break;
             }
@@ -1550,7 +1617,14 @@ int RunNativeClassic(const winrt::Windows::UI::Core::CoreWindow& window, const B
             if (ra) {
                 if (menu_open) ra->Idle();
                 while (auto notice = ra->TakeNotice()) {
+                    if (notice->kind == Classic::Achievements::Notice::Kind::Reset) {
+                        // Hardcore came on with the game running: RetroAchievements has it start over.
+                        core->Reset();
+                        ra->Reset();
+                        continue;
+                    }
                     if (auto shown = AchievementToast(*notice)) {
+                        shown->serial = ++toast_serial;
                         if (toasts.size() < 6) toasts.push_back(std::move(*shown));
                     }
                 }
@@ -1585,6 +1659,7 @@ int RunNativeClassic(const winrt::Windows::UI::Core::CoreWindow& window, const B
         if (!core->FlushSaveRam()) WriteDiag("Classic: the game's save could not be written on exit");
         step("closing the play history");
         if (play) play->Finish();
+        keep_achievement_list();
         step("releasing the screen");
         menu_surface.reset();
         presenter.Release();

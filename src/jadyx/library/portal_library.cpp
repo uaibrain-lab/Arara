@@ -17,6 +17,7 @@
 #include "jadyx/content/content_service.h"
 #include "jadyx/library/foreign_game_files.h"
 #include "jadyx/library/library_overrides.h"
+#include "jadyx/classic/classic_achievements.h"
 #include "jadyx/classic/classic_saves.h"
 #include "jadyx/classic/classic_cheats.h"
 #include "jadyx/classic/classic_states.h"
@@ -367,6 +368,13 @@ PortalLibrary PortalLibrarySource::View() {
             const auto root = ClassicFolder();
             if (const auto text = ReadWholeFile(Classic::GameFolder(root, info->id, Classic::SaveStem(game->launch_path)) / L"cheats.cht"))
                 result.cheats = static_cast<unsigned>(Classic::ParseCheats(*text).size());
+            // Its RetroAchievements as the game last showed them (classic_achievements.h).
+            if (const auto text = ReadWholeFile(Classic::GameFolder(root, info->id, Classic::SaveStem(game->launch_path)) / L"achievements.txt")) {
+                auto [title, rows] = Classic::Achievements::ParseList(*text);
+                result.achievements_title = std::move(title);
+                for (auto& row : rows)
+                    result.achievements.push_back({std::move(row.title), std::move(row.description), std::move(row.progress), row.points, row.unlocked});
+            }
             return result;
         },
         .classic_save_put = [this](std::uint64_t application, const std::string& name, const std::string& bytes) -> std::string {

@@ -108,6 +108,10 @@ struct PortalClassicSaves {
     unsigned states{};      ///< Save states (each a .bin with its picture).
     unsigned cheats{};      ///< Cheat codes kept for the game (a .cht sent here).
     std::uint64_t state_bytes{};
+    /// Its RetroAchievements as last seen while it played (empty: none seen yet).
+    struct Achievement { std::string title, description, progress; unsigned points{}; bool unlocked{}; };
+    std::string achievements_title;
+    std::vector<Achievement> achievements;
 };
 
 /// Read-only library view supplied by the coordinator. Every callback runs on a portal
@@ -181,6 +185,8 @@ struct PortalRetroAchievements {
     std::function<std::string()> user;                                                    ///< "" when signed out
     std::function<std::string(const std::string& user, const std::string& password)> sign_in; ///< the server's words, "" on success
     std::function<bool()> sign_out;
+    std::function<bool()> hardcore;
+    std::function<bool(bool)> set_hardcore;
 };
 struct PortalNextendo {
     std::function<std::string()> sign_in_url;                     ///< "" when no sign-in waits

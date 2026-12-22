@@ -73,7 +73,7 @@ body:has(#pair[hidden]) .status-off{display:none}body:has(#pair[hidden]) .status
 .drop:hover,.drop.over{border-color:rgba(255,255,255,.5);background:rgba(255,255,255,.05)}
 .drop:focus-within,.folder:focus-within{outline:2px solid var(--text);outline-offset:3px}
 .drop:has(input:disabled){opacity:.45;cursor:default}.drop:has(input:disabled) input{cursor:default}
-.queue-list li.q-sending b{color:var(--text)}.queue-list li.q-done small{color:var(--hint)}.queue-list li.q-failed small{color:var(--warn,#f0c27a)}.queue-list li.q-waiting{opacity:.7}.cover-choices{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:12px;margin-top:12px}.cover-choice{display:flex;flex-direction:column;gap:6px;padding:8px;border-radius:12px;background:var(--surface);border:1px solid var(--line);text-align:left;cursor:pointer}.cover-choice .art{aspect-ratio:3/4;border-radius:8px;background:var(--graphite) center/cover no-repeat}.cover-choice small{font-size:12px;color:var(--hint);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}label.field{display:block;margin-top:16px}label.field>span{display:block;font-size:14px;font-weight:500;color:var(--hint);margin-bottom:8px}label.field>input{width:100%}#game-edit summary{cursor:pointer;font-weight:600}.field{margin-top:20px}.field label{display:block;font-size:14px;font-weight:500;color:var(--hint);margin-bottom:8px}
+.queue-list li.q-sending b{color:var(--text)}.queue-list li.q-done small{color:var(--hint)}.queue-list li.q-failed small{color:var(--warn,#f0c27a)}.queue-list li.q-waiting{opacity:.7}.cover-choices{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:12px;margin-top:12px}.cover-choice{display:flex;flex-direction:column;gap:6px;padding:8px;border-radius:12px;background:var(--surface);border:1px solid var(--line);text-align:left;cursor:pointer}.cover-choice .art{aspect-ratio:3/4;border-radius:8px;background:var(--graphite) center/cover no-repeat}.cover-choice small{font-size:12px;color:var(--hint);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}label.field{display:block;margin-top:16px}label.check{display:flex;gap:10px;align-items:flex-start;margin:16px 0;font-size:14px;color:var(--hint);line-height:1.4}label.check input{margin-top:2px;flex:none}label.field>span{display:block;font-size:14px;font-weight:500;color:var(--hint);margin-bottom:8px}label.field>input{width:100%}#game-edit summary{cursor:pointer;font-weight:600}.field{margin-top:20px}.field label{display:block;font-size:14px;font-weight:500;color:var(--hint);margin-bottom:8px}
 input#name{width:100%;height:48px;padding:0 16px;font:inherit;background:var(--canvas);color:var(--text);border:1px solid var(--field);border-radius:12px}
 input#name:focus{outline:none;border-color:var(--text)}input#name:disabled{opacity:.5}
 button{font-size:14px;font-weight:600;line-height:1;height:44px;padding:0 22px;border-radius:999px;border:1px solid var(--line);cursor:pointer;color:var(--text);background:var(--graphite);
@@ -308,7 +308,8 @@ a.pill#nx-open{color:var(--canvas);background:var(--text);border-color:transpare
 <div id="classic-game-tools" hidden><div class="head"><h3 id="classic-saves-title"></h3><p id="classic-saves-note"></p></div><ul class="items" id="classic-saves"></ul>
 <div class="actions"><button class="primary" id="classic-saves-export" type="button"></button><button class="danger" id="classic-saves-delete" type="button"></button></div>
 <label class="drop" id="classic-save-zone"><input id="classic-save-file" type="file"><svg class="ico" viewBox="0 0 24 24"><path d="M12 15V4m0 0L8 8m4-4 4 4"/><path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg><strong id="classic-save-pick"></strong><span id="classic-save-drop"></span></label>
-<p id="classic-saves-status" role="status" aria-live="polite"></p></div>
+<p id="classic-saves-status" role="status" aria-live="polite"></p>
+<div id="classic-ra" hidden><div class="head"><h3 id="classic-ra-title"></h3><p id="classic-ra-note"></p></div><ul class="items" id="classic-ra-list"></ul></div></div>
 <div id="native-game-tools" hidden><div class="head"><h3 id="native-saves-title"></h3><p id="native-saves-note"></p></div><ul class="items" id="native-saves"></ul></div>
 <div id="switch-game-tools"><nav class="seg" role="tablist"><button id="kind-update" role="tab" aria-selected="true">Updates</button><button id="kind-dlc" role="tab" aria-selected="false">DLC</button><button id="kind-save" role="tab" aria-selected="false">Save</button></nav>
 <ul class="items" id="items"></ul>
@@ -340,7 +341,7 @@ a.pill#nx-open{color:var(--canvas);background:var(--text);border-color:transpare
 </ol><p id="nx-note" role="status" aria-live="polite"></p></section></div>
 <div class="view" id="view-system" hidden><section class="card" id="system-check" hidden><div class="head"><h2 id="check-title">What each emulator needs</h2><p id="check-intro"></p></div><ul class="checklist" id="check-list"></ul></section><section class="card" id="ra-card" hidden><div class="head"><div class="titled"><h2>RetroAchievements</h2><span id="ra-state" class="state" hidden></span></div><p id="ra-intro"></p></div>
 <form id="ra-form"><label class="field"><span id="ra-user-label"></span><input id="ra-user" autocomplete="username" maxlength="64" spellcheck="false" required></label><label class="field"><span id="ra-pass-label"></span><input id="ra-pass" type="password" autocomplete="current-password" maxlength="256" required></label><div class="actions"><button class="primary" id="ra-in" type="submit"></button></div></form>
-<div class="actions" id="ra-signed" hidden><button id="ra-out" type="button"></button></div><p id="ra-note" role="status" aria-live="polite"></p></section><nav class="seg" role="tablist"><button id="cat-switch" role="tab" aria-selected="true">Nintendo Switch</button><button id="cat-ps2" role="tab" aria-selected="false" hidden>PlayStation 2</button><button id="cat-profile" role="tab" aria-selected="false" hidden>Profile and data</button><button id="cat-logs" role="tab" aria-selected="false">Support</button></nav>
+<div id="ra-signed" hidden><label class="check"><input id="ra-hardcore" type="checkbox"> <span id="ra-hardcore-label"></span></label><div class="actions"><button id="ra-out" type="button"></button></div></div><p id="ra-note" role="status" aria-live="polite"></p></section><nav class="seg" role="tablist"><button id="cat-switch" role="tab" aria-selected="true">Nintendo Switch</button><button id="cat-ps2" role="tab" aria-selected="false" hidden>PlayStation 2</button><button id="cat-profile" role="tab" aria-selected="false" hidden>Profile and data</button><button id="cat-logs" role="tab" aria-selected="false">Support</button></nav>
 <nav class="seg minor" id="switch-nav" role="tablist"><button id="cat-keys" role="tab" aria-selected="true">Keys</button><button id="cat-firmware" role="tab" aria-selected="false">Firmware</button><button id="cat-amiibo" role="tab" aria-selected="false" hidden>Amiibo</button></nav>
 <section id="system-upload" class="card" hidden><div class="head"><div class="titled"><h2 id="system-title">Keys</h2><span id="system-state" class="state" hidden></span></div><p id="system-intro">Everything is checked before installing. Your current files stay until you confirm.</p></div>
 <article class="sub" id="keys-pane"><h3 id="keys-title" class="sr">Import keys</h3><p id="keys-help">ZIP or prod.keys / title.keys.</p>
@@ -648,6 +649,8 @@ function renderRa(){
  $('ra-user-label').textContent=say3('User name','Usuário','Usuario');$('ra-pass-label').textContent=say3('Password','Senha','Contraseña');
  $('ra-in').textContent=raBusy?say3('Signing in…','Entrando…','Entrando…'):say3('Sign in','Entrar','Entrar');$('ra-in').disabled=raBusy;
  $('ra-out').textContent=say3('Sign out','Sair da conta','Cerrar sesión');$('ra-out').disabled=raBusy;
+ $('ra-hardcore').checked=!!ra.hardcore;$('ra-hardcore').disabled=raBusy;
+ $('ra-hardcore-label').textContent=say3('Hardcore: leaderboards count, with no save states loaded, no rewind and no cheats (from the next game)','Hardcore: placares valem, sem carregar estado, voltar no tempo ou códigos (a partir do próximo jogo)','Hardcore: cuentan las clasificaciones, sin cargar estados, rebobinar ni trucos (desde el próximo juego)');
 }
 $('ra-form').addEventListener('submit',async event=>{
  event.preventDefault();if(raBusy)return;
@@ -661,6 +664,12 @@ $('ra-form').addEventListener('submit',async event=>{
    e.message==='network'?say3('The console could not reach RetroAchievements. Check its connection.','O console não conseguiu falar com o RetroAchievements. Veja a conexão dele.','La consola no pudo contactar con RetroAchievements. Revisa su conexión.'):
    say3('Could not sign in. Try again.','Não deu para entrar. Tente de novo.','No se pudo entrar. Inténtalo de nuevo.');
  }finally{$('ra-pass').value='';raBusy=false;await refresh().catch(()=>{});renderRa();}
+});
+$('ra-hardcore').addEventListener('change',async()=>{
+ if(raBusy)return;raBusy=true;renderRa();
+ try{await api('/api/v1/retroachievements/hardcore',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({on:$('ra-hardcore').checked})});$('ra-note').textContent='';}
+ catch{$('ra-note').textContent=say3('Could not change it. Try again.','Não deu para mudar. Tente de novo.','No se pudo cambiar. Inténtalo de nuevo.');}
+ finally{raBusy=false;await refresh().catch(()=>{});renderRa();}
 });
 $('ra-out').addEventListener('click',async()=>{
  if(raBusy)return;raBusy=true;renderRa();
@@ -1639,6 +1648,16 @@ function renderClassicSaves(){
  $('classic-saves-export').disabled=!any;$('classic-saves-delete').disabled=!any;
  $('classic-saves-delete').textContent=classicArmed?classicWords.confirm:classicWords.remove;
  $('classic-save-file').accept=data?.shared?'.zip,.cht':'';
+ // Its RetroAchievements, as the game showed them the last time it was played.
+ const ra=data?.achievements||[];$('classic-ra').hidden=!ra.length;
+ if(ra.length){
+  const got=ra.filter(a=>a.unlocked).length;
+  $('classic-ra-title').textContent=say3('Achievements','Conquistas','Logros')+' · '+got+'/'+ra.length;
+  $('classic-ra-note').textContent=(data.achievements_title?data.achievements_title+' · ':'')+say3('As of the last time it was played, from RetroAchievements.','Como estavam na última vez que o jogo rodou, do RetroAchievements.','Como estaban la última vez que se jugó, de RetroAchievements.');
+  $('classic-ra-list').replaceChildren(...[...ra].sort((a,b)=>b.unlocked-a.unlocked).map(a=>{const row=node('li'),text=node('span');
+   text.append(node('b','',a.title),node('small','',[a.description,a.unlocked?say3('unlocked','desbloqueada','desbloqueado'):a.progress,a.points+' pts'].filter(Boolean).join(' · ')));
+   row.append(text,node('span','state '+(a.unlocked?'ok':''),a.unlocked?'✓':'—'));return row;}));
+ }
 }
 $('classic-saves-export').addEventListener('click',async()=>{
  const game=games.find(g=>g.id===gameId);if(!game)return;

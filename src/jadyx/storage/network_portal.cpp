@@ -1314,8 +1314,13 @@ struct NetworkPortal::Impl {
                 auto files = Json::array();
                 for (const auto& file : saves.files)
                     files.push_back({{"name", file.title}, {"bytes", file.bytes}, {"modified", file.modified}});
+                auto achievements = Json::array();
+                for (const auto& item : saves.achievements)
+                    achievements.push_back({{"title", item.title}, {"description", item.description}, {"progress", item.progress},
+                                            {"points", item.points}, {"unlocked", item.unlocked}});
                 Reply(response, 200, {{"shared", saves.shared}, {"files", std::move(files)}, {"states", saves.states},
-                                      {"state_bytes", saves.state_bytes}, {"cheats", saves.cheats}});
+                                      {"state_bytes", saves.state_bytes}, {"cheats", saves.cheats},
+                                      {"achievements_title", saves.achievements_title}, {"achievements", std::move(achievements)}});
             } catch (...) { Reply(response, 500, {{"error", "library"}}); }
         });
         server->Get("/api/v1/library/([0-9a-f]{16})/classic-saves/zip", [this](const auto& request, auto& response) {
@@ -1429,7 +1434,9 @@ struct NetworkPortal::Impl {
         if (!retroachievements.user) return {{"available", false}};
         std::string user;
         try { user = retroachievements.user(); } catch (...) {}
-        return {{"available", true}, {"user", user}};
+        bool hardcore = false;
+        try { hardcore = retroachievements.hardcore && retroachievements.hardcore(); } catch (...) {}
+        return {{"available", true}, {"user", user}, {"hardcore", hardcore}};
     }
 
     // The player's RetroAchievements account. The password passes through to RetroAchievements and
@@ -1453,6 +1460,15 @@ struct NetworkPortal::Impl {
             if (error == "network" || error == "disk") { Reply(response, error == "network" ? 502 : 500, {{"error", error}}); return; }
             if (!error.empty()) { Reply(response, 401, {{"error", "refused"}, {"message", error}}); return; }
             Reply(response, 200, {{"user", retroachievements.user ? retroachievements.user() : user}});
+        });
+        server->Post("/api/v1/retroachievements/hardcore", [this](const auto& request, auto& response) {
+            if (!retroachievements.set_hardcore) { Reply(response, 503, {{"error", "unavailable"}}); return; }
+            const auto body = Json::parse(request.body, nullptr, false);
+            if (!body.is_object() || !body.contains("on") || !body["on"].is_boolean()) { Reply(response, 400, {{"error", "fields"}}); return; }
+            bool ok = false;
+            try { ok = retroachievements.set_hardcore(body["on"].template get<bool>()); } catch (...) {}
+            if (!ok) { Reply(response, 409, {{"error", "account"}}); return; }
+            response.status = 204;
         });
         server->Delete("/api/v1/retroachievements", [this](const auto&, auto& response) {
             if (!retroachievements.sign_out) { Reply(response, 503, {{"error", "unavailable"}}); return; }

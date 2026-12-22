@@ -47,7 +47,7 @@ struct EngineSettingsPage {
     /// The RetroAchievements row: the account signed in ("" none), a sign-in under way, and a sign-out
     /// asked once and waiting for a second A.
     std::string ra_user;
-    bool ra_busy{}, ra_confirm_out{};
+    bool ra_busy{}, ra_confirm_out{}, ra_hardcore{};
 };
 /// Settings > Controls: Switch's controller page, PS2's, each classic console's buttons (the Wii's
 /// apart from the GameCube's), then the setup assistant. Each opens the same page as under Emulators.

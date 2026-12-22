@@ -85,6 +85,7 @@ struct Model {
     /// RetroAchievements, when the player signed in: the row shows only then. `achievements_value`
     /// is what the row says ("5/30", or why there is no list); `achievements` the game's list.
     bool achievements_on{};
+    bool hardcore{}; ///< RetroAchievements' hardcore: no state loaded and no cheats (Load state and Cheats out of view).
     std::wstring achievements_value, achievements_note;
     std::vector<AchievementRow> achievements;
     /// The Options page: the core's settings in view; `resolution` is the one the first page shows as
@@ -105,6 +106,7 @@ struct Model {
             if (each == Disc && disc_count < 2) continue;
             if (each == Options && options.empty()) continue;
             if (each == Achievements && !achievements_on) continue;
+            if ((each == LoadState || each == Cheats) && hardcore) continue;
             rows.push_back(each);
         }
         return rows;

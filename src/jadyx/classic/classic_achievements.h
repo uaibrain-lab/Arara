@@ -37,6 +37,9 @@ unsigned RaConsole(System system, bool wii = false);
 /// The player's account as kept: their name and the token RetroAchievements gave for it.
 struct RaAccount {
     std::string user, token;
+    /// Hardcore: what RetroAchievements counts on its own and puts on leaderboards, with no save
+    /// states loaded, no rewind and no cheats while the game plays.
+    bool hardcore{};
     [[nodiscard]] bool Valid() const { return !user.empty() && !token.empty(); }
     bool operator==(const RaAccount&) const = default;
 };
@@ -66,15 +69,18 @@ struct RaSignIn {
 RaSignIn SignInToRetroAchievements(const std::string& user, const std::string& password, const RaSender& send,
                                    std::stop_token stop = {});
 
+
 class Achievements {
 public:
     /// What the player is told, briefly, over the game.
     struct Notice {
-        enum class Kind { Unlock, Mastered, Game, Unknown, SignInFailed, Offline, Online };
+        enum class Kind { Unlock, Mastered, Game, Unknown, SignInFailed, Offline, Online,
+                          LeaderboardStarted, LeaderboardFailed, LeaderboardSubmitted, Reset };
         Kind kind{};
-        std::string title;  ///< The achievement's or the game's.
-        std::string detail; ///< The achievement's description; for Game "5/30"; the server's words on failure.
+        std::string title;  ///< The achievement's, the leaderboard's or the game's.
+        std::string detail; ///< The achievement's description; for Game "5/30"; a leaderboard's score; the server's words on failure.
         unsigned points{};
+        std::string picture; ///< The achievement's badge (PNG), when it could be fetched. Reset: reset the game now.
     };
     enum class State { Off, Waiting, Ready, Unknown, Failed };
     /// One of the game's achievements, as the menu lists them.
@@ -83,6 +89,7 @@ public:
         unsigned points{};
         bool unlocked{};
         std::string progress; ///< "3/10", when the achievement measures one.
+        bool operator==(const Row&) const = default;
     };
 
     Achievements(Core& core, unsigned console, RaAccount account, RaSender send);
@@ -105,6 +112,13 @@ public:
     std::string Title();
     std::pair<unsigned, unsigned> Count();
     [[nodiscard]] State Now() const;
+    /// Hardcore is on for this game (the account's choice, kept by RetroAchievements while it plays).
+    [[nodiscard]] bool Hardcore() const;
+
+    /// The game's achievements as last seen while it played, kept beside its states for the Portal
+    /// ("achievements.txt"): the title on the first line, then one achievement a line.
+    static std::string SerializeList(const std::string& title, const std::vector<Row>& rows);
+    static std::pair<std::string, std::vector<Row>> ParseList(std::string_view text);
 
 private:
     struct Impl;

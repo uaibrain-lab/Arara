@@ -85,7 +85,15 @@ LibrarySession::LibrarySession(void* window_abi, unsigned swap_width, unsigned s
             std::filesystem::create_directories(root, ec);
             return Classic::WriteRaAccount(root, signed_in.account) ? std::string{} : std::string{"disk"};
         },
-        .sign_out = [] { return Classic::ForgetRaAccount(ClassicSettingsRoot()); }});
+        .sign_out = [] { return Classic::ForgetRaAccount(ClassicSettingsRoot()); },
+        .hardcore = [] { return Classic::ReadRaAccount(ClassicSettingsRoot()).hardcore; },
+        .set_hardcore = [](bool on) {
+            const auto root = ClassicSettingsRoot();
+            auto account = Classic::ReadRaAccount(root);
+            if (!account.Valid()) return false;
+            account.hardcore = on;
+            return Classic::WriteRaAccount(root, account);
+        }});
     network_portal.SetUpdatePackage([&] { return updater.PrepareAssistedDownload(); });
     network_suspending = winrt::Windows::ApplicationModel::Core::CoreApplication::Suspending(
         winrt::auto_revoke, [&](const auto&, const winrt::Windows::ApplicationModel::SuspendingEventArgs&) {

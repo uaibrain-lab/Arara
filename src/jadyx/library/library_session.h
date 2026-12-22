@@ -443,6 +443,7 @@ private:
     std::future<std::string> ra_sign_in; ///< The server's words; "" signed in.
     std::jthread ra_worker;
     void HandleRetroAchievementsRow();
+    void ToggleRetroAchievementsHardcore();
     void FinishRaEditor(bool accept, TimePoint now);
     void PollRetroAchievements(TimePoint now);
     void PollCoverPicker(TimePoint now);

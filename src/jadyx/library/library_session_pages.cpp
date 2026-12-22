@@ -555,6 +555,7 @@ void LibrarySession::HandleConfigurationPage() {
                 if(e.row!=EngineRetroAchievementsRow)configuration.notice.clear();
                 if(e.row==EngineRetroAchievementsRow){
                     if(actions&Play)HandleRetroAchievementsRow();
+                    else if(!e.ra_user.empty()&&!e.ra_busy)ToggleRetroAchievementsHardcore();
                 }else if(e.row==0){
                     e.pane=EngineSettingsPane::Switch;e.row=0;
                 }else if(e.row>=EngineListFixedRows){
@@ -829,7 +830,11 @@ void LibrarySession::OpenHomeCategory() {
     case HomeGraphics:
         configuration.engines = {};
         configuration.engines.pane = EngineSettingsPane::List;
-        try { configuration.engines.ra_user = Classic::ReadRaAccount(ClassicSettingsRoot()).user; } catch (...) {}
+        try {
+            const auto account = Classic::ReadRaAccount(ClassicSettingsRoot());
+            configuration.engines.ra_user = account.user;
+            configuration.engines.ra_hardcore = account.hardcore;
+        } catch (...) {}
         configuration.engines.ra_busy = ra_sign_in.valid();
         configuration.notice.clear();
         break;
@@ -1557,6 +1562,27 @@ void LibrarySession::HandleRetroAchievementsRow() {
     system_page.name_editor.emplace(std::wstring{}, 64, false);
     system_page.editor_purpose = EditorPurpose::RaUser;
     system_page.editor_notice.clear();
+}
+
+/// Right on the signed-in row: hardcore on or off, for the next game (classic_achievements.h).
+void LibrarySession::ToggleRetroAchievementsHardcore() {
+    auto& e = configuration.engines;
+    e.ra_confirm_out = false;
+    bool saved = false;
+    try {
+        const auto root = ClassicSettingsRoot();
+        auto account = Classic::ReadRaAccount(root);
+        if (account.Valid()) {
+            account.hardcore = !account.hardcore;
+            saved = Classic::WriteRaAccount(root, account);
+            if (saved) e.ra_hardcore = account.hardcore;
+        }
+    } catch (...) {}
+    configuration.notice = !saved ? std::wstring{Tr(T::SystemSaveFailed)} : e.ra_hardcore ?
+        std::wstring{RaSay(L"Hardcore on from the next game: leaderboards count, no states loaded, no rewind or cheats",
+                           L"Hardcore ligado a partir do próximo jogo: placares valem, sem carregar estado, voltar no tempo ou códigos",
+                           L"Hardcore activado desde el próximo juego: cuentan las clasificaciones, sin cargar estados, rebobinar ni trucos")} :
+        std::wstring{RaSay(L"Hardcore off from the next game", L"Hardcore desligado a partir do próximo jogo", L"Hardcore desactivado desde el próximo juego")};
 }
 
 void LibrarySession::FinishRaEditor(bool accept, TimePoint now) {
