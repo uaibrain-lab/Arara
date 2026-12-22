@@ -188,13 +188,13 @@ async function nativeScenario(language){
  await element('dump-send').listeners.click();
  assert.equal(dump.phase,'complete');assert.equal(dump.received,total);assert.equal(element('dump-status').hidden,true);assert.match(element('dump-note').textContent,/Arara/);
  element('upload-back').click();await vm.runInContext('loadLibrary()',context);await settle();
- element('games').children[0].click();await settle();
+ element('games').children.filter(c=>c.id!=='games-add')[0].click();await settle();
  assert.equal(element('native-game-tools').hidden,false);assert.equal(element('switch-game-tools').hidden,true);assert.equal(element('ps2-game-tools').hidden,true);
  assert.match(text(element('native-saves')),/Olympia.*Hades.*2 KiB.*SLOT00/);
  element('native-saves').children[0].children[1].click();await settle();assert.ok(links.some(l=>l.download==='GodOfWarIII-SLOT00.zip'));
  assert.ok(!requests.some(r=>r.endsWith('/content')));
  for(const id of [native,ps2]){
-  if(id===ps2){element('games').children[0].click();await settle();assert.equal(element('ps2-game-tools').hidden,false);}
+  if(id===ps2){element('games').children.filter(c=>c.id!=='games-add')[0].click();await settle();assert.equal(element('ps2-game-tools').hidden,false);}
   assert.equal(element('game-remove').hidden,false);assert.equal(element('game-remove').disabled,false);assert.ok(element('game-warning').textContent&&!element('game-warning').hidden);
   element('game-remove').click();await settle();assert.ok(!requests.includes('DELETE /api/v1/library/'+id)); // The first press only arms it.
   element('game-remove').click();await settle();await vm.runInContext('refresh()',context);await vm.runInContext('loadLibrary()',context);await settle();
@@ -252,7 +252,7 @@ async function browserScenario(options){
    });
   }
  }
- context=vm.createContext({document:{getElementById:element,documentElement:{},body:{classList:{toggle(){},add(){},remove(){}},append(){}}},navigator:{language:'es'},
+ context=vm.createContext({document:{getElementById:element,createElement:()=>({...dom(),children:[],append(...c){this.children.push(...c);},addEventListener(){}}),documentElement:{},body:{classList:{toggle(){},add(){},remove(){}},append(){}}},navigator:{language:'es'},
   location:{hash:'',search:'?chunk='+(options.chunk||16)},URLSearchParams,TextEncoder,Uint8Array,Uint32Array,DataView,
   performance,XMLHttpRequest:XHR,fetch,btoa:value=>Buffer.from(value,'binary').toString('base64'),
   setTimeout:callback=>{queueMicrotask(callback);return 1;},setInterval:()=>1,clearInterval:()=>{},selected});
@@ -323,7 +323,7 @@ async function systemScenario(kind,zip,language){
   getResponseHeader(k){return k==='Upload-Offset'?String(system.file.offset):null;}
   send(blob){assert.equal(Number(this.headers['Upload-Offset']),system.file.offset);system.file.offset+=blob.size;system.file.received=system.file.offset;writes++;queueMicrotask(()=>{this.status=204;this.onload();});}
  }
- const context=vm.createContext({document:{getElementById:element,documentElement:{},body:{classList:{toggle(){},add(){},remove(){}},append(){}}},navigator:{language},location:{hash:'',search:''},URLSearchParams,TextEncoder,Uint8Array,Uint32Array,DataView,
+ const context=vm.createContext({document:{getElementById:element,createElement:()=>({...dom(),children:[],append(...c){this.children.push(...c);},addEventListener(){}}),documentElement:{},body:{classList:{toggle(){},add(){},remove(){}},append(){}}},navigator:{language},location:{hash:'',search:''},URLSearchParams,TextEncoder,Uint8Array,Uint32Array,DataView,
   performance,XMLHttpRequest:XHR,fetch,btoa:v=>Buffer.from(v,'binary').toString('base64'),setTimeout:cb=>{queueMicrotask(cb);return 1;},setInterval:()=>1,clearInterval:()=>{}});
  vm.runInContext(script,context);
  assert.equal(element('keys-title').textContent,language==='es'?'Importar claves':language==='pt-BR'?'Importar chaves':'Import keys','initial keys card is a title, never an error');
@@ -387,15 +387,22 @@ async function libraryScenario(language){
  vm.runInContext(script,context);
  element('code').value='1234';await element('pair').listeners.submit({preventDefault(){}});
  await delay();
- assert.equal(element('upload').hidden,true);assert.equal(element('library').hidden,false);assert.equal(element('games').children.length,2);
- click(element('games').children[1]);await delay();
+ assert.equal(element('upload').hidden,true);assert.equal(element('library').hidden,false);assert.equal(element('games').children.filter(c=>c.id!=='games-add').length,2);
+ // The + card comes first; each game's card has a pencil and, when it can be deleted, a bin that asks first.
+ assert.equal(element('games').children[0].id,'games-add');
+ {const tile=element('games').children.filter(c=>c.id!=='games-add')[0],tools=tile.children[3];
+  assert.equal(tools.className,'tile-tools');assert.equal(tools.children.length,2);
+  click(tools.children[1]);await delay();assert.equal(element('delete-box').hidden,false);assert.match(element('delete-title').textContent,/Game/);
+  click(element('delete-no'));await delay();assert.equal(element('delete-box').hidden,true);
+  assert.ok(!requests.some(r=>r.startsWith('DELETE')),'the bin never deletes without its confirmation');}
+ click(element('games').children.filter(c=>c.id!=='games-add')[1]);await delay();
  assert.equal(element('game-name').textContent,'PS2 Game');
  assert.equal(element('switch-game-tools').hidden,true);
  assert.equal(element('ps2-game-tools').hidden,false);
  assert.equal(element('game-remove').hidden,true);
  assert.ok(!requests.some(r=>r.includes(ps2+'/content')||r.includes(ps2+'/save')));
  click(element('game-back'));await delay();
- click(element('games').children[0]);await delay();
+ click(element('games').children.filter(c=>c.id!=='games-add')[0]);await delay();
  assert.equal(element('switch-game-tools').hidden,false);assert.equal(element('ps2-game-tools').hidden,true);
  assert.equal(element('game').hidden,false);assert.equal(element('game-name').textContent,'Game');assert.equal(element('items').children.length,1);
  // One press arms the deletion; only the second sends it.
@@ -408,8 +415,8 @@ async function libraryScenario(language){
  assert.equal(content.phase,'complete');assert.equal(element('items').children.length,1,'installed update is listed');
  await click(element('game-remove'));assert.ok(!requests.includes('DELETE /api/v1/library/'+app));
  await click(element('game-remove'));assert.ok(requests.includes('DELETE /api/v1/library/'+app));
- await delay();assert.equal(element('game').hidden,true);assert.equal(element('library-list').hidden,false);assert.equal(element('games').children.length,1);
- assert.equal(element('games').children[0].children[1].textContent,'PS2 Game');
+ await delay();assert.equal(element('game').hidden,true);assert.equal(element('library-list').hidden,false);assert.equal(element('games').children.filter(c=>c.id!=='games-add').length,1);
+ assert.equal(element('games').children.filter(c=>c.id!=='games-add')[0].children[1].textContent,'PS2 Game');
 }
 async function saveScenario(language){
  const elements=new Map(),requests=[],links=[];
@@ -456,7 +463,7 @@ async function saveScenario(language){
   setTimeout:(cb,ms)=>{if(!(ms>=6000))queueMicrotask(cb);return 1;},clearTimeout:()=>{},setInterval:callback=>{poll=callback;return 1;},clearInterval:()=>{}});
  vm.runInContext(script,context);
  element('code').value='1234';await element('pair').listeners.submit({preventDefault(){}});
- await delay();click(element('games').children[0]);await delay();
+ await delay();click(element('games').children.filter(c=>c.id!=='games-add')[0]);await delay();
  click(element('kind-save'));await delay();
  assert.equal(element('save-pane').hidden,false);assert.equal(element('items').hidden,true);assert.equal(element('content-zone').hidden,true);
  assert.notEqual(element('kind-save').textContent,'');assert.notEqual(element('save-warning').textContent,'');
@@ -620,9 +627,9 @@ async function navigationScenario(language){
  const click=n=>n.listeners.click();
  // Nothing uploading: the library comes first and importing is one press away, without its controls.
  let page=await open({uploads:true,transfer:{},library:true,ps2_card_export:true,system_supported:true,system:{phase:'idle',available:true},logs:{supported:true}});
- assert.equal(page('library').hidden,false);assert.equal(page('upload').hidden,true);assert.equal(page('library-add').hidden,false);
+ assert.equal(page('library').hidden,false);assert.equal(page('upload').hidden,true);assert.equal(page('games').children[0].id,'games-add','the + card adds games');
  assert.equal(page('ps2-import').hidden,true);assert.equal(page('cat-ps2').hidden,false);
- click(page('tab-system'));click(page('cat-ps2'));assert.equal(page('view-content').hidden,true);assert.equal(page('ps2-import').hidden,false);assert.equal(page('system-upload').hidden,true);
+ click(page('tab-system'));assert.equal(page('system-check').hidden,false);assert.ok(page('check-list').children.length>=1,'the checklist lists the emulators');click(page('cat-ps2'));assert.equal(page('view-content').hidden,true);assert.equal(page('ps2-import').hidden,false);assert.equal(page('system-upload').hidden,true);
  click(page('cat-keys'));assert.equal(page('ps2-import').hidden,true);assert.equal(page('system-upload').hidden,false);
  click(page('tab-games'));assert.equal(page('view-content').hidden,false);
  click(page('library-add'));assert.equal(page('files').accept,'');assert.equal(page('upload').hidden,false);assert.equal(page('library').hidden,true);assert.equal(page('upload-back').hidden,false);
@@ -631,13 +638,13 @@ async function navigationScenario(language){
  page('files').files=[{name:'a.nsp',size:1},{name:'b.nsp',size:1}];page('files').listeners.change();assert.equal(page('name-field').hidden,true,'several keep their names');
  click(page('upload-back'));await delay();assert.equal(page('library').hidden,false);assert.equal(page('upload').hidden,true);
  // Games pressed again leaves a game for the library.
- click(page('games').children[0]);await delay();assert.equal(page('game').hidden,false);
+ click(page('games').children.filter(c=>c.id!=='games-add')[0]);await delay();assert.equal(page('game').hidden,false);
  for(const id of ['content-pause','content-discard','content-panel'])assert.equal(page(id).hidden,true,id+' waits for an upload');
  click(page('tab-games'));await delay();assert.equal(page('game').hidden,true);assert.equal(page('library-list').hidden,false);
  // PS2 discs appear beside Switch titles; no Switch-specific actions leak into PS2 details.
- assert.equal(page('games').children.length,3);
+ assert.equal(page('games').children.filter(c=>c.id!=='games-add').length,3);
  for(const index of [1,2]){
-  click(page('games').children[index]);await delay();
+  click(page('games').children.filter(c=>c.id!=='games-add')[index]);await delay();
   assert.equal(page('game').hidden,false);
   assert.match(page('game-name').textContent,/PS2 (CHD|ISO)/);
   assert.equal(page('switch-game-tools').hidden,true);
@@ -647,7 +654,7 @@ async function navigationScenario(language){
   await delay();assert.equal(page('ps2-card-export').hidden,false,'game shortcut opens save assistant');
   click(page('tab-games'));click(page('tab-games'));await delay();
  }
- click(page('games').children[0]);await delay();assert.equal(page('switch-game-tools').hidden,false);assert.equal(page('ps2-game-tools').hidden,true);
+ click(page('games').children.filter(c=>c.id!=='games-add')[0]);await delay();assert.equal(page('switch-game-tools').hidden,false);assert.equal(page('ps2-game-tools').hidden,true);
  click(page('game-back'));
  // System: one pane at a time, the job only with a job.
  click(page('tab-system'));assert.equal(page('view-system').hidden,false);assert.equal(page('view-content').hidden,true);
@@ -1246,7 +1253,7 @@ async function xbox360Scenario(language){
  vm.runInContext(script,context);
  const settle=async()=>{for(let i=0;i<60;i++)await null;};
  element('code').value='1234';await element('pair').listeners.submit({preventDefault(){}});await settle();
- element('games').children[0].click();await settle();
+ element('games').children.filter(c=>c.id!=='games-add')[0].click();await settle();
  assert.equal(element('switch-game-tools').hidden,false);assert.equal(element('kind-dlc').hidden,true);assert.equal(element('content-where').hidden,true);assert.equal(element('content-files').accept,'');
  assert.equal(element('items').children.length,2);
  assert.match(text(element('items').children[0]),language==='en'?/Update 3/:language==='es'?/Actualización 3/:/Atualização 3/);assert.match(text(element('items').children[1]),/Maps.*DLC/);

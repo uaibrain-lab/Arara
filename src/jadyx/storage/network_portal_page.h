@@ -106,6 +106,25 @@ progress::-moz-progress-bar{background:linear-gradient(90deg,var(--cyan),var(--c
 input[type=checkbox]{width:18px;height:18px;margin:0;accent-color:var(--text)}
 #system-confirm,#system-cancel{margin-top:16px}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:20px 18px}
+div.tile{position:relative;cursor:pointer;outline:none}div.tile:focus-visible .art{outline:2px solid var(--text);outline-offset:3px}
+.tile-tools{position:absolute;top:8px;right:8px;display:flex;gap:6px;opacity:0;transition:opacity .15s}
+.tile:hover .tile-tools,.tile:focus-within .tile-tools{opacity:1}@media (hover:none){.tile-tools{opacity:1}}
+.tile-tools button{display:grid;place-items:center;width:34px;height:34px;padding:0;border-radius:10px;background:rgba(8,9,11,.82);border:1px solid rgba(255,255,255,.14);backdrop-filter:blur(8px)}
+.tile-tools svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.tile-tools .delete{color:#ff6b7d}.tile-tools .delete:hover:not(:disabled){background:rgba(224,43,65,.25);border-color:rgba(224,43,65,.6)}
+.tile.add .art{border:1.5px dashed rgba(255,255,255,.22);background:rgba(255,255,255,.02);color:var(--hint)}
+.tile.add .art svg{width:44px;height:44px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round}
+.tile.add:hover .art{border-color:var(--cyan);color:var(--cyan)}
+.confirm-back{position:fixed;inset:0;z-index:40;display:grid;place-items:center;padding:20px;background:rgba(0,0,0,.6);backdrop-filter:blur(6px)}
+.confirm-back[hidden]{display:none}.confirm{max-width:520px;width:100%}.confirm h3{font-size:20px;line-height:28px}.confirm p{margin-top:10px}
+.chips{display:flex;flex-wrap:wrap;gap:10px;margin-top:4px}.chips button{height:auto;min-height:64px;min-width:120px;padding:10px 16px;border-radius:14px;flex-direction:column;align-items:flex-start;gap:2px;text-align:left}
+.chips button small{font-size:12px;color:var(--muted);font-weight:400}.chips button[aria-pressed="true"]{border-color:var(--cyan);background:rgba(46,181,229,.12);color:var(--text)}
+#iso-platform-field select{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
+.checklist{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+.check-row{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;padding:14px 16px;border:1px solid var(--line);border-radius:14px;background:var(--row)}
+.check-name{display:flex;flex-direction:column;gap:2px}.check-name small{color:var(--muted);font-size:12px;line-height:18px}
+.check-items{display:flex;flex-wrap:wrap;align-items:center;gap:8px}.check-items button{height:34px;padding:0 14px;font-size:13px}
+#system-check{margin-bottom:20px}.tour{margin-bottom:24px}.tour ul{margin:12px 0 0;padding-left:20px;display:grid;gap:6px}.tour li b{color:var(--text)}
 button.tile{display:flex;flex-direction:column;align-items:stretch;gap:6px;height:auto;padding:0;border:0;border-radius:16px;background:none;text-align:left;font-weight:400}
 button.tile:hover:not(:disabled){background:none}.tile:hover .art{transform:translateY(-2px);border-color:rgba(255,255,255,.32);box-shadow:0 18px 36px -18px rgba(0,0,0,.9)}
 .art{display:grid;place-items:center;aspect-ratio:1;width:100%;margin-bottom:4px;border-radius:14px;border:1px solid var(--line);background:var(--row) center/cover no-repeat;
@@ -251,7 +270,7 @@ a.pill#nx-open{color:var(--canvas);background:var(--text);border-color:transpare
 <nav class="seg" id="where" role="tablist" hidden><button id="where-internal" role="tab" aria-selected="true">Internal storage</button><button id="where-developer" role="tab" aria-selected="false">Dev storage (D:)</button></nav>
 <label class="drop" id="files-zone"><input id="files" type="file" multiple><svg class="ico" viewBox="0 0 24 24"><path d="M12 15V4m0 0L8 8m4-4 4 4"/><path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg>
 <strong id="fileslabel">Choose games</strong><span id="files-drop">or drop them here</span><span id="game-formats">Switch: NSP, NSZ, XCI, XCZ, NCA, NRO · PS2: CHD, ISO</span><span class="picked" id="files-picked"></span></label>
-<div class="field" id="iso-platform-field" hidden><label for="iso-platform" id="iso-platform-label">ISO platform</label><select id="iso-platform"><option value="" id="iso-platform-empty">Choose platform</option><option value="ps2">PlayStation 2</option><option value="x360">Xbox 360</option><option value="psp">PSP</option><option value="gc">GameCube</option><option value="wii">Wii</option><option value="ps1">PlayStation</option><option value="dc">Dreamcast</option></select></div>
+<div class="field" id="iso-platform-field" hidden><label for="iso-platform" id="iso-platform-label">ISO platform</label><select id="iso-platform"><option value="" id="iso-platform-empty">Choose platform</option><option value="ps2">PlayStation 2</option><option value="x360">Xbox 360</option><option value="psp">PSP</option><option value="gc">GameCube</option><option value="wii">Wii</option><option value="ps1">PlayStation</option><option value="dc">Dreamcast</option></select><div class="chips" id="console-chips" role="group"></div></div>
 <div class="field" id="name-field" hidden><label id="namelabel" for="name">Destination name (one file)</label><input id="name" maxlength="100" autocomplete="off"></div>
 <div class="actions"><button id="send" class="primary">Send to console</button><button id="pause">Pause</button><button id="rename">Rename pending file</button>
 <button class="danger" id="discard">Discard partial file</button></div>
@@ -264,9 +283,9 @@ a.pill#nx-open{color:var(--canvas);background:var(--text);border-color:transpare
 <progress id="dump-progress" max="1" value="0"></progress><div class="stats"><p id="dump-rate"></p><p id="dump-eta"></p></div></div>
 <p id="dump-note" role="status" aria-live="polite"></p></div></section>
 <section id="library" class="card" hidden><p id="library-note" role="status" aria-live="polite"></p>
-<div id="library-list"><div class="head-row"><div class="head"><h2 id="library-title">Your library</h2><p id="library-intro">Open a game to manage its updates, DLC and save, or to delete it.</p></div><div class="head-actions"><button id="guide-open" type="button" hidden></button><button class="primary" id="library-add" hidden></button></div></div>
+<div id="library-list"><div class="panel tour" id="portal-tour" hidden><h3 id="tour-title"></h3><ul id="tour-list"></ul><div class="actions"><button class="primary" id="tour-ok" type="button"></button></div></div><div class="head-row"><div class="head"><h2 id="library-title">Your library</h2><p id="library-intro">Open a game to manage its updates, DLC and save, or to delete it.</p></div><div class="head-actions"><button id="guide-open" type="button" hidden></button><button class="primary" id="library-add" hidden></button></div></div>
 <div class="library-tools" id="library-tools" hidden><label class="search"><svg class="ico" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input id="library-search" type="search" autocomplete="off" spellcheck="false"></label><nav class="seg minor" id="library-platforms" role="tablist"></nav></div>
-<div class="grid" id="games"></div><p id="library-empty" hidden>No games yet.</p><p id="library-filtered" hidden></p>
+<div class="grid" id="games"></div><div class="confirm-back" id="delete-box" hidden><div class="card confirm" role="dialog" aria-modal="true" aria-labelledby="delete-title"><h3 id="delete-title"></h3><p id="delete-what"></p><p id="delete-saves"></p><div class="actions"><button class="danger" id="delete-yes" type="button"></button><button id="delete-export" type="button"></button><button id="delete-no" type="button"></button></div></div></div><p id="library-empty" hidden>No games yet.</p><p id="library-filtered" hidden></p>
 <details class="panel" id="save-batch"><summary id="save-batch-title"></summary>
 <p id="save-batch-hint"></p><label class="folder"><input id="save-batch-folder" type="file" webkitdirectory multiple><span id="save-batch-pick"></span></label>
 <div id="save-batch-review" hidden><ul class="items" id="save-batch-list"></ul><p id="save-batch-summary"></p>
@@ -306,22 +325,7 @@ a.pill#nx-open{color:var(--canvas);background:var(--text);border-color:transpare
 <div class="field"><label id="nx-label" for="nx-url"></label><input id="nx-url" maxlength="2048" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" inputmode="url" placeholder="http://127.0.0.1/callback?code=…"></div>
 <div class="actions"><button class="primary" id="nx-send"></button></div></div></li>
 </ol><p id="nx-note" role="status" aria-live="polite"></p></section></div>
-<div class="view stack" id="view-profiles" hidden><div class="head"><h2 id="profile-title">Profile</h2><p id="profile-intro"></p></div>
-<section class="card" id="profile-avatar-pane" hidden><div class="head"><h3 id="avatar-title">Profile photo</h3><p id="avatar-intro"></p></div>
-<label class="drop"><input type="file" id="avatar-file" accept="image/jpeg,image/png,image/webp"><svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="9" r="4"/><path d="M4 20c1.5-4 4.5-6 8-6s6.500 2 8 6"/></svg><strong id="avatar-pick">Choose photo</strong><span>JPG, PNG, WebP · 10 MB</span></label>
-<div class="avatar-editor" id="avatar-editor" hidden><canvas id="avatar-preview" width="256" height="256"></canvas>
-<div class="sliders"><label for="avatar-zoom" id="avatar-zoom-label">Zoom</label><input id="avatar-zoom" type="range" min="1" max="3" step="0.05" value="1">
-<label for="avatar-x" id="avatar-x-label">Horizontal</label><input id="avatar-x" type="range" min="0" max="100" value="50">
-<label for="avatar-y" id="avatar-y-label">Vertical</label><input id="avatar-y" type="range" min="0" max="100" value="50"></div></div>
-<div class="actions"><button class="primary" id="avatar-send" disabled>Send photo</button><button id="avatar-cancel" disabled>Cancel</button></div>
-<p id="avatar-note" role="status" aria-live="polite"></p></section>
-<section class="card" id="recap-card" hidden><div class="head"><h3 id="recap-title"></h3><p id="recap-intro"></p></div><button id="profile-recap" class="primary">Download image</button></section>
-<section class="card"><div class="head"><h3 id="backup-title"></h3><p id="backup-intro"></p></div>
-<button id="profile-export">Export active profile</button>
-<label class="drop small"><input type="file" accept=".araraprofile" id="profile-file"><strong id="profile-pick">Choose profile backup</strong><span class="picked" id="profile-picked"></span></label>
-<div class="actions"><button class="primary" id="profile-import">Send backup</button><button id="profile-cancel">Cancel</button></div>
-<progress id="profile-progress" max="1" value="0" hidden></progress><p id="profile-note" role="status" aria-live="polite"></p></section></div>
-<div class="view" id="view-system" hidden><nav class="seg" role="tablist"><button id="cat-switch" role="tab" aria-selected="true">Nintendo Switch</button><button id="cat-ps2" role="tab" aria-selected="false" hidden>PlayStation 2</button><button id="cat-logs" role="tab" aria-selected="false">Support</button></nav>
+<div class="view" id="view-system" hidden><section class="card" id="system-check" hidden><div class="head"><h2 id="check-title">What each emulator needs</h2><p id="check-intro"></p></div><ul class="checklist" id="check-list"></ul></section><nav class="seg" role="tablist"><button id="cat-switch" role="tab" aria-selected="true">Nintendo Switch</button><button id="cat-ps2" role="tab" aria-selected="false" hidden>PlayStation 2</button><button id="cat-profile" role="tab" aria-selected="false" hidden>Profile and data</button><button id="cat-logs" role="tab" aria-selected="false">Support</button></nav>
 <nav class="seg minor" id="switch-nav" role="tablist"><button id="cat-keys" role="tab" aria-selected="true">Keys</button><button id="cat-firmware" role="tab" aria-selected="false">Firmware</button><button id="cat-amiibo" role="tab" aria-selected="false" hidden>Amiibo</button></nav>
 <section id="system-upload" class="card" hidden><div class="head"><div class="titled"><h2 id="system-title">Keys</h2><span id="system-state" class="state" hidden></span></div><p id="system-intro">Everything is checked before installing. Your current files stay until you confirm.</p></div>
 <article class="sub" id="keys-pane"><h3 id="keys-title" class="sr">Import keys</h3><p id="keys-help">ZIP or prod.keys / title.keys.</p>
@@ -353,6 +357,21 @@ a.pill#nx-open{color:var(--canvas);background:var(--text);border-color:transpare
 <div class="panel ps2-status"><p id="ps2-bios-status" role="status"></p><p id="ps2-cards-status" role="status"></p></div><div class="field"><label for="ps2-import-kind" id="ps2-kind-label">Type</label><select id="ps2-import-kind"><option value="ps2bios">BIOS</option><option value="psxbios">PlayStation 1 BIOS (scph5501.bin)</option><option value="ps2card">Memory card</option><option value="ps2hdd">HDD image (.raw)</option><option value="ps2usb">USB image</option></select></div>
 <label class="drop"><input id="ps2-import-file" type="file" accept=".bin,.rom"><strong id="ps2-import-pick">Choose file</strong><span class="picked" id="ps2-picked"></span></label><div class="actions"><button class="primary" id="ps2-import-send">Import</button><button id="ps2-import-pause">Pause</button><button class="danger" id="ps2-import-discard">Discard partial</button></div><p id="ps2-import-note" role="status" aria-live="polite"></p><p id="ps2-import-rate"></p><p id="ps2-import-eta"></p>
 <div class="panel"><h3 id="ps2-step-one">Memory cards</h3><div class="actions"><button id="ps2-wizard-import" class="primary" type="button">Import saves</button><button id="ps2-wizard-export" type="button">Export saves</button><button id="ps2-cards-list" type="button">Manage memory cards</button></div><div id="ps2-card-export" class="ps2-card-manager" hidden><p id="ps2-wizard-step" role="status"></p><ul id="ps2-card-items" class="items"></ul><p id="ps2-card-note" role="status" aria-live="polite"></p></div></div></section>
+<div class="stack" id="view-profiles" hidden><div class="head"><h2 id="profile-title">Profile</h2><p id="profile-intro"></p></div>
+<section class="card" id="profile-avatar-pane" hidden><div class="head"><h3 id="avatar-title">Profile photo</h3><p id="avatar-intro"></p></div>
+<label class="drop"><input type="file" id="avatar-file" accept="image/jpeg,image/png,image/webp"><svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="9" r="4"/><path d="M4 20c1.5-4 4.5-6 8-6s6.500 2 8 6"/></svg><strong id="avatar-pick">Choose photo</strong><span>JPG, PNG, WebP · 10 MB</span></label>
+<div class="avatar-editor" id="avatar-editor" hidden><canvas id="avatar-preview" width="256" height="256"></canvas>
+<div class="sliders"><label for="avatar-zoom" id="avatar-zoom-label">Zoom</label><input id="avatar-zoom" type="range" min="1" max="3" step="0.05" value="1">
+<label for="avatar-x" id="avatar-x-label">Horizontal</label><input id="avatar-x" type="range" min="0" max="100" value="50">
+<label for="avatar-y" id="avatar-y-label">Vertical</label><input id="avatar-y" type="range" min="0" max="100" value="50"></div></div>
+<div class="actions"><button class="primary" id="avatar-send" disabled>Send photo</button><button id="avatar-cancel" disabled>Cancel</button></div>
+<p id="avatar-note" role="status" aria-live="polite"></p></section>
+<section class="card" id="recap-card" hidden><div class="head"><h3 id="recap-title"></h3><p id="recap-intro"></p></div><button id="profile-recap" class="primary">Download image</button></section>
+<section class="card"><div class="head"><h3 id="backup-title"></h3><p id="backup-intro"></p></div>
+<button id="profile-export">Export active profile</button>
+<label class="drop small"><input type="file" accept=".araraprofile" id="profile-file"><strong id="profile-pick">Choose profile backup</strong><span class="picked" id="profile-picked"></span></label>
+<div class="actions"><button class="primary" id="profile-import">Send backup</button><button id="profile-cancel">Cancel</button></div>
+<progress id="profile-progress" max="1" value="0" hidden></progress><p id="profile-note" role="status" aria-live="polite"></p></section></div>
 <section class="card" id="log-export" hidden>
 <h2 id="logs-title"></h2><p id="logs-help"></p>
 <div class="actions"><button id="logs-download" class="primary"></button><button id="logs-cancel" hidden></button>
@@ -407,20 +426,19 @@ const words=pt?{
  attempts:'Too many attempts. Wait one minute.',version:'Incompatible upload version. Reload this page.',idle:'Ready to import.'};
 if(es||pt){document.documentElement.lang=pt?'pt-BR':'es';for(const id of ['title','intro','label','connect','uploadtitle','uploadintro','fileslabel','namelabel','send','rename','pause','discard','privacy',
  'kicker','status-off','status-on','code-hint','files-drop','where-internal','where-developer'])$(id).textContent=words[id];}
-const labels=pt?{'tab-games':'Jogos','tab-system':'Sistema','cat-keys':'Chaves','cat-logs':'Suporte'}
-:es?{'tab-games':'Juegos','tab-system':'Sistema','cat-keys':'Claves','cat-logs':'Soporte'}:{};
+const labels=pt?{'tab-games':'Jogos','tab-system':'Sistema','cat-keys':'Chaves','cat-logs':'Logs e suporte','cat-profile':'Perfil e dados'}
+:es?{'tab-games':'Juegos','tab-system':'Sistema','cat-keys':'Claves','cat-logs':'Registros y soporte','cat-profile':'Perfil y datos'}:{'cat-logs':'Logs and support'};
 const nav=pt?{add:'Adicionar jogos',uploading:'Envio em andamento'}:es?{add:'Añadir juegos',uploading:'Subida en curso'}:{add:'Add games',uploading:'Upload in progress'};
 for(const [id,text]of Object.entries(labels))$(id).textContent=text;
 if(es||pt)document.title='Portal Arara';
 // The header's tabs, one view each; one is shown.
-const tabs=[['tab-games','view-content'],['tab-nextendo','view-nextendo'],['tab-system','view-system'],['tab-profiles','view-profiles']];
+const tabs=[['tab-games','view-content'],['tab-nextendo','view-nextendo'],['tab-system','view-system']];
 function choose(group,chosen){for(const [button,view]of group){$(button).ariaSelected=String(button===chosen);$(view).hidden=button!==chosen;}}
 const needsFiles=[['send',['files']],['content-send',['content-files']],['save-send',['save-file','save-folder']],['keys-send',['keys-files']],['firmware-send',['firmware-files','firmware-folder']],
  ['ps2-import-send',['ps2-import-file']],['amiibo-send',['amiibo-files']],['amiibo-key-send',['amiibo-key-file']]];
 for(const [,inputs]of needsFiles)for(const id of inputs)$(id).addEventListener('change',()=>setTimeout(render));
 for(const [button]of tabs)$(button).addEventListener('click',()=>{
  const again=$(button).ariaSelected==='true';choose(tabs,button);$('message').textContent='';
- if(button==='tab-profiles')refreshProfiles();
  // A finished sign-in's answer stays until the player moves on.
  if(button!=='tab-nextendo'&&nxDone){nxDone=false;renderNextendo();}
  // Games pressed again, from a game or from importing, is the way back to the library.
@@ -429,8 +447,8 @@ for(const [button]of tabs)$(button).addEventListener('click',()=>{
 });
 choose(tabs,'tab-games');
 const switchPanes=['keys','firmware','amiibo'];
-function openSystem(kind){systemPane=kind;if(switchPanes.includes(kind))switchPane=kind;$('message').textContent='';render();if(kind==='amiibo')loadAmiibo();}
-for(const kind of [...switchPanes,'ps2','logs'])$('cat-'+kind).addEventListener('click',()=>openSystem(kind));
+function openSystem(kind){systemPane=kind;if(switchPanes.includes(kind))switchPane=kind;$('message').textContent='';render();if(kind==='amiibo')loadAmiibo();if(kind==='profile')refreshProfiles();}
+for(const kind of [...switchPanes,'ps2','profile','logs'])$('cat-'+kind).addEventListener('click',()=>openSystem(kind));
 $('cat-switch').addEventListener('click',()=>{if(!switchPanes.includes(systemPane))openSystem(switchPane);});
 const selectedChunk=Number(new URLSearchParams(location.search).get('chunk'));
 const chunk=(selectedChunk===4||selectedChunk===16||selectedChunk===64?selectedChunk:16)*1048576;
@@ -521,8 +539,9 @@ async function refreshAvatar(){
 }
 let profileBusy=false,profileState={};
 function renderProfiles(){
- $('tab-profiles').hidden=!session||!state.profiles;
- if($('tab-profiles').hidden&&!$('view-profiles').hidden)choose(tabs,'tab-games');
+ // The profile and its backup are Sistema's "Profile and data" page: the Portal has two tabs.
+ $('tab-profiles').hidden=true;$('cat-profile').hidden=!session||!state.profiles;
+ $('view-profiles').hidden=!session||!state.profiles||systemPane!=='profile';
  const pending=['receiving','review','applying'].includes(profileState.phase);
  $('profile-import').disabled=profileBusy||pending||!$('profile-file').files?.length;
  $('profile-export').disabled=profileBusy||pending;
@@ -577,7 +596,33 @@ $('profile-cancel').addEventListener('click',async()=>{
  try{await api('/api/v1/profiles/import',{method:'DELETE'});}catch{ $('message').textContent=profileWords.failed; }
  await refreshProfiles();
 });
+function openPs2Kind(kind){
+ systemPane='ps2';$('ps2-import-kind').value=kind;$('ps2-import-file').accept=ps2Accept[kind]||'';$('ps2-import-file').value='';$('ps2-picked').textContent='';
+ clearPs2Notice();render();$('ps2-import').scrollIntoView?.({block:'start',behavior:'smooth'});
+}
+// Sistema's checklist: what each emulator still needs, each with the way to send it from here.
+function renderChecklist(){
+ const box=$('system-check');box.hidden=!session;if(box.hidden)return;
+ $('check-title').textContent=say3('What each emulator needs','O que cada emulador precisa','Lo que necesita cada emulador');
+ $('check-intro').textContent=say3('Green is ready. Send what is missing from here, or from a USB drive on the console.','Verde está pronto. Envie daqui o que falta, ou pelo pendrive no console.','Verde está listo. Envía desde aquí lo que falta, o con un USB en la consola.');
+ const rows=[],sw=state.switch_setup||{},ps2=state.ps2_setup||{},classic=state.classic_setup||{},ps2On=!$('cat-ps2').hidden;
+ if(state.system_supported&&sw.known)rows.push(['Nintendo Switch','',[[say3('Keys','Chaves','Claves'),!!sw.keys,()=>openSystem('keys')],['Firmware',!!sw.firmware,()=>openSystem('firmware')]]]);
+ if(ps2.known&&ps2On)rows.push(['PlayStation 2','',[['BIOS',!!ps2.active_bios,()=>openPs2Kind('ps2bios')]]]);
+ if(classic.known&&ps2On)rows.push(['PlayStation','scph5501.bin · scph5500.bin · scph5502.bin',[['BIOS',!!classic.psx_bios,()=>openPs2Kind('psxbios')]]]);
+ rows.push([say3('Other consoles','Outros consoles','Otras consolas'),'Xbox 360 · NES · SNES · Mega Drive · Master System · Game Gear · Game Boy · GBA · Dreamcast · PSP · GameCube · Wii',
+  [[say3('Nothing else needed','Não precisa de arquivos','No necesita archivos'),true,null]]]);
+ $('check-list').replaceChildren(...rows.map(([name,note,items])=>{
+  const li=node('li','check-row'),head=node('div','check-name'),list=node('div','check-items');
+  head.append(node('b','',name));if(note)head.append(node('small','',note));
+  for(const [label,ok,go] of items){
+   list.append(node('span','state '+(ok?'ok':'missing'),label+' · '+(ok?say3('ready','pronto','listo'):say3('missing','falta','falta'))));
+   if(!ok&&go){const b=node('button','',say3('Send','Enviar','Enviar'));b.type='button';b.addEventListener('click',go);list.append(b);}
+  }
+  li.append(head,list);return li;
+ }));
+}
 function render(){
+ renderChecklist();
  renderProfiles();if(!$('view-profiles').hidden&&!profileBusy)refreshProfiles();
  const ps2=state.ps2_setup||{};
  $('ps2-bios-status').textContent=ps2.known?(ps2.active_bios?(pt?'BIOS ativa: ':es?'BIOS activa: ':'Active BIOS: ')+ps2.active_bios:(pt?'Nenhuma BIOS ativa':es?'Ninguna BIOS activa':'No active BIOS')):'';
@@ -594,7 +639,7 @@ function render(){
  $('ps2-import-pause').disabled=$('ps2-import-discard').disabled=!ps2Pending||['validating','publishing'].includes(ps2Transfer.phase);
  $('ps2-import-rate').hidden=$('ps2-import-eta').hidden=!contentRunning;
  if(session&&!state.library&&pane==='library')pane='games';
- if(session&&((['keys','firmware'].includes(systemPane)&&!state.system_supported)||(systemPane==='amiibo'&&!state.amiibo)||(systemPane==='ps2'&&!ps2Available)))
+ if(session&&((['keys','firmware'].includes(systemPane)&&!state.system_supported)||(systemPane==='amiibo'&&!state.amiibo)||(systemPane==='ps2'&&!ps2Available)||(systemPane==='profile'&&!state.profiles)))
   systemPane=state.system_supported?'keys':state.amiibo?'amiibo':ps2Available?'ps2':'logs';
  if(session&&switchPane!=='amiibo'&&!state.system_supported)switchPane='amiibo';
  $('ps2-import').hidden=!ps2Available||systemPane!=='ps2';
@@ -622,7 +667,7 @@ function render(){
  $('name-field').hidden=!pending&&$('files').files.length!==1;
  $('pause').hidden=$('discard').hidden=$('rename').hidden=!pending;$('upload-panel').hidden=!pending&&!running;
  
- $('upload-back').hidden=!state.library;$('library-add').hidden=!state.uploads;
+ $('upload-back').hidden=!state.library;$('library-add').hidden=true; // The + card adds games.
  renderDump();
  const d=state.dump||{};
  $('library-add').textContent=pending?nav.uploading+' · '+percent(s.received||0,s.length):d.id&&d.phase!=='complete'?nav.uploading+' · '+percent(d.received||0,d.length):nav.add;
@@ -805,7 +850,7 @@ const x360Words=pt?{
 };
 const isoUnassigned=name=>/\.iso$/i.test(name)&&!/\.(ps2|x360|psp|gc|wii)\.iso$/i.test(name),chdUnassigned=name=>/\.chd$/i.test(name)&&!/\.(ps1|psx|dc)\.chd$/i.test(name),isoTags=['ps2','x360','psp','gc','wii'],chdTags=['ps1','dc'],isoTag=name=>name.match(/\.(ps2|x360|psp|gc|wii)\.iso$/i)?.[1].toLowerCase(),chdTag=name=>name.match(/\.(ps1|psx|dc)\.chd$/i)?.[1].toLowerCase().replace('psx','ps1');
 const isoField=$('iso-platform-field'),isoPlatform=$('iso-platform');
-$('iso-platform-label').textContent=pt?'Plataforma do disco':es?'Plataforma del disco':'Disc platform';
+$('iso-platform-label').textContent=pt?'De qual console é este jogo?':es?'¿De qué consola es este juego?':'Which console is this game for?';
 $('iso-platform-empty').textContent=pt?'Selecione a plataforma':es?'Selecciona la plataforma':'Choose platform';
 const isPs2GameName=name=>/(?:\.chd|\.ps2\.iso)$/i.test(name);
 let ps2GameMode=false;
@@ -873,7 +918,7 @@ function gameDestination(original,name,platform,ps2Only=false){
 $('files').addEventListener('change',()=>{
  const files=Array.from($('files').files);
  if(files.length)$('name').value=files[0].name;
- isoPlatform.value=ps2GameMode?'ps2':pendingGamePlatform()||(files.some(file=>isoUnassigned(file.name))?'':files.some(file=>chdUnassigned(file.name))?'ps2':'');isoField.hidden=ps2GameMode||!files.some(file=>isoUnassigned(file.name)||chdUnassigned(file.name));
+ isoPlatform.value=ps2GameMode?'ps2':pendingGamePlatform()||(files.some(file=>isoUnassigned(file.name))?'':files.some(file=>chdUnassigned(file.name))?'ps2':'');isoField.hidden=ps2GameMode||!files.some(file=>isoUnassigned(file.name)||chdUnassigned(file.name));renderConsoleChips();
  picked('files-picked','files');render();
 });
 // The file inputs cover their drop zones, so a drop lands on the input itself; this only lights the zone.
@@ -1355,17 +1400,72 @@ async function loadLibrary(){
  }catch(error){if(session===token&&request>=libraryApplied)$('message').textContent=libraryReason(error);}
 }
 const platformName=game=>game.platform==='classic'?game.system||(pt?'Clássicos':es?'Clásicos':'Classics'):({ps2:'PlayStation 2',native:'PlayStation 4',xbox360:'Xbox 360'})[game.platform]||'Nintendo Switch';
+function say3(en,p,e){return pt?p:es?e:en;}
+const pencilIcon='<svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m13.5 6.5 4 4"/></svg>';
+const binIcon='<svg viewBox="0 0 24 24"><path d="M4 7h16"/><path d="M10 11v6M14 11v6"/><path d="M6 7l1 13h10l1-13"/><path d="M9 7V4h6v3"/></svg>';
+function toolButton(kind,label,icon){const b=node('button',kind);b.type='button';b.title=label;b.setAttribute('aria-label',label);b.innerHTML=icon;return b;}
+function asButton(tile,go){
+ tile.setAttribute('role','button');tile.setAttribute('tabindex','0');tile.addEventListener('click',go);
+ tile.addEventListener('keydown',e=>{if(e?.target===tile&&(e.key==='Enter'||e.key===' ')){e.preventDefault?.();go();}});
+}
+// The first card adds games: it opens the sending page, where the console is chosen when the file does not say.
+function addTile(){
+ const tile=node('div','tile add'),art=node('div','art');tile.id='games-add';art.innerHTML='<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>';
+ tile.append(art,node('b','',say3('Add games','Adicionar jogos','Añadir juegos')),node('small','',say3('From this computer','Deste computador','Desde este ordenador')));
+ asButton(tile,()=>{if(!running)setGameImportMode(false);choosePane('games');});return tile;
+}
+function gameTile(game){
+ const tile=node('div','tile'),art=node('div','art');showCover(art,game.id);
+ tile.append(art,node('b','',game.name),node('small','',[platformName(game),game.version].filter(Boolean).join(' · ')));
+ const open=()=>{if(!batchRunning)openGame(game.id,true);};asButton(tile,open);
+ // The pencil opens the game's page (name, DLC and updates, saves); the bin asks before deleting.
+ const tools=node('div','tile-tools'),edit=toolButton('edit',say3('Edit','Editar','Editar'),pencilIcon);
+ edit.addEventListener('click',e=>{e?.stopPropagation?.();open();});tools.append(edit);
+ if(game.removable){const bin=toolButton('delete',say3('Delete','Apagar','Borrar'),binIcon);bin.addEventListener('click',e=>{e?.stopPropagation?.();askDelete(game.id);});tools.append(bin);}
+ tile.append(tools);return tile;
+}
 function renderGames(){
  const present=games.filter(g=>!gone.has(g.id));renderShelfTools(present);
  const search=shelfFold($('library-search').value);
  const shown=present.filter(g=>(!shelfPlatform||platformName(g)===shelfPlatform)&&(!search||shelfFold(g.name).includes(search)));
  $('library-filtered').hidden=!present.length||shown.length>0;$('library-filtered').textContent=shelfWords.none;
- $('games').replaceChildren(...shown.map(game=>{
-  const tile=node('button','tile'),art=node('div','art');tile.type='button';showCover(art,game.id);
-  tile.append(art,node('b','',game.name),node('small','',[platformName(game),game.version].filter(Boolean).join(' · ')));
-  tile.addEventListener('click',()=>{if(!batchRunning)openGame(game.id,true);});return tile;
- }));
- $('library-empty').hidden=present.length>0;
+ const tiles=shown.map(gameTile);
+ if(state.uploads&&!search&&!shelfPlatform)tiles.unshift(addTile());
+ $('games').replaceChildren(...tiles);
+ $('library-empty').hidden=present.length>0||!!state.uploads;
+ renderTour();
+}
+let deleting='';
+function askDelete(id){
+ const game=games.find(g=>g.id===id);if(!game||!game.removable||libraryBusy())return;
+ deleting=id;const p=game.platform;
+ $('delete-title').textContent=say3('Delete '+game.name+'?','Apagar '+game.name+'?','¿Borrar '+game.name+'?');
+ $('delete-what').textContent=p==='classic'?dumpWords.remove_classic:p==='ps2'?dumpWords.remove_ps2:p==='native'?dumpWords.remove_native:p==='xbox360'?dumpWords.remove_x360:
+  say3('The game leaves the console. Its saves stay. This cannot be undone.','O jogo sai do console. Os saves dele ficam. Não pode ser desfeito.','El juego sale de la consola. Sus partidas se quedan. No se puede deshacer.');
+ const saves=p==='switch'||p==='native'||p==='xbox360';
+ $('delete-saves').textContent=saves?say3('To keep a copy of the saves on this computer too, export them first.','Para ter uma cópia dos saves neste computador também, exporte antes.','Para tener una copia de las partidas en este ordenador, expórtalas antes.'):'';
+ $('delete-saves').hidden=!saves;$('delete-export').hidden=!saves;
+ $('delete-yes').textContent=say3('Delete the game','Apagar o jogo','Borrar el juego');
+ $('delete-export').textContent=say3('Export saves first','Exportar os saves antes','Exportar partidas antes');
+ $('delete-no').textContent=say3('Cancel','Cancelar','Cancelar');
+ $('delete-box').hidden=false;$('delete-no').focus?.();
+}
+async function deleteGame(id){
+ $('delete-box').hidden=true;deleting='';
+ try{const data=await(await api('/api/v1/library/'+id,{method:'DELETE'})).json();removalSerial=data.removal.serial;$('message').textContent='';await refresh();}
+ catch(error){$('message').textContent=libraryReason(error);}
+}
+// What each button does, once: on the first visit with a library.
+function renderTour(){
+ let seen=true;try{seen=localStorage.getItem('arara-portal-tour')==='1';}catch{}
+ $('portal-tour').hidden=seen||!session||!state.library;if($('portal-tour').hidden)return;
+ $('tour-title').textContent=say3('How the Portal works','Como o Portal funciona','Cómo funciona el Portal');
+ const items=[[say3('+ card','Card +','Tarjeta +'),say3('adds games. When the file does not say which console it is for, you choose.','adiciona jogos. Quando o arquivo não diz de qual console é, você escolhe.','añade juegos. Cuando el archivo no dice de qué consola es, eliges tú.')],
+  [say3('Pencil','Lápis','Lápiz'),say3('opens the game: updates, DLC and saves.','abre o jogo: atualizações, DLCs e saves.','abre el juego: actualizaciones, DLC y partidas.')],
+  [say3('Bin','Lixeira','Papelera'),say3('deletes the game, after asking. Saves stay.','apaga o jogo, depois de perguntar. Os saves ficam.','borra el juego, tras preguntar. Las partidas se quedan.')],
+  [say3('System','Sistema','Sistema'),say3('shows what each emulator still needs, and takes BIOS, keys, logs and your profile.','mostra o que falta para cada emulador e recebe BIOS, chaves, logs e o seu perfil.','muestra lo que le falta a cada emulador y recibe BIOS, claves, registros y tu perfil.')]];
+ $('tour-list').replaceChildren(...items.map(([name,text])=>{const li=node('li');li.append(node('b','',name+': '),text);return li;}));
+ $('tour-ok').textContent=say3('Got it','Entendi','Entendido');
 }
 // The library's search and platform: the same as on the console's Library tab, by name and by console.
 const shelfWords=pt?{search:'Buscar pelo nome',all:'Todas',none:'Nenhum jogo com esse nome nesta plataforma.'}:
@@ -1700,6 +1800,25 @@ function followLibrary(){
 }
 function choosePane(next){pane=next;$('message').textContent='';if(next==='library')loadLibrary();render();}
 $('library-add').addEventListener('click',()=>{if(!running)setGameImportMode(false);choosePane('games');});
+$('delete-no').addEventListener('click',()=>{$('delete-box').hidden=true;deleting='';});
+$('delete-yes').addEventListener('click',()=>{if(deleting)void deleteGame(deleting);});
+$('delete-export').addEventListener('click',()=>{
+ const id=deleting,game=games.find(g=>g.id===id);$('delete-box').hidden=true;deleting='';if(!game)return;
+ openGame(id,true);if(game.platform==='switch'||game.platform==='xbox360')chooseKind('save');
+ $('library-note').textContent=say3('Download the saves here, then delete the game with the button at the bottom.','Baixe os saves aqui e depois apague o jogo pelo botão no fim da página.','Descarga las partidas aquí y luego borra el juego con el botón del final.');
+});
+$('tour-ok').addEventListener('click',()=>{try{localStorage.setItem('arara-portal-tour','1');}catch{}$('portal-tour').hidden=true;});
+// The console of a disc whose file does not say: one card each, over the field it fills.
+const consoleChoices=[['ps2','PlayStation 2','PS2'],['ps1','PlayStation','PS1'],['psp','PSP',''],['x360','Xbox 360',''],['gc','GameCube',''],['wii','Wii',''],['dc','Dreamcast','']];
+function renderConsoleChips(){
+ const box=$('console-chips');if(!box||typeof document.createElement!=='function')return;
+ box.replaceChildren(...consoleChoices.map(([value,name,short])=>{
+  const b=node('button','',name);b.type='button';b.setAttribute('aria-pressed',String(isoPlatform.value===value));
+  if(short)b.append(node('small','',short));
+  b.addEventListener('click',()=>{isoPlatform.value=value;renderConsoleChips();});return b;
+ }));
+}
+renderConsoleChips();
  $('upload-back').addEventListener('click',()=>choosePane('library'));
 // Amiibo: small files, one request each, so one bad file never stops the others. The key can be
 // sent or removed from here, never read back.
@@ -3151,7 +3270,7 @@ function renderSystem(){
  const s=state.system||{},r=s.review||{},warnings=r.warnings||[];
  const supported=!!state.system_supported,logs=!!state.logs?.supported;
  const onSwitch=switchPanes.includes(systemPane);
- for(const kind of [...switchPanes,'ps2','logs'])$('cat-'+kind).ariaSelected=String(kind===systemPane);
+ for(const kind of [...switchPanes,'ps2','profile','logs'])$('cat-'+kind).ariaSelected=String(kind===systemPane);
  $('cat-switch').ariaSelected=String(onSwitch);$('cat-switch').hidden=!supported&&!state.amiibo;$('switch-nav').hidden=!onSwitch||$('cat-switch').hidden;
  $('cat-keys').hidden=$('cat-firmware').hidden=!supported;$('cat-amiibo').hidden=!state.amiibo;$('cat-logs').hidden=!logs;
  $('view-amiibo').hidden=!session||!state.amiibo||systemPane!=='amiibo';
@@ -3161,7 +3280,7 @@ function renderSystem(){
  $('system-state').textContent=have?systemWords.have:systemWords.lack;
  $('keys-pane').hidden=systemPane!=='keys';$('firmware-pane').hidden=systemPane!=='firmware';
  $('system-upload').hidden=!session||!supported||!['keys','firmware'].includes(systemPane);
- $('tab-system').hidden=!supported&&!logs&&!state.ps2_card_export&&!state.amiibo;
+ $('tab-system').hidden=!supported&&!logs&&!state.ps2_card_export&&!state.amiibo&&!state.profiles;
  if(!supported){if($('tab-system').hidden&&!$('view-system').hidden)choose(tabs,'tab-games');return;}
  for(const kind of ['keys','firmware'])$(kind+'-send').disabled=running||systemRunning||state.transfer?.busy||!s.available||(s.busy&&s.kind!==kind)||!['idle','receiving','complete'].includes(s.phase);
  const job=s.phase==='complete'&&!systemRunning?{}:s;

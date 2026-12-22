@@ -88,6 +88,25 @@ Json Ps2SetupStatus(const std::filesystem::path& root) {
     return result;
 }
 
+// The classic consoles that need a BIOS (only the PlayStation), and whether one of the files its
+// core looks for is in their system folder. Presence only; the import checked the file.
+Json ClassicSetupStatus() {
+    Json result={{"known",false}};
+    try {
+        namespace fs=std::filesystem;
+        const auto local=winrt::Windows::Storage::ApplicationData::Current().LocalFolder().Path();
+        const auto dir=fs::path{local.c_str()}/L"classic"/L"system";
+        bool psx=false;
+        std::error_code ec;
+        for(const auto& file:Classic::Info(Classic::System::PlayStation).bios){
+            if(file.name.empty())continue;
+            if(fs::is_regular_file(dir/fs::path{std::string{file.name}},ec)){psx=true;break;}
+        }
+        result={{"known",true},{"psx_bios",psx}};
+    } catch(...) {}
+    return result;
+}
+
 // Keep short OS polling intervals for cancellation, but tolerate 30s idle LAN retransmits.
 // Windows WSAPoll may not wake on local shutdown, so a 30s kernel timeout is not suitable.
 class PortalStream final : public httplib::Stream {
@@ -686,6 +705,7 @@ struct NetworkPortal::Impl {
                 {"ps2_setup",ps2_cards_root.empty()?Json::object():Ps2SetupStatus(ps2_cards_root.parent_path())},
                 {"psx_setup",ps2_cards_root.empty()?Json::object():PsxSetupStatus(ps2_cards_root.parent_path())},
                 {"switch_setup", {{"known", switch_known.load()}, {"keys", switch_keys.load()}, {"firmware", switch_firmware.load()}}},
+                {"classic_setup",ClassicSetupStatus()},
                 {"ps2_card_export",!ps2_cards_root.empty()}, {"ps2_card_export_busy",ps2_export_active.load()},
                 {"nextendo", nextendo.sign_in_url ? !nextendo.sign_in_url().empty() : false},
                 {"content", content ? UploadJson(content->Snapshot()) : Json::object()},
