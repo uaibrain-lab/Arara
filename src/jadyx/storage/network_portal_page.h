@@ -73,7 +73,7 @@ body:has(#pair[hidden]) .status-off{display:none}body:has(#pair[hidden]) .status
 .drop:hover,.drop.over{border-color:rgba(255,255,255,.5);background:rgba(255,255,255,.05)}
 .drop:focus-within,.folder:focus-within{outline:2px solid var(--text);outline-offset:3px}
 .drop:has(input:disabled){opacity:.45;cursor:default}.drop:has(input:disabled) input{cursor:default}
-label.field{display:block;margin-top:16px}label.field>span{display:block;font-size:14px;font-weight:500;color:var(--hint);margin-bottom:8px}label.field>input{width:100%}#game-edit summary{cursor:pointer;font-weight:600}.field{margin-top:20px}.field label{display:block;font-size:14px;font-weight:500;color:var(--hint);margin-bottom:8px}
+.queue-list li.q-sending b{color:var(--text)}.queue-list li.q-done small{color:var(--hint)}.queue-list li.q-failed small{color:var(--warn,#f0c27a)}.queue-list li.q-waiting{opacity:.7}label.field{display:block;margin-top:16px}label.field>span{display:block;font-size:14px;font-weight:500;color:var(--hint);margin-bottom:8px}label.field>input{width:100%}#game-edit summary{cursor:pointer;font-weight:600}.field{margin-top:20px}.field label{display:block;font-size:14px;font-weight:500;color:var(--hint);margin-bottom:8px}
 input#name{width:100%;height:48px;padding:0 16px;font:inherit;background:var(--canvas);color:var(--text);border:1px solid var(--field);border-radius:12px}
 input#name:focus{outline:none;border-color:var(--text)}input#name:disabled{opacity:.5}
 button{font-size:14px;font-weight:600;line-height:1;height:44px;padding:0 22px;border-radius:999px;border:1px solid var(--line);cursor:pointer;color:var(--text);background:var(--graphite);
@@ -276,6 +276,7 @@ a.pill#nx-open{color:var(--canvas);background:var(--text);border-color:transpare
 <button class="danger" id="discard">Discard partial file</button></div>
 <div class="panel" id="upload-panel" hidden><div class="panel-top"><p id="job" role="status" aria-live="polite"></p><span class="pct" id="percent"></span></div>
 <progress id="progress" max="1" value="0"></progress><div class="stats"><p id="confirmed"></p><p id="rate"></p><p id="eta"></p><p id="queue"></p></div></div>
+<ul class="items queue-list" id="queue-list" hidden></ul>
 <div class="panel" id="dump-box" hidden><h3 id="dump-title"></h3><p id="dump-hint"></p>
 <label class="folder"><input id="dump-folder" type="file" webkitdirectory multiple><span id="dump-pick"></span></label><p id="dump-picked"></p>
 <div class="actions"><button class="primary" id="dump-send"></button><button id="dump-pause"></button><button class="danger" id="dump-discard"></button></div>
@@ -929,7 +930,7 @@ $('files').addEventListener('change',()=>{
  const files=Array.from($('files').files);
  if(files.length)$('name').value=files[0].name;
  isoPlatform.value=ps2GameMode?'ps2':pendingGamePlatform()||(files.some(file=>isoUnassigned(file.name))?'':files.some(file=>chdUnassigned(file.name))?'ps2':'');isoField.hidden=ps2GameMode||!files.some(file=>isoUnassigned(file.name)||chdUnassigned(file.name));renderConsoleChips();
- picked('files-picked','files');render();
+ picked('files-picked','files');if(!running){queueItems=[];renderQueue();}render();
 });
 // The file inputs cover their drop zones, so a drop lands on the input itself; this only lights the zone.
 for(const id of ['files','content-files','keys-files','firmware-files']){
@@ -945,11 +946,25 @@ $('send').addEventListener('click',async()=>{
  if(!ps2GameMode)for(let i=0;i<files.length;i++)names[i]=await x360GameName(files[i],names[i]);
  const pending=pendingGamePlatform();
  if(pending&&names.length&&isoTag(names[0])!==pending&&chdTag(names[0])!==pending)throw Error('iso_platform');
- for(let i=0;i<files.length;i++){if(stopped)break;$('queue').textContent=words.queue+': '+(files.length-i-1);await sendFile(files[i],names[i]);}
+ queueItems=names.map(name=>({name,state:'waiting'}));renderQueue();
+ for(let i=0;i<files.length;i++){if(stopped)break;$('queue').textContent=words.queue+': '+(files.length-i-1);
+  queueItems[i].state='sending';renderQueue();
+  try{await sendFile(files[i],names[i]);}catch(error){queueItems[i].state='failed';renderQueue();throw error;}
+  queueItems[i].state=stopped?'stopped':'done';renderQueue();}
+ if(stopped){for(const item of queueItems)if(item.state==='waiting')item.state='stopped';renderQueue();}
  if(!stopped){$('files').value='';$('name').value='';isoPlatform.value=ps2GameMode?'ps2':'';isoField.hidden=true;$('message').textContent=words.complete;}
  }
  catch(error){$('message').textContent=error.message==='ps2_game_format'?(pt?'Selecione jogos PS2 em CHD ou ISO.':es?'Selecciona juegos PS2 en CHD o ISO.':'Choose PS2 CHD or ISO games.'):error.message==='iso_platform'?(pt?'Escolha a plataforma dos discos (ISO ou CHD). Envie plataformas diferentes em grupos separados.':es?'Elige la plataforma de los discos (ISO o CHD). Envía plataformas distintas por separado.':'Choose the platform for the discs (ISO or CHD). Upload different platforms in separate groups.'):x360Words[error.message]||reason(error);}finally{running=false;gameProgress=null;currentXHR=null;for(const id of ['rate','eta','queue'])$(id).textContent='';try{await refresh();}catch{}render();}
 });
+// Several games at once: each file's line says where it is (waiting, sending, on the console).
+let queueItems=[];
+function renderQueue(){
+ const list=$('queue-list');if(!list)return;list.hidden=queueItems.length<2;
+ const said={waiting:say3('Waiting','Na fila','En cola'),sending:say3('Sending…','Enviando…','Enviando…'),done:say3('On the console','No console','En la consola'),
+  failed:say3('Did not go','Não foi','No se envió'),stopped:say3('Paused','Pausado','En pausa')};
+ list.replaceChildren(...queueItems.map(item=>{const row=node('li','q-'+item.state),text=node('span');
+  text.append(node('b','',item.name),node('small','',said[item.state]));row.append(text);return row;}));
+}
 async function control(action,target=gameTarget){
  stopped=true;if(currentXHR)currentXHR.abort();$('message').textContent='';
  try{await refresh();const id=state[target.key]?.id;if(!id)return;
