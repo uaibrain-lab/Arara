@@ -29,6 +29,7 @@ enum class EditorPurpose : std::uint8_t {
     NextendoServer, NextendoNat, ///< Online > Nextendo: the game and NAT servers' IPs.
     LibrarySearch, ///< Library > search: part of a game's name.
     GameName,      ///< A game's options > Name and cover: the name the library shows.
+    RaUser, RaPassword, ///< Settings > Emulators > RetroAchievements: the account to sign in with.
 };
 
 /// Ports, counts and IP addresses take the numeric pad; names and server hosts the full keyboard.

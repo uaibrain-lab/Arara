@@ -69,7 +69,7 @@ int main() {
     Check(Classic::SetConsoleOption("", "a=b", "x", "y").empty(), "an unsafe key is never written");
 
     // The Emulators list: the four engines, then every classic console.
-    Check(EngineSettingsCount(EngineSettingsPane::List) == 4 + Classic::Systems.size(), "every console is listed");
+    Check(EngineSettingsCount(EngineSettingsPane::List) == 4 + Classic::Systems.size() + 1 && EngineRetroAchievementsRow == 4 + Classic::Systems.size(), "every console is listed, then RetroAchievements");
 
     // A console's page.
     EngineSettingsPage e;

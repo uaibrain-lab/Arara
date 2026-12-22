@@ -175,6 +175,13 @@ struct PortalProfiles {
     std::function<std::string()> avatar_phase;
     std::function<std::string()> recap_image; ///< A PNG without the player's name; "" with nothing to tell.
 };
+/// RetroAchievements for the classic consoles: the player's account, signed in here with a name and
+/// password that only pass through (the console keeps the name and RetroAchievements' token).
+struct PortalRetroAchievements {
+    std::function<std::string()> user;                                                    ///< "" when signed out
+    std::function<std::string(const std::string& user, const std::string& password)> sign_in; ///< the server's words, "" on success
+    std::function<bool()> sign_out;
+};
 struct PortalNextendo {
     std::function<std::string()> sign_in_url;                     ///< "" when no sign-in waits
     std::function<std::string(const std::string& pasted)> finish; ///< error word, "" on success
@@ -218,6 +225,7 @@ public:
     // Configure the Nextendo sign-in before Start; without it its routes answer 503.
     void SetProfiles(PortalProfiles profiles);
     void SetNextendo(PortalNextendo nextendo);
+    void SetRetroAchievements(PortalRetroAchievements retroachievements);
     bool BlockForLocalOperation();
     std::string FinalizeGame(const GameValidator& validate);
     /// Publishes the folder once the dump's phase is "ready"; same caller.

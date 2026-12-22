@@ -347,6 +347,8 @@ public:
         }
         if (view.system.name_editor && ((configuration.open && view.system.open) || view.tab == LibraryTab::Online ||
                                         view.system.editor_purpose == EditorPurpose::DsuAddress ||
+                                        view.system.editor_purpose == EditorPurpose::RaUser ||
+                                        view.system.editor_purpose == EditorPurpose::RaPassword ||
                                         view.system.editor_purpose == EditorPurpose::LibrarySearch))
             DrawNameEditor(view.system);
         if (management) {
@@ -2230,6 +2232,11 @@ private:
                 // The classic consoles, each with the emulator that plays it (classic_systems.h).
                 for(const auto& info:Classic::Systems)
                     rows.push_back({Kind::Open,std::wstring{info.name},{},Utf8ToUtf16(info.core_name)});
+                // The player's own account, for the classic consoles' achievements (classic_achievements.h).
+                rows.push_back({Kind::Open,L"RetroAchievements",
+                                e.ra_user.empty()?(pt?L"Opcional: conquistas dos consoles clássicos com sua conta grátis":es?L"Opcional: logros de las consolas clásicas con tu cuenta gratuita":L"Optional: classic consoles' achievements with your free account"):
+                                                  (pt?L"Conquistas dos clássicos no seu perfil. A para sair da conta":es?L"Logros de las clásicas en tu perfil. A para cerrar sesión":L"Classic achievements on your profile. A to sign out"),
+                                e.ra_busy?(pt?L"Entrando…":es?L"Entrando…":L"Signing in…"):e.ra_user.empty()?(pt?L"Sem conta":es?L"Sin cuenta":L"Not signed in"):Utf8ToUtf16(e.ra_user)});
             }
         } else if (category == HomeGraphics) {
             // The sections, or the open one's rows (graphics_page.h).
@@ -3838,14 +3845,31 @@ private:
         case EditorPurpose::LibrarySearch: title = T::ShelfSearchTitle; hint = T::ShelfSearchEditorHint; break;
         case EditorPurpose::UserName: break;
         case EditorPurpose::GameName: break;
+        case EditorPurpose::RaUser: break;
+        case EditorPurpose::RaPassword: break;
         }
         const auto lang = I18n::CurrentUiLanguage().tag;
+        const auto say = [&](std::wstring_view en, std::wstring_view pt, std::wstring_view es) {
+            return lang.starts_with(L"pt") ? pt : lang.starts_with(L"es") ? es : en;
+        };
         const bool game_name = page.editor_purpose == EditorPurpose::GameName;
-        const std::wstring_view title_text = game_name ? (lang.starts_with(L"pt") ? L"Nome do jogo" : lang.starts_with(L"es") ? L"Nombre del juego" : L"Game name") : Tr(title);
-        const std::wstring_view hint_text = game_name ? (lang.starts_with(L"pt") ? L"Como ele aparece na biblioteca e no Portal. Vazio volta ao nome original." :
-                                                        lang.starts_with(L"es") ? L"Cómo aparece en la biblioteca y el Portal. Vacío vuelve al original." :
-                                                        L"As the library and the Portal show it. Empty brings back the original.") : Tr(hint);
-        DrawTextEntryPanel(*this, {*page.name_editor, title_text, hint_text, page.editor_notice},
+        const bool ra_user = page.editor_purpose == EditorPurpose::RaUser, ra_password = page.editor_purpose == EditorPurpose::RaPassword;
+        std::wstring_view title_text = game_name ? say(L"Game name", L"Nome do jogo", L"Nombre del juego") : Tr(title);
+        std::wstring_view hint_text = game_name ? say(L"As the library and the Portal show it. Empty brings back the original.",
+                                                      L"Como ele aparece na biblioteca e no Portal. Vazio volta ao nome original.",
+                                                      L"Cómo aparece en la biblioteca y el Portal. Vacío vuelve al original.") : Tr(hint);
+        if (ra_user) {
+            title_text = say(L"RetroAchievements user name", L"Usuário do RetroAchievements", L"Usuario de RetroAchievements");
+            hint_text = say(L"A free account from retroachievements.org. The password comes next.",
+                            L"Uma conta grátis do retroachievements.org. A senha vem em seguida.",
+                            L"Una cuenta gratuita de retroachievements.org. La contraseña viene después.");
+        } else if (ra_password) {
+            title_text = say(L"RetroAchievements password", L"Senha do RetroAchievements", L"Contraseña de RetroAchievements");
+            hint_text = say(L"Sent once to RetroAchievements and not kept: the console keeps only the sign-in.",
+                            L"Vai uma vez para o RetroAchievements e não fica guardada: o console guarda só o acesso.",
+                            L"Va una vez a RetroAchievements y no se guarda: la consola guarda solo el acceso.");
+        }
+        DrawTextEntryPanel(*this, {*page.name_editor, title_text, hint_text, page.editor_notice, ra_password},
                            L::EditorX, L::EditorY);
         const float left = L::EditorX + K::Left;
         const float footer = L::EditorY + K::Footer;

@@ -12,6 +12,8 @@
 #include "jadyx/input/dsu_text.h"
 #include "core/file_sys/common_funcs.h"
 #include "jadyx/network/nextendo/service.h"
+#include "jadyx/network/retroachievements_http.h"
+#include "jadyx/storage/utf8.h"
 #include "jadyx/network/room_ping.h"
 
 namespace Jadyx {
@@ -550,8 +552,10 @@ void LibrarySession::HandleConfigurationPage() {
                     }else{e={};configuration.selected=HomeControllers;OpenFirstUse();}
                 }
             }else if(e.pane==EngineSettingsPane::List && (actions&(Play|Right))){
-                configuration.notice.clear();
-                if(e.row==0){
+                if(e.row!=EngineRetroAchievementsRow)configuration.notice.clear();
+                if(e.row==EngineRetroAchievementsRow){
+                    if(actions&Play)HandleRetroAchievementsRow(now);
+                }else if(e.row==0){
                     e.pane=EngineSettingsPane::Switch;e.row=0;
                 }else if(e.row>=EngineListFixedRows){
                     const auto console=e.row-EngineListFixedRows;
@@ -825,6 +829,8 @@ void LibrarySession::OpenHomeCategory() {
     case HomeGraphics:
         configuration.engines = {};
         configuration.engines.pane = EngineSettingsPane::List;
+        try { configuration.engines.ra_user = Classic::ReadRaAccount(ClassicSettingsRoot()).user; } catch (...) {}
+        configuration.engines.ra_busy = ra_sign_in.valid();
         configuration.notice.clear();
         break;
     default:
@@ -1521,6 +1527,105 @@ void LibrarySession::OpenOnlineEditor(EditorPurpose purpose) {
     system_page.editor_notice.clear();
 }
 
+static std::wstring_view RaSay(std::wstring_view en, std::wstring_view pt, std::wstring_view es) {
+    const auto tag = I18n::CurrentUiLanguage().tag;
+    return tag.starts_with(L"pt") ? pt : tag.starts_with(L"es") ? es : en;
+}
+
+/// A on Settings > Emulators > RetroAchievements: the name and password to sign in with, or, signed
+/// in, a sign-out on a second A.
+void LibrarySession::HandleRetroAchievementsRow(TimePoint now) {
+    auto& e = configuration.engines;
+    if (e.ra_busy || ra_sign_in.valid()) return;
+    if (!e.ra_user.empty()) {
+        if (!e.ra_confirm_out) {
+            e.ra_confirm_out = true;
+            configuration.notice = RaSay(L"Press A again to sign out of RetroAchievements", L"Aperte A de novo para sair da conta do RetroAchievements",
+                                         L"Pulsa A otra vez para cerrar sesión en RetroAchievements");
+            return;
+        }
+        e.ra_confirm_out = false;
+        bool done = false;
+        try { done = Classic::ForgetRaAccount(ClassicSettingsRoot()); } catch (...) {}
+        if (done) e.ra_user.clear();
+        configuration.notice = done ? std::wstring{RaSay(L"Signed out of RetroAchievements", L"Você saiu da conta do RetroAchievements", L"Sesión cerrada en RetroAchievements")}
+                                    : std::wstring{Tr(T::SystemSaveFailed)};
+        return;
+    }
+    configuration.notice.clear();
+    ra_typed_user.clear();
+    system_page.name_editor.emplace(std::wstring{}, 64, false);
+    system_page.editor_purpose = EditorPurpose::RaUser;
+    system_page.editor_notice.clear();
+    (void)now;
+}
+
+void LibrarySession::FinishRaEditor(bool accept, TimePoint now) {
+    if (!system_page.name_editor) return;
+    std::wstring value = system_page.name_editor->Value();
+    const auto purpose = system_page.editor_purpose;
+    system_page.name_editor.reset();
+    if (!accept) { ra_typed_user.clear(); return; }
+    if (purpose == EditorPurpose::RaUser) {
+        while (!value.empty() && value.back() == L' ') value.pop_back();
+        while (!value.empty() && value.front() == L' ') value.erase(value.begin());
+        if (value.empty()) return;
+        ra_typed_user = I18n::ToUtf8(value);
+        // The password next, on the same keyboard; it never leaves this session but to RetroAchievements.
+        system_page.name_editor.emplace(std::wstring{}, 128, false);
+        system_page.editor_purpose = EditorPurpose::RaPassword;
+        system_page.editor_notice.clear();
+        return;
+    }
+    if (value.empty() || ra_typed_user.empty()) return;
+    std::packaged_task<std::string()> task{[user = ra_typed_user, password = I18n::ToUtf8(value), root = ClassicSettingsRoot()] {
+        winrt::init_apartment(winrt::apartment_type::multi_threaded);
+        struct Uninitialize { ~Uninitialize() { winrt::uninit_apartment(); } } guard;
+        try {
+            const auto signed_in = Classic::SignInToRetroAchievements(user, password, &Classic::SendToRetroAchievements);
+            if (!signed_in.account.Valid()) return signed_in.error.empty() ? std::string{"refused"} : signed_in.error;
+            std::error_code ec;
+            std::filesystem::create_directories(root, ec);
+            return Classic::WriteRaAccount(root, signed_in.account) ? std::string{} : std::string{"disk"};
+        } catch (...) { return std::string{"network"}; }
+    }};
+    value.assign(value.size(), L' ');
+    ra_sign_in = task.get_future();
+    ra_worker = std::jthread{std::move(task)};
+    configuration.engines.ra_busy = true;
+    configuration.notice = RaSay(L"Signing in to RetroAchievements…", L"Entrando no RetroAchievements…", L"Entrando en RetroAchievements…");
+    (void)now;
+}
+
+void LibrarySession::PollRetroAchievements(TimePoint now) {
+    // A sign-out asked on the row waits for the second A there, not after a move away.
+    if (configuration.engines.pane != EngineSettingsPane::List || configuration.engines.row != EngineRetroAchievementsRow)
+        configuration.engines.ra_confirm_out = false;
+    if (!ra_sign_in.valid() || ra_sign_in.wait_for(std::chrono::seconds{0}) != std::future_status::ready) return;
+    std::string error;
+    try { error = ra_sign_in.get(); } catch (...) { error = "network"; }
+    if (ra_worker.joinable()) ra_worker.join();
+    auto& e = configuration.engines;
+    e.ra_busy = false;
+    if (error.empty()) {
+        try { e.ra_user = Classic::ReadRaAccount(ClassicSettingsRoot()).user; } catch (...) {}
+        configuration.notice = std::wstring{RaSay(L"Signed in as ", L"Conectado como ", L"Conectado como ")} + Utf8ToUtf16(e.ra_user) +
+                               std::wstring{RaSay(L". Achievements count from the next game.", L". As conquistas valem a partir do próximo jogo.",
+                                                  L". Los logros cuentan desde el próximo juego.")};
+    } else if (error == "network") {
+        configuration.notice = RaSay(L"Could not reach RetroAchievements. Check the connection.", L"Não deu para falar com o RetroAchievements. Veja a conexão.",
+                                     L"No se pudo contactar con RetroAchievements. Revisa la conexión.");
+    } else if (error == "disk") {
+        configuration.notice = Tr(T::SystemSaveFailed);
+    } else {
+        configuration.notice = std::wstring{RaSay(L"RetroAchievements refused the sign-in: ", L"O RetroAchievements recusou a entrada: ",
+                                                  L"RetroAchievements rechazó el acceso: ")} + Utf8ToUtf16(error);
+    }
+    ra_typed_user.clear();
+    dirty = true;
+    (void)now;
+}
+
 void LibrarySession::FinishOnlineEditor(bool accept, TimePoint now) {
     if (!system_page.name_editor) return;
     auto& page = online_page;
@@ -1620,7 +1725,9 @@ void LibrarySession::FinishOnlineEditor(bool accept, TimePoint now) {
     }
     case EditorPurpose::UserName:
     case EditorPurpose::LibrarySearch:
-    case EditorPurpose::GameName: break;
+    case EditorPurpose::GameName:
+    case EditorPurpose::RaUser:
+    case EditorPurpose::RaPassword: break;
     }
     system_page.name_editor.reset();
     if (save) {

@@ -552,6 +552,7 @@ struct NetworkPortal::Impl {
     PortalAmiibo amiibo;
     PortalProfiles profiles;
     PortalNextendo nextendo;
+    PortalRetroAchievements retroachievements;
     bool storage_failed{};
 
     /// Excludes every resumable upload, or none. Caller holds `admission`.
@@ -716,6 +717,7 @@ struct NetworkPortal::Impl {
                 {"classic_setup",ClassicSetupStatus()},
                 {"ps2_card_export",!ps2_cards_root.empty()}, {"ps2_card_export_busy",ps2_export_active.load()},
                 {"nextendo", nextendo.sign_in_url ? !nextendo.sign_in_url().empty() : false},
+                {"retroachievements", RetroAchievementsJson()},
                 {"content", content ? UploadJson(content->Snapshot()) : Json::object()},
                 {"install", InstallJson()},
                 {"removal", [this] { std::lock_guard lock{mutex}; return RemovalJson(status.removal); }()},
@@ -783,6 +785,7 @@ struct NetworkPortal::Impl {
         ProfileRoutes();
         AmiiboRoutes();
         NextendoRoutes();
+        RetroAchievementsRoutes();
         SystemRoutes();
         LogRoutes();
     }
@@ -1422,6 +1425,44 @@ struct NetworkPortal::Impl {
         });
     }
 
+    Json RetroAchievementsJson() {
+        if (!retroachievements.user) return {{"available", false}};
+        std::string user;
+        try { user = retroachievements.user(); } catch (...) {}
+        return {{"available", true}, {"user", user}};
+    }
+
+    // The player's RetroAchievements account. The password passes through to RetroAchievements and
+    // is neither logged nor kept; the console keeps the name and the token it answers with.
+    void RetroAchievementsRoutes() {
+        server->Post("/api/v1/retroachievements", [this](const auto& request, auto& response) {
+            if (!retroachievements.sign_in) { Reply(response, 503, {{"error", "unavailable"}}); return; }
+            const auto body = Json::parse(request.body, nullptr, false);
+            if (!body.is_object() || !body.contains("user") || !body["user"].is_string() || !body.contains("password") ||
+                !body["password"].is_string()) {
+                Reply(response, 400, {{"error", "fields"}});
+                return;
+            }
+            const auto user = body["user"].template get<std::string>(), password = body["password"].template get<std::string>();
+            if (user.empty() || password.empty() || user.size() > 64 || password.size() > 256) {
+                Reply(response, 400, {{"error", "fields"}});
+                return;
+            }
+            std::string error;
+            try { error = retroachievements.sign_in(user, password); } catch (...) { error = "network"; }
+            if (error == "network" || error == "disk") { Reply(response, error == "network" ? 502 : 500, {{"error", error}}); return; }
+            if (!error.empty()) { Reply(response, 401, {{"error", "refused"}, {"message", error}}); return; }
+            Reply(response, 200, {{"user", retroachievements.user ? retroachievements.user() : user}});
+        });
+        server->Delete("/api/v1/retroachievements", [this](const auto&, auto& response) {
+            if (!retroachievements.sign_out) { Reply(response, 503, {{"error", "unavailable"}}); return; }
+            bool ok = false;
+            try { ok = retroachievements.sign_out(); } catch (...) {}
+            if (!ok) { Reply(response, 500, {{"error", "disk"}}); return; }
+            response.status = 204;
+        });
+    }
+
     /// Queues one deletion, or a move with `destination`. Like a local operation, it closes both
     /// uploads until it has run.
     void RequestRemoval(const std::string& game, std::string id, httplib::Response& response,
@@ -1870,6 +1911,11 @@ void NetworkPortal::SetNextendo(PortalNextendo nextendo) {
     std::lock_guard lock{impl->lifecycle};
     if (impl->server) throw std::logic_error{"SetNextendo must precede Start"};
     impl->nextendo = std::move(nextendo);
+}
+void NetworkPortal::SetRetroAchievements(PortalRetroAchievements retroachievements) {
+    std::lock_guard lock{impl->lifecycle};
+    if (impl->server) throw std::logic_error{"SetRetroAchievements must precede Start"};
+    impl->retroachievements = std::move(retroachievements);
 }
 void NetworkPortal::SetUploadsAvailable(bool enabled) {
     std::lock_guard lock{impl->admission};

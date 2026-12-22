@@ -7,6 +7,8 @@
 
 #include "jadyx/amiibo/amiibo_store.h"
 #include "jadyx/network/nextendo/service.h"
+#include "jadyx/network/retroachievements_http.h"
+#include "jadyx/library/engine_settings_storage.h"
 
 namespace Jadyx {
 using namespace winrt::Windows::UI::Core;
@@ -72,6 +74,18 @@ LibrarySession::LibrarySession(void* window_abi, unsigned swap_width, unsigned s
                                 .finish = [](const std::string& pasted) {
                                     return Network::Nextendo::CompleteSignIn(pasted);
                                 }});
+    // RetroAchievements: the name and token kept with the classic consoles' files, never the password.
+    network_portal.SetRetroAchievements({
+        .user = [] { return Classic::ReadRaAccount(ClassicSettingsRoot()).user; },
+        .sign_in = [](const std::string& user, const std::string& password) -> std::string {
+            const auto signed_in = Classic::SignInToRetroAchievements(user, password, &Classic::SendToRetroAchievements);
+            if (!signed_in.account.Valid()) return signed_in.error.empty() ? std::string{"refused"} : signed_in.error;
+            const auto root = ClassicSettingsRoot();
+            std::error_code ec;
+            std::filesystem::create_directories(root, ec);
+            return Classic::WriteRaAccount(root, signed_in.account) ? std::string{} : std::string{"disk"};
+        },
+        .sign_out = [] { return Classic::ForgetRaAccount(ClassicSettingsRoot()); }});
     network_portal.SetUpdatePackage([&] { return updater.PrepareAssistedDownload(); });
     network_suspending = winrt::Windows::ApplicationModel::Core::CoreApplication::Suspending(
         winrt::auto_revoke, [&](const auto&, const winrt::Windows::ApplicationModel::SuspendingEventArgs&) {
@@ -229,6 +243,8 @@ std::optional<std::string> LibrarySession::Run() {
                 FinishLibrarySearch(*finish_name_editor);
             else if (system_page.editor_purpose == EditorPurpose::GameName)
                 FinishGameName(*finish_name_editor);
+            else if (system_page.editor_purpose == EditorPurpose::RaUser || system_page.editor_purpose == EditorPurpose::RaPassword)
+                FinishRaEditor(*finish_name_editor, now);
             else
                 FinishOnlineEditor(*finish_name_editor, now);
             finish_name_editor.reset();
@@ -239,6 +255,7 @@ std::optional<std::string> LibrarySession::Run() {
         HandleDriveQuestion();
         HandleConsoleQuestion();
         PollCoverPicker(now);
+        PollRetroAchievements(now);
         // A name or a cover changed in the Portal: the games read theirs again.
         if (const auto changes = Overrides::Changes.load(); changes != override_changes) {
             override_changes = changes;

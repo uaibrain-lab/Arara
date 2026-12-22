@@ -437,6 +437,14 @@ private:
     std::jthread cover_worker;
     void HandleGameEdit(TimePoint now);
     void FinishGameName(bool accept);
+    // Settings > Emulators > RetroAchievements: the name typed first, then the password, which goes
+    // to RetroAchievements on a worker and is dropped; only the name and its token are kept.
+    std::string ra_typed_user;
+    std::future<std::string> ra_sign_in; ///< The server's words; "" signed in.
+    std::jthread ra_worker;
+    void HandleRetroAchievementsRow(TimePoint now);
+    void FinishRaEditor(bool accept, TimePoint now);
+    void PollRetroAchievements(TimePoint now);
     void PollCoverPicker(TimePoint now);
     bool menu_hint{};                    ///< Open: the game chosen waits for the player to have read it.
     std::optional<bool> menu_hint_known; ///< Whether it was shown before, once asked.

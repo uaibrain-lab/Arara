@@ -44,6 +44,10 @@ struct EngineSettingsPage {
     /// The page came from Settings > Controls (ControlsRows), and goes back there, on this row.
     bool from_controls{};
     std::size_t controls_row{};
+    /// The RetroAchievements row: the account signed in ("" none), a sign-in under way, and a sign-out
+    /// asked once and waiting for a second A.
+    std::string ra_user;
+    bool ra_busy{}, ra_confirm_out{};
 };
 /// Settings > Controls: Switch's controller page, PS2's, each classic console's buttons (the Wii's
 /// apart from the GameCube's), then the setup assistant. Each opens the same page as under Emulators.
@@ -63,9 +67,11 @@ inline std::vector<ControlsRowAt> ControlsRows(){
     rows.push_back({ControlsRow::Assistant});
     return rows;
 }
-/// The Emulators list: Switch, PS2, Xbox 360 and God of War III, then each classic console.
+/// The Emulators list: Switch, PS2, Xbox 360 and God of War III, then each classic console, then the
+/// player's RetroAchievements account for the classic consoles.
 inline constexpr std::size_t EngineListFixedRows=4;
-inline constexpr std::size_t EngineListRows=EngineListFixedRows+Classic::Systems.size();
+inline constexpr std::size_t EngineRetroAchievementsRow=EngineListFixedRows+Classic::Systems.size();
+inline constexpr std::size_t EngineListRows=EngineRetroAchievementsRow+1;
 /// A classic console's page, row by row: its buttons (the Wii's apart on the GameCube/Wii page), its
 /// BIOS where it needs one, then the groups of the emulator's own settings (classic_option_guide.h:
 /// Picture, Sound, Controls, System, Advanced) and "back to default".

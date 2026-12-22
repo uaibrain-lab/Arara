@@ -338,7 +338,9 @@ a.pill#nx-open{color:var(--canvas);background:var(--text);border-color:transpare
 <div class="field"><label id="nx-label" for="nx-url"></label><input id="nx-url" maxlength="2048" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" inputmode="url" placeholder="http://127.0.0.1/callback?code=…"></div>
 <div class="actions"><button class="primary" id="nx-send"></button></div></div></li>
 </ol><p id="nx-note" role="status" aria-live="polite"></p></section></div>
-<div class="view" id="view-system" hidden><section class="card" id="system-check" hidden><div class="head"><h2 id="check-title">What each emulator needs</h2><p id="check-intro"></p></div><ul class="checklist" id="check-list"></ul></section><nav class="seg" role="tablist"><button id="cat-switch" role="tab" aria-selected="true">Nintendo Switch</button><button id="cat-ps2" role="tab" aria-selected="false" hidden>PlayStation 2</button><button id="cat-profile" role="tab" aria-selected="false" hidden>Profile and data</button><button id="cat-logs" role="tab" aria-selected="false">Support</button></nav>
+<div class="view" id="view-system" hidden><section class="card" id="system-check" hidden><div class="head"><h2 id="check-title">What each emulator needs</h2><p id="check-intro"></p></div><ul class="checklist" id="check-list"></ul></section><section class="card" id="ra-card" hidden><div class="head"><div class="titled"><h2>RetroAchievements</h2><span id="ra-state" class="state" hidden></span></div><p id="ra-intro"></p></div>
+<form id="ra-form"><label class="field"><span id="ra-user-label"></span><input id="ra-user" autocomplete="username" maxlength="64" spellcheck="false" required></label><label class="field"><span id="ra-pass-label"></span><input id="ra-pass" type="password" autocomplete="current-password" maxlength="256" required></label><div class="actions"><button class="primary" id="ra-in" type="submit"></button></div></form>
+<div class="actions" id="ra-signed" hidden><button id="ra-out" type="button"></button></div><p id="ra-note" role="status" aria-live="polite"></p></section><nav class="seg" role="tablist"><button id="cat-switch" role="tab" aria-selected="true">Nintendo Switch</button><button id="cat-ps2" role="tab" aria-selected="false" hidden>PlayStation 2</button><button id="cat-profile" role="tab" aria-selected="false" hidden>Profile and data</button><button id="cat-logs" role="tab" aria-selected="false">Support</button></nav>
 <nav class="seg minor" id="switch-nav" role="tablist"><button id="cat-keys" role="tab" aria-selected="true">Keys</button><button id="cat-firmware" role="tab" aria-selected="false">Firmware</button><button id="cat-amiibo" role="tab" aria-selected="false" hidden>Amiibo</button></nav>
 <section id="system-upload" class="card" hidden><div class="head"><div class="titled"><h2 id="system-title">Keys</h2><span id="system-state" class="state" hidden></span></div><p id="system-intro">Everything is checked before installing. Your current files stay until you confirm.</p></div>
 <article class="sub" id="keys-pane"><h3 id="keys-title" class="sr">Import keys</h3><p id="keys-help">ZIP or prod.keys / title.keys.</p>
@@ -634,8 +636,41 @@ function renderChecklist(){
   li.append(head,list);return li;
  }));
 }
+// RetroAchievements: the player's own account, for the classic consoles' achievements. The password
+// goes once to the console, which passes it to RetroAchievements and keeps only the token.
+let raBusy=false;
+function renderRa(){
+ const ra=state.retroachievements||{},card=$('ra-card');card.hidden=!session||!ra.available;if(card.hidden)return;
+ $('ra-intro').textContent=ra.user?say3('The classic consoles\' achievements go to your RetroAchievements profile. Your password is not kept.','As conquistas dos consoles clássicos vão para o seu perfil do RetroAchievements. A senha não fica guardada.','Los logros de las consolas clásicas van a tu perfil de RetroAchievements. La contraseña no se guarda.'):
+  say3('Optional: sign in with a free account from retroachievements.org to unlock achievements in NES, SNES, Mega Drive, Game Boy, PlayStation and the other classic consoles. Only the console keeps the sign-in, never the password.','Opcional: entre com uma conta grátis do retroachievements.org para desbloquear conquistas no NES, SNES, Mega Drive, Game Boy, PlayStation e nos outros consoles clássicos. O console guarda só o acesso, nunca a senha.','Opcional: entra con una cuenta gratuita de retroachievements.org para desbloquear logros en NES, SNES, Mega Drive, Game Boy, PlayStation y las demás consolas clásicas. La consola guarda solo el acceso, nunca la contraseña.');
+ const st=$('ra-state');st.hidden=false;st.className='state '+(ra.user?'ok':'');st.textContent=ra.user?say3('Signed in as ','Conectado como ','Conectado como ')+ra.user:say3('Not signed in','Sem conta','Sin cuenta');
+ $('ra-form').hidden=!!ra.user;$('ra-signed').hidden=!ra.user;
+ $('ra-user-label').textContent=say3('User name','Usuário','Usuario');$('ra-pass-label').textContent=say3('Password','Senha','Contraseña');
+ $('ra-in').textContent=raBusy?say3('Signing in…','Entrando…','Entrando…'):say3('Sign in','Entrar','Entrar');$('ra-in').disabled=raBusy;
+ $('ra-out').textContent=say3('Sign out','Sair da conta','Cerrar sesión');$('ra-out').disabled=raBusy;
+}
+$('ra-form').addEventListener('submit',async event=>{
+ event.preventDefault();if(raBusy)return;
+ const user=$('ra-user').value.trim(),password=$('ra-pass').value;if(!user||!password)return;
+ raBusy=true;$('ra-note').textContent='';renderRa();
+ try{
+  await api('/api/v1/retroachievements',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({user,password})});
+  $('ra-note').textContent=say3('Signed in. Achievements count from the next game you open.','Pronto. As conquistas valem a partir do próximo jogo que você abrir.','Listo. Los logros cuentan desde el próximo juego que abras.');
+ }catch(e){
+  $('ra-note').textContent=e.message==='refused'?say3('RetroAchievements refused the name or password.','O RetroAchievements recusou o usuário ou a senha.','RetroAchievements rechazó el usuario o la contraseña.'):
+   e.message==='network'?say3('The console could not reach RetroAchievements. Check its connection.','O console não conseguiu falar com o RetroAchievements. Veja a conexão dele.','La consola no pudo contactar con RetroAchievements. Revisa su conexión.'):
+   say3('Could not sign in. Try again.','Não deu para entrar. Tente de novo.','No se pudo entrar. Inténtalo de nuevo.');
+ }finally{$('ra-pass').value='';raBusy=false;await refresh().catch(()=>{});renderRa();}
+});
+$('ra-out').addEventListener('click',async()=>{
+ if(raBusy)return;raBusy=true;renderRa();
+ try{await api('/api/v1/retroachievements',{method:'DELETE'});$('ra-note').textContent=say3('Signed out. The console no longer sends achievements.','Você saiu. O console não envia mais conquistas.','Sesión cerrada. La consola ya no envía logros.');}
+ catch{$('ra-note').textContent=say3('Could not sign out. Try again.','Não deu para sair. Tente de novo.','No se pudo cerrar sesión. Inténtalo de nuevo.');}
+ finally{raBusy=false;await refresh().catch(()=>{});renderRa();}
+});
 function render(){
  renderChecklist();
+ renderRa();
  renderProfiles();if(!$('view-profiles').hidden&&!profileBusy)refreshProfiles();
  const ps2=state.ps2_setup||{};
  $('ps2-bios-status').textContent=ps2.known?(ps2.active_bios?(pt?'BIOS ativa: ':es?'BIOS activa: ':'Active BIOS: ')+ps2.active_bios:(pt?'Nenhuma BIOS ativa':es?'Ninguna BIOS activa':'No active BIOS')):'';
