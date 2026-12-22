@@ -586,6 +586,63 @@ Classic::PadState ReadPad(const winrt::Windows::Gaming::Input::GamepadReading& r
     return pad;
 }
 
+/// The pad holds `button` (a trigger more than half way).
+bool Holds(const winrt::Windows::Gaming::Input::GamepadReading& r, Classic::XboxButton button) {
+    using winrt::Windows::Gaming::Input::GamepadButtons;
+    using enum Classic::XboxButton;
+    const auto has = [&](GamepadButtons b) { return (r.Buttons & b) == b; };
+    switch (button) {
+    case A: return has(GamepadButtons::A);
+    case B: return has(GamepadButtons::B);
+    case X: return has(GamepadButtons::X);
+    case Y: return has(GamepadButtons::Y);
+    case LB: return has(GamepadButtons::LeftShoulder);
+    case RB: return has(GamepadButtons::RightShoulder);
+    case LT: return r.LeftTrigger > 0.5;
+    case RT: return r.RightTrigger > 0.5;
+    case LS: return has(GamepadButtons::LeftThumbstick);
+    case RS: return has(GamepadButtons::RightThumbstick);
+    case Menu: return has(GamepadButtons::Menu);
+    case View: return has(GamepadButtons::View);
+    default: return false;
+    }
+}
+
+/// The last seconds of the game, for going back in time: a moment every few frames, the oldest
+/// dropped past the time or the memory it may take.
+class Rewind {
+public:
+    static constexpr unsigned FramesApart = 10;
+    static constexpr std::size_t MaxMoments = 90;            ///< About 15 seconds at 60 frames a second.
+    static constexpr std::size_t MaxBytes = 48u << 20;
+    void Clear() { moments.clear(); bytes = 0; since = 0; }
+    void AfterFrame(Classic::Core& core) {
+        if (++since < FramesApart) return;
+        since = 0;
+        auto state = core.SaveState();
+        if (!state || state->empty()) return;
+        bytes += state->size();
+        moments.push_back(std::move(*state));
+        while (!moments.empty() && (moments.size() > MaxMoments || bytes > MaxBytes)) {
+            bytes -= moments.front().size();
+            moments.pop_front();
+        }
+    }
+    /// One step back; false when there is nothing older.
+    bool Back(Classic::Core& core) {
+        if (moments.empty()) return false;
+        const bool ok = core.LoadState(moments.back());
+        bytes -= moments.back().size();
+        moments.pop_back();
+        since = 0;
+        return ok;
+    }
+private:
+    std::deque<std::vector<std::uint8_t>> moments;
+    std::size_t bytes{};
+    unsigned since{};
+};
+
 /// The settings a game keeps: how its picture fills the screen and the core's own options.
 struct GameSettings {
     Classic::Menu::PictureMode picture{Classic::Menu::PictureMode::Sharp};
@@ -904,7 +961,7 @@ int RunNativeClassic(const winrt::Windows::UI::Core::CoreWindow& window, const B
         const bool buttons_by_name = info->system == Classic::System::GameCube && !wii;
         // The player's buttons for this console (the Wii apart from the GameCube), kept between games.
         const auto controls_file = root / L"controls" / fs::path{std::u8string{info->id.begin(), info->id.end()} + (wii ? u8"-wii" : u8"") + u8".txt"};
-        const auto default_buttons = Classic::DefaultButtons(buttons_by_name);
+        const auto default_buttons = Classic::DefaultButtons(buttons_by_name, info->system);
         Classic::ButtonMap buttons = default_buttons;
         if (const auto text = ReadWholeFile(controls_file)) buttons = Classic::ParseButtons(*text, default_buttons);
         const float aspect = info->aspect;
@@ -918,11 +975,17 @@ int RunNativeClassic(const winrt::Windows::UI::Core::CoreWindow& window, const B
         model.buttons = buttons;
         model.default_buttons = default_buttons;
         model.button_names = Classic::ButtonNames(info->system, wii);
+        model.rewind = Classic::RewindSupported(info->system);
+        // Faster: each press the next speed, then normal again. Rewind: held, back in time.
+        unsigned speed = 1;
+        Rewind history;
+        unsigned rewind_tick = 0;
         std::optional<GameMenuSurface> menu_surface;
         D3D12::MenuImage menu_image;
         Classic::StatePicture menu_moment; // The frame when the menu opened: a saved state's picture.
         Gamepad menu_pad{nullptr};
-        struct Seen { Gamepad pad; GamepadButtons previous; bool armed; Clock::time_point since; unsigned nav{}; GamepadButtons blocked{}; };
+        struct Seen { Gamepad pad; GamepadButtons previous; bool armed; Clock::time_point since; unsigned nav{}; GamepadButtons blocked{};
+                      bool faster_held{}; };
         std::vector<Seen> seen;
         auto repeat_at = Clock::time_point::max();
         int repeat_delta = 0;
@@ -1001,6 +1064,7 @@ int RunNativeClassic(const winrt::Windows::UI::Core::CoreWindow& window, const B
         };
         const auto open_menu = [&](Gamepad pad) {
             menu_open = true;
+            history.Clear(); // A state loaded or a reset from the menu starts another past.
             menu_pad = pad;
             refresh_core_rows();
             model.page = Classic::Menu::Page::Main;
@@ -1193,6 +1257,7 @@ int RunNativeClassic(const winrt::Windows::UI::Core::CoreWindow& window, const B
             }
             std::array<Classic::PadState, 2> players{};
             unsigned player = 0;
+            bool rewinding = false;
             const auto now = Clock::now();
             for (const auto& pad : pads) {
                 GamepadReading reading{};
@@ -1218,6 +1283,15 @@ int RunNativeClassic(const winrt::Windows::UI::Core::CoreWindow& window, const B
                 if (chord_edge) known->armed = false;
                 if (!menu_open) {
                     if (chord_edge) { open_menu(pad); continue; }
+                    // Arara's own buttons, from any pad; held when the pad appeared, they wait to be let go.
+                    const bool fast = Holds(reading, buttons.faster) && !known->faster_held;
+                    known->faster_held = Holds(reading, buttons.faster);
+                    if (fast && known->blocked == GamepadButtons::None) {
+                        speed = Classic::NextSpeed(speed);
+                        WriteDiag("Classic: speed " + std::to_string(speed) + "x");
+                        if (speed == 1) speaker.Flush();
+                    }
+                    if (model.rewind && Holds(reading, buttons.rewind)) rewinding = true;
                     if (player < players.size()) {
                         auto game_reading = reading;
                         game_reading.Buttons = reading.Buttons & ~known->blocked;
@@ -1272,7 +1346,20 @@ int RunNativeClassic(const winrt::Windows::UI::Core::CoreWindow& window, const B
                     owed -= frames;
                     frames = std::clamp(frames, 0, 3);
                 }
-                for (int i = 0; i < frames; ++i) core->RunFrame();
+                const bool rewind_on = model.rewind && buttons.rewind != Classic::XboxButton::None;
+                if (rewinding && rewind_on) {
+                    // Back a moment every few screens (about three times as fast as it was played), with
+                    // its picture and no sound; at the oldest, the game waits there.
+                    if (++rewind_tick % 3 == 0 && history.Back(*core)) core->RunFrame();
+                    (void)core->TakeAudio();
+                } else {
+                    rewind_tick = 0;
+                    frames *= static_cast<int>(speed);
+                    for (int i = 0; i < frames; ++i) {
+                        core->RunFrame();
+                        if (rewind_on) history.AfterFrame(*core);
+                    }
+                }
                 if (core->ShutdownRequested()) {
                     // The game closed itself: back to the library, not into it again next time. A game that
                     // never showed a picture did not start, which the library says.
@@ -1284,8 +1371,11 @@ int RunNativeClassic(const winrt::Windows::UI::Core::CoreWindow& window, const B
                 resampler.SetInputRate(core->Av().sample_rate);
                 std::vector<std::int16_t> out;
                 const auto in = core->TakeAudio();
-                resampler.Process(in, speaker.Queued(), Speaker::Rate / 15, out);
-                speaker.Play(std::move(out));
+                // Faster or back in time, the game plays without sound rather than with it broken.
+                if (speed == 1 && !(rewinding && rewind_on)) {
+                    resampler.Process(in, speaker.Queued(), Speaker::Rate / 15, out);
+                    speaker.Play(std::move(out));
+                }
                 if (auto text = core->TakeMessage()) WriteDiag("Classic message: " + *text);
                 if (now - last_flush > std::chrono::seconds(5)) {
                     if (!core->FlushSaveRam()) WriteDiag("Classic: the game's save could not be written");

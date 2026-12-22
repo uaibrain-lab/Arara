@@ -1955,6 +1955,20 @@ private:
         footer+=ControlPrompt(Navigation::Play,Tr(T::Select),footer,670);
         ControlPrompt(Navigation::Back,Tr(T::Back),footer,670);
     }
+    /// With profiles, the name lives in the profile: System's name row shows the profile and opens its
+    /// editor, so there is one name, not two that disagree.
+    static void ProfileRow([[maybe_unused]] const LibraryView& view, [[maybe_unused]] std::wstring& title,
+                           [[maybe_unused]] std::wstring& hint, [[maybe_unused]] std::wstring& value) {
+#ifdef ARARA_ACHIEVEMENTS_ENABLED
+        if (!view.profile_navigation) return;
+        const auto tag = I18n::CurrentUiLanguage().tag;
+        const bool pt = tag.starts_with(L"pt"), es = tag.starts_with(L"es");
+        title = pt ? L"Perfil" : es ? L"Perfil" : L"Profile";
+        hint = pt ? L"Nome, foto e conquistas ficam em Editar perfil." : es ? L"Nombre, foto y logros están en Editar perfil." :
+                    L"Name, picture and achievements are in Edit profile.";
+        if (const auto name = Utf8ToUtf16(view.profile_navigation->active.name); !name.empty()) value = name;
+#endif
+    }
     using ConfigurationIcon = UiIcon;
     /// One row of a settings category, as the right side of the Settings tab shows it.
     struct SettingsRow {
@@ -1996,7 +2010,7 @@ private:
                 SettingsRow item{Kind::Choice, std::wstring{Tr(SystemRowTitle(row))},
                                  std::wstring{Tr(SystemRowHint(row))}, SystemRowValue(view.system, row)};
                 switch (row) {
-                case SystemPage::UserName: item.kind = Kind::Open; break;
+                case SystemPage::UserName: item.kind = Kind::Open; ProfileRow(view, item.title, item.hint, item.value); break;
                 case SystemPage::Updates: item.kind = Kind::Open; break;
                 case SystemPage::ClearCache: item.kind = Kind::Open; break;
                 case SystemPage::MiiEditor: item.kind = Kind::Open; break;
@@ -2196,6 +2210,15 @@ private:
                     rows.push_back({Kind::Choice,std::wstring{names[i]},
                         e.classic_buttons.xbox[i]==base.xbox[i]?std::wstring{}:std::wstring{pt?L"Alterado":es?L"Cambiado":L"Changed"},
                         std::wstring{Classic::XboxName(e.classic_buttons.xbox[i])}});
+                rows.push_back({Kind::Choice,pt?L"Acelerar":es?L"Acelerar":L"Faster",
+                    pt?L"Cada toque acelera mais, até 4x, e depois volta ao normal":es?L"Cada toque acelera más, hasta 4x, y luego vuelve a la normal":
+                       L"Each press faster, up to 4x, then back to normal",std::wstring{Classic::XboxName(e.classic_buttons.faster)}});
+                const bool rewind=Classic::RewindSupported(info.system);
+                rows.push_back({Kind::Choice,pt?L"Voltar no tempo":es?L"Retroceder":L"Rewind",
+                    rewind?(pt?L"Segure para voltar alguns segundos":es?L"Mantén para volver unos segundos":L"Hold to go back a few seconds"):
+                           (pt?L"Não neste console: o momento do jogo é grande demais":es?L"No en esta consola: el momento del juego es demasiado grande":
+                               L"Not on this console: its moments are too big"),
+                    rewind?std::wstring{Classic::XboxName(e.classic_buttons.rewind)}:std::wstring{L"—"}});
                 rows.push_back({Kind::Open,pt?L"Voltar ao padrão":es?L"Volver a los de siempre":L"Back to default",
                     pt?L"Todos os botões como eram no início":es?L"Todos los botones como al principio":L"Every button as it first was",{}});
             }else{
@@ -3559,8 +3582,9 @@ private:
             if (chosen) Round(x + 4, y + 12, 3, h - 24, 1.5f, Palette::Accent);
             std::wstring summary;
             if (i == HomeSystem) {
-                summary = SystemRowValue(view.system, SystemPage::UserName) + L" · " +
-                          SystemRowValue(view.system, SystemPage::InterfaceLanguage);
+                std::wstring title, hint, name = SystemRowValue(view.system, SystemPage::UserName);
+                ProfileRow(view, title, hint, name);
+                summary = name + L" · " + SystemRowValue(view.system, SystemPage::InterfaceLanguage);
             } else if (i == HomeGraphics) {
                 const auto tag=I18n::CurrentUiLanguage().tag;
                 summary = tag.starts_with(L"pt")?L"Switch · PS2 · Xbox 360 · GoW III · clássicos":

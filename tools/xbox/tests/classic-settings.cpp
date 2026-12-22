@@ -97,13 +97,13 @@ int main() {
     e.classic_options.clear();
     rows = ClassicRows(e);
     Check(rows.size() == 3 && rows[1].kind == ClassicRow::WiiButtons, "the GameCube/Wii page has the Wii's buttons apart");
-    Check(ClassicDefaultButtons(e) == Classic::DefaultButtons(true), "the GameCube's buttons go by their letters");
+    Check(ClassicDefaultButtons(e) == Classic::DefaultButtons(true, Classic::System::GameCube), "the GameCube's buttons go by their letters");
     e.classic_wii = true;
-    Check(ClassicDefaultButtons(e) == Classic::DefaultButtons(false), "the Wii's go by place");
+    Check(ClassicDefaultButtons(e) == Classic::DefaultButtons(false, Classic::System::GameCube), "the Wii's go by place");
     e.classic = Classic::Systems.size();
     Check(ClassicRows(e).empty(), "no console, no rows");
-    Check(EngineSettingsCount(EngineSettingsPane::ClassicButtons) == Classic::MappedButtons.size() + 1,
-          "the Buttons page: every button and back to default");
+    Check(EngineSettingsCount(EngineSettingsPane::ClassicButtons) == Classic::MappedButtons.size() + 3,
+          "the Buttons page: every button, faster, rewind and back to default");
 
     // A PlayStation disc as one raw image: "<game>.ps1.bin", as the Portal names it. A plain .bin is
     // a .cue's track or another console's cartridge, never a game of its own.
@@ -128,6 +128,23 @@ int main() {
             if(at.wii){++wii;Check(Classic::Systems[at.console].system==Classic::System::GameCube,"only the GameCube page has the Wii's buttons");}
         }
         Check(classic==Classic::Systems.size()+1 && wii==1,"every classic console once, and the Wii apart");
+    }
+
+    // Faster and rewind: on the free triggers, on the right stick where the game plays with them.
+    {
+        const auto snes = Classic::DefaultButtons(false, Classic::System::Snes), psx = Classic::DefaultButtons(false, Classic::System::PlayStation);
+        Check(snes.faster == Classic::XboxButton::RT && snes.rewind == Classic::XboxButton::LT, "SNES: RT runs faster, LT rewinds");
+        Check(psx.faster == Classic::XboxButton::RS && psx.rewind == Classic::XboxButton::None, "PlayStation: faster on the right stick, no rewind");
+        Check(Classic::NextSpeed(1) == 2 && Classic::NextSpeed(4) == 1, "each press faster, then back to normal");
+        auto map = snes;
+        Classic::Bound(map, Classic::FasterRow) = Classic::XboxButton::Y;
+        const auto read = Classic::ParseButtons(Classic::SerializeButtons(map), snes);
+        Check(read == map && Classic::ParseButtons("a=b\n", snes).faster == Classic::XboxButton::RT,
+              "faster and rewind are kept, and an older file gets the console's");
+        Classic::PadState pad;
+        Classic::XboxPress press{.buttons = 1u << static_cast<unsigned>(Classic::XboxButton::LT), .left_trigger = 1.0};
+        Classic::ApplyButtons(snes, press, pad);
+        Check(!(pad.buttons & Classic::L2) && pad.triggers[0] == 0, "the rewind trigger does not reach the game");
     }
 
     // A disc that does not say its console: the tag the player picks makes the library read it.

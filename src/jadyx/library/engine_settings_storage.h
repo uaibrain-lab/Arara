@@ -107,9 +107,10 @@ inline bool SaveClassicButtons(EngineSettingsPage& e,const Classic::ButtonMap& m
     e.classic_buttons=map;return true;
 }
 inline bool ChangeClassicButton(EngineSettingsPage& e,std::size_t row,bool previous){
-    if(row>=Classic::MappedButtons.size())return false;
+    if(row>=Classic::ButtonRowCount)return false;
+    if(row==Classic::RewindRow&&(e.classic>=Classic::Systems.size()||!Classic::RewindSupported(Classic::Systems[e.classic].system)))return false;
     auto map=e.classic_buttons;
-    map.xbox[row]=Classic::Cycle(map.xbox[row],previous?-1:1);
+    Classic::Bound(map,row)=Classic::Cycle(Classic::Bound(map,row),previous?-1:1);
     return SaveClassicButtons(e,map);
 }
 inline bool ChangeGlobalPs2Setting(Ps2GraphicsSettings& result,EngineSettingsPane pane,std::size_t row,bool previous){

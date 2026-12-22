@@ -69,6 +69,8 @@ struct Model {
     ButtonMap buttons{DefaultButtons()};
     ButtonMap default_buttons{DefaultButtons()};
     std::array<std::wstring_view, MappedButtons.size()> button_names{ButtonNames(System::Snes)};
+    bool rewind{true}; ///< The console can go back in time (RewindSupported).
+    unsigned speed{1}; ///< How fast the game runs now (Speeds), for the first page.
     /// The Options page: the core's settings in view; `resolution` is the one the first page shows as
     /// Resolution (-1: none). `changed` is the one the last OptionChanged is about.
     std::vector<OptionRow> options;
@@ -114,7 +116,7 @@ struct Model {
     [[nodiscard]] unsigned ListSlot() const { return page == Page::Save ? row + 1 : row; }
     [[nodiscard]] unsigned ListLength() const {
         if (page == Page::Main) return static_cast<unsigned>(MainRows().size());
-        if (page == Page::Buttons) return static_cast<unsigned>(MappedButtons.size()) + 1; // and "back to default"
+        if (page == Page::Buttons) return static_cast<unsigned>(ButtonRowCount) + 1; // and "back to default"
         if (page == Page::Options) return static_cast<unsigned>(Sections().size()) + 1; // and "back to default"
         if (page == Page::OptionGroup) {
             const auto sections = Sections();
@@ -193,8 +195,8 @@ inline Command CycleOption(Model& m, std::size_t index, int delta) {
 /// Left and right on a row with a choice.
 inline Command Change(Model& m, int delta) {
     if (m.page == Page::Buttons) {
-        if (m.row >= MappedButtons.size()) return Command::None;
-        m.buttons.xbox[m.row] = Cycle(m.buttons.xbox[m.row], delta);
+        if (m.row >= ButtonRowCount || (m.row == RewindRow && !m.rewind)) return Command::None;
+        Bound(m.buttons, m.row) = Cycle(Bound(m.buttons, m.row), delta);
         m.notice = Notice::None;
         return Command::ButtonsChanged;
     }
@@ -238,7 +240,7 @@ inline Command Choose(Model& m) {
         }
     }
     if (m.page == Page::Buttons) {
-        if (m.row < MappedButtons.size()) return Change(m, 1);
+        if (m.row < ButtonRowCount) return Change(m, 1);
         if (m.buttons == m.default_buttons) return Command::None;
         m.buttons = m.default_buttons;
         m.notice = Notice::ButtonsRestored;
@@ -301,6 +303,16 @@ inline EngineMenuPage BuildPage(const Model& m, SayFn say) {
         for (std::size_t i = 0; i < MappedButtons.size(); ++i)
             page.rows.push_back({std::wstring{m.button_names[i]}, std::wstring{XboxName(m.buttons.xbox[i])}, Kind::Choice,
                                  m.buttons.xbox[i] == m.default_buttons.xbox[i] ? std::wstring{} : say(L"Changed", L"Alterado", L"Cambiado")});
+        page.rows.push_back({say(L"Faster", L"Acelerar", L"Acelerar"), std::wstring{XboxName(m.buttons.faster)}, Kind::Choice,
+                             say(L"Each press faster, up to 4x, then back to normal", L"Cada toque acelera mais, até 4x, e depois volta ao normal",
+                                 L"Cada toque acelera más, hasta 4x, y luego vuelve a la normal")});
+        if (m.rewind)
+            page.rows.push_back({say(L"Rewind", L"Voltar no tempo", L"Retroceder"), std::wstring{XboxName(m.buttons.rewind)}, Kind::Choice,
+                                 say(L"Hold to go back a few seconds", L"Segure para voltar alguns segundos", L"Mantén para volver unos segundos")});
+        else
+            page.rows.push_back({say(L"Rewind", L"Voltar no tempo", L"Retroceder"), L"—", Kind::Choice,
+                                 say(L"Not on this console: its moments are too big", L"Não neste console: o momento do jogo é grande demais",
+                                     L"No en esta consola: el momento del juego es demasiado grande")});
         page.rows.push_back({say(L"Back to default", L"Voltar ao padrão", L"Volver a los de siempre"), {}, Kind::Action,
                              say(L"Every button as it first was", L"Todos os botões como eram no início", L"Todos los botones como al principio")});
         page.selected = m.row;

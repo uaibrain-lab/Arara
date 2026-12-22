@@ -682,11 +682,11 @@ void LibrarySession::HandleConfigurationPage() {
                     configuration.notice=Tr(saved?T::SettingsSaved:T::SystemSaveFailed);
                 }
             }else if(e.pane==EngineSettingsPane::ClassicButtons){
-                if(e.row<Classic::MappedButtons.size()&&(actions&(Play|Left|Right))){
+                if(e.row<Classic::ButtonRowCount&&(actions&(Play|Left|Right))){
                     bool saved=false;
                     try{saved=ChangeClassicButton(e,e.row,(actions&Left)!=0);}catch(...){}
                     configuration.notice=Tr(saved?T::SettingsSaved:T::SystemSaveFailed);
-                }else if(e.row==Classic::MappedButtons.size()&&(actions&Play)){
+                }else if(e.row==Classic::ButtonRowCount&&(actions&Play)){
                     bool saved=false;
                     try{saved=SaveClassicButtons(e,ClassicDefaultButtons(e));}catch(...){}
                     configuration.notice=Tr(saved?T::SettingsSaved:T::SystemSaveFailed);

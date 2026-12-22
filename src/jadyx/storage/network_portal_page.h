@@ -1547,18 +1547,18 @@ $('game-cover-file').addEventListener('change',()=>{const file=$('game-cover-fil
  editGame('/cover',{method:'POST',headers:{'Content-Type':'application/octet-stream'},body:file});});
 $('game-cover-reset').addEventListener('click',()=>editGame('/cover',{method:'DELETE'}));
 // A classic game's saves: the core's files (battery save, memory cards) and Arara's states.
-const classicWords=pt?{title:'Saves',note:'O save do jogo e os estados salvos ficam no console. Exporte uma cópia antes de apagar.',shared:'Este console guarda um memory card para todos os jogos: exportar leva o cartão inteiro, e apagar leva só os estados deste jogo.',
+const classicWords=pt?{title:'Saves',note:'O save do jogo e os estados salvos ficam no console. Exporte uma cópia antes de apagar.',shared:'Este console guarda um memory card para todos os jogos: exportar leva o cartão inteiro, enviar aceita o .zip exportado, e apagar leva só os estados deste jogo.',
   states:n=>n===1?'1 estado salvo':n+' estados salvos',none:'Nenhum save deste jogo ainda.',loading:'Lendo os saves…',export:'Exportar saves (.zip)',remove:'Apagar saves',confirm:'Toque de novo para apagar',
-  pick:'Enviar um save (.srm, .sav, .mcd…)',drop:'ou solte o arquivo aqui. O save atual fica guardado como .old.',sent:'Save enviado. Ele vale na próxima vez que o jogo abrir.',removed:'Saves apagados.',
-  shared_put:'Este console usa um memory card para todos os jogos: envie o cartão pela aba Sistema.',bad:'Esse arquivo não parece um save.',busy:'O console está ocupado. Tente de novo daqui a pouco.'}:
- es?{title:'Partidas',note:'La partida del juego y los estados guardados quedan en la consola. Exporta una copia antes de borrar.',shared:'Esta consola usa una tarjeta para todos los juegos: exportar lleva la tarjeta entera, y borrar solo los estados de este juego.',
+  pick:'Enviar um save (.srm, .sav, .mcd… ou o .zip exportado)',drop:'ou solte o arquivo aqui. O save atual fica guardado como .old.',sent:'Save enviado. Ele vale na próxima vez que o jogo abrir.',removed:'Saves apagados.',
+  shared_put:'Este console usa um memory card para todos os jogos: envie o .zip exportado dele.',bad:'Esse arquivo não parece um save.',busy:'O console está ocupado. Tente de novo daqui a pouco.'}:
+ es?{title:'Partidas',note:'La partida del juego y los estados guardados quedan en la consola. Exporta una copia antes de borrar.',shared:'Esta consola usa una tarjeta para todos los juegos: exportar lleva la tarjeta entera, enviar acepta el .zip exportado, y borrar solo los estados de este juego.',
   states:n=>n===1?'1 estado guardado':n+' estados guardados',none:'Todavía no hay partidas de este juego.',loading:'Leyendo las partidas…',export:'Exportar partidas (.zip)',remove:'Borrar partidas',confirm:'Toca otra vez para borrar',
-  pick:'Enviar una partida (.srm, .sav, .mcd…)',drop:'o suelta el archivo aquí. La actual se guarda como .old.',sent:'Partida enviada. Vale la próxima vez que se abra el juego.',removed:'Partidas borradas.',
-  shared_put:'Esta consola usa una tarjeta para todos los juegos: envía la tarjeta desde la pestaña Sistema.',bad:'Ese archivo no parece una partida.',busy:'La consola está ocupada. Inténtalo de nuevo en un momento.'}:
- {title:'Saves',note:'The game\'s save and its save states stay on the console. Export a copy before deleting.',shared:'This console keeps one memory card for every game: exporting takes the whole card, and deleting takes only this game\'s states.',
+  pick:'Enviar una partida (.srm, .sav, .mcd… o el .zip exportado)',drop:'o suelta el archivo aquí. La actual se guarda como .old.',sent:'Partida enviada. Vale la próxima vez que se abra el juego.',removed:'Partidas borradas.',
+  shared_put:'Esta consola usa una tarjeta para todos los juegos: envía su .zip exportado.',bad:'Ese archivo no parece una partida.',busy:'La consola está ocupada. Inténtalo de nuevo en un momento.'}:
+ {title:'Saves',note:'The game\'s save and its save states stay on the console. Export a copy before deleting.',shared:'This console keeps one memory card for every game: exporting takes the whole card, sending takes the exported .zip, and deleting takes only this game\'s states.',
   states:n=>n===1?'1 save state':n+' save states',none:'No saves of this game yet.',loading:'Reading the saves…',export:'Export saves (.zip)',remove:'Delete saves',confirm:'Tap again to delete',
-  pick:'Send a save (.srm, .sav, .mcd…)',drop:'or drop the file here. The current one is kept as .old.',sent:'Save sent. It counts the next time the game opens.',removed:'Saves deleted.',
-  shared_put:'This console uses one memory card for every game: send the card from the System tab.',bad:'That file does not look like a save.',busy:'The console is busy. Try again in a moment.'};
+  pick:'Send a save (.srm, .sav, .mcd… or the exported .zip)',drop:'or drop the file here. The current one is kept as .old.',sent:'Save sent. It counts the next time the game opens.',removed:'Saves deleted.',
+  shared_put:'This console uses one memory card for every game: send its exported .zip.',bad:'That file does not look like a save.',busy:'The console is busy. Try again in a moment.'};
 let classicSaves=null,classicArmed=false;
 for(const [id,word] of [['classic-saves-title','title'],['classic-saves-export','export'],['classic-save-pick','pick'],['classic-save-drop','drop']])$(id).textContent=classicWords[word];
 async function loadClassicSaves(){
@@ -1577,7 +1577,7 @@ function renderClassicSaves(){
  const any=!!data&&(data.files?.length||data.states);
  $('classic-saves-export').disabled=!any;$('classic-saves-delete').disabled=!any;
  $('classic-saves-delete').textContent=classicArmed?classicWords.confirm:classicWords.remove;
- $('classic-save-zone').hidden=!!data?.shared;
+ $('classic-save-file').accept=data?.shared?'.zip':'';
 }
 $('classic-saves-export').addEventListener('click',async()=>{
  const game=games.find(g=>g.id===gameId);if(!game)return;

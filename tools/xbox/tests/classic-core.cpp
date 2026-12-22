@@ -73,17 +73,22 @@ static int MenuChecks() {
     {
         // Buttons: one row a console button, then "back to default"; left and right change the Xbox button.
         Model b;
-        b.default_buttons = b.buttons = DefaultButtons(true);
+        b.default_buttons = b.buttons = DefaultButtons(true, System::GameCube);
         b.button_names = ButtonNames(System::GameCube);
         b.Select(Buttons);
         CHECK(Choose(b) == Command::None && b.page == Page::Buttons);
         auto page = BuildPage(b, Say);
-        CHECK(page.rows.size() == MappedButtons.size() + 1 && page.rows[1].label == L"A" && page.rows[1].value == L"A");
+        CHECK(page.rows.size() == ButtonRowCount + 1 && page.rows[1].label == L"A" && page.rows[1].value == L"A");
+        CHECK(page.rows[FasterRow].label == L"Faster" && page.rows[FasterRow].value == L"RS" && page.rows[RewindRow].value == L"—");
         CHECK(page.rows[5].label == L"Z" && page.rows[5].value == L"RB" && page.rows[0].detail.empty());
         CHECK(Change(b, 1) == Command::ButtonsChanged && b.buttons.xbox[0] == XboxButton::X && BuildPage(b, Say).rows[0].detail == L"Changed");
         CHECK(Choose(b) == Command::ButtonsChanged && b.buttons.xbox[0] == XboxButton::Y);
+        b.rewind = false;
+        b.row = RewindRow;
+        CHECK(Change(b, 1) == Command::None); // no rewind on the GameCube
+        b.row = 0;
         Move(b, -1); // to "back to default"
-        CHECK(b.row == MappedButtons.size() && Change(b, 1) == Command::None);
+        CHECK(b.row == ButtonRowCount && Change(b, 1) == Command::None);
         CHECK(Choose(b) == Command::ButtonsChanged && b.buttons == b.default_buttons && b.notice == Notice::ButtonsRestored);
         CHECK(Choose(b) == Command::None); // already as it was
         CHECK(Back(b) == Command::None && b.page == Page::Main && b.MainRow() == Buttons);
@@ -268,6 +273,16 @@ int main(int argc, char** argv) {
         CHECK(ParseButtons("start=view", DefaultButtons()).xbox[10] == XboxButton::View &&
               ParseButtons("l2=zz", DefaultButtons()).xbox[6] == XboxButton::LT);
         CHECK(Cycle(XboxButton::View, 1) == XboxButton::None && Cycle(XboxButton::None, -1) == XboxButton::View);
+        // A pad button that runs faster or rewinds is Arara's; with neither on it, it plays the game.
+        {
+            PadState taken;
+            XboxPress rt{.right_trigger = 1.0};
+            rt.buttons = 1u << static_cast<unsigned>(XboxButton::RT);
+            ApplyButtons(map, rt, taken);
+            CHECK(!(taken.buttons & B) && taken.triggers[1] == 0);
+        }
+        map.faster = map.rewind = XboxButton::None;
+        CHECK(ParseButtons(SerializeButtons(map), DefaultButtons()) == map);
         PadState pad;
         XboxPress press{.left_trigger = 0.5, .right_trigger = 1.0};
         press.buttons = 1u << static_cast<unsigned>(XboxButton::RT) | 1u << static_cast<unsigned>(XboxButton::RB);
@@ -276,7 +291,7 @@ int main(int argc, char** argv) {
         CHECK((pad.buttons & B) && (pad.buttons & R) && (pad.buttons & L2) && !(pad.buttons & A));
         CHECK(pad.triggers[0] == 0 && pad.triggers[1] == 32767);
         PadState plain;
-        ApplyButtons(DefaultButtons(), XboxPress{.left_trigger = 0.25}, plain);
+        ApplyButtons(DefaultButtons(false, System::PlayStation), XboxPress{.left_trigger = 0.25}, plain);
         CHECK(plain.buttons == 0 && plain.triggers[0] == static_cast<std::int16_t>(0.25 * 32767.0));
     }
     // The left stick works the D-pad only on the consoles whose pad has no stick.

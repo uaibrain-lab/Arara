@@ -89,10 +89,11 @@ inline std::size_t ClassicOptionAt(const EngineSettingsPage& e,std::size_t row){
     if(e.classic_section>=sections.size()||row>=sections[e.classic_section].options.size())return e.classic_options.size();
     return sections[e.classic_section].options[row];
 }
-inline constexpr std::size_t ClassicButtonRows=Classic::MappedButtons.size()+1; // and "back to default"
+inline constexpr std::size_t ClassicButtonRows=Classic::ButtonRowCount+1; // faster, rewind and "back to default"
 /// What the Buttons page starts with: the GameCube's buttons by their letters, any other by place.
 inline Classic::ButtonMap ClassicDefaultButtons(const EngineSettingsPage& e){
-    return Classic::DefaultButtons(e.classic<Classic::Systems.size()&&Classic::Systems[e.classic].system==Classic::System::GameCube&&!e.classic_wii);
+    const auto system=e.classic<Classic::Systems.size()?Classic::Systems[e.classic].system:Classic::System::Snes;
+    return Classic::DefaultButtons(system==Classic::System::GameCube&&!e.classic_wii,system);
 }
 struct EnginePs2Row { std::string_view section,key; std::wstring_view es; };
 inline constexpr std::array EnginePs2Graphics{

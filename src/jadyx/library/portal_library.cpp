@@ -18,6 +18,7 @@
 #include "jadyx/library/library_overrides.h"
 #include "jadyx/classic/classic_saves.h"
 #include "jadyx/classic/classic_states.h"
+#include "jadyx/mods/mod_archive.h"
 #include <winrt/Windows.Storage.h>
 #include "jadyx/library/save_transfer.h"
 #include "jadyx/library/uwp_library_metadata.h"
@@ -207,6 +208,67 @@ std::string ExportClassicSaves(const Classic::GameSaves& saves, std::string& zip
     fs::remove_all(stage, ec);
     return error;
 }
+/// Puts `from`'s files under `to`, each replaced one kept once as .old.
+bool PlaceSaves(const std::filesystem::path& from, const std::filesystem::path& to) {
+    namespace fs = std::filesystem;
+    std::error_code ec;
+    if (!fs::is_directory(from, ec)) return true;
+    for (fs::recursive_directory_iterator it{from, ec}, end; !ec && it != end; it.increment(ec)) {
+        std::error_code type_ec;
+        if (!it->is_regular_file(type_ec)) continue;
+        const auto target = to / it->path().lexically_relative(from);
+        fs::create_directories(target.parent_path(), type_ec);
+        if (fs::is_regular_file(target, type_ec)) {
+            auto old = target; old += L".old";
+            fs::remove(old, type_ec);
+            fs::rename(target, old, type_ec);
+            if (type_ec) return false;
+        }
+        fs::copy_file(it->path(), target, fs::copy_options::overwrite_existing, type_ec);
+        if (type_ec) return false;
+    }
+    return !ec;
+}
+/// A zip like the one exported: saves/ go to the console's save folder, states/ to the game's. A zip
+/// of a shared console without those folders is taken as its save folder as it is.
+std::string ImportClassicZip(const Classic::SystemInfo& info, const std::string& launch_path, const std::string& bytes) {
+    namespace fs = std::filesystem;
+    const auto root = ClassicFolder();
+    const auto stage = root / L"portal-import";
+    std::error_code ec;
+    fs::remove_all(stage, ec);
+    const auto zip = stage / L"saves.zip";
+    if (!WriteFileAtomically(zip, bytes)) return "disk";
+    std::string error;
+    {
+        std::vector<std::unique_ptr<Mods::ArchiveSource>> volumes;
+        if (auto source = Mods::OpenFileSource(zip)) volumes.push_back(std::move(source));
+        const auto listing = Mods::ListArchive(volumes);
+        if (volumes.empty() || listing.error != Mods::ArchiveError::None || listing.items.empty()) error = "save_name";
+        else {
+            const bool laid_out = std::any_of(listing.items.begin(), listing.items.end(), [](const Mods::ArchiveItem& item) {
+                return item.path.starts_with("saves/") || item.path.starts_with("states/");
+            });
+            if (!laid_out && !Classic::SharedSaves(info.system)) error = "save_name";
+            std::vector<Mods::LayoutFile> files;
+            for (const auto& item : listing.items) {
+                if (item.path.find("..") != std::string::npos) continue;
+                if (laid_out && !item.path.starts_with("saves/") && !item.path.starts_with("states/")) continue;
+                files.push_back({item.path, laid_out ? item.path : "saves/" + item.path});
+            }
+            if (error.empty() && files.empty()) error = "save_name";
+            if (error.empty() && Mods::ExtractArchive(volumes, files, stage / L"files", 512ull << 20) != Mods::ArchiveError::None)
+                error = "save_name";
+        }
+    }
+    if (error.empty()) {
+        const auto saves = root / L"saves" / fs::path{std::u8string{info.id.begin(), info.id.end()}};
+        const auto states = Classic::GameFolder(root, info.id, Classic::SaveStem(launch_path));
+        if (!PlaceSaves(stage / L"files" / L"saves", saves) || !PlaceSaves(stage / L"files" / L"states", states)) error = "disk";
+    }
+    fs::remove_all(stage, ec);
+    return error;
+}
 } // namespace
 
 PortalLibrary PortalLibrarySource::View() {
@@ -307,6 +369,7 @@ PortalLibrary PortalLibrarySource::View() {
             const auto game = Find(application);
             const auto* info = game && game->info.classic ? Classic::ForMediaPath(game->launch_path) : nullptr;
             if (!info) return "game";
+            if (bytes.size() > 4 && bytes.starts_with("PK\x03\x04")) return ImportClassicZip(*info, game->launch_path, bytes);
             if (Classic::SharedSaves(info->system)) return "shared";
             const auto target_name = Classic::IncomingSaveName(Classic::SaveStem(game->launch_path), name);
             if (target_name.empty() || bytes.empty()) return "save_name";
