@@ -1416,7 +1416,7 @@ int RunNativeClassic(const winrt::Windows::UI::Core::CoreWindow& window, const B
                 for (const auto& pad : pads) if (pad == menu_pad) present = true;
                 if (!present) menu_pad = nullptr;
             }
-            std::array<Classic::PadState, 2> players{};
+            std::array<Classic::PadState, 4> players{}; // four where the console takes them
             unsigned player = 0;
             bool rewinding = false;
             const auto now = Clock::now();
@@ -1497,7 +1497,9 @@ int RunNativeClassic(const winrt::Windows::UI::Core::CoreWindow& window, const B
             if (leave) break;
 
             if (!menu_open) {
-                for (unsigned i = 0; i < players.size(); ++i) core->SetPad(i, players[i]);
+                // Past two players, a console with an adapter for four gets it (Core::SetPlayers).
+                core->SetPlayers(std::min(player, core->MaxPlayers()));
+                for (unsigned i = 0; i < players.size(); ++i) core->SetPad(i, i < core->MaxPlayers() ? players[i] : Classic::PadState{});
                 // One game frame per screen refresh when the two agree (60.1 against 60 Hz); else by time.
                 const double ratio = core->Av().fps * refresh;
                 int frames = 1;

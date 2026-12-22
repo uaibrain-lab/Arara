@@ -23,6 +23,7 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace Jadyx::Classic {
@@ -68,6 +69,17 @@ enum Button : std::uint16_t {
     Right = 1 << 7, A = 1 << 8, X = 1 << 9, L = 1 << 10, R = 1 << 11, L2 = 1 << 12, R2 = 1 << 13,
     L3 = 1 << 14, R3 = 1 << 15,
 };
+
+/// A core's name for an adapter that takes four players on one port (bsnes "Multitap", Mesen
+/// "Four Score", Genesis cores "Team Player" / "4-Way Play"...), case ignored.
+inline bool IsFourPlayerAdapter(std::string_view name) {
+    std::string lower;
+    for (const char c : name) lower += static_cast<char>(c >= 'A' && c <= 'Z' ? c + 32 : c);
+    for (const char* word : {"multitap", "multi-tap", "multi tap", "four score", "fourscore", "four player", "4 player", "4-player",
+                             "team player", "teamplayer", "4-way", "4 way", "ea 4"})
+        if (lower.find(word) != std::string::npos) return true;
+    return false;
+}
 
 struct PadState {
     std::uint16_t buttons{};
@@ -125,6 +137,12 @@ public:
     [[nodiscard]] const std::string& GameName() const { return game_name; }
 
     void SetPad(unsigned port, const PadState& state);
+    /// How many players hold a pad now (1 to 4). Past two, a console that takes four through an
+    /// adapter on a port (SNES Multitap, NES Four Score, Mega Drive Team Player...) gets it plugged
+    /// in, where its core offers one; consoles with four ports (Dreamcast, GameCube) take them as they are.
+    void SetPlayers(unsigned count);
+    /// The most players this core's console takes (2 when it says nothing of its ports).
+    [[nodiscard]] unsigned MaxPlayers() const;
     /// One frame of the game: input read, picture and sound produced.
     void RunFrame();
     void Reset();
@@ -199,6 +217,12 @@ private:
     Frame frame;
     std::vector<std::int16_t> audio;
     std::array<PadState, 4> pads{};
+    /// The core's controllers for each port (SET_CONTROLLER_INFO): their names and device numbers.
+    struct ControllerType { std::string name; unsigned id{}; };
+    std::vector<std::vector<ControllerType>> controller_types;
+    int adapter_port{-1};        ///< The port that takes a four-player adapter, -1 none.
+    unsigned adapter_device{};   ///< Its device number there.
+    bool adapter_in{};           ///< Plugged in now.
     std::vector<CoreOption> options;
     std::vector<retro_memory_descriptor> memory_descriptors;
     retro_memory_map memory_map{};

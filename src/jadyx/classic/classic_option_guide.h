@@ -73,6 +73,8 @@ inline constexpr std::array Entries{
           L"For games that vibrate the DualShock", L"Nos jogos que vibram o DualShock", L"En los juegos que hacen vibrar el DualShock"},
     Entry{"swanstation_Controller1_ForceAnalog", Group::Controls, L"Analog pad on start", L"Controle analógico ao iniciar", L"Mando analógico al iniciar",
           L"Starts the DualShock in analog mode", L"Liga o modo analógico do DualShock", L"Activa el modo analógico del DualShock"},
+    Entry{"swanstation_ControllerPorts_MultitapMode", Group::Controls, L"Multitap (up to 4 players)", L"Multitap (até 4 jogadores)", L"Multitap (hasta 4 jugadores)",
+          L"For games made for it; port 1 is enough for four players", L"Para jogos feitos para ele; a porta 1 já dá quatro jogadores", L"Para juegos hechos para él; el puerto 1 basta para cuatro jugadores"},
     Entry{"swanstation_Console_Region", Group::System, L"Region", L"Região", L"Región",
           L"Which console is emulated; Auto follows the disc", L"Qual console é emulado; Automático segue o disco", L"Qué consola se emula; Auto sigue el disco"},
     Entry{"swanstation_CDROM_ReadSpeedup", Group::System, L"Faster CD reading", L"Leitura de CD mais rápida", L"Lectura de CD más rápida",

@@ -48,6 +48,12 @@ RETRO_API void retro_set_environment(retro_environment_t cb) {
     disks.get_num_images = [] { return 2u; };
     disks.get_image_label = [](unsigned i, char* s, size_t n) { if (i != 1 || n < 8) return false; std::strcpy(s, "Disco B"); return true; };
     env(RETRO_ENVIRONMENT_SET_DISK_CONTROL_EXT_INTERFACE, &disks);
+    // Two ports, the second taking a four-player adapter, as bsnes has the SNES's.
+    static const retro_controller_description pad[] = {{"SNES Joypad", RETRO_DEVICE_JOYPAD}};
+    static const retro_controller_description second[] = {{"SNES Joypad", RETRO_DEVICE_JOYPAD},
+                                                         {"Super Multitap", RETRO_DEVICE_SUBCLASS(RETRO_DEVICE_JOYPAD, 1)}};
+    static const retro_controller_info ports[] = {{pad, 1}, {second, 2}, {nullptr, 0}};
+    env(RETRO_ENVIRONMENT_SET_CONTROLLER_INFO, const_cast<retro_controller_info*>(ports));
 }
 RETRO_API void retro_set_video_refresh(retro_video_refresh_t cb) { video = cb; }
 RETRO_API void retro_set_audio_sample(retro_audio_sample_t) {}
@@ -66,7 +72,9 @@ RETRO_API void retro_get_system_info(retro_system_info* info) {
 RETRO_API void retro_get_system_av_info(retro_system_av_info* info) {
     *info = {{4, 2, 4, 2, 2.0f}, {60.0, 44100.0}};
 }
-RETRO_API void retro_set_controller_port_device(unsigned, unsigned) {}
+static unsigned port_devices[4];
+RETRO_API void retro_set_controller_port_device(unsigned port, unsigned device) { if (port < 4) port_devices[port] = device; }
+RETRO_API unsigned fake_port_device(unsigned port) { return port < 4 ? port_devices[port] : ~0u; }
 RETRO_API void retro_reset() { counter = 0; }
 static std::int16_t triggers[2];
 RETRO_API void retro_run() {

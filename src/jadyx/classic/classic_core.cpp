@@ -287,7 +287,10 @@ bool Core::LoadGame(const std::filesystem::path& file, std::vector<std::uint8_t>
         hw_ready = true;
         if (hw_reset) hw_reset();
     }
-    for (unsigned port = 0; port < 2; ++port) api->set_controller_port_device(port, RETRO_DEVICE_JOYPAD);
+    // A pad on each port the console has: two, or the four of a console with four.
+    for (unsigned port = 0; port < std::min(4u, std::max(2u, static_cast<unsigned>(controller_types.size()))); ++port)
+        api->set_controller_port_device(port, RETRO_DEVICE_JOYPAD);
+    adapter_in = false;
     ReadAvInfo();
     LoadSaveRam();
     return true;
@@ -349,6 +352,22 @@ bool Core::FlushSaveRam() {
 
 void Core::SetPad(unsigned port, const PadState& state) {
     if (port < pads.size()) pads[port] = state;
+}
+
+unsigned Core::MaxPlayers() const {
+    if (adapter_port >= 0) return 4;
+    return std::clamp(static_cast<unsigned>(controller_types.size()), 2u, 4u);
+}
+
+void Core::SetPlayers(unsigned count) {
+    if (!loaded || adapter_port < 0) return;
+    const bool want = count > 2;
+    if (want == adapter_in) return;
+    // The adapter goes in once a third player picks up a pad, and out when two are left: some games
+    // see no pad at all through an adapter they do not know.
+    api->set_controller_port_device(static_cast<unsigned>(adapter_port), want ? adapter_device : RETRO_DEVICE_JOYPAD);
+    adapter_in = want;
+    Log(1, want ? "four-player adapter plugged in" : "four-player adapter taken out");
 }
 
 std::int16_t Core::Input(unsigned port, unsigned device, unsigned index, unsigned id) const {
@@ -740,8 +759,25 @@ bool Core::Environment(unsigned command, void* data) {
         if (m && m->msg) Log(1, m->msg);
         return true;
     }
+    case RETRO_ENVIRONMENT_SET_CONTROLLER_INFO: {
+        controller_types.clear();
+        adapter_port = -1;
+        const auto* info = static_cast<const retro_controller_info*>(data);
+        for (unsigned port = 0; info && info[port].types && port < 8; ++port) {
+            auto& types = controller_types.emplace_back();
+            for (unsigned i = 0; i < info[port].num_types; ++i)
+                types.push_back({info[port].types[i].desc ? info[port].types[i].desc : "", info[port].types[i].id});
+        }
+        // The four-player adapter, by the name the cores give it, on the second port first.
+        for (const int port : {1, 0}) {
+            if (adapter_port >= 0 || port >= static_cast<int>(controller_types.size())) continue;
+            for (const auto& type : controller_types[static_cast<std::size_t>(port)])
+                if (IsFourPlayerAdapter(type.name)) { adapter_port = port; adapter_device = type.id; break; }
+        }
+        return true;
+    }
     case RETRO_ENVIRONMENT_SET_INPUT_DESCRIPTORS:
-    case RETRO_ENVIRONMENT_SET_CONTROLLER_INFO:
+        return true;
     case RETRO_ENVIRONMENT_SET_MEMORY_MAPS: {
         // Where the console's memory is: RetroAchievements reads a game's state through it.
         memory_descriptors.clear();

@@ -493,6 +493,27 @@ int main(int argc, char** argv) {
         CHECK(!WriteState(folder, SlotCount, state, thumb) && !WriteState(folder, 1, {}, thumb));
         CHECK(RemoveState(folder, 3) && !ReadState(folder, 3));
     }
+    {
+        // Four players: past two, the adapter the core names goes in on its port, and out again.
+        std::string error;
+        auto library = OpenLibrary(fake, error);
+        CHECK(library);
+        auto* device = reinterpret_cast<unsigned (*)(unsigned)>(library->Symbol("fake_port_device"));
+        CHECK(device);
+        CoreSetup setup;
+        setup.system_dir = root / "system";
+        setup.save_dir = root / "saves";
+        auto core = Core::Open(std::move(library), std::move(setup), error);
+        CHECK(core && core->LoadGame(game, error));
+        CHECK(core->MaxPlayers() == 4 && device(0) == RETRO_DEVICE_JOYPAD && device(1) == RETRO_DEVICE_JOYPAD);
+        core->SetPlayers(3);
+        CHECK(device(1) == RETRO_DEVICE_SUBCLASS(RETRO_DEVICE_JOYPAD, 1));
+        core->SetPlayers(4);
+        CHECK(device(1) == RETRO_DEVICE_SUBCLASS(RETRO_DEVICE_JOYPAD, 1));
+        core->SetPlayers(2);
+        CHECK(device(1) == RETRO_DEVICE_JOYPAD);
+        CHECK(IsFourPlayerAdapter("NES Four Score") && IsFourPlayerAdapter("Team Player") && !IsFourPlayerAdapter("DualShock"));
+    }
     if (MenuChecks()) return 1;
     std::puts("classic core: ok");
     return 0;
