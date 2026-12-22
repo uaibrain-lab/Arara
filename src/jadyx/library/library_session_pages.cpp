@@ -554,7 +554,7 @@ void LibrarySession::HandleConfigurationPage() {
             }else if(e.pane==EngineSettingsPane::List && (actions&(Play|Right))){
                 if(e.row!=EngineRetroAchievementsRow)configuration.notice.clear();
                 if(e.row==EngineRetroAchievementsRow){
-                    if(actions&Play)HandleRetroAchievementsRow(now);
+                    if(actions&Play)HandleRetroAchievementsRow();
                 }else if(e.row==0){
                     e.pane=EngineSettingsPane::Switch;e.row=0;
                 }else if(e.row>=EngineListFixedRows){
@@ -1534,7 +1534,7 @@ static std::wstring_view RaSay(std::wstring_view en, std::wstring_view pt, std::
 
 /// A on Settings > Emulators > RetroAchievements: the name and password to sign in with, or, signed
 /// in, a sign-out on a second A.
-void LibrarySession::HandleRetroAchievementsRow(TimePoint now) {
+void LibrarySession::HandleRetroAchievementsRow() {
     auto& e = configuration.engines;
     if (e.ra_busy || ra_sign_in.valid()) return;
     if (!e.ra_user.empty()) {
@@ -1557,7 +1557,6 @@ void LibrarySession::HandleRetroAchievementsRow(TimePoint now) {
     system_page.name_editor.emplace(std::wstring{}, 64, false);
     system_page.editor_purpose = EditorPurpose::RaUser;
     system_page.editor_notice.clear();
-    (void)now;
 }
 
 void LibrarySession::FinishRaEditor(bool accept, TimePoint now) {
