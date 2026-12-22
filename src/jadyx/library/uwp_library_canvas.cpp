@@ -354,6 +354,7 @@ public:
             // The library owns the header. Pages replace its content, never its chrome.
             Round(0, 0, 1280, 94, 0, Palette::Canvas);
             DrawHeader(view, now);
+            if (view.system.name_editor && view.system.editor_purpose == EditorPurpose::GameName) DrawNameEditor(view.system);
         }
         if(view.game_options.page.ps2_wizard.Active())DrawPs2Wizard(view.game_options.page.ps2_wizard);
         else if(configuration.engines.ps2_wizard.Active())DrawPs2Wizard(configuration.engines.ps2_wizard);
@@ -3836,8 +3837,15 @@ private:
         case EditorPurpose::NextendoNat: title = T::NxNat; hint = T::NxNatEditorHint; break;
         case EditorPurpose::LibrarySearch: title = T::ShelfSearchTitle; hint = T::ShelfSearchEditorHint; break;
         case EditorPurpose::UserName: break;
+        case EditorPurpose::GameName: break;
         }
-        DrawTextEntryPanel(*this, {*page.name_editor, Tr(title), Tr(hint), page.editor_notice},
+        const auto lang = I18n::CurrentUiLanguage().tag;
+        const bool game_name = page.editor_purpose == EditorPurpose::GameName;
+        const std::wstring_view title_text = game_name ? (lang.starts_with(L"pt") ? L"Nome do jogo" : lang.starts_with(L"es") ? L"Nombre del juego" : L"Game name") : Tr(title);
+        const std::wstring_view hint_text = game_name ? (lang.starts_with(L"pt") ? L"Como ele aparece na biblioteca e no Portal. Vazio volta ao nome original." :
+                                                        lang.starts_with(L"es") ? L"Cómo aparece en la biblioteca y el Portal. Vacío vuelve al original." :
+                                                        L"As the library and the Portal show it. Empty brings back the original.") : Tr(hint);
+        DrawTextEntryPanel(*this, {*page.name_editor, title_text, hint_text, page.editor_notice},
                            L::EditorX, L::EditorY);
         const float left = L::EditorX + K::Left;
         const float footer = L::EditorY + K::Footer;
@@ -4028,6 +4036,7 @@ private:
                 constexpr std::array sp{L"Gráficos",L"Audio",L"Mandos",L"Sistema",L"Partidas"};
                 label=(pt?br:Spanish()?sp:en)[static_cast<std::size_t>(*ps2)];
             }else if(options[i]==GameOption::Favorite)label=Tr(game.pinned?T::Unpin:T::Pin);
+            else if(options[i]==GameOption::Edit)label=GameEditTitle();
             Type(label,TypeRole::BodyLarge,x+88,y+30,w-112,Palette::Text,1,TextAlign::Leading,2);
             AddHit(x,y,w,h,LibraryHit::GameOptionSelect,i);
         }
@@ -4347,6 +4356,25 @@ private:
                     }
                 }
                 // Keep action hints in the shared footer, not inside the settings card.
+            } else if (option == GameOption::Edit) {
+                const auto tag = I18n::CurrentUiLanguage().tag;
+                const bool pt = tag.starts_with(L"pt"), es = tag.starts_with(L"es");
+                const auto tr = [&](const wchar_t* br, const wchar_t* en, const wchar_t* sp) { return pt ? br : es ? sp : en; };
+                Card(56, 214, 1168, 300, 24);
+                Icon(UiIcon::Camera, 80, 240, Palette::Text);
+                Type(GameEditTitle(), TypeRole::HeadlineMedium, 132, 234, 1056, Palette::Text);
+                Type(tr(L"O nome e a capa que a biblioteca e o Portal mostram. O arquivo do jogo não muda.",
+                        L"The name and cover the library and the Portal show. The game's file does not change.",
+                        L"El nombre y la portada que muestran la biblioteca y el Portal. El archivo del juego no cambia."),
+                     TypeRole::BodyLarge, 80, 290, 1120, Palette::TextHint, 1, TextAlign::Leading, 2);
+                float x = 80;
+                x += ControlPrompt(Navigation::Play, tr(L"Renomear", L"Rename", L"Renombrar"), x, 380) + 24;
+                x += ControlPrompt(Navigation::AddFolder, tr(L"Capa do pendrive (PNG ou JPEG)", L"Cover from a drive (PNG or JPEG)", L"Portada del USB (PNG o JPEG)"), x, 380) + 24;
+                ControlPrompt(Navigation::Refresh, tr(L"Voltar ao original", L"Back to the original", L"Volver al original"), x, 380);
+                Type(tr(L"No Portal, o lápis do jogo faz o mesmo pelo celular ou computador.",
+                        L"In the Portal, the game's pencil does the same from a phone or computer.",
+                        L"En el Portal, el lápiz del juego hace lo mismo desde el móvil o el PC."),
+                     TypeRole::Label, 80, 440, 1120, Palette::TextSecondary);
             } else if (option == GameOption::Favorite) {
                 const auto& source = game.source_name;
                 const std::wstring body = game.developer + (source.empty() ? L"" : L" · " + source);
@@ -4447,7 +4475,7 @@ private:
                 Round(left,sections+4,tab_width-4,36,10,Palette::RowActive);
                 Round(left+12,sections+37,tab_width-28,3,1.5f,Palette::Accent);
             }
-            auto tab_label = Tr(GameOptionTitle(options[i]));
+            auto tab_label = options[i] == GameOption::Edit ? std::wstring_view{GameEditTitle()} : Tr(GameOptionTitle(options[i]));
             if (const auto page = Ps2OptionPage(options[i])) {
                 constexpr std::array en{L"Graphics", L"Audio", L"Controls", L"System", L"Saves"};
                 constexpr std::array pt{L"Gráficos", L"Áudio", L"Controles", L"Sistema", L"Saves"};

@@ -1619,7 +1619,8 @@ void LibrarySession::FinishOnlineEditor(bool accept, TimePoint now) {
         break;
     }
     case EditorPurpose::UserName:
-    case EditorPurpose::LibrarySearch: break;
+    case EditorPurpose::LibrarySearch:
+    case EditorPurpose::GameName: break;
     }
     system_page.name_editor.reset();
     if (save) {

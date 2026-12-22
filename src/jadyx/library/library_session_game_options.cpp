@@ -5,6 +5,10 @@
 #include "jadyx/library/xenia_game_settings.h"
 #include "jadyx/library/library_session.h"
 #include "jadyx/storage/atomic_file.h"
+#include "jadyx/library/library_overrides.h"
+#include "common/fs/path_util.h"
+#include <winrt/Windows.Storage.Pickers.h>
+#include <winrt/Windows.Storage.Streams.h>
 #include "jadyx/library/ps2_profile_storage.h"
 #include <windows.h>
 #include <winrt/Windows.ApplicationModel.h>
@@ -206,6 +210,88 @@ std::vector<std::string> Ps2ImageFiles(bool usb) {
     std::sort(result.begin(),result.end());
     return result;
 }
+}
+
+static std::filesystem::path OverridesFolder() {
+    return Overrides::Folder(Common::FS::GetEdenPath(Common::FS::EdenPath::EdenDir));
+}
+
+void LibrarySession::HandleGameEdit(TimePoint now) {
+    if (game_options.game >= scan.entries.size()) { actions = 0; return; }
+    const auto& entry = scan.entries[game_options.game];
+    if (actions & Quit) game_options.open = false;
+    else if (actions & Play) {
+        // The shared keyboard, over the options; FinishGameName keeps what it ends with.
+        edit_game = entry.launch_path;
+        system_page.name_editor.emplace(LibraryDisplayTitle(entry), 60, false);
+        system_page.editor_purpose = EditorPurpose::GameName;
+        system_page.editor_notice.clear();
+    } else if (actions & AddFolder) {
+        if (cover_picker || cover_job.valid() || picker) { actions = 0; return; }
+        try {
+            winrt::Windows::Storage::Pickers::FileOpenPicker file_picker;
+            file_picker.SuggestedStartLocation(winrt::Windows::Storage::Pickers::PickerLocationId::ComputerFolder);
+            for (const auto* type : {L".png", L".jpg", L".jpeg"}) file_picker.FileTypeFilter().Append(type);
+            edit_game = entry.launch_path;
+            cover_picker = file_picker.PickSingleFileAsync();
+        } catch (...) { Notify(now, T::PickerOpenFailed); }
+    } else if (actions & Refresh) {
+        const auto folder = OverridesFolder();
+        const bool done = Overrides::SetName(folder, entry.launch_path, "") && Overrides::SetCover(folder, entry.launch_path, "");
+        if (done) ++Overrides::Changes;
+        Notify(now, done ? T::SettingsSaved : T::SystemSaveFailed);
+    }
+    actions = 0;
+    dirty = true;
+}
+
+void LibrarySession::FinishGameName(bool accept) {
+    if (!system_page.name_editor) return;
+    if (accept && !edit_game.empty()) {
+        std::wstring value = system_page.name_editor->Value();
+        while (!value.empty() && value.back() == L' ') value.pop_back();
+        while (!value.empty() && value.front() == L' ') value.erase(value.begin());
+        const bool saved = Overrides::SetName(OverridesFolder(), edit_game, I18n::ToUtf8(value));
+        if (saved) ++Overrides::Changes;
+        options_notice = Tr(saved ? T::SettingsSaved : T::SystemSaveFailed);
+        options_notice_until = std::chrono::steady_clock::now() + std::chrono::seconds{4};
+    }
+    system_page.name_editor.reset();
+}
+
+void LibrarySession::PollCoverPicker(TimePoint now) {
+    if (cover_picker && cover_picker.Status() != winrt::Windows::Foundation::AsyncStatus::Started) {
+        winrt::Windows::Storage::StorageFile file{nullptr};
+        try { file = cover_picker.GetResults(); } catch (...) {}
+        cover_picker = nullptr;
+        stick_navigation.Reset(); manager_dpad.Reset(); trigger_tabs.Reset();
+        if (file) {
+            // The picture is read on a worker: the UI thread never waits on the drive.
+            std::packaged_task<bool()> task{[file, path = edit_game] {
+                winrt::init_apartment(winrt::apartment_type::multi_threaded);
+                struct Uninitialize { ~Uninitialize() { winrt::uninit_apartment(); } } guard;
+                try {
+                    const auto buffer = winrt::Windows::Storage::FileIO::ReadBufferAsync(file).get();
+                    if (buffer.Length() > Overrides::CoverLimit) return false;
+                    std::string bytes(buffer.Length(), '\0');
+                    const auto reader = winrt::Windows::Storage::Streams::DataReader::FromBuffer(buffer);
+                    reader.ReadBytes(winrt::array_view<std::uint8_t>(reinterpret_cast<std::uint8_t*>(bytes.data()),
+                                                                     reinterpret_cast<std::uint8_t*>(bytes.data()) + bytes.size()));
+                    return Overrides::SetCover(OverridesFolder(), path, bytes);
+                } catch (...) { return false; }
+            }};
+            cover_job = task.get_future();
+            cover_worker = std::jthread(std::move(task));
+        }
+        dirty = true;
+    }
+    if (cover_job.valid() && cover_job.wait_for(std::chrono::seconds{0}) == std::future_status::ready) {
+        bool saved = false;
+        try { saved = cover_job.get(); } catch (...) {}
+        if (saved) ++Overrides::Changes;
+        Notify(now, saved ? T::SettingsSaved : T::SystemSaveFailed);
+        dirty = true;
+    }
 }
 
 void LibrarySession::Notify(TimePoint now, T text) {
@@ -1068,6 +1154,10 @@ void LibrarySession::HandlePlainOption(TimePoint now) {
             Notify(now, saved ? T::SettingsSaved : T::SystemSaveFailed);
         }
         dirty = true;
+        return;
+    }
+    if (option == GameOption::Edit) {
+        HandleGameEdit(now);
         return;
     }
     if (option == GameOption::Favorite) {

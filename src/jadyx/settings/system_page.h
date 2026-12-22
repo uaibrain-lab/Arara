@@ -28,6 +28,7 @@ enum class EditorPurpose : std::uint8_t {
     DsuAddress,   ///< Settings > Controller > DSU controllers: a server's IP.
     NextendoServer, NextendoNat, ///< Online > Nextendo: the game and NAT servers' IPs.
     LibrarySearch, ///< Library > search: part of a game's name.
+    GameName,      ///< A game's options > Name and cover: the name the library shows.
 };
 
 /// Ports, counts and IP addresses take the numeric pad; names and server hosts the full keyboard.

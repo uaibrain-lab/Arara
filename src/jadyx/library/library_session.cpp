@@ -227,6 +227,8 @@ std::optional<std::string> LibrarySession::Run() {
                 ApplySystemEffect(FinishNameEditor(system_page, *finish_name_editor), now);
             else if (system_page.editor_purpose == EditorPurpose::LibrarySearch)
                 FinishLibrarySearch(*finish_name_editor);
+            else if (system_page.editor_purpose == EditorPurpose::GameName)
+                FinishGameName(*finish_name_editor);
             else
                 FinishOnlineEditor(*finish_name_editor, now);
             finish_name_editor.reset();
@@ -236,6 +238,7 @@ std::optional<std::string> LibrarySession::Run() {
         HandleDriveSaves(now);
         HandleDriveQuestion();
         HandleConsoleQuestion();
+        PollCoverPicker(now);
         // A name or a cover changed in the Portal: the games read theirs again.
         if (const auto changes = Overrides::Changes.load(); changes != override_changes) {
             override_changes = changes;

@@ -24,7 +24,8 @@ namespace Jadyx {
 /// Pulse's pane shows the kept session and Remove's what deleting the game takes with it. Both
 /// act in place and only on a second confirmation. Graphics' pane holds the game's own graphics
 /// settings (graphics_page.h), changed in place like Settings > Graphics.
-enum class GameOption : std::uint8_t { Cheats, Mods, Updates, Dlc, Pulse, Remove, Graphics, Favorite, Ps2Graphics, Ps2Audio, Ps2Controls, Ps2System, Ps2Saves, Gow3Graphics, X360Content, X360Graphics };
+enum class GameOption : std::uint8_t { Cheats, Mods, Updates, Dlc, Pulse, Remove, Graphics, Favorite, Ps2Graphics, Ps2Audio, Ps2Controls, Ps2System, Ps2Saves, Gow3Graphics, X360Content, X360Graphics,
+                                  Edit /* the name and cover the library shows (library_overrides.h) */ };
 
 inline std::optional<Ps2Page> Ps2OptionPage(GameOption option) {
     switch (option) {
@@ -40,25 +41,26 @@ inline std::optional<Ps2Page> Ps2OptionPage(GameOption option) {
 /// The options shown, in order.
 inline std::span<const GameOption> GameOptions(bool foreign = false, bool ps2 = false, bool gow3 = false, bool classic = false) {
     // A classic console's game keeps its picture and states in its own in-game menu: here, only the pin.
-    static constexpr std::array classic_options{GameOption::Favorite};
+    static constexpr std::array classic_options{GameOption::Favorite, GameOption::Edit};
     if (classic) return classic_options;
-    static constexpr std::array gow3_options{GameOption::Gow3Graphics, GameOption::Favorite};
+    static constexpr std::array gow3_options{GameOption::Gow3Graphics, GameOption::Favorite, GameOption::Edit};
     if (gow3) return gow3_options;
     static constexpr std::array ps2_options{GameOption::Ps2Graphics, GameOption::Ps2Audio, GameOption::Ps2Controls,
-        GameOption::Ps2System, GameOption::Ps2Saves, GameOption::Favorite};
+        GameOption::Ps2System, GameOption::Ps2Saves, GameOption::Favorite, GameOption::Edit};
     if (ps2) return ps2_options;
-    static constexpr std::array native_options{GameOption::X360Content, GameOption::X360Graphics, GameOption::Favorite}; // Xbox 360: the only one left.
+    static constexpr std::array native_options{GameOption::X360Content, GameOption::X360Graphics, GameOption::Favorite, GameOption::Edit}; // Xbox 360: the only one left.
     if (foreign) return native_options;
     static constexpr std::array options{GameOption::Mods, GameOption::Cheats, GameOption::Updates,
                                         GameOption::Dlc, GameOption::Graphics, GameOption::Pulse,
-                                        GameOption::Remove};
+                                        GameOption::Edit, GameOption::Remove};
     return options;
 }
 
 /// False for the panes that act in place (with a second press) instead of opening a manager.
 inline bool GameOptionHasManager(GameOption option) {
     return option != GameOption::Pulse && option != GameOption::Remove && option != GameOption::Graphics &&
-           option != GameOption::Favorite && option != GameOption::Gow3Graphics && option != GameOption::X360Graphics && !Ps2OptionPage(option);
+           option != GameOption::Favorite && option != GameOption::Gow3Graphics && option != GameOption::X360Graphics &&
+           option != GameOption::Edit && !Ps2OptionPage(option);
 }
 
 inline I18n::Text GameOptionTitle(GameOption option) {
@@ -79,6 +81,7 @@ inline I18n::Text GameOptionTitle(GameOption option) {
     case GameOption::Ps2System: return I18n::Text::System;
     case GameOption::Ps2Saves: return I18n::Text::PulseSession;
     case GameOption::Favorite: return I18n::Text::FilterPinned;
+    case GameOption::Edit: return I18n::Text::UserName; // drawn with its own words (GameEditTitle)
     }
     return I18n::Text::CheatsTitle;
 }
@@ -101,6 +104,7 @@ inline I18n::Text GameOptionHint(GameOption option) {
     case GameOption::Ps2System: return I18n::Text::SystemHint;
     case GameOption::Ps2Saves: return I18n::Text::PulseNone;
     case GameOption::Favorite: return I18n::Text::Pin;
+    case GameOption::Edit: return I18n::Text::UserNameHint;
     }
     return I18n::Text::CheatsHint;
 }
@@ -123,8 +127,15 @@ inline UiIcon GameOptionIcon(GameOption option) {
     case GameOption::Ps2System: return UiIcon::Firmware;
     case GameOption::Ps2Saves: return UiIcon::Archive;
     case GameOption::Favorite: return UiIcon::Pin;
+    case GameOption::Edit: return UiIcon::Camera;
     }
     return UiIcon::Settings;
+}
+
+/// The pencil's tab on the console: its name in the player's language.
+inline const wchar_t* GameEditTitle() {
+    const auto tag = I18n::CurrentUiLanguage().tag;
+    return tag.starts_with(L"pt") ? L"Nome e capa" : tag.starts_with(L"es") ? L"Nombre y portada" : L"Name and cover";
 }
 
 enum class GameOptionsFocus : std::uint8_t { Sections, ManagerTabs, Content };
@@ -224,6 +235,7 @@ inline void HandleGameOptionsInput(GameOptionsPage& options, GameOptionsInput in
     case GameOptionsInput::Confirm:
         if (GameOptions(options.foreign, options.ps2, options.gow3, options.classic)[options.selected] == GameOption::Graphics ||
             GameOptions(options.foreign, options.ps2, options.gow3, options.classic)[options.selected] == GameOption::Favorite ||
+            GameOptions(options.foreign, options.ps2, options.gow3, options.classic)[options.selected] == GameOption::Edit ||
             GameOptions(options.foreign, options.ps2, options.gow3, options.classic)[options.selected] == GameOption::Gow3Graphics ||
             Ps2OptionPage(GameOptions(options.foreign, options.ps2, options.gow3, options.classic)[options.selected])) break; // Pane-specific actions.
         if (!GameOptionHasManager(GameOptions(options.foreign, options.ps2, options.gow3, options.classic)[options.selected])) {

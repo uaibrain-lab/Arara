@@ -429,6 +429,15 @@ private:
     std::string console_renaming;            ///< The path it had.
     bool console_folder{};                   ///< Asking for each such disc of a folder just added.
     std::uint32_t override_changes = Overrides::Changes.load(); ///< The Portal's pencil, as last read.
+    // A game's Name and cover, from its options: the game it is for, the system picker for a picture
+    // and the worker that reads it.
+    std::string edit_game;
+    winrt::Windows::Foundation::IAsyncOperation<winrt::Windows::Storage::StorageFile> cover_picker{nullptr};
+    std::future<bool> cover_job;
+    std::jthread cover_worker;
+    void HandleGameEdit(TimePoint now);
+    void FinishGameName(bool accept);
+    void PollCoverPicker(TimePoint now);
     bool menu_hint{};                    ///< Open: the game chosen waits for the player to have read it.
     std::optional<bool> menu_hint_known; ///< Whether it was shown before, once asked.
     DriveSaves::Launch drive_launch;
