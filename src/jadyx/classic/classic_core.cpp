@@ -379,6 +379,17 @@ void Core::Reset() {
     if (loaded) api->reset();
 }
 
+std::span<std::uint8_t> Core::Memory(unsigned id) {
+    if (!loaded) return {};
+    auto* data = static_cast<std::uint8_t*>(api->get_memory_data(id));
+    const auto size = api->get_memory_size(id);
+    return data && size ? std::span<std::uint8_t>{data, size} : std::span<std::uint8_t>{};
+}
+
+const retro_memory_map* Core::MemoryMap() const {
+    return memory_descriptors.empty() ? nullptr : &memory_map;
+}
+
 bool Core::SetCheats(const std::vector<Cheat>& cheats) {
     if (!loaded || !api->cheat_reset || !api->cheat_set) return false;
     api->cheat_reset();
@@ -731,8 +742,15 @@ bool Core::Environment(unsigned command, void* data) {
     }
     case RETRO_ENVIRONMENT_SET_INPUT_DESCRIPTORS:
     case RETRO_ENVIRONMENT_SET_CONTROLLER_INFO:
+    case RETRO_ENVIRONMENT_SET_MEMORY_MAPS: {
+        // Where the console's memory is: RetroAchievements reads a game's state through it.
+        memory_descriptors.clear();
+        if (const auto* map = static_cast<const retro_memory_map*>(data); map && map->descriptors)
+            memory_descriptors.assign(map->descriptors, map->descriptors + map->num_descriptors);
+        memory_map = {memory_descriptors.data(), static_cast<unsigned>(memory_descriptors.size())};
+        return true;
+    }
     case RETRO_ENVIRONMENT_SET_SUBSYSTEM_INFO:
-    case RETRO_ENVIRONMENT_SET_MEMORY_MAPS:
     case RETRO_ENVIRONMENT_SET_PERFORMANCE_LEVEL:
     case RETRO_ENVIRONMENT_SET_SUPPORT_ACHIEVEMENTS:
     case RETRO_ENVIRONMENT_SET_SERIALIZATION_QUIRKS:

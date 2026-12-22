@@ -23,6 +23,7 @@
 
 #include <windows.h>
 #include <d2d1_1.h>
+#include <dwrite.h>
 #include <d3d11.h>
 #include <d3dcompiler.h>
 #include <dxgi1_2.h>
@@ -40,6 +41,7 @@
 #include "jadyx/app/boot_diag.h"
 #include "jadyx/app/engine_recovery.h"
 #include "jadyx/app/menu_shortcut_hold.h"
+#include "jadyx/classic/classic_achievements.h"
 #include "jadyx/classic/classic_audio.h"
 #include "jadyx/classic/classic_core.h"
 #include "jadyx/classic/libretro.h"
@@ -51,6 +53,7 @@
 #include "jadyx/game/game_menu_surface.h"
 #include "jadyx/i18n/localization.h"
 #include "jadyx/library/play_history.h"
+#include "jadyx/network/retroachievements_http.h"
 #include "jadyx/storage/atomic_file.h"
 #include "jadyx/storage/storage_path.h"
 #include "jadyx/storage/utf8.h"
@@ -68,6 +71,7 @@ const wchar_t* Say(const wchar_t* en, const wchar_t* pt, const wchar_t* es) {
     const auto tag = I18n::CurrentUiLanguage().tag;
     return tag.starts_with(L"pt") ? pt : tag.starts_with(L"es") ? es : en;
 }
+
 
 fs::path PackageRoot() {
     try {
@@ -295,8 +299,17 @@ public:
             FAILED(d2d_device->CreateDeviceContext(D2D1_DEVICE_CONTEXT_OPTIONS_NONE, &dc)))
             return false;
         size = {width, height};
+        // The notices over the game (an achievement unlocked); the game shows without them if this fails.
+        if (SUCCEEDED(DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED, __uuidof(IDWriteFactory),
+                                          reinterpret_cast<IUnknown**>(dwrite.GetAddressOf()))))
+            dc->CreateSolidColorBrush(D2D1::ColorF(1, 1, 1, 1), &brush);
         return BindTarget();
     }
+
+    /// A short notice in the screen's upper right corner, over the game.
+    struct Toast {
+        std::wstring title, detail;
+    };
 
     bool Resize(std::uint32_t width, std::uint32_t height) {
         if (!swapchain || (width == size.first && height == size.second) || !width || !height) return true;
@@ -311,7 +324,8 @@ public:
 
     /// One screen: the frame fitted with `aspect`, then the menu image (RGBA) over everything.
     bool Present(const Classic::Frame& frame, float aspect, Classic::Menu::PictureMode mode,
-                 const D3D12::MenuImage* overlay, bool overlay_changed, const D3D11Render* hardware = nullptr) {
+                 const D3D12::MenuImage* overlay, bool overlay_changed, const D3D11Render* hardware = nullptr,
+                 const Toast* toast = nullptr) {
         if (!target) return false;
         if (frame.hardware && hardware && hardware->Texture() && hardware->Serial() != uploaded_hw) {
             // The core's picture is already on the device: a bitmap over our copy of it, made again
@@ -402,6 +416,7 @@ public:
             if (!std::get<0>(menu_place) && (ms.width < size.first || ms.height < size.second)) rect = {0, 0, sw, sh};
             dc->DrawBitmap(menu.Get(), rect, 1.0f, D2D1_INTERPOLATION_MODE_LINEAR);
         }
+        if (toast && !overlay) DrawToast(*toast, sw, sh);
         if (FAILED(dc->EndDraw())) return false;
         return SUCCEEDED(swapchain->Present(1, 0));
     }
@@ -414,6 +429,10 @@ public:
         menu.Reset();
         tv_mask.Reset();
         target.Reset();
+        brush.Reset();
+        title_format.Reset();
+        detail_format.Reset();
+        dwrite.Reset();
         dc.Reset();
         d2d.Reset();
         swapchain.Reset();
@@ -428,6 +447,51 @@ public:
     ~Presenter() { Release(); }
 
 private:
+    void DrawToast(const Toast& toast, float sw, float sh) {
+        if (!dwrite || !brush) return;
+        const float scale = std::max(0.5f, sh / 1080.0f);
+        if (!title_format || toast_scale != scale) {
+            title_format.Reset();
+            detail_format.Reset();
+            toast_scale = scale;
+            if (FAILED(dwrite->CreateTextFormat(L"Segoe UI", nullptr, DWRITE_FONT_WEIGHT_SEMI_BOLD, DWRITE_FONT_STYLE_NORMAL,
+                                                DWRITE_FONT_STRETCH_NORMAL, 26 * scale, L"", &title_format)) ||
+                FAILED(dwrite->CreateTextFormat(L"Segoe UI", nullptr, DWRITE_FONT_WEIGHT_NORMAL, DWRITE_FONT_STYLE_NORMAL,
+                                                DWRITE_FONT_STRETCH_NORMAL, 21 * scale, L"", &detail_format))) {
+                title_format.Reset();
+                return;
+            }
+            for (auto* format : {title_format.Get(), detail_format.Get()}) {
+                format->SetWordWrapping(DWRITE_WORD_WRAPPING_WRAP);
+                format->SetTrimming(nullptr, nullptr);
+            }
+        }
+        const float width = std::min(sw * 0.4f, 620 * scale), pad = 18 * scale, margin = 36 * scale;
+        ComPtr<IDWriteTextLayout> title, detail;
+        if (FAILED(dwrite->CreateTextLayout(toast.title.c_str(), static_cast<UINT32>(toast.title.size()), title_format.Get(), width - 2 * pad, sh, &title)))
+            return;
+        if (!toast.detail.empty())
+            dwrite->CreateTextLayout(toast.detail.c_str(), static_cast<UINT32>(toast.detail.size()), detail_format.Get(), width - 2 * pad, sh, &detail);
+        DWRITE_TEXT_METRICS tm{}, dm{};
+        title->GetMetrics(&tm);
+        if (detail) detail->GetMetrics(&dm);
+        const float gap = detail ? 6 * scale : 0;
+        const float height = std::min(sh * 0.4f, pad * 2 + tm.height + gap + dm.height);
+        const float x = sw - margin - width, y = margin;
+        brush->SetColor(D2D1::ColorF(0.07f, 0.08f, 0.10f, 0.88f));
+        dc->FillRoundedRectangle({{x, y, x + width, y + height}, 14 * scale, 14 * scale}, brush.Get());
+        brush->SetColor(D2D1::ColorF(0.98f, 0.76f, 0.22f, 1)); // the trophy's gold, down its left edge
+        dc->FillRectangle({x, y + 10 * scale, x + 5 * scale, y + height - 10 * scale}, brush.Get());
+        dc->PushAxisAlignedClip({x, y, x + width, y + height}, D2D1_ANTIALIAS_MODE_ALIASED);
+        brush->SetColor(D2D1::ColorF(1, 1, 1, 1));
+        dc->DrawTextLayout({x + pad, y + pad}, title.Get(), brush.Get());
+        if (detail) {
+            brush->SetColor(D2D1::ColorF(0.82f, 0.85f, 0.9f, 1));
+            dc->DrawTextLayout({x + pad, y + pad + tm.height + gap}, detail.Get(), brush.Get());
+        }
+        dc->PopAxisAlignedClip();
+    }
+
     /// One column of rows, TvLinePattern for each of the console's lines: black, by how much it darkens.
     void MakeTvMask(std::uint32_t lines) {
         tv_mask.Reset();
@@ -459,12 +523,49 @@ private:
     ComPtr<ID2D1Factory1> d2d;
     ComPtr<ID2D1DeviceContext> dc;
     ComPtr<ID2D1Bitmap1> target, game, menu, tv_mask;
+    ComPtr<IDWriteFactory> dwrite;
+    ComPtr<IDWriteTextFormat> title_format, detail_format;
+    ComPtr<ID2D1SolidColorBrush> brush;
+    float toast_scale{};
     std::uint32_t tv_mask_lines{};
     std::pair<std::uint32_t, std::uint32_t> size{}, game_size{};
     std::tuple<bool, std::uint32_t, std::uint32_t> menu_place{};
     std::uint64_t uploaded{~0ull}, uploaded_hw{~0ull};
     ID3D11Texture2D* game_texture{}; ///< The hardware picture `game` was made over; not owned.
 };
+
+/// What RetroAchievements' notice says on the screen; none for what needs no word (a connection back).
+std::optional<Presenter::Toast> AchievementToast(const Classic::Achievements::Notice& notice) {
+    using Kind = Classic::Achievements::Notice::Kind;
+    const auto title = Utf8ToUtf16(notice.title), detail = Utf8ToUtf16(notice.detail);
+    switch (notice.kind) {
+    case Kind::Unlock:
+        return Presenter::Toast{Say(L"Achievement unlocked: ", L"Conquista desbloqueada: ", L"Logro desbloqueado: ") + title,
+                                detail + (detail.empty() ? L"" : L" · ") + std::to_wstring(notice.points) + L" pts"};
+    case Kind::Mastered:
+        return Presenter::Toast{Say(L"Every achievement of the game", L"Todas as conquistas do jogo", L"Todos los logros del juego"), title};
+    case Kind::Game:
+        if (detail.ends_with(L"/0"))
+            return Presenter::Toast{L"RetroAchievements · " + title,
+                                    Say(L"This game has no achievements yet", L"Este jogo ainda não tem conquistas", L"Este juego aún no tiene logros")};
+        return Presenter::Toast{L"RetroAchievements · " + title,
+                                detail + L" " + Say(L"achievements unlocked", L"conquistas desbloqueadas", L"logros desbloqueados")};
+    case Kind::Unknown:
+        return Presenter::Toast{L"RetroAchievements",
+                                Say(L"This copy of the game is not recognized: it plays without achievements",
+                                    L"Esta cópia do jogo não foi reconhecida: ele roda sem conquistas",
+                                    L"Esta copia del juego no se reconoce: se juega sin logros")};
+    case Kind::SignInFailed:
+        return Presenter::Toast{L"RetroAchievements",
+                                Say(L"Could not connect to your account. ", L"Não deu para conectar à sua conta. ", L"No se pudo conectar a tu cuenta. ") + detail};
+    case Kind::Offline:
+        return Presenter::Toast{L"RetroAchievements",
+                                Say(L"No connection: unlocks are sent once it is back", L"Sem conexão: as conquistas vão quando ela voltar",
+                                    L"Sin conexión: los logros se envían cuando vuelva")};
+    case Kind::Online: return std::nullopt;
+    }
+    return std::nullopt;
+}
 
 // ---------------------------------------------------------------------------------------------
 // The sound: one XAudio2 voice at 48 kHz, fed after each frame.
@@ -893,6 +994,11 @@ int RunNativeClassic(const winrt::Windows::UI::Core::CoreWindow& window, const B
     WriteDiag("Classic: " + core->CoreName() + " " + core->CoreVersion() + " for " + std::string{info->id});
     if (core->NeedsPath()) bytes.reset();
     else if (!bytes) { WriteDiag("Classic: the game file could not be read"); return 16; }
+    // RetroAchievements recognizes the game by its file: the player's account, when they signed in,
+    // and a copy of a cartridge's bytes for it (a disc is read by its path).
+    const auto ra_account = Classic::ReadRaAccount(root);
+    std::vector<std::uint8_t> ra_bytes;
+    if (ra_account.Valid() && bytes && Classic::RaConsole(info->system)) ra_bytes = *bytes;
     const bool loaded = bytes ? core->LoadGame(game_file, std::move(*bytes), error) : core->LoadGame(game_file, error);
     if (!loaded) { WriteDiag("Classic: " + error); return 2; }
 
@@ -959,6 +1065,19 @@ int RunNativeClassic(const winrt::Windows::UI::Core::CoreWindow& window, const B
         const bool wii = info->system == Classic::System::GameCube &&
                          Classic::IsWiiDisc(Utf8(game_file), ReadAppFileStart(file, 0x8020));
         const bool buttons_by_name = info->system == Classic::System::GameCube && !wii;
+        // RetroAchievements, softcore (states, rewind and cheats stay), for a player who signed in.
+        std::optional<Classic::Achievements> ra;
+        if (ra_account.Valid() && Classic::RaConsole(info->system, wii)) {
+            try {
+                ra.emplace(*core, Classic::RaConsole(info->system, wii), ra_account, &Classic::SendToRetroAchievements);
+                ra->BeginGame(Utf8(game_file), ra_bytes);
+                WriteDiag("Classic: RetroAchievements is looking up the game");
+            } catch (...) { ra.reset(); WriteDiag("Classic: RetroAchievements could not start"); }
+        }
+        ra_bytes = {};
+        std::optional<Presenter::Toast> toast;
+        auto toast_until = Clock::time_point{};
+        std::deque<Presenter::Toast> toasts;
         // The player's buttons for this console (the Wii apart from the GameCube), kept between games.
         const auto controls_file = root / L"controls" / fs::path{std::u8string{info->id.begin(), info->id.end()} + (wii ? u8"-wii" : u8"") + u8".txt"};
         const auto default_buttons = Classic::DefaultButtons(buttons_by_name, info->system);
@@ -976,6 +1095,7 @@ int RunNativeClassic(const winrt::Windows::UI::Core::CoreWindow& window, const B
         model.default_buttons = default_buttons;
         model.button_names = Classic::ButtonNames(info->system, wii);
         model.rewind = Classic::RewindSupported(info->system);
+        model.achievements_on = ra.has_value();
         // The game's cheat codes, sent from the Portal; the ones left on apply from the start.
         const auto cheats_file = game_folder / L"cheats.cht";
         if (const auto text = ReadWholeFile(cheats_file)) model.cheats = Classic::ParseCheats(*text);
@@ -1066,11 +1186,43 @@ int RunNativeClassic(const winrt::Windows::UI::Core::CoreWindow& window, const B
             }
             menu_surface->SetBackdrop(backdrop);
         };
+        const auto refresh_achievements = [&] {
+            if (!ra) return;
+            using State = Classic::Achievements::State;
+            model.achievements.clear();
+            model.achievements_note.clear();
+            switch (ra->Now()) {
+            case State::Ready: {
+                for (const auto& row : ra->List())
+                    model.achievements.push_back({Utf8ToUtf16(row.title), Utf8ToUtf16(row.description), Utf8ToUtf16(row.progress), row.points, row.unlocked});
+                const auto [have, of] = ra->Count();
+                model.achievements_value = of ? std::to_wstring(have) + L"/" + std::to_wstring(of) : Say(L"None yet", L"Nenhuma ainda", L"Ninguno aún");
+                model.achievements_note = Utf8ToUtf16(ra->Title());
+                if (!of) model.achievements_value = Say(L"This game has none yet", L"Este jogo ainda não tem", L"Este juego aún no tiene");
+                break;
+            }
+            case State::Waiting: model.achievements_value = Say(L"Looking up the game", L"Procurando o jogo", L"Buscando el juego"); break;
+            case State::Unknown:
+                model.achievements_value = Say(L"Not recognized", L"Não reconhecido", L"No reconocido");
+                model.achievements_note = Say(L"RetroAchievements does not know this copy of the game",
+                                              L"O RetroAchievements não conhece esta cópia do jogo",
+                                              L"RetroAchievements no conoce esta copia del juego");
+                break;
+            case State::Failed:
+            case State::Off:
+                model.achievements_value = Say(L"Unavailable", L"Indisponível", L"No disponible");
+                model.achievements_note = Say(L"Sign in again in Settings > Emulators, or check the connection",
+                                              L"Entre de novo em Configurações > Emuladores, ou veja a conexão",
+                                              L"Entra de nuevo en Ajustes > Emuladores, o revisa la conexión");
+                break;
+            }
+        };
         const auto open_menu = [&](Gamepad pad) {
             menu_open = true;
             history.Clear(); // A state loaded or a reset from the menu starts another past.
             menu_pad = pad;
             refresh_core_rows();
+            refresh_achievements();
             model.page = Classic::Menu::Page::Main;
             model.row = Classic::Menu::Continue;
             model.notice = Classic::Menu::Notice::None;
@@ -1130,6 +1282,7 @@ int RunNativeClassic(const winrt::Windows::UI::Core::CoreWindow& window, const B
             }
             case Command::Reset:
                 core->Reset();
+                if (ra) ra->Reset();
                 close_menu();
                 return;
             case Command::SaveAndExit:
@@ -1365,6 +1518,7 @@ int RunNativeClassic(const winrt::Windows::UI::Core::CoreWindow& window, const B
                     frames *= static_cast<int>(speed);
                     for (int i = 0; i < frames; ++i) {
                         core->RunFrame();
+                        if (ra) ra->Frame();
                         if (rewind_on) history.AfterFrame(*core);
                     }
                 }
@@ -1391,9 +1545,23 @@ int RunNativeClassic(const winrt::Windows::UI::Core::CoreWindow& window, const B
                 }
             }
             if (play) play->Tick(!menu_open);
+            if (ra) {
+                if (menu_open) ra->Idle();
+                while (auto notice = ra->TakeNotice()) {
+                    if (auto shown = AchievementToast(*notice)) {
+                        if (toasts.size() < 6) toasts.push_back(std::move(*shown));
+                    }
+                }
+                if (toast && now >= toast_until) toast.reset();
+                if (!toast && !toasts.empty() && !menu_open) {
+                    toast = std::move(toasts.front());
+                    toasts.pop_front();
+                    toast_until = now + std::chrono::seconds(5);
+                }
+            }
             const bool changed = std::exchange(menu_dirty, false);
             if (!presenter.Present(core->LastFrame(), aspect, model.picture, menu_open ? &menu_image : nullptr, changed,
-                                   hardware ? &*hardware : nullptr)) {
+                                   hardware ? &*hardware : nullptr, toast ? &*toast : nullptr)) {
                 WriteDiag("Classic: the screen was lost");
                 result = 15;
                 break;

@@ -77,6 +77,7 @@ struct ApiRequest {
     std::vector<std::pair<std::string, std::string>> headers; // extra, e.g. a client id
     std::string accept = "application/json"; // the Accept header; a picture asks for image/*
     std::size_t max_bytes = 1u << 20;
+    std::string user_agent = "Jadyx/1.0";
 };
 
 struct ApiResponse {

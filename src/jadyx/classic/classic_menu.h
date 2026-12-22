@@ -25,10 +25,10 @@ namespace Jadyx::Classic::Menu {
 
 /// The rows of the first page. Resolution shows when the core has such a setting, Disc when the game
 /// has more than one, Options when the core has any: MainRows() lists those in view, in this order.
-enum Row : unsigned { Continue, SaveState, LoadState, Picture, Resolution, Disc, Buttons, Options, Cheats, Reset, SaveAndExit, Exit, RowCount };
+enum Row : unsigned { Continue, SaveState, LoadState, Picture, Resolution, Disc, Buttons, Options, Cheats, Achievements, Reset, SaveAndExit, Exit, RowCount };
 
 /// Options lists the groups of the core's settings (classic_option_guide.h); OptionGroup, one group's.
-enum class Page : std::uint8_t { Main, Save, Load, Buttons, Options, OptionGroup, Cheats };
+enum class Page : std::uint8_t { Main, Save, Load, Buttons, Options, OptionGroup, Cheats, Achievements };
 
 enum class Notice : std::uint8_t { None, Saved, Loaded, Failed, Empty, ConfirmReplace, ConfirmReset, ConfirmLoad, ButtonsRestored, OptionsRestored, DiscInserted };
 
@@ -61,6 +61,14 @@ struct OptionRow {
     }
 };
 
+/// One of the game's RetroAchievements, as the Achievements page lists it.
+struct AchievementRow {
+    std::wstring title, description, progress;
+    unsigned points{};
+    bool unlocked{};
+    bool operator==(const AchievementRow&) const = default;
+};
+
 struct Model {
     Page page{Page::Main};
     unsigned row{};  ///< On the first page, a position in MainRows(); on a list, its position.
@@ -74,6 +82,11 @@ struct Model {
     bool rewind{true}; ///< The console can go back in time (RewindSupported).
     std::vector<Cheat> cheats; ///< The game's codes (classic_cheats.h), each on or off.
     unsigned speed{1}; ///< How fast the game runs now (Speeds), for the first page.
+    /// RetroAchievements, when the player signed in: the row shows only then. `achievements_value`
+    /// is what the row says ("5/30", or why there is no list); `achievements` the game's list.
+    bool achievements_on{};
+    std::wstring achievements_value, achievements_note;
+    std::vector<AchievementRow> achievements;
     /// The Options page: the core's settings in view; `resolution` is the one the first page shows as
     /// Resolution (-1: none). `changed` is the one the last OptionChanged is about.
     std::vector<OptionRow> options;
@@ -91,6 +104,7 @@ struct Model {
             if (each == Resolution && (resolution < 0 || static_cast<std::size_t>(resolution) >= options.size())) continue;
             if (each == Disc && disc_count < 2) continue;
             if (each == Options && options.empty()) continue;
+            if (each == Achievements && !achievements_on) continue;
             rows.push_back(each);
         }
         return rows;
@@ -121,6 +135,7 @@ struct Model {
         if (page == Page::Main) return static_cast<unsigned>(MainRows().size());
         if (page == Page::Buttons) return static_cast<unsigned>(ButtonRowCount) + 1; // and "back to default"
         if (page == Page::Cheats) return static_cast<unsigned>(cheats.size());
+        if (page == Page::Achievements) return std::max(1u, static_cast<unsigned>(achievements.size()));
         if (page == Page::Options) return static_cast<unsigned>(Sections().size()) + 1; // and "back to default"
         if (page == Page::OptionGroup) {
             const auto sections = Sections();
@@ -170,7 +185,7 @@ inline Command Back(Model& m) {
         return Command::None;
     }
     const Row from = m.page == Page::Save ? SaveState : m.page == Page::Load ? LoadState : m.page == Page::Buttons ? Buttons :
-                     m.page == Page::Cheats ? Cheats : Options;
+                     m.page == Page::Cheats ? Cheats : m.page == Page::Achievements ? Achievements : Options;
     m.page = Page::Main;
     m.Select(from);
     return Command::None;
@@ -241,6 +256,7 @@ inline Command Choose(Model& m) {
         case Buttons: m.page = Page::Buttons; m.row = 0; m.notice = Notice::None; return Command::None;
         case Options: m.page = Page::Options; m.row = 0; m.notice = Notice::None; return Command::None;
         case Cheats: m.page = Page::Cheats; m.row = 0; m.notice = Notice::None; return Command::None;
+        case Achievements: m.page = Page::Achievements; m.row = 0; m.notice = Notice::None; return Command::None;
         case Reset:
             if (m.notice == Notice::ConfirmReset) { m.notice = Notice::None; return Command::Reset; }
             m.notice = Notice::ConfirmReset;
@@ -258,6 +274,7 @@ inline Command Choose(Model& m) {
         return Command::ButtonsChanged;
     }
     if (m.page == Page::OptionGroup || m.page == Page::Cheats) return Change(m, 1);
+    if (m.page == Page::Achievements) return Command::None; // a list to read
     if (m.page == Page::Options) {
         if (m.row < m.Sections().size()) {
             m.section = m.row;
@@ -329,6 +346,23 @@ inline EngineMenuPage BuildPage(const Model& m, SayFn say) {
         page.selected = m.row;
         page.keep_note_room = true;
         page.prompts = {{L"A", say(L"Change", L"Trocar", L"Cambiar")}, {L"B", back}};
+        return page;
+    }
+    if (m.page == Page::Achievements) {
+        page.icon = UiIcon::Trophy;
+        page.title = say(L"Achievements", L"Conquistas", L"Logros");
+        page.back = L"Arara";
+        for (const auto& item : m.achievements) {
+            std::wstring value = item.unlocked ? say(L"Unlocked", L"Desbloqueada", L"Desbloqueado") : item.progress;
+            if (!value.empty()) value += L" · ";
+            value += std::to_wstring(item.points) + L" " + say(L"pts", L"pts", L"pts");
+            page.rows.push_back({item.title, std::move(value), Kind::Choice, item.description, item.unlocked ? UiIcon::Trophy : UiIcon::Key});
+        }
+        if (m.achievements.empty())
+            page.rows.push_back({m.achievements_value, {}, Kind::Action, m.achievements_note});
+        page.selected = m.row;
+        page.keep_note_room = true;
+        page.prompts = {{L"B", back}};
         return page;
     }
     if (m.page == Page::Cheats) {
@@ -433,6 +467,11 @@ inline EngineMenuPage BuildPage(const Model& m, SayFn say) {
                                  say(L"Turn each code on or off", L"Ligue ou desligue cada código", L"Activa o desactiva cada truco"), UiIcon::Cheats});
             break;
         }
+        case Achievements:
+            page.rows.push_back({say(L"Achievements", L"Conquistas", L"Logros"), m.achievements_value, Kind::Page,
+                                 m.achievements_note.empty() ? say(L"RetroAchievements, on your profile there", L"RetroAchievements, no seu perfil de lá", L"RetroAchievements, en tu perfil de allí")
+                                                             : m.achievements_note, UiIcon::Trophy});
+            break;
         case Reset: page.rows.push_back({say(L"Reset game", L"Reiniciar jogo", L"Reiniciar juego"), {}, Kind::Action, say(L"Progress not saved is lost", L"O que não foi salvo se perde", L"Lo no guardado se pierde"), UiIcon::Clock}); break;
         case SaveAndExit: page.rows.push_back({say(L"Save state and exit", L"Salvar estado e sair", L"Guardar estado y salir"), {}, Kind::Action, say(L"The game opens here next time", L"Na próxima vez, o jogo abre aqui", L"La próxima vez, el juego abre aquí"), UiIcon::Exit}); break;
         case Exit: page.rows.push_back({say(L"Exit without saving a state", L"Sair sem salvar estado", L"Salir sin guardar estado"), {}, Kind::Action, say(L"The game's own saves are kept", L"Os saves do próprio jogo são mantidos", L"Las partidas del juego se conservan"), UiIcon::Library}); break;

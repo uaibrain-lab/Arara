@@ -32,6 +32,8 @@ add_executable(jadyx WIN32
     app/uwp_boot.cpp
     app/native_classic.cpp
     app/native_classic.h
+    classic/classic_achievements.cpp
+    classic/classic_achievements.h
     classic/classic_audio.h
     classic/classic_core.cpp
     classic/classic_core.h
@@ -252,6 +254,7 @@ add_executable(jadyx WIN32
     mods/mod_thumbnails.cpp
     mods/mod_thumbnails.h
     network/http.cpp
+    network/retroachievements_http.h
     network/icmp_echo.cpp
     network/icmp_echo.h
     network/nextendo/api_types.cpp
@@ -313,6 +316,17 @@ target_link_libraries(jadyx PRIVATE d3d11 d3d12 d3dcompiler d2d1 dwrite dxgi dxg
 # Win32 networking used by core's network_interface (ConvertLengthToIpv4Mask etc.), plus crypt32 +
 # user32 which the from-source OpenSSL pulls (cert store + its fatal-error/service-detection code).
 target_link_libraries(jadyx PRIVATE iphlpapi ws2_32 crypt32 user32)
+
+# RetroAchievements for the classic consoles: RetroAchievements' own library (externals/rcheevos,
+# MIT), a C library built by its own warning rules and without this tree's C++-only options.
+get_directory_property(_arara_rc_saved COMPILE_OPTIONS)
+set(_arara_rc_options ${_arara_rc_saved})
+list(FILTER _arara_rc_options EXCLUDE REGEX "^/we[0-9]+$|^/std:c\\+\\+|^/EHsc$|^/GR-$|^/permissive-$|^/volatile:iso$|^/Zc:")
+set_directory_properties(PROPERTIES COMPILE_OPTIONS "${_arara_rc_options}")
+set(ARARA_LIBRETRO_INCLUDE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/classic")
+add_subdirectory("${CMAKE_SOURCE_DIR}/externals/rcheevos" "${CMAKE_CURRENT_BINARY_DIR}/rcheevos" EXCLUDE_FROM_ALL)
+set_directory_properties(PROPERTIES COMPILE_OPTIONS "${_arara_rc_saved}")
+target_link_libraries(jadyx PRIVATE rcheevos)
 
 # Achievement core is supplied as a pinned local checkout and an explicit
 # x64 UWP SQLite static library. Do not resolve a desktop SQLite by accident.

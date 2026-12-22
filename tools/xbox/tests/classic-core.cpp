@@ -39,7 +39,7 @@ static const wchar_t* Say(const wchar_t* en, const wchar_t*, const wchar_t*) { r
 static int MenuChecks() {
     using namespace Menu;
     Model m;
-    CHECK(BuildPage(m, Say).rows.size() == m.MainRows().size() && m.MainRows().size() == RowCount - 3);
+    CHECK(BuildPage(m, Say).rows.size() == m.MainRows().size() && m.MainRows().size() == RowCount - 4);
     m.Select(SaveState);
     CHECK(Choose(m) == Command::None && m.page == Page::Save && BuildPage(m, Say).rows.size() == 10);
     CHECK(Choose(m) == Command::Save && m.ListSlot() == 1);            // an empty slot saves at once
@@ -120,6 +120,7 @@ static int MenuChecks() {
         o.resolution = 0;
         o.disc_count = 2;
         o.disc_labels = {L"", L"Disco B"};
+        o.achievements_on = true;
         CHECK(o.MainRows().size() == RowCount && BuildPage(o, Say).rows.size() == RowCount);
         o.Select(Resolution);
         CHECK(BuildPage(o, Say).rows[o.row].value == L"1x" && BuildPage(o, Say).sharp);
@@ -160,7 +161,18 @@ static int MenuChecks() {
         Model plain;
         plain.disc_count = 1;
         plain.Select(Disc);
-        CHECK(plain.row == 0 && plain.MainRows().size() == RowCount - 3); // one disc: no Disc row
+        CHECK(plain.row == 0 && plain.MainRows().size() == RowCount - 4); // one disc: no Disc row
+        // RetroAchievements: the row only once signed in; its page lists the game's, A does nothing there.
+        Model ra;
+        ra.achievements_on = true;
+        ra.achievements_value = L"Not recognized";
+        ra.Select(Achievements);
+        CHECK(ra.MainRow() == Achievements && Choose(ra) == Command::None && ra.page == Page::Achievements);
+        CHECK(BuildPage(ra, Say).rows.size() == 1 && BuildPage(ra, Say).rows[0].label == L"Not recognized" && Choose(ra) == Command::None);
+        ra.achievements = {{L"First steps", L"Clear 1-1", L"", 5, true}, {L"Collector", L"100 coins", L"40/100", 10, false}};
+        CHECK(BuildPage(ra, Say).rows.size() == 2 && BuildPage(ra, Say).rows[1].value == L"40/100 · 10 pts");
+        Move(ra, 1);
+        CHECK(ra.row == 1 && Back(ra) == Command::None && ra.MainRow() == Achievements);
     }
     return 0;
 }

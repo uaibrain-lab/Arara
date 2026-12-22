@@ -43,6 +43,14 @@ jobs:
           g++ -std=c++20 -O1 -g -fPIC -shared -Isrc tools/xbox/tests/classic-fake-core.cpp -o /tmp/classic-fake-core.so
           g++ -std=c++20 -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all -include tools/xbox/tests/posix-localtime.h -Isrc tools/xbox/tests/classic-core.cpp src/jadyx/classic/classic_core.cpp -ldl -o /tmp/classic-core
           /tmp/classic-core --fake /tmp/classic-fake-core.so
+      - name: RetroAchievements against a test core and a pretend server
+        run: |
+          mkdir -p /tmp/rc
+          for f in $(sed -n 's#^ *\(src/.*\.c\).*#\1#p' externals/rcheevos/CMakeLists.txt | tr ' ' '\n' | grep '\.c$'); do
+            gcc -O1 -g -fsanitize=address,undefined -DRC_CLIENT_SUPPORTS_HASH -DRC_DISABLE_LUA -Iexternals/rcheevos/include -Iexternals/rcheevos/src -Isrc/jadyx/classic -c "externals/rcheevos/$f" -o "/tmp/rc/$(echo "$f" | tr / _).o"
+          done
+          g++ -std=c++20 -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all -DRC_CLIENT_SUPPORTS_HASH -include tools/xbox/tests/posix-localtime.h -Isrc -Iexternals/rcheevos/include -Iexternals/rcheevos/src -Isrc/jadyx/classic tools/xbox/tests/classic-achievements.cpp src/jadyx/classic/classic_achievements.cpp src/jadyx/classic/classic_core.cpp /tmp/rc/*.o -ldl -lpthread -o /tmp/classic-achievements
+          /tmp/classic-achievements /tmp/classic-fake-core.so
       - name: Classic consoles' box art lookup
         run: |
           g++ -std=c++20 -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all -Isrc tools/xbox/tests/classic-covers.cpp -o /tmp/classic-covers

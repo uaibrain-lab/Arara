@@ -596,7 +596,7 @@ ApiResponse Send(const ApiRequest& request, std::stop_token stop) {
         filter.CacheControl().ReadBehavior(Filters::HttpCacheReadBehavior::NoCache);
         filter.CacheControl().WriteBehavior(Filters::HttpCacheWriteBehavior::NoCache);
         HttpClient client{filter};
-        client.DefaultRequestHeaders().UserAgent().TryParseAdd(L"Jadyx/1.0");
+        client.DefaultRequestHeaders().UserAgent().TryParseAdd(winrt::to_hstring(request.user_agent));
 
         HttpRequestMessage message{request.method == "POST" ? HttpMethod::Post() : HttpMethod::Get(),
                                    Uri{winrt::to_hstring(request.url)}};

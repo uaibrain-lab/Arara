@@ -11,6 +11,7 @@
 // time in a process. Every call into the core happens on the thread that made the Core.
 
 #include "jadyx/classic/classic_cheats.h"
+#include "jadyx/classic/libretro.h"
 #include <array>
 #include <vector>
 #include <cstddef>
@@ -129,6 +130,10 @@ public:
     void Reset();
     /// The codes turned on, from now on (and none of the others); false when the core takes no cheats.
     bool SetCheats(const std::vector<Cheat>& cheats);
+    /// A region of the console's memory as the core has it (RETRO_MEMORY_*), empty when it has none.
+    std::span<std::uint8_t> Memory(unsigned id);
+    /// The core's map of the console's memory (RETRO_ENVIRONMENT_SET_MEMORY_MAPS), or null.
+    [[nodiscard]] const retro_memory_map* MemoryMap() const;
 
     [[nodiscard]] const Frame& LastFrame() const { return frame; }
     /// The last frame with its pixels, read back from the graphics device when the core drew it there.
@@ -195,6 +200,8 @@ private:
     std::vector<std::int16_t> audio;
     std::array<PadState, 4> pads{};
     std::vector<CoreOption> options;
+    std::vector<retro_memory_descriptor> memory_descriptors;
+    retro_memory_map memory_map{};
     bool options_changed{};
     std::vector<std::uint8_t> content; ///< Must outlive the game when the core reads from memory.
     std::string content_path;
