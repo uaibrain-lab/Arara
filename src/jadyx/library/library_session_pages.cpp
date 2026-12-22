@@ -339,7 +339,13 @@ bool LibrarySession::HandleQuit() {
                 configuration.files=false;configuration.selected=HomeGraphics;configuration.engines.row=2;
             }else if (configuration.engines.pane != EngineSettingsPane::Closed) {
                 auto& e=configuration.engines;
-                if(e.pane==EngineSettingsPane::List)e={};
+                const bool controls=e.pane==EngineSettingsPane::Controls||e.from_controls;
+                if(e.pane==EngineSettingsPane::List||e.pane==EngineSettingsPane::Controls)e={};
+                else if(e.from_controls&&(e.pane==EngineSettingsPane::ClassicButtons||e.pane==EngineSettingsPane::Ps2Controls)){
+                    // Back to Settings > Controls, on the row it came from.
+                    const auto row=e.controls_row;
+                    e={};e.pane=EngineSettingsPane::Controls;e.row=row;
+                }
                 else if(e.pane==EngineSettingsPane::Ps2ConfirmDelete||e.pane==EngineSettingsPane::Ps2CopyDestination){
                     e.row=0;e.pane=EngineSettingsPane::Ps2SaveActions;e.copy_cards.clear();
                 }else if(e.pane==EngineSettingsPane::Ps2SaveActions){
@@ -369,7 +375,7 @@ bool LibrarySession::HandleQuit() {
                 }else if(e.pane==EngineSettingsPane::Classic){
                     e.row=EngineListFixedRows+e.classic;e.pane=EngineSettingsPane::List;
                 }else {e.row=e.pane==EngineSettingsPane::Switch?0:e.pane==EngineSettingsPane::Ps2?1:e.pane==EngineSettingsPane::Xenia?2:3;e.pane=EngineSettingsPane::List;}
-                configuration.selected=HomeGraphics;
+                configuration.selected=controls?HomeControllers:HomeGraphics;
                 configuration.notice.clear();
             } else if (configuration.files) { configuration.files = false; configuration.selected = HomeFiles; }
             else configuration.open = false;
@@ -526,6 +532,21 @@ void LibrarySession::HandleConfigurationPage() {
                 if(actions&(Play|Right)){
                     try{e.manage_cards=ManageablePs2Cards();e.pane=EngineSettingsPane::Ps2ManageCards;e.row=0;configuration.notice.clear();}
                     catch(...){configuration.notice=Tr(T::SystemSaveFailed);}
+                }
+            }else if(e.pane==EngineSettingsPane::Controls){
+                if(actions&(Play|Right)){
+                    configuration.notice.clear();
+                    const auto rows=ControlsRows();
+                    const auto at=e.row<rows.size()?rows[e.row]:ControlsRowAt{ControlsRow::Assistant};
+                    e.controls_row=e.row;
+                    if(at.kind==ControlsRow::Switch){settings=true;return_to_configuration=true;setting_row=0;controller_section=0;}
+                    else if(at.kind==ControlsRow::Ps2){
+                        try{e.ps2=ReadGlobalPs2EffectiveSettings();e.loaded=true;e.pane=EngineSettingsPane::Ps2Controls;e.row=0;e.from_controls=true;}
+                        catch(...){configuration.notice=Tr(T::SystemSaveFailed);}
+                    }else if(at.kind==ControlsRow::Classic){
+                        try{ReadClassicConsole(e,at.console,at.wii);e.pane=EngineSettingsPane::ClassicButtons;e.row=0;e.loaded=true;e.from_controls=true;}
+                        catch(...){configuration.notice=Tr(T::SystemSaveFailed);}
+                    }else{e={};configuration.selected=HomeControllers;OpenFirstUse();}
                 }
             }else if(e.pane==EngineSettingsPane::List && (actions&(Play|Right))){
                 configuration.notice.clear();
@@ -790,7 +811,11 @@ void LibrarySession::HandleFirstUse(){
 void LibrarySession::OpenHomeCategory() {
     switch (configuration.selected) {
     case HomeFiles: configuration.files = true; configuration.selected = 0; break;
-    case HomeControllers: OpenFirstUse(); break;
+    case HomeControllers:
+        configuration.engines = {};
+        configuration.engines.pane = EngineSettingsPane::Controls;
+        configuration.notice.clear();
+        break;
     case HomeGraphics:
         configuration.engines = {};
         configuration.engines.pane = EngineSettingsPane::List;

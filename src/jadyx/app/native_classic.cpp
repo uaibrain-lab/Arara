@@ -45,6 +45,7 @@
 #include "jadyx/classic/libretro.h"
 #include "jadyx/classic/classic_controls.h"
 #include "jadyx/classic/classic_menu.h"
+#include "jadyx/classic/classic_picture.h"
 #include "jadyx/classic/classic_settings.h"
 #include "jadyx/classic/classic_states.h"
 #include "jadyx/game/game_menu_surface.h"
@@ -379,9 +380,18 @@ public:
                 }
                 dest = {(sw - w) / 2, (sh - h) / 2, (sw + w) / 2, (sh + h) / 2};
             }
+            const bool tv = mode == Classic::Menu::PictureMode::TvLines;
             dc->DrawBitmap(game.Get(), dest, 1.0f,
                            mode == Classic::Menu::PictureMode::Smooth ? D2D1_INTERPOLATION_MODE_HIGH_QUALITY_CUBIC
+                           : tv                                       ? D2D1_INTERPOLATION_MODE_LINEAR
                                                                       : D2D1_INTERPOLATION_MODE_NEAREST_NEIGHBOR);
+            if (tv && game_size.second) {
+                const auto lines = Classic::TvLineCount(game_size.second);
+                if (!tv_mask || tv_mask_lines != lines) MakeTvMask(lines);
+                // Stretched over the picture with linear filtering: each line fades into the dark band
+                // after it, as on a television, at any screen height.
+                if (tv_mask) dc->DrawBitmap(tv_mask.Get(), dest, 1.0f, D2D1_INTERPOLATION_MODE_LINEAR);
+            }
         }
         if (overlay && menu) {
             const auto ms = menu->GetPixelSize();
@@ -402,6 +412,7 @@ public:
         game.Reset();
         game_texture = nullptr;
         menu.Reset();
+        tv_mask.Reset();
         target.Reset();
         dc.Reset();
         d2d.Reset();
@@ -417,6 +428,20 @@ public:
     ~Presenter() { Release(); }
 
 private:
+    /// One column of rows, TvLinePattern for each of the console's lines: black, by how much it darkens.
+    void MakeTvMask(std::uint32_t lines) {
+        tv_mask.Reset();
+        tv_mask_lines = lines;
+        const auto& pattern = Classic::TvLinePattern;
+        std::vector<std::uint8_t> rows(std::size_t{lines} * pattern.size() * 4, 0);
+        for (std::size_t i = 0; i < std::size_t{lines} * pattern.size(); ++i)
+            rows[i * 4 + 3] = pattern[i % pattern.size()]; // Premultiplied black: only the alpha.
+        const auto props = D2D1::BitmapProperties1(D2D1_BITMAP_OPTIONS_NONE,
+            D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED));
+        if (FAILED(dc->CreateBitmap({1, lines * static_cast<std::uint32_t>(pattern.size())}, rows.data(), 4, props, &tv_mask)))
+            tv_mask.Reset();
+    }
+
     bool BindTarget() {
         ComPtr<IDXGISurface> surface;
         if (FAILED(swapchain->GetBuffer(0, IID_PPV_ARGS(&surface)))) return false;
@@ -433,7 +458,8 @@ private:
     ComPtr<IDXGISwapChain1> swapchain;
     ComPtr<ID2D1Factory1> d2d;
     ComPtr<ID2D1DeviceContext> dc;
-    ComPtr<ID2D1Bitmap1> target, game, menu;
+    ComPtr<ID2D1Bitmap1> target, game, menu, tv_mask;
+    std::uint32_t tv_mask_lines{};
     std::pair<std::uint32_t, std::uint32_t> size{}, game_size{};
     std::tuple<bool, std::uint32_t, std::uint32_t> menu_place{};
     std::uint64_t uploaded{~0ull}, uploaded_hw{~0ull};
@@ -581,6 +607,7 @@ GameSettings ReadSettings(const fs::path& file) {
         const auto key = line.substr(0, eq), value = line.substr(eq + 1);
         if (key == "picture") {
             if (value == "smooth") out.picture = Classic::Menu::PictureMode::Smooth;
+            else if (value == "tvlines") out.picture = Classic::Menu::PictureMode::TvLines;
             else if (value == "stretched") out.picture = Classic::Menu::PictureMode::Stretched;
         } else if (key.starts_with("core.")) out.options[key.substr(5)] = value;
     }
@@ -590,6 +617,7 @@ GameSettings ReadSettings(const fs::path& file) {
 void WriteSettings(const fs::path& file, const GameSettings& settings) {
     std::string text = "picture=";
     text += settings.picture == Classic::Menu::PictureMode::Smooth ? "smooth" :
+            settings.picture == Classic::Menu::PictureMode::TvLines ? "tvlines" :
             settings.picture == Classic::Menu::PictureMode::Stretched ? "stretched" : "sharp";
     text += '\n';
     for (const auto& [key, value] : settings.options)

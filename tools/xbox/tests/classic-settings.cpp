@@ -111,6 +111,22 @@ int main() {
     Check(ClassifyMediaPath("games/Crash.bin") == MediaKind::Unknown, "and leaves a plain .bin");
     Check(ClassifyMediaPath("dump/eboot.bin") == MediaKind::NativePortExecutable, "eboot.bin is still a port's");
 
+    // Settings > Controls: Switch, PS2, each classic console (GameCube and Wii apart), the assistant.
+    {
+        const auto rows=ControlsRows();
+        Check(rows.size()==ControlsRowCount() && rows.size()==EngineSettingsCount(EngineSettingsPane::Controls),
+              "Controls counts its rows once");
+        Check(rows.front().kind==ControlsRow::Switch && rows[1].kind==ControlsRow::Ps2 && rows.back().kind==ControlsRow::Assistant,
+              "Controls starts with Switch and PS2 and ends with the assistant");
+        std::size_t wii=0,classic=0;
+        for(const auto& at:rows){
+            if(at.kind!=ControlsRow::Classic)continue;
+            ++classic;
+            if(at.wii){++wii;Check(Classic::Systems[at.console].system==Classic::System::GameCube,"only the GameCube page has the Wii's buttons");}
+        }
+        Check(classic==Classic::Systems.size()+1 && wii==1,"every classic console once, and the Wii apart");
+    }
+
     if (failures) return 1;
     std::puts("classic settings: ok");
     return 0;

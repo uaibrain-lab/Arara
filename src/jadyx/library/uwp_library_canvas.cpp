@@ -1908,6 +1908,9 @@ private:
         if (view.graphics.open) return HomeGraphics;
         if (view.configuration.files) return HomeFiles;
         if (view.controller_panel) return HomeControllers;
+        // Settings > Controls' own list; a page it opens is the Emulators one, drawn as there.
+        if (view.configuration.engines.pane == EngineSettingsPane::Controls) return HomeControllers;
+        if (view.configuration.engines.pane != EngineSettingsPane::Closed) return HomeGraphics;
         return std::min<std::size_t>(view.configuration.selected, HomeRowCount - 1);
     }
     std::vector<SettingsRow> SettingsRows(const LibraryView& view, std::size_t category) {
@@ -2162,8 +2165,30 @@ private:
                 rows.push_back(std::move(item));
             }
         } else if (category == HomeControllers && !view.controller_panel) {
+            // Settings > Controls (engine_settings.h, ControlsRows): each platform's buttons, then the assistant.
             const auto tag=I18n::CurrentUiLanguage().tag;
-            rows.push_back({Kind::Open,tag.starts_with(L"pt")?L"Iniciar assistente":tag.starts_with(L"es")?L"Iniciar asistente":L"Start setup assistant"});
+            const bool pt=tag.starts_with(L"pt"),es=tag.starts_with(L"es");
+            const std::wstring buttons=pt?L"Botões":es?L"Botones":L"Buttons";
+            for(const auto& at:ControlsRows()){
+                switch(at.kind){
+                case ControlsRow::Switch:
+                    rows.push_back({Kind::Open,L"Nintendo Switch",pt?L"Controle, teclado, giroscópio e mais":es?L"Mando, teclado, giroscopio y más":L"Controller, keyboard, gyro and more",L"Eden"});
+                    break;
+                case ControlsRow::Ps2:
+                    rows.push_back({Kind::Open,L"PlayStation 2",pt?L"Botões dos controles 1 e 2":es?L"Botones de los mandos 1 y 2":L"Buttons of controllers 1 and 2",L"XBSX2"});
+                    break;
+                case ControlsRow::Classic:{
+                    const auto& info=Classic::Systems[at.console];
+                    const std::wstring name=info.system==Classic::System::GameCube?std::wstring{at.wii?L"Wii":L"GameCube"}:std::wstring{info.name};
+                    rows.push_back({Kind::Open,name,buttons,Utf8ToUtf16(info.core_name)});
+                    break;
+                }
+                case ControlsRow::Assistant:
+                    rows.push_back({Kind::Open,pt?L"Assistente de configuração":es?L"Asistente de configuración":L"Setup assistant",
+                                    pt?L"Arquivos, BIOS e jogos, passo a passo":es?L"Archivos, BIOS y juegos, paso a paso":L"Files, BIOS and games, step by step",{}});
+                    break;
+                }
+            }
         } else if (category == HomeControllers) {
             if (view.controller_section == 0) {
                 // As the controller panel: device, type, A/B/X/Y, dead zone, keyboard, controller mapping,
@@ -3461,7 +3486,8 @@ private:
         for (std::size_t i = 0; i < HomeRowCount; ++i) {
             const float x = SettingsListX, y = SettingsListTop + i * SettingsListStride;
             const float w = SettingsListWidth, h = SettingsListHeight;
-            const bool chosen = i == ((view.controller_panel||configuration.files||view.system.open)&&configuration.engines.pane==EngineSettingsPane::Switch?HomeGraphics:category);
+            const bool chosen = i == (configuration.engines.from_controls?HomeControllers:
+                (view.controller_panel||configuration.files||view.system.open)&&configuration.engines.pane==EngineSettingsPane::Switch?HomeGraphics:category);
             if (chosen && !in_pane) FocusGlow(x, y, w, h, 14, 1);
             Round(x, y, w, h, 14, chosen ? Palette::RowActive : Palette::Surface,
                   chosen ? 0.95f : 0.44f);
@@ -3478,7 +3504,7 @@ private:
                           tag.starts_with(L"es")?L"Switch · PS2 · Xbox 360 · GoW III · clásicas":L"Switch · PS2 · Xbox 360 · GoW III · classics";
             } else if (i == HomeControllers) {
                 const auto tag=I18n::CurrentUiLanguage().tag;
-                summary=tag.starts_with(L"pt")?L"Configuração inicial":tag.starts_with(L"es")?L"Configuración inicial":L"Initial setup";
+                summary=tag.starts_with(L"pt")?L"Switch · PS2 · clássicos · assistente":tag.starts_with(L"es")?L"Switch · PS2 · clásicas · asistente":L"Switch · PS2 · classics · assistant";
             } else {
                 summary=I18n::CurrentUiLanguage().tag.starts_with(L"pt")?L"Portal e pendrive":I18n::CurrentUiLanguage().tag.starts_with(L"es")?L"Portal y USB":L"Portal and USB drive";
             }
@@ -3487,7 +3513,7 @@ private:
             Icon(icons[i], x + 19, y + (h - 22) / 2, color, 22);
             // Focus only brightens the entry: its text keeps its size and place.
             const auto ui=I18n::CurrentUiLanguage().tag;
-            const std::wstring_view title=i==HomeControllers?(ui.starts_with(L"pt")?L"Assistente":ui.starts_with(L"es")?L"Asistente":L"Setup assistant"):std::wstring_view{Tr(titles[i])};
+            const std::wstring_view title=i==HomeControllers?(ui.starts_with(L"pt")?L"Controles":ui.starts_with(L"es")?L"Mandos":L"Controls"):std::wstring_view{Tr(titles[i])};
             Type(title, TypeRole::LabelLarge, x + 56, y + 10, w - 92, chosen ? Palette::Text : Palette::TextHint);
             Type(summary, TypeRole::Label, x + 56, y + 31, w - 92, chosen ? Palette::TextHint : Palette::TextSecondary,
                  chosen ? 1.0f : 0.9f);
@@ -3538,7 +3564,8 @@ private:
             category==HomeGraphics && !view.graphics.open && engine==EngineSettingsPane::Gow3?std::wstring_view{L"God of War III"}:std::wstring_view{Tr(page_title)};
         std::wstring page_name{title};
         const auto ui=I18n::CurrentUiLanguage().tag;
-        if(category==HomeControllers&&!view.controller_panel)page_name=ui.starts_with(L"pt")?L"Assistente de primeiro uso":ui.starts_with(L"es")?L"Asistente de inicio":L"First-use assistant";
+        if(category==HomeControllers&&!view.controller_panel)page_name=ui.starts_with(L"pt")?L"Controles":ui.starts_with(L"es")?L"Mandos":L"Controls";
+        if(engine==EngineSettingsPane::Controls&&view.controller_panel)page_name=L"Nintendo Switch · "+page_name;
         if(engine==EngineSettingsPane::Switch&&!view.graphics.open&&!view.controller_panel&&!configuration.files&&!view.system.open)page_name=L"Nintendo Switch";
         if(view.system.open&&view.system.scope==SystemScope::Switch)
             page_name=ui.starts_with(L"es")||ui.starts_with(L"pt")?L"Nintendo Switch · Sistema":L"Nintendo Switch · System";
@@ -3580,7 +3607,7 @@ private:
         Type(page_name, TypeRole::HeadlineLarge, px, 122, pw, Palette::Text);
         const auto locale=I18n::CurrentUiLanguage().tag;
         const std::wstring_view busy_text=locale.starts_with(L"pt")?L"Salvando memory card…":locale.starts_with(L"es")?L"Guardando memory card…":L"Saving memory card…";
-        const std::wstring_view page_hint=view.system.open&&view.system.scope==SystemScope::Switch?(ui.starts_with(L"pt")?L"Preferências do sistema emulado.":ui.starts_with(L"es")?L"Preferencias del sistema emulado.":L"Emulated system preferences."):category==HomeControllers&&!view.controller_panel?(ui.starts_with(L"pt")?L"Configure as plataformas no seu ritmo.":ui.starts_with(L"es")?L"Configura las plataformas a tu ritmo.":L"Set up platforms at your own pace."):std::wstring_view{Tr(page_about)};
+        const std::wstring_view page_hint=view.system.open&&view.system.scope==SystemScope::Switch?(ui.starts_with(L"pt")?L"Preferências do sistema emulado.":ui.starts_with(L"es")?L"Preferencias del sistema emulado.":L"Emulated system preferences."):category==HomeControllers&&!view.controller_panel?(ui.starts_with(L"pt")?L"Os botões de cada plataforma, e o assistente de configuração.":ui.starts_with(L"es")?L"Los botones de cada plataforma y el asistente de configuración.":L"Each platform's buttons, and the setup assistant."):std::wstring_view{Tr(page_about)};
         std::wstring manager_hint;
         // What the open platform's page covers, rather than the list's own subtitle again.
         if(category==HomeGraphics&&!view.graphics.open&&!IsPs2ManagerPane(engine)){
@@ -3609,7 +3636,8 @@ private:
         std::size_t selected = !in_pane ? SIZE_MAX :
             category == HomeSystem ? (view.system.stats_open ? view.system.stats_selected : SystemVisibleRow(view.system.scope,view.system.selected)) :
             category == HomeGraphics ? (view.graphics.open?view.graphics.cursor.selected:configuration.engines.row) :
-            category == HomeFiles ? VisibleFileRow(configuration,configuration.selected) : view.controller_row;
+            category == HomeFiles ? VisibleFileRow(configuration,configuration.selected) :
+            !view.controller_panel ? configuration.engines.row : view.controller_row;
         // A live list (the DSU page's) can shrink between the session's step and this draw.
         if (selected != SIZE_MAX && selected >= rows.size()) selected = rows.size() - 1;
         const std::size_t visible = std::min(rows.size(), SettingsVisibleRows);

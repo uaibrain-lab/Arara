@@ -10,7 +10,7 @@
 #include <map>
 
 namespace Jadyx {
-enum class EngineSettingsPane { Closed, List, Ps2, Xenia, Gow3, Ps2Graphics, Ps2Audio, Ps2Controls, Ps2System, Ps2Saves, Ps2ManageCards, Ps2ManageSaves, Ps2SaveActions, Ps2CopyDestination, Ps2ConfirmDelete, Switch, Classic, ClassicButtons, ClassicOptions };
+enum class EngineSettingsPane { Closed, List, Ps2, Xenia, Gow3, Ps2Graphics, Ps2Audio, Ps2Controls, Ps2System, Ps2Saves, Ps2ManageCards, Ps2ManageSaves, Ps2SaveActions, Ps2CopyDestination, Ps2ConfirmDelete, Switch, Classic, ClassicButtons, ClassicOptions, Controls };
 struct Ps2ManagedSave {std::string id;std::wstring title;std::size_t bytes{};std::vector<std::uint32_t> icon;std::vector<std::uint8_t> icon_model,delete_model,copy_model;};
 inline constexpr std::size_t Ps2SaveGridColumns=5,Ps2SaveGridRows=3;
 struct Ps2SaveManagerResult {
@@ -41,7 +41,28 @@ struct EngineSettingsPage {
     Classic::ButtonMap classic_buttons{Classic::DefaultButtons()};
     std::string classic_bios;                   ///< The BIOS file found in the system folder, if any.
     std::size_t classic_section{};              ///< The group of settings ClassicOptions shows.
+    /// The page came from Settings > Controls (ControlsRows), and goes back there, on this row.
+    bool from_controls{};
+    std::size_t controls_row{};
 };
+/// Settings > Controls: Switch's controller page, PS2's, each classic console's buttons (the Wii's
+/// apart from the GameCube's), then the setup assistant. Each opens the same page as under Emulators.
+enum class ControlsRow { Switch, Ps2, Classic, Assistant };
+struct ControlsRowAt { ControlsRow kind; std::size_t console{}; bool wii{}; };
+inline constexpr std::size_t ControlsRowCount(){
+    std::size_t count=3;
+    for(const auto& info:Classic::Systems)count+=info.system==Classic::System::GameCube?2:1;
+    return count;
+}
+inline std::vector<ControlsRowAt> ControlsRows(){
+    std::vector<ControlsRowAt> rows{{ControlsRow::Switch},{ControlsRow::Ps2}};
+    for(std::size_t i=0;i<Classic::Systems.size();++i){
+        rows.push_back({ControlsRow::Classic,i,false});
+        if(Classic::Systems[i].system==Classic::System::GameCube)rows.push_back({ControlsRow::Classic,i,true});
+    }
+    rows.push_back({ControlsRow::Assistant});
+    return rows;
+}
 /// The Emulators list: Switch, PS2, Xbox 360 and God of War III, then each classic console.
 inline constexpr std::size_t EngineListFixedRows=4;
 inline constexpr std::size_t EngineListRows=EngineListFixedRows+Classic::Systems.size();
@@ -227,6 +248,7 @@ inline constexpr std::size_t EngineSettingsCount(EngineSettingsPane p) {
     case EngineSettingsPane::Classic:
     case EngineSettingsPane::ClassicOptions:return 1; // The page's own count: EngineSettingsCount(page).
     case EngineSettingsPane::Switch:return 4;
+    case EngineSettingsPane::Controls:return ControlsRowCount();
     case EngineSettingsPane::Xenia:return XeniaDisplayRows;
     case EngineSettingsPane::Ps2:return Ps2Panes.size();
     case EngineSettingsPane::Gow3:return Gow3GraphicsKeys.size();

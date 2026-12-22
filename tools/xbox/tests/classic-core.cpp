@@ -13,6 +13,7 @@
 #include "jadyx/classic/classic_states.h"
 #include "jadyx/classic/classic_menu.h"
 #include "jadyx/classic/classic_controls.h"
+#include "jadyx/classic/classic_picture.h"
 
 using namespace Jadyx::Classic;
 namespace fs = std::filesystem;
@@ -56,6 +57,13 @@ static int MenuChecks() {
     CHECK(Change(m, 1) == Command::PictureChanged && m.picture == PictureMode::Smooth);
     Change(m, -2);
     CHECK(m.picture == PictureMode::Stretched && BuildPage(m, Say).sharp);
+    CHECK(Change(m, -1) == Command::PictureChanged && m.picture == PictureMode::TvLines);
+    CHECK(PictureName(Say, PictureMode::TvLines) == L"TV lines (CRT)");
+    Change(m, 1);
+    // The TV lines follow the console's own lines, also when the GPU draws at a higher resolution.
+    CHECK(TvLineCount(224) == 224 && TvLineCount(240) == 240 && TvLineCount(144) == 144);
+    CHECK(TvLineCount(960) == 240 && TvLineCount(480) == 240 && TvLineCount(448) == 224);
+    CHECK(TvLineCount(816) == 272 && TvLineCount(1056) == 264);
     m.Select(Reset);
     CHECK(Choose(m) == Command::None && Choose(m) == Command::Reset);
     Move(m, -1);

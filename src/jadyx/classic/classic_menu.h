@@ -35,7 +35,10 @@ enum class Command : std::uint8_t { None, Resume, Save, Load, Reset, SaveAndExit
                                     OptionChanged, OptionsRestored, DiscChanged };
 
 /// How the game's picture fills the TV.
-enum class PictureMode : std::uint8_t { Sharp, Smooth, Stretched };
+/// How the game fills the screen. TvLines draws it smooth with the dark lines between its lines that a
+/// CRT television showed, one for each line the console drew.
+enum class PictureMode : std::uint8_t { Sharp, Smooth, TvLines, Stretched };
+inline constexpr int PictureModeCount = 4;
 
 struct Slot {
     bool used{};
@@ -145,6 +148,7 @@ inline std::wstring SlotName(SayFn say, unsigned slot) {
 inline std::wstring PictureName(SayFn say, PictureMode mode) {
     switch (mode) {
     case PictureMode::Smooth: return say(L"Smooth", L"Suave", L"Suave");
+    case PictureMode::TvLines: return say(L"TV lines (CRT)", L"Linhas de TV (CRT)", L"Líneas de TV (CRT)");
     case PictureMode::Stretched: return say(L"Whole screen", L"Tela inteira", L"Pantalla completa");
     default: return say(L"Sharp pixels", L"Pixels nítidos", L"Píxeles nítidos");
     }
@@ -198,7 +202,7 @@ inline Command Change(Model& m, int delta) {
     if (m.page != Page::Main) return Command::None;
     switch (m.MainRow()) {
     case Picture: {
-        const int count = 3;
+        const int count = PictureModeCount;
         m.picture = static_cast<PictureMode>((static_cast<int>(m.picture) + delta + count) % count);
         return Command::PictureChanged;
     }

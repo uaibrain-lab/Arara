@@ -545,6 +545,7 @@ bool LibrarySession::PressConfiguration(float x, float y) {
         const bool in_page = system_page.open || graphics_page.open || configuration.files || settings ||
                              configuration.engines.pane != EngineSettingsPane::Closed;
         const size_t shown = system_page.open ? (system_page.scope==SystemScope::Switch?HomeGraphics:HomeSystem) :
+                             configuration.engines.pane==EngineSettingsPane::Controls ? HomeControllers :
                              (graphics_page.open||configuration.engines.pane!=EngineSettingsPane::Closed)?HomeGraphics:
                              configuration.files ? HomeFiles : settings ? HomeControllers : configuration.selected;
         auto category = target.hit == LibraryHit::Category ? std::optional<size_t>{target.index} :
