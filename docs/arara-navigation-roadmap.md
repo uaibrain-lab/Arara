@@ -47,7 +47,8 @@ Responsabilidades: Integração central possui cabeçalho, navegação, bibliote
 - [ ] Gate: teste do assistente, validação UWP/Xbox Series S, B e X durante captura, cancelamento/tempo limite, persistência após reinício, herança de perfil por jogo, duas portas, foco das opções/gerenciadores e estética em TV. Não declarar conclusão visual ou de execução antes desse teste.
 
 ### First-use and platform parity
-- First-use flow: welcome, PS2 BIOS via Portal, Switch keys/firmware via Portal, library. Every step can be skipped; successful completion persists independently of emulator files. Reopen from Settings > Setup assistant.
+- First-use flow (22/12, three steps): welcome with a short description; a checklist of what is ready (Switch keys and firmware, PS2 BIOS, PS1 BIOS, the other consoles) with "Portal", "USB drive" (one folder, everything found at once) or "later"; then games by the Portal, a USB drive or later. Every step can be skipped; successful completion persists independently of emulator files. Reopen from Settings > Controls > Assistant.
+- [x] Código (22/12): um .iso sem console no nome pergunta qual é (PS2, Xbox 360, PSP, GameCube, Wii) ao abrir e ao indicar uma pasta, e renomeia o arquivo no lugar (Jogo.iso → Jogo.ps2.iso). Sem teste no Xbox.
 - Switch now has its own engine submenu (graphics, controls, system files); global settings summary shows library counts, not Switch firmware/key status. Legacy general system rows and global file manager still need deeper separation of platform-specific operations.
 
 - Global files now show only game folders and portal/network actions; Switch keys, firmware, updates and DLC remain available under Nintendo Switch > System files. Back navigation retains platform context and setup may skip PS2 and Switch independently.

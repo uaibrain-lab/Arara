@@ -20,16 +20,28 @@ struct FileSetupStatus {
     InstalledSystemVersions versions;
     std::vector<GameFolderSource> sources;
 };
-// Onboarding is independent of any emulator and never gates the library.
+/// What each emulator that needs the player's own files has, for the assistant's checklist. Read on
+/// any thread: it only looks at local folders.
+struct SetupChecklist {
+    bool switch_files{}; ///< prod.keys and the firmware.
+    bool ps2_bios{};
+    bool psx_bios{};     ///< The PlayStation's, for SwanStation.
+    bool AllReady() const { return switch_files && ps2_bios && psx_bios; }
+    friend bool operator==(const SetupChecklist&, const SetupChecklist&) = default;
+};
+SetupChecklist ReadSetupChecklist();
+// Onboarding is independent of any emulator and never gates the library. Three steps: welcome, what
+// is ready (files by the Portal, a drive, or later), then the games (the Portal, a drive, or later).
 struct FirstUsePage {
+    static constexpr unsigned Steps = 3;
     bool open{};
     unsigned step{}, choice{};
-    bool bios_present{};
-    bool switch_present{}; ///< Keys and firmware, as last seen by step 2.
+    SetupChecklist ready;  ///< As last seen by step 1.
+    bool has_games{};      ///< As last seen by step 2.
     bool checking{};
     bool persist_failed{};
-    /// Steps 1 and 2: the portal, a USB drive, then on ("continue" once the files are there, or "skip").
-    unsigned Count() const { return step==1||step==2?3:2; }
+    /// Step 0: start or later. Steps 1 and 2: the portal, a USB drive, then on.
+    unsigned Count() const { return step==0?2:3; }
 };
 struct ConfigurationPanel {
     FirstUsePage first_use;
@@ -110,6 +122,10 @@ std::string ImportSwitchFolder(const winrt::Windows::Storage::StorageFolder& cho
 /// The PS2 BIOS files of a folder, checked and copied; the first becomes the active one.
 std::string ImportPs2BiosFolder(const winrt::Windows::Storage::StorageFolder& chosen,
                                FileImportProgress& progress, std::stop_token stop);
+/// Everything the emulators need from one folder or drive: Switch keys and firmware, then the PS2's
+/// and the PlayStation's BIOS. Empty when something came; otherwise what was missing or failed.
+std::string ImportSetupFolder(const winrt::Windows::Storage::StorageFolder& chosen,
+                              FileImportProgress& progress, std::stop_token stop);
 bool HasUsableHeaderKey();
 bool RunFileManagerGate(const std::function<void(std::string)>& diagnostic);
 } // namespace Jadyx

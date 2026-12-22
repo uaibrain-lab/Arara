@@ -246,7 +246,8 @@ private:
     void ActivateFilesRow();
     void ActivateFilesAction(size_t action);
     /// What the folder the system picker returns is for (picker_kind).
-    enum PickedFolder : unsigned { PickGames, PickKeys, PickFirmware, PickContent, PickMods, PickSwitchSetup, PickPs2Bios };
+    enum PickedFolder : unsigned { PickGames, PickKeys, PickFirmware, PickContent, PickMods, PickSwitchSetup, PickPs2Bios,
+                                  PickSetupFolder /* the assistant: everything the emulators need */ };
     void PickFolder(PickedFolder kind, std::wstring notice);
     void HandleControllerPanel();
     void HandleNavigation();

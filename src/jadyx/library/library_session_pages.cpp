@@ -88,6 +88,7 @@ void LibrarySession::HandlePicker() {
                             struct Uninitialize { ~Uninitialize() { winrt::uninit_apartment(); } } guard;
                             if (kind == PickSwitchSetup) return ImportSwitchFolder(folder, progress, stop);
                             if (kind == PickPs2Bios) return ImportPs2BiosFolder(folder, progress, stop);
+                            if (kind == PickSetupFolder) return ImportSetupFolder(folder, progress, stop);
                             return ImportSystemFiles(folder, kind == PickKeys ? FileImport::Keys : FileImport::Firmware, progress, stop);
                         }};
                     storage_job = StorageJob::Files;
@@ -760,43 +761,48 @@ void LibrarySession::HandleFirstUse(){
     auto& w=configuration.first_use;
     const bool checking=setup_future.valid()||loading;
     if(w.checking!=checking){w.checking=checking;dirty=true;}
-    // Avoid scanning a directory at controller polling frequency.
-    static auto next_bios_check=std::chrono::steady_clock::time_point{};
+    // The checklist follows what arrives by the Portal or a drive; not at controller polling frequency.
+    static auto next_check=std::chrono::steady_clock::time_point{};
     const auto now=std::chrono::steady_clock::now();
-    if(w.step==1&&now>=next_bios_check){
-        next_bios_check=now+std::chrono::milliseconds{500};
-        bool present=false;
-        try{present=!Ps2LocalFiles(true).empty();}catch(...){}
-        // What was missing arrived (or was there all along): the next press moves on.
-        if(present!=w.bios_present){w.bios_present=present;if(present)w.choice=2;dirty=true;}
+    if(w.step==1&&now>=next_check){
+        next_check=now+std::chrono::milliseconds{750};
+        const auto ready=ReadSetupChecklist();
+        // Everything there (now or all along): the next press moves on.
+        if(ready!=w.ready){w.ready=ready;if(ready.AllReady())w.choice=2;dirty=true;}
     }
-    const bool switch_ready=configuration.status.keys_ready&&configuration.status.firmware_files;
-    if(w.step==2&&switch_ready!=w.switch_present){w.switch_present=switch_ready;if(switch_ready)w.choice=2;dirty=true;}
+    const bool has_games=!scan.entries.empty();
+    if(w.step==2&&has_games!=w.has_games){w.has_games=has_games;if(has_games)w.choice=2;dirty=true;}
     if(actions&Up)w.choice=(w.choice+w.Count()-1)%w.Count();
     if(actions&Down)w.choice=(w.choice+1)%w.Count();
+    const auto go=[&](unsigned step){
+        w.step=step;w.choice=0;w.ready={};w.has_games=false;next_check={};configuration.notice.clear();
+    };
     if(actions&Quit){
-        if(w.step>0){--w.step;w.choice=0;w.bios_present=w.switch_present=false;next_bios_check={};configuration.notice.clear();}
+        if(w.step>0)go(w.step-1);
         else FinishFirstUse();
     }else if(actions&Play){
-        if(w.persist_failed&&w.choice==w.Count()-1){
+        const bool later=w.choice==w.Count()-1;
+        if(w.persist_failed&&later){
             // Explicit exit even on a read-only installation; next launch may offer setup again.
             w={};configuration.open=configuration.files=false;configuration.engines={};tab=LibraryTab::Home;
-        }else if((w.step==3&&w.choice==1)||(w.step==0&&w.choice==1)){
-            FinishFirstUse();
-        }else if(w.step==3||(w.step!=0&&w.choice==1)){
+        }else if(w.step==0){
+            if(later)FinishFirstUse();
+            else go(1);
+        }else if(later){
+            if(w.step==1)go(2);
+            else FinishFirstUse();
+        }else if(w.choice==1){
             // Everything can come from a drive: nobody needs a computer or a phone to start.
             const auto tag=I18n::CurrentUiLanguage().tag;
             const bool pt=tag.starts_with(L"pt"),es=tag.starts_with(L"es");
             if(checking||picker||validation.valid())configuration.notice=Tr(T::WaitForCheck);
             else if(!network_portal.BlockForLocalOperation())configuration.notice=Tr(T::NetworkBusy);
-            else if(w.step==3)PickFolder(PickGames,std::wstring{Tr(T::PickGamesFolder)});
-            else if(w.step==2)PickFolder(PickSwitchSetup,pt?L"Escolha o pendrive ou a pasta com prod.keys e o firmware.":
-                es?L"Elige el USB o la carpeta con prod.keys y el firmware.":L"Choose the USB drive or the folder with prod.keys and the firmware.");
-            else PickFolder(PickPs2Bios,pt?L"Escolha o pendrive ou a pasta com a BIOS do seu PlayStation 2.":
-                es?L"Elige el USB o la carpeta con la BIOS de tu PlayStation 2.":L"Choose the USB drive or the folder with your PlayStation 2 BIOS.");
-        }else if(w.step==0||w.choice!=0){
-            ++w.step;w.choice=0;w.bios_present=w.switch_present=false;configuration.notice.clear();
+            else if(w.step==2)PickFolder(PickGames,std::wstring{Tr(T::PickGamesFolder)});
+            else PickFolder(PickSetupFolder,pt?L"Escolha o pendrive ou a pasta com as BIOS, as chaves (prod.keys) e o firmware.":
+                es?L"Elige el USB o la carpeta con las BIOS, las claves (prod.keys) y el firmware.":
+                   L"Choose the USB drive or the folder with the BIOS files, the keys (prod.keys) and the firmware.");
         }else if(!checking&&!picker&&!validation.valid()){
+            // The Portal: its System tab takes the files of step 1, its Games tab the games of step 2.
             configuration.notice.clear();
             configuration.network_update=false;
             configuration.network_screen=network_portal.Status().running||StartPortal();

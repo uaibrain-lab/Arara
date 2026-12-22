@@ -3,6 +3,7 @@
 #include "jadyx/classic/classic_bios.h"
 #include "jadyx/storage/uwp_file_manager.h"
 #include "jadyx/library/ps2_bios.h"
+#include "jadyx/library/ps2_local_files.h"
 #include "jadyx/storage/ps2_import.h"
 #include "jadyx/i18n/localization.h"
 #include "jadyx/storage/storage_path.h"
@@ -109,6 +110,29 @@ FileSetupStatus ReadFileSetupStatus() {
         auto name = std::filesystem::path{std::wstring{entry.Metadata}}.filename().wstring();
         result.sources.push_back({token, name.empty() ? std::wstring{I18n::Tr(I18n::Text::UsbFolder)} : name});
     }
+    return result;
+}
+static bool PlayStationBiosPresent() {
+    try {
+        const std::filesystem::path dir =
+            std::filesystem::path{winrt::Windows::Storage::ApplicationData::Current().LocalFolder().Path().c_str()} / L"classic" / L"system";
+        std::error_code ec;
+        for (const auto& file : Classic::Info(Classic::System::PlayStation).bios)
+            if (!file.name.empty() && std::filesystem::is_regular_file(dir / std::filesystem::path{std::string{file.name}}, ec)) return true;
+    } catch (...) {}
+    return false;
+}
+SetupChecklist ReadSetupChecklist() {
+    SetupChecklist result;
+    try {
+        bool firmware = false;
+        std::error_code error;
+        for (std::filesystem::directory_iterator it{FirmwarePath(), error}, end; !error && it != end && !firmware; it.increment(error))
+            firmware = it->is_regular_file(error) && it->path().extension() == ".nca";
+        result.switch_files = firmware && HasUsableHeaderKey();
+    } catch (...) {}
+    try { result.ps2_bios = !Ps2LocalFiles(true).empty(); } catch (...) {}
+    result.psx_bios = PlayStationBiosPresent();
     return result;
 }
 void ForgetGameFolder(std::string_view token) {
@@ -282,6 +306,29 @@ std::string ImportPs2BiosFolder(const StorageFolder& chosen,FileImportProgress& 
         std::error_code ec;if(!stage.empty())std::filesystem::remove_all(stage,ec);
         return I18n::ToUtf8(I18n::Tr(I18n::Text::ImportFailedKept));
     }
+}
+std::string ImportSetupFolder(const StorageFolder& chosen,FileImportProgress& progress,std::stop_token stop){
+    const auto before=ReadSetupChecklist();
+    // Each import says what it did not find; only what failed among what was there is worth telling.
+    const auto switch_error=ImportSwitchFolder(chosen,progress,stop);
+    if(stop.stop_requested())return I18n::ToUtf8(I18n::Tr(I18n::Text::ImportFailedKept));
+    progress.completed=0;progress.total=0;
+    const auto bios_error=ImportPs2BiosFolder(chosen,progress,stop);
+    const auto after=ReadSetupChecklist();
+    const bool switch_none=!after.switch_files&&!before.switch_files&&switch_error==InUiLanguage(L"Essa pasta não tem prod.keys nem firmware.",
+        L"Esa carpeta no tiene prod.keys ni firmware.",L"That folder has no prod.keys and no firmware.");
+    const bool bios_came=(after.ps2_bios&&!before.ps2_bios)||(after.psx_bios&&!before.psx_bios);
+    if(switch_error.empty()||bios_error.empty()||bios_came){
+        if(!switch_error.empty()&&!switch_none)return switch_error;
+        return {};
+    }
+    const bool bios_none=bios_error==InUiLanguage(L"Nenhuma BIOS de PlayStation 2 válida nessa pasta (.bin ou .rom).",
+        L"Ninguna BIOS de PlayStation 2 válida en esa carpeta (.bin o .rom).",L"No valid PlayStation 2 BIOS in that folder (.bin or .rom).");
+    if(switch_none&&!bios_none)return bios_error;
+    if(switch_none)return InUiLanguage(L"Essa pasta não tem chaves, firmware nem BIOS. Confira se os arquivos estão nela ou numa pasta logo dentro dela.",
+        L"Esa carpeta no tiene claves, firmware ni BIOS. Comprueba que los archivos estén en ella o en una carpeta justo dentro.",
+        L"That folder has no keys, firmware or BIOS. Check that the files are in it or in a folder right inside it.");
+    return switch_error;
 }
 bool RunFileManagerGate(const std::function<void(std::string)>& diagnostic) {
     using namespace winrt::Windows::Storage;

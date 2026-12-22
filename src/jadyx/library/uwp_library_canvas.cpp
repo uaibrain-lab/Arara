@@ -1887,33 +1887,63 @@ private:
         const auto tag=I18n::CurrentUiLanguage().tag;
         const bool pt=tag.starts_with(L"pt"),es=tag.starts_with(L"es");
         const auto tr=[&](const wchar_t* br,const wchar_t* en,const wchar_t* sp){return pt?br:es?sp:en;};
+        constexpr unsigned steps=FirstUsePage::Steps;
+        const unsigned step=std::min(w.step,steps-1);
         Type(L"ARARA",TypeRole::Caps,88,60,900,Palette::Accent);
-        const bool ready=w.step==1?w.bios_present:view.configuration.status.keys_ready&&view.configuration.status.firmware_files;
-        const std::wstring progress=std::to_wstring(w.step+1)+L" / 4";
-        Type(progress,TypeRole::LabelLarge,1030,60,162,Palette::TextSecondary,1,TextAlign::Trailing);
-        for(unsigned i=0;i<4;++i)Round(88+i*279.f,100,266,5,2,i<=w.step?Palette::Accent:Palette::Surface);
-        const wchar_t* titles[]{tr(L"Bem-vindo ao Arara",L"Welcome to Arara",L"Bienvenido a Arara"),L"PlayStation 2",L"Nintendo Switch",tr(L"Sua biblioteca está esperando",L"Your library is waiting",L"Tu biblioteca te espera")};
+        Type(std::to_wstring(step+1)+L" / "+std::to_wstring(steps),TypeRole::LabelLarge,1030,60,162,Palette::TextSecondary,1,TextAlign::Trailing);
+        const float bar=(1104.f-13*(steps-1))/steps;
+        for(unsigned i=0;i<steps;++i)Round(88+i*(bar+13),100,bar,5,2,i<=step?Palette::Accent:Palette::Surface);
+        const wchar_t* titles[]{tr(L"Bem-vindo ao Arara",L"Welcome to Arara",L"Bienvenido a Arara"),
+            tr(L"O que já está pronto",L"What is ready",L"Lo que ya está listo"),
+            tr(L"Adicione seus jogos",L"Add your games",L"Añade tus juegos")};
         const wchar_t* body[]{
-            tr(L"Uma biblioteca para todos os seus jogos: Switch, PS2, Xbox 360 e os clássicos, do NES e Mega Drive ao PlayStation, Dreamcast, PSP, GameCube e Wii. Use o Portal Arara pelo celular ou computador para importar arquivos, ou um pendrive direto no console. As configurações de cada plataforma ficam em Emuladores.",L"One library for all your games: Switch, PS2, Xbox 360 and the classics, from NES and Mega Drive to PlayStation, Dreamcast, PSP, GameCube and Wii. Use Arara Portal on your phone or computer to import files, or a USB drive in the console. Each platform has its own emulator settings.",L"Una biblioteca para tus juegos: Switch, PS2, Xbox 360 y las clásicas, de NES y Mega Drive a PlayStation, Dreamcast, PSP, GameCube y Wii. Usa el Portal Arara para importar archivos, o un USB en la consola. Cada plataforma tiene sus propios ajustes."),
-            tr(L"Importe a BIOS extraída do seu próprio PlayStation 2 pelo Portal ou de um pendrive. O Arara usa os padrões do console e permite configurar imagem, controles e memory cards separadamente. Para jogos de PlayStation, envie também a BIOS dele (scph5501.bin) pelo mesmo caminho.",L"Import the BIOS dumped from your own PlayStation 2 through the Portal or from a USB drive. Arara uses console defaults and provides individual display, control and memory card settings. For PlayStation games, send its BIOS (scph5501.bin) the same way.",L"Importa la BIOS de tu propia PlayStation 2 por el Portal o desde un USB. Ajusta imagen, mandos y tarjetas por separado. Para juegos de PlayStation, envía también su BIOS (scph5501.bin) igual."),
-            tr(L"Importe as chaves e o firmware do seu próprio Nintendo Switch pelo Portal ou de um pendrive. Você pode importar jogos na mesma sessão ou fazer isso mais tarde.",L"Import the keys and firmware from your own Nintendo Switch through the Portal or a USB drive. Import games in the same session or later.",L"Importa las claves y el firmware de tu propia Nintendo Switch por el Portal o desde un USB. Puedes importar juegos ahora o después."),
-            tr(L"Abra a Biblioteca para jogar ou adicionar jogos. O God of War III Remastered não precisa de BIOS nem de chaves: envie a pasta do seu jogo pelo Portal. Volte a este assistente em Configurações quando quiser.",L"Open Library to play or add games. God of War III Remastered needs no BIOS or keys: send your game's folder through the Portal. Return to this assistant from Settings any time.",L"Abre Biblioteca para jugar o añadir juegos. God of War III Remastered no necesita BIOS ni claves: envía la carpeta de tu juego por el Portal. Vuelve al asistente desde Ajustes cuando quieras.")};
-        const unsigned step=std::min(w.step,3u);
+            tr(L"Uma biblioteca para todos os seus jogos: Switch, PS2, Xbox 360 e os clássicos, do NES e Mega Drive ao PlayStation, Dreamcast, PSP, GameCube e Wii. Em dois passos você deixa os emuladores prontos e traz seus jogos.",
+               L"One library for all your games: Switch, PS2, Xbox 360 and the classics, from NES and Mega Drive to PlayStation, Dreamcast, PSP, GameCube and Wii. In two steps you get the emulators ready and bring your games.",
+               L"Una biblioteca para todos tus juegos: Switch, PS2, Xbox 360 y las clásicas, de NES y Mega Drive a PlayStation, Dreamcast, PSP, GameCube y Wii. En dos pasos dejas listos los emuladores y traes tus juegos."),
+            tr(L"Alguns emuladores precisam de arquivos do seu próprio console. Envie pelo Portal Arara, no celular ou no computador, ou indique um pendrive: o Arara procura tudo de uma vez.",
+               L"Some emulators need files from your own console. Send them through Arara Portal, on a phone or computer, or point to a USB drive: Arara looks for everything at once.",
+               L"Algunos emuladores necesitan archivos de tu propia consola. Envíalos por el Portal Arara, en el móvil o el PC, o indica un USB: Arara lo busca todo a la vez."),
+            tr(L"Envie jogos pelo Portal Arara ou indique a pasta de jogos de um pendrive. Se o Arara não souber de qual console é um jogo, ele pergunta. Este assistente fica em Configurações › Controles.",
+               L"Send games through Arara Portal or point to a USB drive's games folder. If Arara cannot tell a game's console, it asks. This assistant is in Settings › Controls.",
+               L"Envía juegos por el Portal Arara o indica la carpeta de juegos de un USB. Si Arara no sabe de qué consola es un juego, pregunta. Este asistente está en Ajustes › Mandos.")};
         Type(titles[step],TypeRole::HeadlineLarge,88,148,1104,Palette::Text);
-        Type(body[step],TypeRole::BodyLarge,88,218,1104,Palette::TextSecondary,1,TextAlign::Leading,4);
-        if(step==1||step==2){
-            const auto status=step==1?(w.bios_present?tr(L"BIOS encontrada",L"BIOS found",L"BIOS encontrada"):tr(L"BIOS não encontrada",L"BIOS not found",L"BIOS no encontrada")):
-                (view.configuration.status.keys_ready&&view.configuration.status.firmware_files?tr(L"Chaves e arquivos de firmware encontrados",L"Keys and firmware files found",L"Claves y firmware encontrados"):tr(L"Chaves ou firmware pendentes",L"Keys or firmware missing",L"Claves o firmware pendientes"));
-            Chip(w.checking?tr(L"Verificando arquivos…",L"Checking files…",L"Comprobando archivos…"):status,88,326,Palette::Text);
+        Type(body[step],TypeRole::BodyLarge,88,212,1104,Palette::TextSecondary,1,TextAlign::Leading,3);
+        float rows=330;
+        if(step==1){
+            // One card for each emulator that needs the player's files, and one for all the others.
+            struct Item{UiIcon icon;const wchar_t* name;const wchar_t* need;bool ready;};
+            const Item items[]{
+                {UiIcon::Key,L"Nintendo Switch",tr(L"Chaves e firmware",L"Keys and firmware",L"Claves y firmware"),w.ready.switch_files},
+                {UiIcon::Firmware,L"PlayStation 2",tr(L"BIOS do PS2",L"PS2 BIOS",L"BIOS de PS2"),w.ready.ps2_bios},
+                {UiIcon::Firmware,L"PlayStation",tr(L"BIOS do PS1",L"PS1 BIOS",L"BIOS de PS1"),w.ready.psx_bios},
+                {UiIcon::Game,tr(L"Outros consoles",L"Other consoles",L"Otras consolas"),tr(L"Nada a enviar",L"Nothing to send",L"Nada que enviar"),true}};
+            const float gap=16,cw=(1104-gap*3)/4,ch=88,cy=298;
+            for(unsigned i=0;i<4;++i){
+                const float x=88+i*(cw+gap);const auto& it=items[i];
+                Round(x,cy,cw,ch,16,Palette::Surface);
+                Outline(x+0.5f,cy+0.5f,cw-1,ch-1,15.5f,it.ready?0xffffff:Palette::Warning,it.ready?0.08f:0.45f);
+                Icon(it.icon,x+18,cy+18,it.ready?Palette::Text:Palette::Warning,22);
+                Type(it.name,TypeRole::LabelLarge,x+52,cy+18,cw-70,Palette::Text);
+                Type(w.checking?tr(L"Verificando…",L"Checking…",L"Comprobando…"):
+                     it.ready?tr(L"Pronto",L"Ready",L"Listo"):it.need,
+                     TypeRole::Label,x+52,cy+46,cw-70,it.ready?Palette::TextSecondary:Palette::Warning);
+                if(it.ready)Round(x+cw-28,cy+20,10,10,5,Palette::Accent);
+            }
+            rows=410;
         }
+        const bool all=w.ready.AllReady();
         for(unsigned i=0;i<w.Count();++i){
-            const wchar_t* label=i==w.Count()-1?(step==0?tr(L"Configurar depois",L"Set up later",L"Configurar después"):step==3?tr(L"Concluir",L"Finish",L"Finalizar"):ready?tr(L"Continuar",L"Continue",L"Continuar"):tr(L"Pular por agora",L"Skip for now",L"Omitir por ahora")):
-                step==0?tr(L"Começar",L"Get started",L"Comenzar"):
-                step==3?tr(L"Adicionar jogos de um pendrive",L"Add games from a USB drive",L"Añadir juegos desde un USB"):
-                i==1?tr(L"Usar um pendrive",L"Use a USB drive",L"Usar un USB"):
-                tr(L"Enviar pelo celular ou computador",L"Send from a phone or computer",L"Enviar desde el móvil o el PC");
-            if(w.persist_failed&&i==w.Count()-1)label=tr(L"Sair sem salvar",L"Exit without saving",L"Salir sin guardar");
-            const float stride=74,height=stride-10,y=382+i*stride;const bool focus=i==w.choice;
+            const bool last=i==w.Count()-1;
+            const wchar_t* label=
+                step==0?(last?tr(L"Configurar depois",L"Set up later",L"Configurar después"):tr(L"Começar",L"Get started",L"Comenzar")):
+                step==1?(i==0?tr(L"Configurar pelo Portal (celular ou computador)",L"Set up through the Portal (phone or computer)",L"Configurar por el Portal (móvil o PC)"):
+                         i==1?tr(L"Configurar pelo pendrive",L"Set up from a USB drive",L"Configurar desde un USB"):
+                         all?tr(L"Continuar",L"Continue",L"Continuar"):tr(L"Configurar depois",L"Set up later",L"Configurar después")):
+                         (i==0?tr(L"Adicionar pelo Portal (celular ou computador)",L"Add through the Portal (phone or computer)",L"Añadir por el Portal (móvil o PC)"):
+                         i==1?tr(L"Adicionar pelo pendrive",L"Add from a USB drive",L"Añadir desde un USB"):
+                         w.has_games?tr(L"Concluir",L"Finish",L"Finalizar"):tr(L"Adicionar depois",L"Add later",L"Añadir después"));
+            if(w.persist_failed&&last)label=tr(L"Sair sem salvar",L"Exit without saving",L"Salir sin guardar");
+            const float stride=step==1?62:70,height=stride-10,y=rows+i*stride;const bool focus=i==w.choice;
             Round(88,y,1104,height,14,focus?Palette::RowActive:Palette::Surface);
             if(focus)FocusGlow(88,y,1104,height,14,1);
             Type(label,TypeRole::LabelLarge,110,y+height/2-11,1050,Palette::Text);
