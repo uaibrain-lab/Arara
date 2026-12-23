@@ -1570,11 +1570,11 @@ void LibrarySession::ToggleRetroAchievementsHardcore() {
     e.ra_confirm_out = false;
     bool saved = false;
     try {
-        const auto settings = ClassicSettingsRoot();
-        auto account = Classic::ReadRaAccount(settings);
+        const auto ra_folder = ClassicSettingsRoot();
+        auto account = Classic::ReadRaAccount(ra_folder);
         if (account.Valid()) {
             account.hardcore = !account.hardcore;
-            saved = Classic::WriteRaAccount(settings, account);
+            saved = Classic::WriteRaAccount(ra_folder, account);
             if (saved) e.ra_hardcore = account.hardcore;
         }
     } catch (...) {}
