@@ -1,6 +1,9 @@
 # melonDS (Nintendo DS), GPL-3.0: the libretro Makefile.common list at the pinned revision, with its
 # software renderer (no OpenGL), its threaded 3D and without the JIT. FreeBIOS stands in for the DS's
 # own BIOS and firmware when they are not in the system folder.
+# toolset: ClangCL
+# It is written for GCC and Clang (__builtin_ctz, arrays sized at run time), which clang-cl takes; a few
+# POSIX calls come from ../posix. patches/melonds.patch makes its libretro-common a plain Win32 one.
 set(CORE_OUTPUT melonds_libretro)
 set(CORE_DEFINES __LIBRETRO__ HAVE_THREADS HAVE_WIFI "MELONDS_VERSION=\"0.9.3\"" "GIT_VERSION=\"arara\"")
 set(CORE_CXX_STANDARD 17)
@@ -83,3 +86,7 @@ set(CORE_SOURCES
     src/libretro/libretro-common/rthreads/rthreads.c
     src/libretro/libretro-common/rthreads/rsemaphore.c
 )
+set(CORE_COMPILE_OPTIONS -Wno-everything)
+set(CORE_EXTRA_INCLUDES ${CMAKE_CURRENT_LIST_DIR}/../posix)
+set(CORE_C_FORCE_INCLUDES ${CMAKE_CURRENT_LIST_DIR}/../posix/posix-compat.h)
+set(CORE_CXX_FORCE_INCLUDES ${CMAKE_CURRENT_LIST_DIR}/../posix/posix-compat.h)

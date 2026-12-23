@@ -5,7 +5,7 @@
 set(CORE_OUTPUT mednafen_saturn_libretro)
 set(CORE_DEFINES WANT_THREADING HAVE_THREADS NEED_DEINTERLACER WANT_32BPP NO_COMPUTED_GOTO NEED_CD HAVE_CHD HAVE_RCHD_DEFLATE
     HAVE_RCHD_LZMA HAVE_RCHD_FLAC HAVE_RCHD_ZSTD NEED_TREMOR STDC_HEADERS __STDC_LIMIT_MACROS __LIBRETRO__
-    _LOW_ACCURACY_ __STDC_CONSTANT_MACROS NDEBUG)
+    _LOW_ACCURACY_ __STDC_CONSTANT_MACROS NDEBUG asm=__asm__)
 set(CORE_INCLUDES . mednafen mednafen/include mednafen/intl mednafen/hw_sound mednafen/hw_cpu mednafen/hw_misc libretro-common/include)
 set(CORE_SOURCES
     mednafen/ss/ss.c
@@ -24,9 +24,7 @@ set(CORE_SOURCES
     mednafen/ss/scu_dsp_jit.c
     mednafen/ss/a64emit.c
     mednafen/ss/x86emit.c
-    mednafen/ss/scsp_dsp_jit_x86.c
     mednafen/ss/scu_dsp_jit_x86.c
-    mednafen/ss/sh7095_jit_x86.c
     mednafen/ss/sound.c
     mednafen/ss/vdp1.c
     mednafen/ss/vdp1_line.c
@@ -125,4 +123,6 @@ set(CORE_SOURCES
     libretro-common/vfs/vfs_hybrid.c
     libretro-common/file/file_path_io.c
 )
-set(CORE_COMPILE_OPTIONS -Wno-everything)
+# Its intrinsics, each behind a check of the processor at run time.
+set(CORE_COMPILE_OPTIONS -Wno-everything /clang:-mcrc32 /clang:-mpclmul /clang:-mmwaitx /clang:-mwaitpkg)
+set(CORE_EXTRA_INCLUDES ${CMAKE_CURRENT_LIST_DIR}/../posix)
