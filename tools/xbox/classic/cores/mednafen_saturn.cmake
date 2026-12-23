@@ -2,6 +2,7 @@
 # threads, CD images (.cue, .ccd, .chd) and its interpreters (no JIT). It needs the Saturn's BIOS.
 # toolset: ClangCL
 # Its CPU cores are written with GNU extensions (case ranges, __label__), which clang-cl takes and cl does not.
+# Without WANT_JIT its x86 JIT files hold only stubs.
 set(CORE_OUTPUT mednafen_saturn_libretro)
 set(CORE_DEFINES WANT_THREADING HAVE_THREADS NEED_DEINTERLACER WANT_32BPP NO_COMPUTED_GOTO NEED_CD HAVE_CHD HAVE_RCHD_DEFLATE
     HAVE_RCHD_LZMA HAVE_RCHD_FLAC HAVE_RCHD_ZSTD NEED_TREMOR STDC_HEADERS __STDC_LIMIT_MACROS __LIBRETRO__
@@ -25,6 +26,8 @@ set(CORE_SOURCES
     mednafen/ss/a64emit.c
     mednafen/ss/x86emit.c
     mednafen/ss/scu_dsp_jit_x86.c
+    mednafen/ss/scsp_dsp_jit_x86.c
+    mednafen/ss/sh7095_jit_x86.c
     mednafen/ss/sound.c
     mednafen/ss/vdp1.c
     mednafen/ss/vdp1_line.c
@@ -126,3 +129,4 @@ set(CORE_SOURCES
 # Its intrinsics, each behind a check of the processor at run time.
 set(CORE_COMPILE_OPTIONS -Wno-everything /clang:-mcrc32 /clang:-mpclmul /clang:-mmwaitx /clang:-mwaitpkg)
 set(CORE_EXTRA_INCLUDES ${CMAKE_CURRENT_LIST_DIR}/../posix)
+set(CORE_C_FORCE_INCLUDES ${CMAKE_CURRENT_LIST_DIR}/../posix/posix-compat.h)
