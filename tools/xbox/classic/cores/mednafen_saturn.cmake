@@ -1,5 +1,7 @@
 # Beetle Saturn (Sega Saturn), GPL-2.0: the libretro Makefile.common list at the pinned revision, with
 # threads, CD images (.cue, .ccd, .chd) and its interpreters (no JIT). It needs the Saturn's BIOS.
+# toolset: ClangCL
+# Its CPU cores are written with GNU extensions (case ranges, __label__), which clang-cl takes and cl does not.
 set(CORE_OUTPUT mednafen_saturn_libretro)
 set(CORE_DEFINES WANT_THREADING HAVE_THREADS NEED_DEINTERLACER WANT_32BPP NO_COMPUTED_GOTO NEED_CD HAVE_CHD HAVE_RCHD_DEFLATE
     HAVE_RCHD_LZMA HAVE_RCHD_FLAC HAVE_RCHD_ZSTD NEED_TREMOR STDC_HEADERS __STDC_LIMIT_MACROS __LIBRETRO__
@@ -123,3 +125,4 @@ set(CORE_SOURCES
     libretro-common/vfs/vfs_hybrid.c
     libretro-common/file/file_path_io.c
 )
+set(CORE_COMPILE_OPTIONS -Wno-everything)

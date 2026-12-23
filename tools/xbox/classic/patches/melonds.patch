@@ -1,0 +1,39 @@
+diff --git a/src/fatfs/ff.h b/src/fatfs/ff.h
+index 6df78a8..53fa12c 100644
+--- a/src/fatfs/ff.h
++++ b/src/fatfs/ff.h
+@@ -38,6 +38,8 @@ extern "C" {
+ #if defined(_WIN32)		/* Windows VC++ (for development only) */
+ #define FF_INTDEF 2
+ #include <windows.h>
++/* Windows names its own TCHAR (wide with UNICODE): FatFs' is another type, under another name. */
++#define TCHAR FF_TCHAR
+ typedef unsigned __int64 QWORD;
+ #include <float.h>
+ #define isnan(v) _isnan(v)
+diff --git a/src/libretro/libretro-common/include/retro_environment.h b/src/libretro/libretro-common/include/retro_environment.h
+index 4a68046..156f0bd 100644
+--- a/src/libretro/libretro-common/include/retro_environment.h
++++ b/src/libretro/libretro-common/include/retro_environment.h
+@@ -96,7 +96,7 @@ printf("This is C++, version %d.\n", __cplusplus);
+ #define WINAPI_FAMILY_WINRT 0
+ #endif /* HAVE_WINAPIFAMILY_H */
+ 
+-#if WINAPI_FAMILY_WINRT
++#if WINAPI_FAMILY_WINRT && defined(__cplusplus_winrt)
+ #undef __WINRT__
+ #define __WINRT__ 1
+ #endif
+diff --git a/src/sha1/sha1.c b/src/sha1/sha1.c
+index 48ce356..4bc3cd7 100644
+--- a/src/sha1/sha1.c
++++ b/src/sha1/sha1.c
+@@ -46,7 +46,7 @@ A million repetitions of "a"
+ #if defined(vax) || defined(ns32000) || defined(sun386) || defined(__i386__) || \
+     defined(MIPSEL) || defined(_MIPSEL) || defined(BIT_ZERO_ON_RIGHT) || \
+     defined(__alpha__) || defined(__alpha) || \
+-    defined(__WIN32__)
++    defined(__WIN32__) || defined(_M_X64) || defined(__x86_64__)
+ #define BYTE_ORDER	LITTLE_ENDIAN
+ #endif
+ 
