@@ -238,6 +238,25 @@ jobs:
               exit $code
           }
 
+      # The library's screens as pictures, from the objects just built (run-library-screens.ps1).
+      - name: Library screens
+        id: screens
+        continue-on-error: true
+        shell: powershell
+        run: |
+          try { & tools/xbox/tests/run-library-screens.ps1 } catch {
+              Write-Host "::warning title=Library screens::$($_ -replace '%','%25' -replace "`r",'' -replace "`n",'%0A')"
+              exit 1
+          }
+
+      - uses: actions/upload-artifact@v7
+        if: always() && steps.screens.outcome != 'skipped'
+        with:
+          name: library-screens
+          path: build-uwp/test-results/library-screens
+          if-no-files-found: ignore
+          retention-days: 14
+
       - name: Record the host build provenance
         shell: powershell
         run: tools/xbox/host-build-provenance.ps1 -ExpectedCommit $env:GITHUB_SHA

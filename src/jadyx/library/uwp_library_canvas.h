@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: Copyright 2026 Jadyx Project
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
+#include <filesystem>
 #include <memory>
 #include <optional>
 #include <vector>
@@ -130,6 +131,11 @@ struct LibraryTarget {
 class LibraryCanvas {
 public:
     LibraryCanvas(void* window, unsigned width, unsigned height);
+    /// Without a window: each Draw lands in a picture that SavePng writes (the CI's screens, on a
+    /// PC). `assets` stands for the package's Assets folder (fonts, logo, icons).
+    static std::unique_ptr<LibraryCanvas> Offscreen(unsigned width, unsigned height, const std::filesystem::path& assets);
+    /// The last frame drawn offscreen, as a PNG; false on a canvas with a window.
+    bool SavePng(const std::filesystem::path& file) const;
     ~LibraryCanvas();
     /// Drops decoded covers, e.g. after the library cache is cleared.
     void InvalidateCovers();
@@ -141,6 +147,7 @@ public:
     /// What is under (x, y) in layout units, as the last frame drew it.
     LibraryTarget HitAt(float x, float y) const;
 private:
+    LibraryCanvas() = default;
     struct Impl;
     std::unique_ptr<Impl> impl;
 };

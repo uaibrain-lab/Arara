@@ -43,6 +43,7 @@
 #include "jadyx/network/room_ping.h"
 #include "jadyx/ui/qr_code.h"
 #include "jadyx/ui/ui_painter.h"
+#include "jadyx/ui/ui_fonts.h"
 #include "jadyx/ui/text_entry_panel.h"
 #include "jadyx/ui/arara_intro.h"
 #include "jadyx/ui/tween.h"
@@ -93,6 +94,73 @@ T MouseUseName(MouseUse use) {
 // Release every reference (including the swapchain) before D3D12 starts.
 struct LibraryCanvas::Impl : UiPainter {
 public:
+    /// Offscreen (no window): a 32-bit picture as big as asked, drawn by WARP when no GPU is there.
+    Impl(std::nullptr_t, unsigned width, unsigned height, const std::filesystem::path& assets) {
+        ComPtr<ID3D11Device> device;
+        if (FAILED(D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_HARDWARE, nullptr, D3D11_CREATE_DEVICE_BGRA_SUPPORT,
+                                     nullptr, 0, D3D11_SDK_VERSION, &device, nullptr, &context)))
+            winrt::check_hresult(D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_WARP, nullptr, D3D11_CREATE_DEVICE_BGRA_SUPPORT,
+                                                   nullptr, 0, D3D11_SDK_VERSION, &device, nullptr, &context));
+        ComPtr<IDXGIDevice> dxgi;
+        winrt::check_hresult(device.As(&dxgi));
+        ComPtr<ID2D1Factory1> d2d;
+        winrt::check_hresult(D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED, IID_PPV_ARGS(&d2d)));
+        ComPtr<ID2D1Device> d2d_device;
+        winrt::check_hresult(d2d->CreateDevice(dxgi.Get(), &d2d_device));
+        winrt::check_hresult(d2d_device->CreateDeviceContext(D2D1_DEVICE_CONTEXT_OPTIONS_NONE, &target));
+        const auto format = D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_IGNORE);
+        winrt::check_hresult(target->CreateBitmap(D2D1::SizeU(width, height), nullptr, 0,
+            D2D1::BitmapProperties1(D2D1_BITMAP_OPTIONS_TARGET, format), &offscreen));
+        winrt::check_hresult(target->CreateBitmap(D2D1::SizeU(width, height), nullptr, 0,
+            D2D1::BitmapProperties1(D2D1_BITMAP_OPTIONS_CPU_READ | D2D1_BITMAP_OPTIONS_CANNOT_DRAW, format), &readback));
+        target->SetTarget(offscreen.Get());
+        ComPtr<IDWriteFactory> factory_write;
+        winrt::check_hresult(DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED,
+            __uuidof(IDWriteFactory), reinterpret_cast<IUnknown**>(factory_write.GetAddressOf())));
+        Attach(target.Get(), factory_write.Get());
+        winrt::check_hresult(CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&wic)));
+        version_text = L"v0.0.0.0";
+        asset_root = assets;
+        // No opening and no chime: each picture is a screen as it rests.
+        intro_clock = Intro::Length;
+        intro_chime_tried = true;
+        frame_width = width;
+        frame_height = height;
+        const float scale = std::min(width / 1280.0f, height / 720.0f);
+        target->SetTransform(D2D1::Matrix3x2F::Scale(std::max(scale, 0.01f), std::max(scale, 0.01f)) *
+            D2D1::Matrix3x2F::Translation((width - 1280 * scale) / 2, (height - 720 * scale) / 2));
+    }
+    /// The frame just drawn goes to the screen, or offscreen into the picture SavePng reads.
+    void Show() {
+        if (swapchain) { winrt::check_hresult(swapchain->Present(1, 0)); return; }
+        if (readback && offscreen) {
+            const D2D1_POINT_2U at{0, 0};
+            const D2D1_RECT_U all{0, 0, frame_width, frame_height};
+            winrt::check_hresult(readback->CopyFromBitmap(&at, offscreen.Get(), &all));
+        }
+    }
+    bool SavePng(const std::filesystem::path& file) const {
+        if (!readback) return false;
+        D2D1_MAPPED_RECT mapped{};
+        if (FAILED(readback->Map(D2D1_MAP_OPTIONS_READ, &mapped))) return false;
+        ComPtr<IWICBitmap> picture;
+        HRESULT result = wic->CreateBitmapFromMemory(frame_width, frame_height, GUID_WICPixelFormat32bppBGRA, mapped.pitch,
+                                                     mapped.pitch * frame_height, mapped.bits, &picture);
+        readback->Unmap();
+        if (FAILED(result)) return false;
+        ComPtr<IWICStream> stream;
+        ComPtr<IWICBitmapEncoder> encoder;
+        ComPtr<IWICBitmapFrameEncode> frame;
+        if (FAILED(wic->CreateStream(&stream)) || FAILED(stream->InitializeFromFilename(file.c_str(), GENERIC_WRITE)) ||
+            FAILED(wic->CreateEncoder(GUID_ContainerFormatPng, nullptr, &encoder)) ||
+            FAILED(encoder->Initialize(stream.Get(), WICBitmapEncoderNoCache)) ||
+            FAILED(encoder->CreateNewFrame(&frame, nullptr)) || FAILED(frame->Initialize(nullptr)))
+            return false;
+        WICPixelFormatGUID pixels = GUID_WICPixelFormat32bppBGRA;
+        return SUCCEEDED(frame->SetSize(frame_width, frame_height)) && SUCCEEDED(frame->SetPixelFormat(&pixels)) &&
+               SUCCEEDED(frame->WriteSource(picture.Get(), nullptr)) && SUCCEEDED(frame->Commit()) &&
+               SUCCEEDED(encoder->Commit());
+    }
     Impl(void* window, unsigned width, unsigned height) {
         ComPtr<ID3D11Device> device;
         winrt::check_hresult(D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_HARDWARE, nullptr,
@@ -195,7 +263,7 @@ public:
             hits.clear();ambient=false;target->BeginDraw();target->Clear(D2D1::ColorF(Palette::Canvas));
             DrawFirstUse(view);
             DrawIntro(now);
-            winrt::check_hresult(target->EndDraw());winrt::check_hresult(swapchain->Present(1,0));animating=IntroActive();return;
+            winrt::check_hresult(target->EndDraw());Show();animating=IntroActive();return;
         }
         if (view.app_mode) {
             EndIntro();
@@ -229,7 +297,7 @@ public:
                     if(!count)AddHit(64,574,1152,64,LibraryHit::ProfileRoute,count);
                 }
                 if(view.system.name_editor)DrawNameEditor(view.system);
-                winrt::check_hresult(target->EndDraw());winrt::check_hresult(swapchain->Present(1,0));animating=false;return;
+                winrt::check_hresult(target->EndDraw());Show();animating=false;return;
             }
         }
 #endif
@@ -396,7 +464,7 @@ public:
             if (drawn != last_draw_error) LOG_WARNING(Frontend, "Library: frame failed: {:08X}", static_cast<u32>(drawn));
             last_draw_error = drawn;
         }
-        winrt::check_hresult(swapchain->Present(1, 0));
+        Show();
         animating = IntroActive() || scroll.Running(now) || focus_in.Running(now) || focus_out.Running(now) ||
                     hero.Running(now) || backdrop_fade.Running(now) || tab_slide.Running(now) ||
                     filter_slide.Running(now) || management_collapse.Running(now) ||
@@ -417,7 +485,7 @@ public:
             if (drawn == D2DERR_RECREATE_TARGET) winrt::throw_hresult(drawn);
             last_draw_error = drawn;
         }
-        winrt::check_hresult(swapchain->Present(1, 0));
+        Show();
         animating = false;
     }
     /// The library's corner card for a new version: Y opens the update page, X hides it a day.
@@ -4924,6 +4992,8 @@ private:
     static bool Spanish() { return I18n::CurrentUiLanguage().tag.starts_with(L"es"); }
     ComPtr<ID3D11DeviceContext> context;
     ComPtr<IDXGISwapChain1> swapchain;
+    ComPtr<ID2D1Bitmap1> offscreen, readback; ///< Offscreen only: the frame, and its copy the CPU reads.
+    unsigned frame_width{}, frame_height{};
     ComPtr<ID2D1DeviceContext> target;
     ComPtr<IWICImagingFactory> wic;
     ComPtr<ID2D1PathGeometry> controller_outline;
@@ -5051,6 +5121,13 @@ LibraryCanvas::LibraryCanvas(void* window, unsigned width, unsigned height)
         TextScale = ClampTextScale(system.TextScaleFactor());
     } catch (...) {}
 }
+std::unique_ptr<LibraryCanvas> LibraryCanvas::Offscreen(unsigned width, unsigned height, const std::filesystem::path& assets) {
+    UnpackagedAssets() = assets;
+    std::unique_ptr<LibraryCanvas> canvas{new LibraryCanvas{}};
+    canvas->impl = std::make_unique<Impl>(nullptr, width, height, assets);
+    return canvas;
+}
+bool LibraryCanvas::SavePng(const std::filesystem::path& file) const { return impl->SavePng(file); }
 LibraryCanvas::~LibraryCanvas() = default;
 void LibraryCanvas::InvalidateCovers() { impl->InvalidateCovers(); }
 void LibraryCanvas::Draw(const LibraryView& view) { impl->Draw(view); }

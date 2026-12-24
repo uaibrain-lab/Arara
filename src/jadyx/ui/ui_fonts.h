@@ -6,6 +6,7 @@
 // package, or when a file is missing, the system's Segoe UI stands in.
 
 #include <dwrite.h>
+#include <filesystem>
 
 namespace Jadyx {
 
@@ -17,5 +18,9 @@ struct InterfaceTypeface {
 /// Built once from the first factory that asks; DirectWrite's shared factory is a singleton, so
 /// every surface (library, in-game menu, Pulse) gets the same collection.
 InterfaceTypeface InterfaceFonts(IDWriteFactory* write);
+
+/// Outside a package (the screens drawn on a PC for the CI): the folder that stands for the
+/// package's Assets. Set before the first surface asks for its fonts.
+std::filesystem::path& UnpackagedAssets();
 
 } // namespace Jadyx

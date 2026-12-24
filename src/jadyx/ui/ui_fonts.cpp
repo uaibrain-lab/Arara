@@ -23,7 +23,8 @@ ComPtr<IDWriteFontCollection> LoadInter(IDWriteFactory* write) {
         root = std::filesystem::path{winrt::Windows::ApplicationModel::Package::Current()
                                          .InstalledLocation().Path().c_str()} / L"Assets" / L"Fonts";
     } catch (const winrt::hresult_error&) {
-        return {}; // Not packaged (PC tests).
+        if (UnpackagedAssets().empty()) return {}; // Not packaged (PC tests).
+        root = UnpackagedAssets() / L"Fonts";
     }
     ComPtr<IDWriteFontSetBuilder1> builder;
     if (FAILED(factory->CreateFontSetBuilder(&builder))) return {};
@@ -46,6 +47,11 @@ ComPtr<IDWriteFontCollection> LoadInter(IDWriteFactory* write) {
 }
 
 } // Anonymous namespace
+
+std::filesystem::path& UnpackagedAssets() {
+    static std::filesystem::path assets;
+    return assets;
+}
 
 InterfaceTypeface InterfaceFonts(IDWriteFactory* write) {
     static std::once_flag once;
