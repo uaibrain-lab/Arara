@@ -858,7 +858,7 @@ private:
             if(!local_name.empty())name=local_name;
         }
 #endif
-        constexpr float width=4*112.f,left=(1280-width)/2,profile_width=280;
+        constexpr float profile_width=280;
         const float middle=HeaderTop+HeaderButtonHeight/2;
         const bool pf=view.header_focus&&*view.header_focus==0;
         if(pf||view.profile_menu){
@@ -887,19 +887,35 @@ private:
         if(header_shown)tab_slide.Set(static_cast<float>(active),now);
         else tab_slide.Snap(static_cast<float>(active));
         header_shown=true;
-        const float mark_x=left+112*tab_slide.Value(now);
-        Round(mark_x+9,HeaderTop-7,94,54,14,Palette::RowActive);
-        Round(mark_x+44,HeaderTop+44,24,3,1.5f,Palette::Accent);
+        // Each tab as wide as its own word (Configurações is twice Início), the row centred.
+        constexpr float tab_gap=6,tab_min=100;
+        std::array<float,4> tab_x{},tab_w{};
+        float width=0;
         for(std::size_t k=0;k<tabs.size();++k){
-            const float x=left+112*k;
-            const bool focused=view.header_focus&&*view.header_focus==k+1;
-            if(focused)FocusGlow(x+9,HeaderTop-7,94,54,14,1);
-            const auto color=(k==active||focused)?Palette::Text:Palette::TextSecondary;
-            Icon(nav_icons[k],x+44,HeaderTop-2,color,24);
-            Type(tabs[k],TypeRole::LabelLarge,x+2,HeaderTop+23,108,color,1,TextAlign::Center);
-            AddHit(x+4,HeaderTop-7,104,54,LibraryHit::Tab,k);
+            tab_w[k]=std::max(tab_min,MeasureType(tabs[k],TypeRole::LabelLarge)+28);
+            width+=tab_w[k]+(k?tab_gap:0);
         }
-        DrawOnlineMark(view,left+2*112+78,now);
+        const float left=(1280-width)/2;
+        tab_x[0]=left;
+        for(std::size_t k=1;k<tabs.size();++k)tab_x[k]=tab_x[k-1]+tab_w[k-1]+tab_gap;
+        const float slide=std::clamp(tab_slide.Value(now),0.f,3.f);
+        const auto from=static_cast<std::size_t>(slide);
+        const auto to=std::min<std::size_t>(from+1,3);
+        const float part=slide-static_cast<float>(from);
+        const float mark_x=tab_x[from]+(tab_x[to]-tab_x[from])*part;
+        const float mark_w=tab_w[from]+(tab_w[to]-tab_w[from])*part;
+        Round(mark_x,HeaderTop-7,mark_w,56,14,Palette::RowActive);
+        Round(mark_x+mark_w/2-12,HeaderTop+45,24,3,1.5f,Palette::Accent);
+        for(std::size_t k=0;k<tabs.size();++k){
+            const float x=tab_x[k],w=tab_w[k];
+            const bool focused=view.header_focus&&*view.header_focus==k+1;
+            if(focused)FocusGlow(x,HeaderTop-7,w,56,14,1);
+            const auto color=(k==active||focused)?Palette::Text:Palette::TextSecondary;
+            Icon(nav_icons[k],x+w/2-12,HeaderTop-3,color,24);
+            Type(tabs[k],TypeRole::LabelLarge,x+2,HeaderTop+19,w-4,color,1,TextAlign::Center);
+            AddHit(x,HeaderTop-7,w,56,LibraryHit::Tab,k);
+        }
+        DrawOnlineMark(view,tab_x[2]+tab_w[2]/2+22,now);
         const bool main_tabs=!view.game_options.game&&!view.game_options.content;
         if(main_tabs){
             const bool keyboard=prompt_family==PromptFamily::Keyboard,nintendo=prompt_family==PromptFamily::Nintendo;
@@ -1196,7 +1212,14 @@ private:
         const std::wstring heading = !query.search.empty() ? I18n::Format(T::ShelfSearchHeading, {query.search})
                                      : !query.platform.empty() ? query.platform
                                                                : std::wstring{Tr(T::FullCollection)};
-        Type(heading, TypeRole::HeadlineLarge, Margin, ShelfHeadingTop - 6, filter_x - Margin - 24, Palette::Text);
+        // A heading longer than the room beside the filter steps down a size before it is cut.
+        const float heading_room = filter_x - Margin - 24;
+        const TypeRole heading_role = MeasureType(heading, TypeRole::HeadlineLarge) <= heading_room ? TypeRole::HeadlineLarge
+                                      : MeasureType(heading, TypeRole::HeadlineMedium) <= heading_room
+                                          ? TypeRole::HeadlineMedium
+                                          : TypeRole::HeadlineSmall;
+        Type(heading, heading_role, Margin,
+             ShelfHeadingTop - 6 + (LineOf(TypeRole::HeadlineLarge) - LineOf(heading_role)) / 2, heading_room, Palette::Text);
         const auto active = static_cast<std::size_t>(view.filter);
         if (rows_shown) filter_slide.Set(static_cast<float>(active), now);
         else filter_slide.Snap(static_cast<float>(active));
@@ -1297,18 +1320,19 @@ private:
             ToolCapsule(x, width, tool_focused(ShelfTool::Search), static_cast<std::size_t>(ShelfTool::Search));
             Icon(UiIcon::Search, x + 14, y + 9, query.search.empty() ? Palette::TextSecondary : Palette::Text, 18);
             Type(query.search.empty() ? Tr(T::ShelfSearch) : std::wstring_view{query.search}, TypeRole::LabelLarge,
-                 x + 42, y + (h - 20) / 2, width - 58, query.search.empty() ? Palette::TextSecondary : Palette::Text);
+                 x + 42, y + (h - LineOf(TypeRole::LabelLarge)) / 2, width - 58, query.search.empty() ? Palette::TextSecondary : Palette::Text);
             x += width + 12;
         }
         // Platform: the one shown (every one by default) and a "v" for its list.
         const float platform_x = x;
         {
             const std::wstring_view label = query.platform.empty() ? Tr(T::ShelfPlatformAll) : std::wstring_view{query.platform};
-            const float width = std::max(200.0f, MeasureType(label, TypeRole::LabelLarge) + 64);
+            // The icon's 42 before the name, and room for the "v" after it.
+            const float width = std::max(200.0f, MeasureType(label, TypeRole::LabelLarge) + 42 + 38);
             ToolCapsule(x, width, tool_focused(ShelfTool::Platform) || view.platform_picker,
                         static_cast<std::size_t>(ShelfTool::Platform));
             Icon(UiIcon::Controller, x + 14, y + 9, query.platform.empty() ? Palette::TextSecondary : Palette::Text, 18);
-            Type(label, TypeRole::LabelLarge, x + 42, y + (h - 20) / 2, width - 70,
+            Type(label, TypeRole::LabelLarge, x + 42, y + (h - LineOf(TypeRole::LabelLarge)) / 2, width - 42 - 34,
                  query.platform.empty() ? Palette::TextSecondary : Palette::Text);
             MoreBelow(x + width - 18, y + h / 2, view.platform_picker ? 1.0f : 0.7f);
             x += width + 12;
@@ -1328,7 +1352,7 @@ private:
                 if (chosen)
                     Round(cursor, y + SegmentInset, widths[i], h - 2 * SegmentInset, (h - 2 * SegmentInset) / 2,
                           Palette::Accent);
-                Type(labels[i], TypeRole::LabelLarge, cursor, y + (h - 20) / 2, widths[i],
+                Type(labels[i], TypeRole::LabelLarge, cursor, y + (h - LineOf(TypeRole::LabelLarge)) / 2, widths[i],
                      chosen ? Palette::OnAccent : Palette::TextSecondary, 1, TextAlign::Center);
                 cursor += widths[i];
             }

@@ -135,7 +135,7 @@ inline constexpr float FilterHeight = 36;
 inline constexpr float ToolbarTop = 160;
 inline constexpr float ToolbarHeight = 36;
 inline constexpr float ShelfTop = 226;
-inline constexpr float ShelfRowHeight = 204;
+inline constexpr float ShelfRowHeight = 212; // The focused title may take two lines.
 /// A platform's title above its first row, when the collection is arranged by platform.
 inline constexpr float SectionHeadingHeight = 40;
 

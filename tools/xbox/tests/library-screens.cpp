@@ -84,6 +84,7 @@ LibraryView View(World& world, const GameOptionsView& game_options) {
 }
 
 void Settings(World& world, LibraryView& view, std::size_t category) {
+    FillLibrary(world);
     view.tab = LibraryLayout::LibraryTab::Settings;
     world.configuration.open = true;
     world.configuration.selected = category;
@@ -95,12 +96,12 @@ const Screen Screens[]{
     {"library", [](World& world, LibraryView& view) { FillLibrary(world); view.tab = LibraryLayout::LibraryTab::Library; }},
     {"leave-question", [](World& world, LibraryView& view) { FillLibrary(world); view.quit_question = true; }},
     {"before-first-game", [](World& world, LibraryView& view) { FillLibrary(world); view.menu_hint = true; }},
-    {"settings-graphics", [](World& world, LibraryView& view) { Settings(world, view, HomeGraphics); }},
+    {"settings-emulators", [](World& world, LibraryView& view) { Settings(world, view, HomeGraphics); }},
     {"settings-controls", [](World& world, LibraryView& view) {
          Settings(world, view, HomeControllers);
          world.configuration.engines.pane = EngineSettingsPane::Controls;
      }},
-    {"settings-emulators", [](World& world, LibraryView& view) {
+    {"settings-retroachievements", [](World& world, LibraryView& view) {
          Settings(world, view, HomeGraphics);
          world.configuration.engines.pane = EngineSettingsPane::List;
          world.configuration.engines.row = EngineRetroAchievementsRow;
@@ -146,6 +147,9 @@ int Run(int argc, char** argv) {
         const std::string tag{winrt::to_string(language)};
         for (const auto& screen : Screens) {
             World world;
+            // As a player who chose the language, and the clock people there read.
+            world.system.settings.ui_language = language;
+            world.system.settings.clock_24h = std::wstring_view{language} != L"en";
             const GameOptionsView game_options{world.game_options, nullptr, nullptr, world.cheats_page, {}};
             LibraryView view = View(world, game_options);
             screen.set(world, view);
