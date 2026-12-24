@@ -241,13 +241,12 @@ jobs:
       # The library's screens as pictures, from the objects just built (run-library-screens.ps1).
       - name: Library screens
         id: screens
-        continue-on-error: true
         shell: powershell
         env:
           SCREENS_IN_LOG: "1"
         run: |
           try { & tools/xbox/tests/run-library-screens.ps1 } catch {
-              Write-Host "::warning title=Library screens::$($_ -replace '%','%25' -replace "`r",'' -replace "`n",'%0A')"
+              Write-Host "::error title=Library screens::$($_ -replace '%','%25' -replace "`r",'' -replace "`n",'%0A')"
               exit 1
           }
 
