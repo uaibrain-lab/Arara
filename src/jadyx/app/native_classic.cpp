@@ -68,7 +68,7 @@ namespace fs = std::filesystem;
 
 namespace {
 
-const wchar_t* Say(const wchar_t* en, const wchar_t* pt, const wchar_t* es) {
+[[maybe_unused]] const wchar_t* Say(const wchar_t* en, const wchar_t* pt, const wchar_t* es) {
     const auto tag = I18n::CurrentUiLanguage().tag;
     return tag.starts_with(L"pt") ? pt : tag.starts_with(L"es") ? es : en;
 }
@@ -579,35 +579,32 @@ std::optional<Presenter::Toast> AchievementToast(const Classic::Achievements::No
     const auto title = Utf8ToUtf16(notice.title), detail = Utf8ToUtf16(notice.detail);
     switch (notice.kind) {
     case Kind::Unlock:
-        return Presenter::Toast{Say(L"Achievement unlocked: ", L"Conquista desbloqueada: ", L"Logro desbloqueado: ") + title,
+        return Presenter::Toast{::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiAchievementUnlocked) + title,
                                 detail + (detail.empty() ? L"" : L" · ") + std::to_wstring(notice.points) + L" pts", notice.picture};
     case Kind::LeaderboardStarted:
-        return Presenter::Toast{Say(L"Leaderboard: ", L"Placar: ", L"Clasificación: ") + title, detail};
+        return Presenter::Toast{::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiLeaderboard) + title, detail};
     case Kind::LeaderboardFailed:
-        return Presenter::Toast{Say(L"Leaderboard attempt over: ", L"Tentativa do placar encerrada: ", L"Intento de clasificación terminado: ") + title, {}};
+        return Presenter::Toast{::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiLeaderboardAttemptOver) + title, {}};
     case Kind::LeaderboardSubmitted:
-        return Presenter::Toast{Say(L"Score sent: ", L"Pontuação enviada: ", L"Puntuación enviada: ") + title, detail};
+        return Presenter::Toast{::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiScoreSent) + title, detail};
     case Kind::Reset: return std::nullopt;
     case Kind::Mastered:
-        return Presenter::Toast{Say(L"Every achievement of the game", L"Todas as conquistas do jogo", L"Todos los logros del juego"), title};
+        return Presenter::Toast{::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiEveryAchievementOfTheGame), title};
     case Kind::Game:
         if (detail.ends_with(L"/0"))
             return Presenter::Toast{L"RetroAchievements · " + title,
-                                    Say(L"This game has no achievements yet", L"Este jogo ainda não tem conquistas", L"Este juego aún no tiene logros")};
+                                    ::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiThisGameHasNoAchievementsYet)};
         return Presenter::Toast{L"RetroAchievements · " + title,
-                                detail + L" " + Say(L"achievements unlocked", L"conquistas desbloqueadas", L"logros desbloqueados")};
+                                detail + L" " + ::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiAchievementsUnlocked)};
     case Kind::Unknown:
         return Presenter::Toast{L"RetroAchievements",
-                                Say(L"This copy of the game is not recognized: it plays without achievements",
-                                    L"Esta cópia do jogo não foi reconhecida: ele roda sem conquistas",
-                                    L"Esta copia del juego no se reconoce: se juega sin logros")};
+                                ::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiThisCopyOfTheGameIs)};
     case Kind::SignInFailed:
         return Presenter::Toast{L"RetroAchievements",
-                                Say(L"Could not connect to your account. ", L"Não deu para conectar à sua conta. ", L"No se pudo conectar a tu cuenta. ") + detail};
+                                ::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiCouldNotConnectToYourAccount) + detail};
     case Kind::Offline:
         return Presenter::Toast{L"RetroAchievements",
-                                Say(L"No connection: unlocks are sent once it is back", L"Sem conexão: as conquistas vão quando ela voltar",
-                                    L"Sin conexión: los logros se envían cuando vuelva")};
+                                ::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiNoConnectionUnlocksAreSentOnce)};
     case Kind::Online: return std::nullopt;
     }
     return std::nullopt;
@@ -937,14 +934,12 @@ std::wstring NativeClassicBiosText(std::string_view path) {
         if (!files.empty()) files += L", ";
         files += std::wstring{bios.name.begin(), bios.name.end()};
     }
-    std::wstring text = Say(L"The ", L"O ", L"La ");
+    std::wstring text = ::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiThe);
     text += info->name;
-    text += Say(L" needs its console's BIOS (", L" precisa da BIOS do console (", L" necesita la BIOS de la consola (");
+    text += ::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiNeedsItsConsoleSBIOS);
     text += files;
     // Where the Portal has it: PlayStation 1's BIOS is a file type of the PlayStation 2 card.
-    text += Say(L"). Send it from the Portal, in System › PlayStation 2, as \"Classic console BIOS\", or put it on the USB drive beside the PS2 BIOS.",
-                L"). Envie pelo Portal, em Sistema › PlayStation 2, como \"BIOS de console clássico\", ou coloque-a no pendrive junto da BIOS do PS2.",
-                L"). Envíala desde el Portal, en Sistema › PlayStation 2, como \"BIOS de consola clásica\", o ponla en el USB junto a la BIOS de PS2.");
+    text += ::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiSendItFromThePortalIn);
     return text;
 }
 
@@ -1260,27 +1255,21 @@ int RunNativeClassic(const winrt::Windows::UI::Core::CoreWindow& window, const B
                 for (const auto& row : ra->List())
                     model.achievements.push_back({Utf8ToUtf16(row.title), Utf8ToUtf16(row.description), Utf8ToUtf16(row.progress), row.points, row.unlocked});
                 const auto [have, of] = ra->Count();
-                model.achievements_value = of ? std::to_wstring(have) + L"/" + std::to_wstring(of) : Say(L"None yet", L"Nenhuma ainda", L"Ninguno aún");
+                model.achievements_value = of ? std::to_wstring(have) + L"/" + std::to_wstring(of) : ::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiNoneYet);
                 model.achievements_note = Utf8ToUtf16(ra->Title());
-                if (hardcore) model.achievements_note += Say(L" · Hardcore: leaderboards on, no states loaded or cheats",
-                                                             L" · Hardcore: placares valem, sem carregar estado nem códigos",
-                                                             L" · Hardcore: clasificaciones activas, sin cargar estados ni trucos");
-                if (!of) model.achievements_value = Say(L"This game has none yet", L"Este jogo ainda não tem", L"Este juego aún no tiene");
+                if (hardcore) model.achievements_note += ::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiHardcoreLeaderboardsOnNoStatesLoaded);
+                if (!of) model.achievements_value = ::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiThisGameHasNoneYet);
                 break;
             }
-            case State::Waiting: model.achievements_value = Say(L"Looking up the game", L"Procurando o jogo", L"Buscando el juego"); break;
+            case State::Waiting: model.achievements_value = ::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiLookingUpTheGame); break;
             case State::Unknown:
-                model.achievements_value = Say(L"Not recognized", L"Não reconhecido", L"No reconocido");
-                model.achievements_note = Say(L"RetroAchievements does not know this copy of the game",
-                                              L"O RetroAchievements não conhece esta cópia do jogo",
-                                              L"RetroAchievements no conoce esta copia del juego");
+                model.achievements_value = ::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiNotRecognized);
+                model.achievements_note = ::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiRetroAchievementsDoesNotKnowThisCopy);
                 break;
             case State::Failed:
             case State::Off:
-                model.achievements_value = Say(L"Unavailable", L"Indisponível", L"No disponible");
-                model.achievements_note = Say(L"Sign in again in Settings > Emulators, or check the connection",
-                                              L"Entre de novo em Configurações > Emuladores, ou veja a conexão",
-                                              L"Entra de nuevo en Ajustes > Emuladores, o revisa la conexión");
+                model.achievements_value = ::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiUnavailable);
+                model.achievements_note = ::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiSignInAgainInSettingsEmulators);
                 break;
             }
         };

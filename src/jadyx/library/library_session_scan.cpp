@@ -256,16 +256,14 @@ void LibrarySession::PollSetup() {
 /// What the folder just chosen brought, so a drive prepared on another console speaks for itself.
 static std::wstring AddedFolderText(const LibraryScan::Added& added) {
     const auto tag = I18n::CurrentUiLanguage().tag;
-    const bool pt = tag.starts_with(L"pt"), es = tag.starts_with(L"es");
+    [[maybe_unused]] const bool pt = tag.starts_with(L"pt"), es = tag.starts_with(L"es");
     if (!added.games)
-        return pt ? L"Nenhum jogo encontrado nessa pasta." : es ? L"No se encontraron juegos en esa carpeta." : L"No games found in that folder.";
+        return ::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiNoGamesFoundInThatFolder);
     auto text = std::to_wstring(added.games);
-    if (added.games == 1) text += pt ? L" jogo encontrado." : es ? L" juego encontrado." : L" game found.";
-    else text += pt ? L" jogos encontrados." : es ? L" juegos encontrados." : L" games found.";
+    if (added.games == 1) text += ::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiGameFound);
+    else text += ::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiGamesFound);
     if (added.saves)
-        text += pt ? L" O pendrive também traz saves: ao abrir cada jogo, o Arara os encontra." :
-                es ? L" El USB también trae partidas: Arara las encuentra al abrir cada juego." :
-                     L" The drive brings saves too: Arara finds them as each game opens.";
+        text += ::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiTheDriveBringsSavesTooArara);
     return text;
 }
 
@@ -461,13 +459,11 @@ void LibrarySession::HandleDriveSaves(TimePoint now) {
     DriveSaves::Report report;
     try { report = drive_copy.get(); } catch (...) { report.failed = 1; }
     const auto tag = I18n::CurrentUiLanguage().tag;
-    const bool pt = tag.starts_with(L"pt"), es = tag.starts_with(L"es"), played = !initial_focus.empty();
+    [[maybe_unused]] const bool pt = tag.starts_with(L"pt"), es = tag.starts_with(L"es"), played = !initial_focus.empty();
     if (report.failed || (report.missing && played))
-        drive_notice = pt ? L"O save não foi copiado para o pendrive. Ele está guardado no console e a cópia será tentada de novo." :
-                       es ? L"La partida no se copió al USB. Está guardada en la consola y la copia se intentará de nuevo." :
-                            L"The save was not copied to the drive. It is kept on the console, and the copy will be tried again.";
+        drive_notice = ::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiTheSaveWasNotCopiedTo);
     else if (report.copied)
-        drive_notice = pt ? L"Save copiado para o pendrive." : es ? L"Partida copiada al USB." : L"Save copied to the drive.";
+        drive_notice = ::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiSaveCopiedToTheDrive);
     if (drive_notice.empty()) return;
     if (!notice.empty()) { drive_notice.clear(); return; } // Why a game did not open matters more.
     notice = drive_notice;
@@ -513,7 +509,7 @@ void LibrarySession::HandleDriveQuestion() {
 
 void LibrarySession::HandleConsoleQuestion() {
     const auto tag = I18n::CurrentUiLanguage().tag;
-    const bool pt = tag.starts_with(L"pt"), es = tag.starts_with(L"es");
+    [[maybe_unused]] const bool pt = tag.starts_with(L"pt"), es = tag.starts_with(L"es");
     if (console_rename.valid()) {
         actions = 0;
         if (console_rename.wait_for(std::chrono::seconds{0}) != std::future_status::ready) return;
@@ -521,15 +517,13 @@ void LibrarySession::HandleConsoleQuestion() {
         try { renamed = console_rename.get(); } catch (...) {}
         if (renamed.empty()) {
             console_folder = false;
-            notice = pt ? L"Não foi possível renomear o arquivo. Confira se o pendrive aceita gravação e tente de novo." :
-                     es ? L"No se pudo renombrar el archivo. Comprueba que el USB admite escritura y vuelve a intentarlo." :
-                          L"The file could not be renamed. Check that the drive can be written to and try again.";
+            notice = ::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiTheFileCouldNotBeRenamed);
         } else {
             // The library finds it again under its new name, with the focus on it.
             for (auto& entry : scan.entries)
                 if (entry.launch_path == console_renaming) entry.launch_path = renamed;
             after_scan = console_folder ? std::wstring{} :
-                         pt ? L"Pronto. Aperte A para jogar." : es ? L"Listo. Pulsa A para jugar." : L"Done. Press A to play.";
+                         ::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiDonePressAToPlay);
             keep_titles = 0;
             StartScan();
         }
@@ -564,7 +558,7 @@ void LibrarySession::HandleConsoleQuestion() {
                                          DiscConsoles[console_question.choice % count].tag);
         console_question = {};
         console_renaming = path;
-        notice = pt ? L"Renomeando o arquivo…" : es ? L"Renombrando el archivo…" : L"Renaming the file…";
+        notice = ::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiRenamingTheFile);
         std::packaged_task<std::string()> task{[path, name] {
             winrt::init_apartment(winrt::apartment_type::multi_threaded);
             struct Uninitialize { ~Uninitialize() { winrt::uninit_apartment(); } } guard;

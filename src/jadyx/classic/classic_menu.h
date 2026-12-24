@@ -19,6 +19,7 @@
 #include "jadyx/storage/utf8.h"
 #include "jadyx/classic/classic_option_guide.h"
 #include "jadyx/classic/classic_states.h"
+#include "jadyx/i18n/localization.h"
 #include "jadyx/game/engine_menu_view.h"
 
 namespace Jadyx::Classic::Menu {
@@ -164,16 +165,16 @@ inline std::wstring When(std::int64_t seconds) {
 }
 
 inline std::wstring SlotName(SayFn say, unsigned slot) {
-    return slot == ExitSlot ? std::wstring{say(L"Saved on exit", L"Salvo ao sair", L"Guardado al salir")}
+    return slot == ExitSlot ? std::wstring{::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiSavedOnExit)}
                             : L"Slot " + std::to_wstring(slot);
 }
 
 inline std::wstring PictureName(SayFn say, PictureMode mode) {
     switch (mode) {
-    case PictureMode::Smooth: return say(L"Smooth", L"Suave", L"Suave");
-    case PictureMode::TvLines: return say(L"TV lines (CRT)", L"Linhas de TV (CRT)", L"Líneas de TV (CRT)");
-    case PictureMode::Stretched: return say(L"Whole screen", L"Tela inteira", L"Pantalla completa");
-    default: return say(L"Sharp pixels", L"Pixels nítidos", L"Píxeles nítidos");
+    case PictureMode::Smooth: return ::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiSmooth);
+    case PictureMode::TvLines: return ::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiTVLinesCRT);
+    case PictureMode::Stretched: return ::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiWholeScreen);
+    default: return ::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiSharpPixels);
     }
 }
 
@@ -306,58 +307,56 @@ inline Command Choose(Model& m) {
 
 inline std::wstring DiscName(const Model& m, SayFn say, unsigned disc) {
     if (disc < m.disc_labels.size() && !m.disc_labels[disc].empty()) return m.disc_labels[disc];
-    return say(L"Disc ", L"Disco ", L"Disco ") + std::to_wstring(disc + 1) + say(L" of ", L" de ", L" de ") + std::to_wstring(m.disc_count);
+    return ::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiDisc) + std::to_wstring(disc + 1) + ::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiOf) + std::to_wstring(m.disc_count);
 }
 
 inline EngineMenuPage BuildPage(const Model& m, SayFn say) {
     using Kind = GameMenuRow::Kind;
     EngineMenuPage page;
-    const std::wstring back = say(L"Back", L"Voltar", L"Volver");
+    const std::wstring back = ::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiBack);
     switch (m.notice) {
-    case Notice::Saved: page.note = say(L"State saved", L"Estado salvo", L"Estado guardado"); break;
-    case Notice::Loaded: page.note = say(L"State loaded", L"Estado carregado", L"Estado cargado"); break;
-    case Notice::Failed: page.note = say(L"That did not work: the game is as it was", L"Não deu certo: o jogo continua como estava", L"No funcionó: el juego sigue como estaba"); page.warning = true; break;
-    case Notice::Empty: page.note = say(L"This slot is empty", L"Este slot está vazio", L"Este slot está vacío"); break;
-    case Notice::ConfirmReplace: page.note = say(L"Press A again to replace what is in this slot", L"Pressione A de novo para substituir o que há neste slot", L"Pulsa A otra vez para reemplazar este slot"); page.warning = true; break;
-    case Notice::ConfirmLoad: page.note = say(L"Press A again. Progress not saved is lost", L"Pressione A de novo. O que não foi salvo se perde", L"Pulsa A otra vez. Lo no guardado se pierde"); page.warning = true; break;
-    case Notice::ButtonsRestored: page.note = say(L"The buttons are as they first were", L"Os botões voltaram ao padrão", L"Los botones volvieron a los de siempre"); break;
-    case Notice::OptionsRestored: page.note = say(L"The settings are as they first were", L"As opções voltaram ao padrão", L"Las opciones volvieron a las de siempre"); break;
-    case Notice::DiscInserted: page.note = say(L"Disc changed", L"Disco trocado", L"Disco cambiado"); break;
-    case Notice::ConfirmReset: page.note = say(L"Press A again to start the game over", L"Pressione A de novo para recomeçar o jogo", L"Pulsa A otra vez para empezar de nuevo"); page.warning = true; break;
+    case Notice::Saved: page.note = ::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiStateSaved); break;
+    case Notice::Loaded: page.note = ::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiStateLoaded); break;
+    case Notice::Failed: page.note = ::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiThatDidNotWorkTheGame); page.warning = true; break;
+    case Notice::Empty: page.note = ::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiThisSlotIsEmpty); break;
+    case Notice::ConfirmReplace: page.note = ::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiPressAAgainToReplaceWhat); page.warning = true; break;
+    case Notice::ConfirmLoad: page.note = ::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiPressAAgainProgressNotSaved); page.warning = true; break;
+    case Notice::ButtonsRestored: page.note = ::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiTheButtonsAreAsTheyFirst); break;
+    case Notice::OptionsRestored: page.note = ::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiTheSettingsAreAsTheyFirst); break;
+    case Notice::DiscInserted: page.note = ::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiDiscChanged); break;
+    case Notice::ConfirmReset: page.note = ::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiPressAAgainToStartThe); page.warning = true; break;
     default: break;
     }
     if (m.page == Page::Buttons) {
         page.icon = UiIcon::Controller;
-        page.title = say(L"Buttons", L"Botões", L"Botones");
+        page.title = ::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiButtons);
         page.back = L"Arara";
         for (std::size_t i = 0; i < MappedButtons.size(); ++i)
             page.rows.push_back({std::wstring{m.button_names[i]}, std::wstring{XboxName(m.buttons.xbox[i])}, Kind::Choice,
-                                 m.buttons.xbox[i] == m.default_buttons.xbox[i] ? std::wstring{} : say(L"Changed", L"Alterado", L"Cambiado")});
-        page.rows.push_back({say(L"Faster", L"Acelerar", L"Acelerar"), std::wstring{XboxName(m.buttons.faster)}, Kind::Choice,
-                             say(L"Each press faster, up to 4x, then back to normal", L"Cada toque acelera mais, até 4x, e depois volta ao normal",
-                                 L"Cada toque acelera más, hasta 4x, y luego vuelve a la normal")});
+                                 m.buttons.xbox[i] == m.default_buttons.xbox[i] ? std::wstring{} : ::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiChanged2)});
+        page.rows.push_back({::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiFaster), std::wstring{XboxName(m.buttons.faster)}, Kind::Choice,
+                             ::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiEachPressFasterUpTo4x)});
         if (m.rewind)
-            page.rows.push_back({say(L"Rewind", L"Voltar no tempo", L"Retroceder"), std::wstring{XboxName(m.buttons.rewind)}, Kind::Choice,
-                                 say(L"Hold to go back a few seconds", L"Segure para voltar alguns segundos", L"Mantén para volver unos segundos")});
+            page.rows.push_back({::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiRewind), std::wstring{XboxName(m.buttons.rewind)}, Kind::Choice,
+                                 ::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiHoldToGoBackAFew)});
         else
-            page.rows.push_back({say(L"Rewind", L"Voltar no tempo", L"Retroceder"), L"—", Kind::Choice,
-                                 say(L"Not on this console: its moments are too big", L"Não neste console: o momento do jogo é grande demais",
-                                     L"No en esta consola: el momento del juego es demasiado grande")});
-        page.rows.push_back({say(L"Back to default", L"Voltar ao padrão", L"Volver a los de siempre"), {}, Kind::Action,
-                             say(L"Every button as it first was", L"Todos os botões como eram no início", L"Todos los botones como al principio")});
+            page.rows.push_back({::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiRewind), L"—", Kind::Choice,
+                                 ::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiNotOnThisConsoleItsMoments)});
+        page.rows.push_back({::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiBackToDefault), {}, Kind::Action,
+                             ::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiEveryButtonAsItFirstWas)});
         page.selected = m.row;
         page.keep_note_room = true;
-        page.prompts = {{L"A", say(L"Change", L"Trocar", L"Cambiar")}, {L"B", back}};
+        page.prompts = {{L"A", ::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiChange2)}, {L"B", back}};
         return page;
     }
     if (m.page == Page::Achievements) {
         page.icon = UiIcon::Trophy;
-        page.title = say(L"Achievements", L"Conquistas", L"Logros");
+        page.title = ::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiAchievements);
         page.back = L"Arara";
         for (const auto& item : m.achievements) {
-            std::wstring value = item.unlocked ? say(L"Unlocked", L"Desbloqueada", L"Desbloqueado") : item.progress;
+            std::wstring value = item.unlocked ? ::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiUnlocked) : item.progress;
             if (!value.empty()) value += L" · ";
-            value += std::to_wstring(item.points) + L" " + say(L"pts", L"pts", L"pts");
+            value += std::to_wstring(item.points) + L" " + ::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiPts);
             page.rows.push_back({item.title, std::move(value), Kind::Choice, item.description, item.unlocked ? UiIcon::Trophy : UiIcon::Key});
         }
         if (m.achievements.empty())
@@ -369,72 +368,67 @@ inline EngineMenuPage BuildPage(const Model& m, SayFn say) {
     }
     if (m.page == Page::Cheats) {
         page.icon = UiIcon::Cheats;
-        page.title = say(L"Cheats", L"Códigos", L"Trucos");
+        page.title = ::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiCheats2);
         page.back = L"Arara";
         for (const auto& cheat : m.cheats) {
-            page.rows.push_back({Utf8ToUtf16(cheat.description), cheat.enabled ? say(L"On", L"Ligado", L"Activado") : say(L"Off", L"Desligado", L"Desactivado"),
+            page.rows.push_back({Utf8ToUtf16(cheat.description), cheat.enabled ? ::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiOn2) : ::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiOff3),
                                  Kind::Choice, {}});
         }
         if (m.cheats.empty())
-            page.rows.push_back({say(L"No cheats yet", L"Nenhum código ainda", L"Todavía no hay trucos"), {}, Kind::Action,
-                                 say(L"Send a .cht file from the game's pencil in the Portal", L"Envie um arquivo .cht pelo lápis do jogo no Portal",
-                                     L"Envía un archivo .cht desde el lápiz del juego en el Portal")});
+            page.rows.push_back({::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiNoCheatsYet), {}, Kind::Action,
+                                 ::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiSendAChtFileFromThe)});
         page.selected = m.row;
         page.keep_note_room = true;
-        page.prompts = {{L"A", say(L"On or off", L"Ligar ou desligar", L"Activar o desactivar")}, {L"B", back}};
+        page.prompts = {{L"A", ::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiOnOrOff)}, {L"B", back}};
         return page;
     }
     if (m.page == Page::Options) {
         page.icon = UiIcon::Settings;
-        page.title = say(L"Emulator options", L"Opções do emulador", L"Opciones del emulador");
+        page.title = ::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiEmulatorOptions);
         page.back = L"Arara";
         for (const auto& section : m.Sections()) {
             const auto name = Guide::GroupName(section.group), hint = Guide::GroupHint(section.group);
             std::size_t changed = 0;
             for (const auto i : section.options) changed += m.options[i].value != m.options[i].default_value;
             std::wstring detail{say(hint[0].data(), hint[1].data(), hint[2].data())};
-            if (changed) detail = std::to_wstring(changed) + say(L" changed · ", L" alterada(s) · ", L" cambiada(s) · ") + detail;
+            if (changed) detail = std::to_wstring(changed) + ::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiChanged) + detail;
             page.rows.push_back({std::wstring{say(name[0].data(), name[1].data(), name[2].data())}, std::to_wstring(section.options.size()),
                                  Kind::Page, std::move(detail)});
         }
-        page.rows.push_back({say(L"Back to default", L"Voltar ao padrão", L"Volver a los de siempre"), {}, Kind::Action,
-                             say(L"Every setting as it first was", L"Todas as opções como eram no início", L"Todas las opciones como al principio")});
+        page.rows.push_back({::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiBackToDefault), {}, Kind::Action,
+                             ::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiEverySettingAsItFirstWas)});
         page.selected = m.row;
         page.keep_note_room = true;
         if (page.note.empty())
-            page.note = say(L"Kept for every game of this console. Some apply when the game opens again",
-                            L"Valem para todos os jogos deste console. Algumas só valem quando o jogo abre de novo",
-                            L"Valen para todos los juegos de esta consola. Algunas se aplican al volver a abrir el juego");
-        page.prompts = {{L"A", say(L"Change", L"Trocar", L"Cambiar")}, {L"B", back}};
+            page.note = ::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiKeptForEveryGameOfThis);
+        page.prompts = {{L"A", ::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiChange2)}, {L"B", back}};
         return page;
     }
     if (m.page == Page::OptionGroup) {
         const auto sections = m.Sections();
         page.icon = UiIcon::Settings;
-        page.back = say(L"Emulator options", L"Opções do emulador", L"Opciones del emulador");
+        page.back = ::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiEmulatorOptions);
         if (m.section < sections.size()) {
             const auto name = Guide::GroupName(sections[m.section].group);
             page.title = say(name[0].data(), name[1].data(), name[2].data());
             for (const auto i : sections[m.section].options) {
                 const auto& option = m.options[i];
                 page.rows.push_back({option.label, option.ValueLabel(), Kind::Choice,
-                                     option.value == option.default_value ? option.info : say(L"Changed", L"Alterado", L"Cambiado")});
+                                     option.value == option.default_value ? option.info : ::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiChanged2)});
             }
         }
         page.selected = m.row;
         page.keep_note_room = true;
         if (page.note.empty())
-            page.note = say(L"Kept for every game of this console. Some apply when the game opens again",
-                            L"Valem para todos os jogos deste console. Algumas só valem quando o jogo abre de novo",
-                            L"Valen para todos los juegos de esta consola. Algunas se aplican al volver a abrir el juego");
-        page.prompts = {{L"A", say(L"Change", L"Trocar", L"Cambiar")}, {L"B", back}};
+            page.note = ::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiKeptForEveryGameOfThis);
+        page.prompts = {{L"A", ::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiChange2)}, {L"B", back}};
         return page;
     }
     if (m.page != Page::Main) {
         page.icon = UiIcon::Archive;
-        page.title = m.page == Page::Save ? say(L"Save state", L"Salvar estado", L"Guardar estado") : say(L"Load state", L"Carregar estado", L"Cargar estado");
+        page.title = m.page == Page::Save ? ::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiSaveState) : ::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiLoadState);
         page.back = L"Arara"; // As the PS2 menu names its first page.
-        const std::wstring empty = say(L"Empty", L"Vazio", L"Vacío");
+        const std::wstring empty = ::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiEmpty);
         for (unsigned i = 0; i < m.ListLength(); ++i) {
             const unsigned slot = m.page == Page::Save ? i + 1 : i;
             const auto& s = m.slots[slot];
@@ -446,44 +440,44 @@ inline EngineMenuPage BuildPage(const Model& m, SayFn say) {
         page.preview_title = page.rows[m.row].label;
         page.preview_detail = page.rows[m.row].detail;
         page.keep_note_room = true;
-        page.prompts = {{L"A", m.page == Page::Save ? say(L"Save here", L"Salvar aqui", L"Guardar aquí") : say(L"Load", L"Carregar", L"Cargar")}, {L"B", back}};
+        page.prompts = {{L"A", m.page == Page::Save ? ::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiSaveHere) : ::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiLoad)}, {L"B", back}};
         return page;
     }
     page.icon = UiIcon::Game;
     page.title = L"Arara";
     for (const auto row : m.MainRows()) {
         switch (row) {
-        case Continue: page.rows.push_back({say(L"Continue", L"Continuar", L"Continuar"), {}, Kind::Action, {}, UiIcon::Play}); break;
-        case SaveState: page.rows.push_back({say(L"Save state", L"Salvar estado", L"Guardar estado"), {}, Kind::Page, say(L"Ten slots, each with its picture", L"Dez slots, cada um com sua imagem", L"Diez slots, cada uno con su imagen"), UiIcon::Archive}); break;
-        case LoadState: page.rows.push_back({say(L"Load state", L"Carregar estado", L"Cargar estado"), {}, Kind::Page, {}, UiIcon::Archive}); break;
-        case Picture: page.rows.push_back({say(L"Picture", L"Imagem", L"Imagen"), PictureName(say, m.picture), Kind::Choice, say(L"How the game fills the screen", L"Como o jogo ocupa a tela", L"Cómo ocupa el juego la pantalla"), UiIcon::Display}); break;
-        case Resolution: page.rows.push_back({say(L"Resolution", L"Resolução", L"Resolución"), m.options[static_cast<std::size_t>(m.resolution)].ValueLabel(), Kind::Choice, say(L"How sharp the console draws its 3D, for every game of it", L"A nitidez com que o console desenha o 3D, para todos os jogos dele", L"La nitidez con que la consola dibuja el 3D, para todos sus juegos"), UiIcon::Display}); break;
-        case Disc: page.rows.push_back({say(L"Disc", L"Disco", L"Disco"), DiscName(m, say, m.disc), Kind::Choice, say(L"The game asks for it on its own screen", L"O próprio jogo diz quando trocar", L"El propio juego dice cuándo cambiarlo"), UiIcon::Archive}); break;
-        case Buttons: page.rows.push_back({say(L"Buttons", L"Botões", L"Botones"), {}, Kind::Page, say(L"Which Xbox button plays each of the console's", L"Qual botão do Xbox faz cada botão do console", L"Qué botón del Xbox hace cada botón de la consola"), UiIcon::Controller}); break;
-        case Options: page.rows.push_back({say(L"Emulator options", L"Opções do emulador", L"Opciones del emulador"), {}, Kind::Page, say(L"The emulator's own settings", L"Os ajustes do próprio emulador", L"Los ajustes del propio emulador"), UiIcon::Settings}); break;
+        case Continue: page.rows.push_back({::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiContinue), {}, Kind::Action, {}, UiIcon::Play}); break;
+        case SaveState: page.rows.push_back({::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiSaveState), {}, Kind::Page, ::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiTenSlotsEachWithItsPicture), UiIcon::Archive}); break;
+        case LoadState: page.rows.push_back({::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiLoadState), {}, Kind::Page, {}, UiIcon::Archive}); break;
+        case Picture: page.rows.push_back({::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiPicture), PictureName(say, m.picture), Kind::Choice, ::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiHowTheGameFillsTheScreen), UiIcon::Display}); break;
+        case Resolution: page.rows.push_back({::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiResolution), m.options[static_cast<std::size_t>(m.resolution)].ValueLabel(), Kind::Choice, ::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiHowSharpTheConsoleDrawsIts), UiIcon::Display}); break;
+        case Disc: page.rows.push_back({::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiDisc2), DiscName(m, say, m.disc), Kind::Choice, ::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiTheGameAsksForItOn), UiIcon::Archive}); break;
+        case Buttons: page.rows.push_back({::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiButtons), {}, Kind::Page, ::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiWhichXboxButtonPlaysEachOf), UiIcon::Controller}); break;
+        case Options: page.rows.push_back({::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiEmulatorOptions), {}, Kind::Page, ::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiTheEmulatorSOwnSettings), UiIcon::Settings}); break;
         case Cheats: {
             std::size_t on = 0;
             for (const auto& cheat : m.cheats) on += cheat.enabled;
-            page.rows.push_back({say(L"Cheats", L"Códigos", L"Trucos"), m.cheats.empty() ? std::wstring{} : std::to_wstring(on) + L"/" + std::to_wstring(m.cheats.size()),
-                                 Kind::Page, m.cheats.empty() ? say(L"Send a .cht file from the game's pencil in the Portal", L"Envie um arquivo .cht pelo lápis do jogo no Portal", L"Envía un archivo .cht desde el lápiz del juego en el Portal") :
-                                 say(L"Turn each code on or off", L"Ligue ou desligue cada código", L"Activa o desactiva cada truco"), UiIcon::Cheats});
+            page.rows.push_back({::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiCheats2), m.cheats.empty() ? std::wstring{} : std::to_wstring(on) + L"/" + std::to_wstring(m.cheats.size()),
+                                 Kind::Page, m.cheats.empty() ? ::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiSendAChtFileFromThe) :
+                                 ::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiTurnEachCodeOnOrOff), UiIcon::Cheats});
             break;
         }
         case Achievements:
-            page.rows.push_back({say(L"Achievements", L"Conquistas", L"Logros"), m.achievements_value, Kind::Page,
-                                 m.achievements_note.empty() ? say(L"RetroAchievements, on your profile there", L"RetroAchievements, no seu perfil de lá", L"RetroAchievements, en tu perfil de allí")
+            page.rows.push_back({::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiAchievements), m.achievements_value, Kind::Page,
+                                 m.achievements_note.empty() ? ::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiRetroAchievementsOnYourProfileThere)
                                                              : m.achievements_note, UiIcon::Trophy});
             break;
-        case Reset: page.rows.push_back({say(L"Reset game", L"Reiniciar jogo", L"Reiniciar juego"), {}, Kind::Action, say(L"Progress not saved is lost", L"O que não foi salvo se perde", L"Lo no guardado se pierde"), UiIcon::Clock}); break;
-        case SaveAndExit: page.rows.push_back({say(L"Save state and exit", L"Salvar estado e sair", L"Guardar estado y salir"), {}, Kind::Action, say(L"The game opens here next time", L"Na próxima vez, o jogo abre aqui", L"La próxima vez, el juego abre aquí"), UiIcon::Exit}); break;
-        case Exit: page.rows.push_back({say(L"Exit without saving a state", L"Sair sem salvar estado", L"Salir sin guardar estado"), {}, Kind::Action, say(L"The game's own saves are kept", L"Os saves do próprio jogo são mantidos", L"Las partidas del juego se conservan"), UiIcon::Library}); break;
+        case Reset: page.rows.push_back({::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiResetGame), {}, Kind::Action, ::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiProgressNotSavedIsLost), UiIcon::Clock}); break;
+        case SaveAndExit: page.rows.push_back({::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiSaveStateAndExit), {}, Kind::Action, ::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiTheGameOpensHereNextTime), UiIcon::Exit}); break;
+        case Exit: page.rows.push_back({::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiExitWithoutSavingAState), {}, Kind::Action, ::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiTheGameSOwnSavesAre), UiIcon::Library}); break;
         default: break;
         }
     }
     page.selected = m.row;
     page.sharp = m.MainRow() == Picture || m.MainRow() == Resolution;
     page.keep_note_room = true;
-    page.prompts = {{L"A", say(L"Choose", L"Escolher", L"Elegir")}, {L"B", say(L"Resume", L"Continuar", L"Continuar")}};
+    page.prompts = {{L"A", ::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiChoose)}, {L"B", ::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiResume)}};
     return page;
 }
 

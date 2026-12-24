@@ -586,20 +586,20 @@ public:
     void InvalidateCovers() { avatar_source.reset(); avatar_bitmap.Reset(); covers.clear(); pictures.clear(); backdrops.clear(); backdrop_now.clear(); backdrop_before.clear(); }
     /// What a row of the Xbox 360 display settings is called, and its value.
     std::pair<std::wstring, std::wstring> XeniaRowText(const XeniaDisplaySettings& v, std::size_t row) const {
-        const bool pt = I18n::CurrentUiLanguage().tag.starts_with(L"pt"), es = Spanish();
+        [[maybe_unused]] const bool pt = I18n::CurrentUiLanguage().tag.starts_with(L"pt"), es = Spanish();
         const std::wstring_view effect[]{L"Bilinear",L"CAS",L"FSR"};
         const std::wstring_view names[]{
-            pt?L"Filtro de imagem":es?L"Filtro de imagen":L"Image filter",
-            pt?L"Nitidez":es?L"Nitidez":L"Sharpness",
-            pt?L"Permitir recorte de tela":es?L"Permitir recorte de pantalla":L"Allow screen cropping",
-            pt?L"Dithering":es?L"Tramado":L"Dithering",
-            pt?L"Limite de FPS":es?L"Límite de FPS":L"Frame limit",
+            ::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiImageFilter),
+            ::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiSharpness),
+            ::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiAllowScreenCropping),
+            ::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiDithering),
+            ::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiFrameLimit),
             L"VSync",
-            pt?L"Shaders assíncronos":es?L"Shaders asíncronos":L"Async shaders",
-            pt?L"Filtragem anisotrópica":es?L"Filtrado anisotrópico":L"Anisotropic filtering"};
+            ::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiAsyncShaders),
+            ::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiAnisotropicFiltering)};
         const std::wstring fps=v.fps?std::to_wstring(v.fps):L"Auto";
         const std::wstring aniso=v.anisotropy<0?std::wstring{L"Auto"}:v.anisotropy==0?
-            std::wstring{pt?L"Desligada":es?L"Desactivado":L"Off"}:std::to_wstring(1u<<(v.anisotropy-1))+L"x";
+            std::wstring{::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiOff)}:std::to_wstring(1u<<(v.anisotropy-1))+L"x";
         const std::array<std::wstring,XeniaDisplayRows> values{
             std::wstring{effect[v.effect]},std::to_wstring(v.sharpness)+L"%",
             std::wstring{Tr(v.overscan?T::Yes:T::No)},std::wstring{Tr(v.dither?T::Yes:T::No)},
@@ -858,14 +858,14 @@ private:
     }
     void DrawProfilePopover(){
         const auto lang=I18n::CurrentUiLanguage().tag;
-        const bool pt=lang.starts_with(L"pt"),es=lang.starts_with(L"es");
+        [[maybe_unused]] const bool pt=lang.starts_with(L"pt"),es=lang.starts_with(L"es");
         // Only show a route that is already functional. The other four routes
         // will be populated by the real universal profile/achievements host.
         const float x=LibraryLayout::Margin-8,y=88;
         Card(x,y,284,80,14);
         SelectionCard(x+8,y+8,268,64,true,10);
         Icon(UiIcon::User,x+22,y+27,Palette::Text,24);
-        Type(pt?L"Editar perfil":es?L"Editar perfil":L"Edit profile",TypeRole::BodyLarge,x+58,y+25,198,Palette::Text);
+        Type(::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiEditProfile),TypeRole::BodyLarge,x+58,y+25,198,Palette::Text);
         AddHit(x+8,y+8,268,64,LibraryHit::ProfileEdit);
     }
     /// The header's controller: an Xbox pad's silhouette, drawn as a line icon in a 32x22 box.
@@ -1601,9 +1601,9 @@ private:
         const bool guided=pad_editor&&pad_editor->guided;
         const auto diagram_action=guided&&!pad_editor->blink&&!pad_editor->release_gate?SIZE_MAX:action;
         if(pad_editor){
-            const bool pt=I18n::CurrentUiLanguage().tag.starts_with(L"pt");
+            [[maybe_unused]] const bool pt=I18n::CurrentUiLanguage().tag.starts_with(L"pt");
             const auto label=guided?std::to_wstring(std::min(pad_editor->guided_step+1,GuidedPadActions.size()))+L" / "+std::to_wstring(GuidedPadActions.size()):
-                std::wstring{pt?L"Menu  ·  Mapear todos":Spanish()?L"Menu  ·  Asignar todos":L"Menu  ·  Map all inputs"};
+                std::wstring{::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiMenuMapAllInputs)};
             Round(GuidedPadButton.x,GuidedPadButton.y,GuidedPadButton.w,GuidedPadButton.h,8,Palette::RowActive);
             Text(label,GuidedPadButton.x,GuidedPadButton.y,15,Palette::Text,GuidedPadButton.w,GuidedPadButton.h,true,false,true);
         }
@@ -1722,11 +1722,11 @@ private:
         if (!editor.notice.empty()) Text(editor.notice, 984, 592, 13, Palette::Text, 176, 44, true, true);
         Round(120, 644, 1040, 1, 0, Palette::Graphite);
         if (editor.capturing) {
-            const bool pt=I18n::CurrentUiLanguage().tag.starts_with(L"pt");
+            [[maybe_unused]] const bool pt=I18n::CurrentUiLanguage().tag.starts_with(L"pt");
             const auto hint=pad_editor&&(pad_editor->await_neutral||pad_editor->release_gate)?
-                std::wstring{pt?L"Solte os botões":Spanish()?L"Suelta los botones":L"Release the inputs"}:std::wstring{Tr(waiting)};
+                std::wstring{::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiReleaseTheInputs)}:std::wstring{Tr(waiting)};
             Text(hint,120,654,15,Palette::Text,700,24,true);
-            if(guided)Text(pt?L"Menu + View · Cancelar":Spanish()?L"Menu + View · Cancelar":L"Menu + View · Cancel",850,654,14,Palette::TextSecondary,300,24);
+            if(guided)Text(::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiMenuViewCancel),850,654,14,Palette::TextSecondary,300,24);
         } else if (prompt_family == PromptFamily::Keyboard) {
             Text(Tr(T::KeyboardHelp), 120, 654, 14, Palette::TextSecondary, 1040, 24);
         } else {
@@ -1780,21 +1780,17 @@ private:
     /// A game's drive holds a save that is not this console's: the player says which one goes on.
     void DrawDriveQuestion(const DriveSaves::Question& question) {
         const auto tag = I18n::CurrentUiLanguage().tag;
-        const bool pt = tag.starts_with(L"pt"), es = tag.starts_with(L"es");
-        const auto tr = [&](const wchar_t* br, const wchar_t* en, const wchar_t* sp) { return pt ? br : es ? sp : en; };
+        [[maybe_unused]] const bool pt = tag.starts_with(L"pt"), es = tag.starts_with(L"es");
+        [[maybe_unused]] const auto tr = [&](const wchar_t* br, const wchar_t* en, const wchar_t* sp) { return pt ? br : es ? sp : en; };
         hits.clear();
         Round(0, 0, 1280, 720, 0, Palette::Canvas, 0.88f);
         Card(160, 104, 960, 496, 24);
         Type(question.title, TypeRole::LabelLarge, 208, 140, 864, Palette::TextSecondary);
-        Type(tr(L"De qual save você quer continuar?", L"Which save do you want to go on from?", L"¿Desde qué partida quieres continuar?"),
+        Type(::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiWhichSaveDoYouWantTo),
              TypeRole::HeadlineMedium, 208, 166, 864, Palette::Text);
         Type(question.shared ?
-                 tr(L"O pendrive traz memory cards diferentes dos deste console. Eles guardam os saves de todos os seus jogos de PS2.",
-                    L"The drive has memory cards that differ from this console's. They hold the saves of all your PS2 games.",
-                    L"El USB trae tarjetas de memoria distintas de las de esta consola. Guardan las partidas de todos tus juegos de PS2.") :
-                 tr(L"O pendrive traz um save diferente do que está neste console.",
-                    L"The drive has a save that differs from the one on this console.",
-                    L"El USB trae una partida distinta de la que está en esta consola."),
+                 ::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiTheDriveHasMemoryCardsThat) :
+                 ::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiTheDriveHasASaveThat),
              TypeRole::Body, 208, 212, 864, Palette::TextHint, 1, TextAlign::Leading, 2);
         const auto& found = question.comparison;
         for (unsigned i = 0; i < 2; ++i) {
@@ -1804,25 +1800,22 @@ private:
             Round(x, y, w, h, 18, focused ? Palette::RowActive : Palette::Canvas, 0.95f);
             Outline(x + 0.5f, y + 0.5f, w - 1, h - 1, 17.5f, focused ? Palette::Accent : 0xffffff, focused ? 0.9f : 0.08f);
             Icon(i == 0 ? UiIcon::Archive : UiIcon::Game, x + 24, y + 26, focused ? Palette::Text : Palette::TextSecondary, 28);
-            Type(i == 0 ? tr(L"Do pendrive", L"From the drive", L"Desde el USB") : tr(L"Deste console", L"From this console", L"Desde esta consola"),
+            Type(i == 0 ? ::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiFromTheDrive) : ::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiFromThisConsole),
                  TypeRole::HeadlineSmall, x + 68, y + 26, w - 92, Palette::Text);
             const bool none = i == 1 && !found.console_save;
-            Type(none ? tr(L"Nenhum save aqui: o jogo começa do zero", L"No save here: the game starts over", L"Sin partida aquí: el juego empieza de cero") :
+            Type(none ? ::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiNoSaveHereTheGameStarts) :
                         Moment(i == 0 ? found.drive.saved : found.console_saved),
                  TypeRole::BodyLarge, x + 24, y + 78, w - 48, focused ? Palette::Text : Palette::TextHint, 1, TextAlign::Leading, 2);
             if (!none)
-                Type(i == 0 ? tr(L"Copiado para o pendrive nesse dia", L"Copied to the drive on that day", L"Copiada al USB ese día") :
-                              tr(L"Gravado pela última vez nesse dia", L"Last written on that day", L"Guardada por última vez ese día"),
+                Type(i == 0 ? ::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiCopiedToTheDriveOnThat) :
+                              ::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiLastWrittenOnThatDay),
                      TypeRole::Label, x + 24, y + 112, w - 48, Palette::TextSecondary);
             AddHit(x, y, w, h, LibraryHit::DriveSaveChoice, i);
         }
-        Type(tr(L"O save que você não escolher fica guardado como cópia.", L"The save you do not choose is kept as a copy.",
-                L"La partida que no elijas se guarda como copia."), TypeRole::Body, 208, 474, 864, Palette::TextSecondary);
+        Type(::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiTheSaveYouDoNotChoose), TypeRole::Body, 208, 474, 864, Palette::TextSecondary);
         if (question.pulse)
-            Type(tr(L"Escolher o pendrive descarta a sessão Pulse deste console, que é do save atual.",
-                    L"Choosing the drive discards this console's Pulse session, which belongs to its current save.",
-                    L"Elegir el USB descarta la sesión Pulse de esta consola, que es de su partida actual."),
-                 TypeRole::Body, 208, 500, 864, Palette::Warning);
+            Type(::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiChoosingTheDriveDiscardsThisConsole),
+                 TypeRole::Label, 208, 504, 864, Palette::Warning);
         float x = 208;
         x += ControlPrompt(Navigation::Play, Tr(T::Select), x, 540);
         ControlPrompt(Navigation::Back, Tr(T::Cancel), x, 540);
@@ -1830,17 +1823,15 @@ private:
     /// A disc whose file does not say its console: one card for each console it can be.
     void DrawConsoleQuestion(const ConsoleQuestion& question) {
         const auto tag = I18n::CurrentUiLanguage().tag;
-        const bool pt = tag.starts_with(L"pt"), es = tag.starts_with(L"es");
-        const auto tr = [&](const wchar_t* br, const wchar_t* en, const wchar_t* sp) { return pt ? br : es ? sp : en; };
+        [[maybe_unused]] const bool pt = tag.starts_with(L"pt"), es = tag.starts_with(L"es");
+        [[maybe_unused]] const auto tr = [&](const wchar_t* br, const wchar_t* en, const wchar_t* sp) { return pt ? br : es ? sp : en; };
         hits.clear();
         Round(0, 0, 1280, 720, 0, Palette::Canvas, 0.88f);
         Card(160, 132, 960, 440, 24);
         Type(question.title, TypeRole::LabelLarge, 208, 168, 864, Palette::TextSecondary);
-        Type(tr(L"De qual console é este jogo?", L"Which console is this game for?", L"¿De qué consola es este juego?"),
+        Type(::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiWhichConsoleIsThisGameFor),
              TypeRole::HeadlineMedium, 208, 194, 864, Palette::Text);
-        Type(tr(L"O arquivo não diz. O Arara põe o console no nome do arquivo, no pendrive ou no console, e não pergunta de novo.",
-                L"The file does not say. Arara puts the console in the file's name, on the drive or the console, and does not ask again.",
-                L"El archivo no lo dice. Arara pone la consola en el nombre del archivo, en el USB o en la consola, y no vuelve a preguntar."),
+        Type(::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiTheFileDoesNotSayArara),
              TypeRole::Body, 208, 240, 864, Palette::TextHint, 1, TextAlign::Leading, 2);
         const float gap = 16, w = (864 - gap * (DiscConsoles.size() - 1)) / DiscConsoles.size(), h = 132, y = 316;
         for (std::size_t i = 0; i < DiscConsoles.size(); ++i) {
@@ -1861,13 +1852,13 @@ private:
     /// B on the Home: whether to close Arara, with the focus on staying.
     void DrawQuitQuestion(unsigned choice) {
         const auto tag = I18n::CurrentUiLanguage().tag;
-        const bool pt = tag.starts_with(L"pt"), es = tag.starts_with(L"es");
-        const auto tr = [&](const wchar_t* br, const wchar_t* en, const wchar_t* sp) { return pt ? br : es ? sp : en; };
+        [[maybe_unused]] const bool pt = tag.starts_with(L"pt"), es = tag.starts_with(L"es");
+        [[maybe_unused]] const auto tr = [&](const wchar_t* br, const wchar_t* en, const wchar_t* sp) { return pt ? br : es ? sp : en; };
         hits.clear();
         Round(0, 0, 1280, 720, 0, Palette::Canvas, 0.88f);
         Card(340, 220, 600, 280, 24);
-        Type(tr(L"Sair do Arara?", L"Leave Arara?", L"¿Salir de Arara?"), TypeRole::HeadlineMedium, 380, 258, 520, Palette::Text, 1, TextAlign::Center);
-        Type(tr(L"Os jogos e os saves continuam no console.", L"Your games and saves stay on the console.", L"Los juegos y las partidas siguen en la consola."),
+        Type(::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiLeaveArara), TypeRole::HeadlineMedium, 380, 258, 520, Palette::Text, 1, TextAlign::Center);
+        Type(::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiYourGamesAndSavesStayOn),
              TypeRole::BodyLarge, 380, 312, 520, Palette::TextHint, 1, TextAlign::Center, 2);
         const float w = 220, h = 64, y = 380, gap = 24, left = 640 - w - gap / 2;
         for (unsigned i = 0; i < 2; ++i) {
@@ -1876,7 +1867,7 @@ private:
             if (focused) FocusGlow(x, y, w, h, 18, 1);
             Round(x, y, w, h, 18, focused ? Palette::RowActive : Palette::Canvas, 0.95f);
             Outline(x + 0.5f, y + 0.5f, w - 1, h - 1, 17.5f, focused ? Palette::Accent : 0xffffff, focused ? 0.9f : 0.08f);
-            Type(i == 0 ? std::wstring_view{Tr(T::Cancel)} : std::wstring_view{tr(L"Sair", L"Leave", L"Salir")}, TypeRole::HeadlineSmall,
+            Type(i == 0 ? std::wstring_view{Tr(T::Cancel)} : std::wstring_view{::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiLeave)}, TypeRole::HeadlineSmall,
                  x, y + 18, w, Palette::Text, 1, TextAlign::Center);
             AddHit(x, y, w, h, LibraryHit::QuitChoice, i);
         }
@@ -1884,13 +1875,13 @@ private:
     /// Before the first game: how to come back. Every engine answers the same buttons.
     void DrawMenuHint() {
         const auto tag = I18n::CurrentUiLanguage().tag;
-        const bool pt = tag.starts_with(L"pt"), es = tag.starts_with(L"es");
-        const auto tr = [&](const wchar_t* br, const wchar_t* en, const wchar_t* sp) { return pt ? br : es ? sp : en; };
+        [[maybe_unused]] const bool pt = tag.starts_with(L"pt"), es = tag.starts_with(L"es");
+        [[maybe_unused]] const auto tr = [&](const wchar_t* br, const wchar_t* en, const wchar_t* sp) { return pt ? br : es ? sp : en; };
         hits.clear();
         Round(0, 0, 1280, 720, 0, Palette::Canvas, 0.88f);
         Card(280, 150, 720, 420, 24);
-        Type(tr(L"Antes de jogar", L"Before you play", L"Antes de jugar"), TypeRole::LabelLarge, 320, 186, 640, Palette::TextSecondary, 1, TextAlign::Center);
-        Type(tr(L"Como voltar para o Arara", L"How to come back to Arara", L"Cómo volver a Arara"), TypeRole::HeadlineMedium, 320, 212, 640, Palette::Text, 1, TextAlign::Center);
+        Type(::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiBeforeYouPlay), TypeRole::LabelLarge, 320, 186, 640, Palette::TextSecondary, 1, TextAlign::Center);
+        Type(::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiHowToComeBackToArara), TypeRole::HeadlineMedium, 320, 212, 640, Palette::Text, 1, TextAlign::Center);
         const auto key = [&](float x, std::wstring_view name, bool menu) {
             Round(x, 282, 150, 72, 18, Palette::RowActive);
             Outline(x + 0.5f, 282.5f, 149, 71, 17.5f, 0xffffff, 0.14f);
@@ -1902,38 +1893,29 @@ private:
         key(466, L"Menu", true);
         Type(L"+", TypeRole::HeadlineSmall, 616, 302, 48, Palette::TextHint, 1, TextAlign::Center);
         key(664, L"View", false);
-        Type(tr(L"Durante qualquer jogo, segure os dois botões por 1 segundo.", L"In any game, hold both buttons for 1 second.",
-                L"En cualquier juego, mantén los dos botones durante 1 segundo."), TypeRole::BodyLarge, 320, 386, 640, Palette::Text, 1, TextAlign::Center, 2);
-        Type(tr(L"O menu do Arara abre por cima do jogo. É por ele que você sai e volta para a biblioteca.",
-                L"Arara's menu opens over the game. From there you leave it and return to the library.",
-                L"El menú de Arara se abre sobre el juego. Desde ahí sales y vuelves a la biblioteca."),
+        Type(::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiInAnyGameHoldBothButtons), TypeRole::BodyLarge, 320, 386, 640, Palette::Text, 1, TextAlign::Center, 2);
+        Type(::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiAraraSMenuOpensOverThe),
              TypeRole::Body, 340, 424, 600, Palette::TextHint, 1, TextAlign::Center, 2);
-        ControlPrompt(Navigation::Play, tr(L"Entendi, jogar", L"Got it, play", L"Entendido, jugar"), 560, 508);
+        ControlPrompt(Navigation::Play, ::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiGotItPlay), 560, 508);
     }
     void DrawFirstUse(const LibraryView& view){
         const auto& w=view.configuration.first_use;
         const auto tag=I18n::CurrentUiLanguage().tag;
-        const bool pt=tag.starts_with(L"pt"),es=tag.starts_with(L"es");
-        const auto tr=[&](const wchar_t* br,const wchar_t* en,const wchar_t* sp){return pt?br:es?sp:en;};
+        [[maybe_unused]] const bool pt=tag.starts_with(L"pt"),es=tag.starts_with(L"es");
+        [[maybe_unused]] const auto tr=[&](const wchar_t* br,const wchar_t* en,const wchar_t* sp){return pt?br:es?sp:en;};
         constexpr unsigned steps=FirstUsePage::Steps;
         const unsigned step=std::min(w.step,steps-1);
         Type(L"ARARA",TypeRole::Caps,88,60,900,Palette::Accent);
         Type(std::to_wstring(step+1)+L" / "+std::to_wstring(steps),TypeRole::LabelLarge,1030,60,162,Palette::TextSecondary,1,TextAlign::Trailing);
         const float bar=(1104.f-13*(steps-1))/steps;
         for(unsigned i=0;i<steps;++i)Round(88+i*(bar+13),100,bar,5,2,i<=step?Palette::Accent:Palette::Surface);
-        const wchar_t* titles[]{tr(L"Bem-vindo ao Arara",L"Welcome to Arara",L"Bienvenido a Arara"),
-            tr(L"O que já está pronto",L"What is ready",L"Lo que ya está listo"),
-            tr(L"Adicione seus jogos",L"Add your games",L"Añade tus juegos")};
+        const wchar_t* titles[]{::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiWelcomeToArara),
+            ::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiWhatIsReady),
+            ::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiAddYourGames)};
         const wchar_t* body[]{
-            tr(L"Uma biblioteca para todos os seus jogos: Switch, PS2, Xbox 360 e os clássicos, do NES e Mega Drive ao PlayStation, Dreamcast, PSP, GameCube e Wii. Em dois passos você deixa os emuladores prontos e traz seus jogos.",
-               L"One library for all your games: Switch, PS2, Xbox 360 and the classics, from NES and Mega Drive to PlayStation, Dreamcast, PSP, GameCube and Wii. In two steps you get the emulators ready and bring your games.",
-               L"Una biblioteca para todos tus juegos: Switch, PS2, Xbox 360 y las clásicas, de NES y Mega Drive a PlayStation, Dreamcast, PSP, GameCube y Wii. En dos pasos dejas listos los emuladores y traes tus juegos."),
-            tr(L"Alguns emuladores precisam de arquivos do seu próprio console. Envie pelo Portal Arara, no celular ou no computador, ou indique um pendrive: o Arara procura tudo de uma vez.",
-               L"Some emulators need files from your own console. Send them through Arara Portal, on a phone or computer, or point to a USB drive: Arara looks for everything at once.",
-               L"Algunos emuladores necesitan archivos de tu propia consola. Envíalos por el Portal Arara, en el móvil o el PC, o indica un USB: Arara lo busca todo a la vez."),
-            tr(L"Envie jogos pelo Portal Arara ou indique a pasta de jogos de um pendrive. Se o Arara não souber de qual console é um jogo, ele pergunta. Este assistente fica em Configurações › Controles.",
-               L"Send games through Arara Portal or point to a USB drive's games folder. If Arara cannot tell a game's console, it asks. This assistant is in Settings › Controls.",
-               L"Envía juegos por el Portal Arara o indica la carpeta de juegos de un USB. Si Arara no sabe de qué consola es un juego, pregunta. Este asistente está en Ajustes › Mandos.")};
+            ::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiOneLibraryForAllYourGames),
+            ::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiSomeEmulatorsNeedFilesFromYour),
+            ::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiSendGamesThroughAraraPortalOr)};
         Type(titles[step],TypeRole::HeadlineLarge,88,148,1104,Palette::Text);
         Type(body[step],TypeRole::BodyLarge,88,212,1104,Palette::TextSecondary,1,TextAlign::Leading,3);
         float rows=330;
@@ -1941,10 +1923,10 @@ private:
             // One card for each emulator that needs the player's files, and one for all the others.
             struct Item{UiIcon icon;const wchar_t* name;const wchar_t* need;bool ready;};
             const Item items[]{
-                {UiIcon::Key,L"Nintendo Switch",tr(L"Chaves e firmware",L"Keys and firmware",L"Claves y firmware"),w.ready.switch_files},
-                {UiIcon::Firmware,L"PlayStation 2",tr(L"BIOS do PS2",L"PS2 BIOS",L"BIOS de PS2"),w.ready.ps2_bios},
-                {UiIcon::Firmware,L"PlayStation",tr(L"BIOS do PS1",L"PS1 BIOS",L"BIOS de PS1"),w.ready.psx_bios},
-                {UiIcon::Game,tr(L"Outros consoles",L"Other consoles",L"Otras consolas"),tr(L"Nada a enviar",L"Nothing to send",L"Nada que enviar"),true}};
+                {UiIcon::Key,L"Nintendo Switch",::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiKeysAndFirmware),w.ready.switch_files},
+                {UiIcon::Firmware,L"PlayStation 2",::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiPS2BIOS),w.ready.ps2_bios},
+                {UiIcon::Firmware,L"PlayStation",::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiPS1BIOS),w.ready.psx_bios},
+                {UiIcon::Game,::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiOtherConsoles),::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiNothingToSend),true}};
             const float gap=16,cw=(1104-gap*3)/4,ch=88,cy=298;
             for(unsigned i=0;i<4;++i){
                 const float x=88+i*(cw+gap);const auto& it=items[i];
@@ -1952,8 +1934,8 @@ private:
                 Outline(x+0.5f,cy+0.5f,cw-1,ch-1,15.5f,it.ready?0xffffff:Palette::Warning,it.ready?0.08f:0.45f);
                 Icon(it.icon,x+18,cy+18,it.ready?Palette::Text:Palette::Warning,22);
                 Type(it.name,TypeRole::LabelLarge,x+52,cy+18,cw-70,Palette::Text);
-                Type(w.checking?tr(L"Verificando…",L"Checking…",L"Comprobando…"):
-                     it.ready?tr(L"Pronto",L"Ready",L"Listo"):it.need,
+                Type(w.checking?::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiChecking):
+                     it.ready?::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiReady):it.need,
                      TypeRole::Label,x+52,cy+46,cw-70,it.ready?Palette::TextSecondary:Palette::Warning);
                 if(it.ready)Round(x+cw-28,cy+20,10,10,5,Palette::Accent);
             }
@@ -1963,21 +1945,21 @@ private:
         for(unsigned i=0;i<w.Count();++i){
             const bool last=i==w.Count()-1;
             const wchar_t* label=
-                step==0?(last?tr(L"Configurar depois",L"Set up later",L"Configurar después"):tr(L"Começar",L"Get started",L"Comenzar")):
-                step==1?(i==0?tr(L"Configurar pelo Portal (celular ou computador)",L"Set up through the Portal (phone or computer)",L"Configurar por el Portal (móvil o PC)"):
-                         i==1?tr(L"Configurar pelo pendrive",L"Set up from a USB drive",L"Configurar desde un USB"):
-                         all?tr(L"Continuar",L"Continue",L"Continuar"):tr(L"Configurar depois",L"Set up later",L"Configurar después")):
-                         (i==0?tr(L"Adicionar pelo Portal (celular ou computador)",L"Add through the Portal (phone or computer)",L"Añadir por el Portal (móvil o PC)"):
-                         i==1?tr(L"Adicionar pelo pendrive",L"Add from a USB drive",L"Añadir desde un USB"):
-                         w.has_games?tr(L"Concluir",L"Finish",L"Finalizar"):tr(L"Adicionar depois",L"Add later",L"Añadir después"));
-            if(w.persist_failed&&last)label=tr(L"Sair sem salvar",L"Exit without saving",L"Salir sin guardar");
+                step==0?(last?::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiSetUpLater):tr(L"Começar",L"Get started",L"Comenzar")):
+                step==1?(i==0?::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiSetUpThroughThePortalPhone):
+                         i==1?::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiSetUpFromAUSBDrive):
+                         all?::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiContinue):tr(L"Configurar depois",L"Set up later",L"Configurar después")):
+                         (i==0?::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiAddThroughThePortalPhoneOr):
+                         i==1?::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiAddFromAUSBDrive):
+                         w.has_games?::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiFinish):tr(L"Adicionar depois",L"Add later",L"Añadir después"));
+            if(w.persist_failed&&last)label=::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiExitWithoutSaving);
             const float stride=step==1?62:70,height=stride-10,y=rows+i*stride;const bool focus=i==w.choice;
             Round(88,y,1104,height,14,focus?Palette::RowActive:Palette::Surface);
             if(focus)FocusGlow(88,y,1104,height,14,1);
             Type(label,TypeRole::LabelLarge,110,y+height/2-11,1050,Palette::Text);
             AddHit(88,y,1104,height,LibraryHit::FirstUseChoice,i);
         }
-        if(w.persist_failed)Type(tr(L"Não foi possível salvar a conclusão.",L"Could not save completion.",L"No se pudo guardar."),TypeRole::Label,88,616,1104,Palette::Warning);
+        if(w.persist_failed)Type(::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiCouldNotSaveCompletion),TypeRole::Label,88,616,1104,Palette::Warning);
         else if(!view.configuration.notice.empty())Type(view.configuration.notice,TypeRole::LabelLarge,88,626,1104,Palette::Warning);
         float footer=88;
         footer+=ControlPrompt(Navigation::Play,Tr(T::Select),footer,656);
@@ -1990,10 +1972,9 @@ private:
 #ifdef ARARA_ACHIEVEMENTS_ENABLED
         if (!view.profile_navigation) return;
         const auto tag = I18n::CurrentUiLanguage().tag;
-        const bool pt = tag.starts_with(L"pt"), es = tag.starts_with(L"es");
-        title = pt ? L"Perfil" : es ? L"Perfil" : L"Profile";
-        hint = pt ? L"Nome, foto e conquistas ficam em Editar perfil." : es ? L"Nombre, foto y logros están en Editar perfil." :
-                    L"Name, picture and achievements are in Edit profile.";
+        [[maybe_unused]] const bool pt = tag.starts_with(L"pt"), es = tag.starts_with(L"es");
+        title = ::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiProfile);
+        hint = ::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiNamePictureAndAchievementsAreIn);
         if (const auto name = Utf8ToUtf16(view.profile_navigation->active.name); !name.empty()) value = name;
 #endif
     }
@@ -2055,43 +2036,43 @@ private:
         } else if(category==HomeGraphics && !view.graphics.open){
             const auto& e=view.configuration.engines;
             const auto tag=I18n::CurrentUiLanguage().tag;
-            const bool pt=tag.starts_with(L"pt"),es=tag.starts_with(L"es");
+            [[maybe_unused]] const bool pt=tag.starts_with(L"pt"),es=tag.starts_with(L"es");
             if(e.pane==EngineSettingsPane::Switch){
-                rows.push_back({Kind::Open,pt?L"Gráficos":es?L"Gráficos":L"Graphics"});
-                rows.push_back({Kind::Open,pt?L"Controles":es?L"Mandos":L"Controls"});
-                rows.push_back({Kind::Open,pt?L"Arquivos do sistema":es?L"Archivos del sistema":L"System files",{},KeysValue(view.configuration.status)+L" · "+FirmwareValue(view.configuration.status)});
-                rows.push_back({Kind::Open,pt?L"Sistema":es?L"Sistema":L"System"});
+                rows.push_back({Kind::Open,::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiGraphics)});
+                rows.push_back({Kind::Open,::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiControls)});
+                rows.push_back({Kind::Open,::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiSystemFiles),{},KeysValue(view.configuration.status)+L" · "+FirmwareValue(view.configuration.status)});
+                rows.push_back({Kind::Open,::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiSystem)});
             }else if(e.pane==EngineSettingsPane::Ps2ManageCards){
                 for(const auto& card:e.manage_cards){
                     std::wstring name;try{name=winrt::to_hstring(card).c_str();}catch(...){name=L"—";}
                     rows.push_back({Kind::Open,std::move(name),{},{}});
                 }
-                if(rows.empty())rows.push_back({Kind::Value,pt?L"Nenhum cartão compatível":es?L"Ninguna tarjeta compatible":L"No compatible cards",{},{}});
+                if(rows.empty())rows.push_back({Kind::Value,::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiNoCompatibleCards),{},{}});
             }else if(e.pane==EngineSettingsPane::Ps2ManageSaves){
                 for(const auto& save:e.managed_saves){
                     std::wstring id;for(unsigned char c:save.id)id+=c>=32&&c<127?static_cast<wchar_t>(c):L'?';
                     rows.push_back({Kind::Open,save.title,save.title==id?L"":id,std::to_wstring(save.bytes/1024)+L" KB"});
                 }
-                if(rows.empty())rows.push_back({Kind::Value,pt?L"Nenhum save":es?L"Ninguna partida":L"No saves",{},{}});
+                if(rows.empty())rows.push_back({Kind::Value,::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiNoSaves),{},{}});
             }else if(e.pane==EngineSettingsPane::Ps2ConfirmDelete){
                 const auto it=std::find_if(e.managed_saves.begin(),e.managed_saves.end(),[&](const auto& s){return s.id==e.confirm_save;});
-                rows.push_back({Kind::Open,pt?L"Cancelar":es?L"Cancelar":L"Cancel",{},{}});
-                SettingsRow remove{Kind::Open,pt?L"Excluir save":es?L"Eliminar partida":L"Delete save",
-                    it==e.managed_saves.end()?L"":it->title,pt?L"Excluir":es?L"Eliminar":L"Delete"};
+                rows.push_back({Kind::Open,::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiCancel),{},{}});
+                SettingsRow remove{Kind::Open,::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiDeleteSave),
+                    it==e.managed_saves.end()?L"":it->title,::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiDelete)};
                 remove.warning=true;rows.push_back(std::move(remove));
             }else if(e.pane==EngineSettingsPane::Ps2){
-                const std::wstring_view names[]{pt?L"Gráficos":es?L"Gráficos":L"Graphics",
-                    pt?L"Áudio":es?L"Audio":L"Audio",pt?L"Controles":es?L"Mandos":L"Controls",
-                    pt?L"Sistema":es?L"Sistema":L"System",pt?L"Salvamentos":es?L"Guardados":L"Saves"};
+                const std::wstring_view names[]{::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiGraphics),
+                    ::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiAudio),::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiControls),
+                    ::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiSystem),::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiSaves)};
                 for(auto name:names)rows.push_back({Kind::Open,std::wstring{name}, {},{}});
             }else if(IsPs2Settings(e.pane)){
                 if(e.pane==EngineSettingsPane::Ps2Controls){
-                    rows.push_back({Kind::Open,pt?L"Mapear controle 1":es?L"Asignar mando 1":L"Map controller 1",{},L""});
-                    rows.push_back({Kind::Open,pt?L"Mapear controle 2":es?L"Asignar mando 2":L"Map controller 2",{},L""});
+                    rows.push_back({Kind::Open,::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiMapController1),{},L""});
+                    rows.push_back({Kind::Open,::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiMapController2),{},L""});
                 }
                 const auto defs=EnginePs2Rows(e.pane);
                 if(e.pane==EngineSettingsPane::Ps2Graphics){
-                    rows.push_back({Kind::Choice,pt?L"Perfil de imagem":es?L"Perfil de imagen":L"Image profile",{},
+                    rows.push_back({Kind::Choice,::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiImageProfile),{},
                         e.loaded?std::wstring{Ps2ImageProfileLabel(DetectPs2ImageProfile(e.ps2),pt,es)}:L"—"});
                 }
                 for(std::size_t k=0;k<defs.size();++k){
@@ -2105,16 +2086,16 @@ private:
                         const bool second=k>=4;
                         const std::wstring_view br[]{L"Tipo de controle",L"Zona morta",L"Vibração forte",L"Vibração leve"};
                         const std::wstring_view english[]{L"Controller type",L"Deadzone",L"Large motor",L"Small motor"};
-                        name=pt?L"Controle ":Spanish()?L"Mando ":L"Player ";
+                        name=::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiPlayer);
                         name+=second?L"2 · ":L"1 · ";
                         name+=(pt?br:english)[k%4];
                     }
                     if(def.type==Ps2Value::File){
                         if(e.pane==EngineSettingsPane::Ps2System)name=L"BIOS";
-                        else name=std::wstring{pt?L"Arquivo do memory card ":es?L"Archivo de memory card ":L"Memory card file "}+
+                        else name=std::wstring{::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiMemoryCardFile)}+
                             (std::string_view{def.key}=="Card1File"?L"1":L"2");
                         if(e.loaded){
-                            value=pt?L"Automático":es?L"Automático":L"Automatic";
+                            value=::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiAutomatic);
                             if(!e.ps2.files[index].empty()){
                                 try{value=winrt::to_hstring(e.ps2.files[index]).c_str();}catch(...){value=L"—";}
                             }
@@ -2124,25 +2105,24 @@ private:
                 }
                 if(HasPs2ImportRow(e.pane)){
                     const auto label=e.pane==EngineSettingsPane::Ps2System?
-                        (pt?L"Importar BIOS":es?L"Importar BIOS":L"Import BIOS"):
-                        (pt?L"Importar memory card":es?L"Importar memory card":L"Import memory card");
+                        (::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiImportBIOS)):
+                        (::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiImportMemoryCard));
                     rows.push_back({Kind::Open,label,{},std::wstring{L"Portal Arara"}});
                 }
                 if(e.pane==EngineSettingsPane::Ps2Saves){
                     std::wstring kind{Ps2CardKindLabels[e.card_kind%Ps2CardKindLabels.size()]};
-                    if(e.card_kind==5)kind=pt?L"Pasta":es?L"Carpeta":L"Folder";
-                    std::wstring card=e.card_files.empty()?(pt?L"Nenhum":es?L"Ninguno":L"None"):L"—";
+                    if(e.card_kind==5)kind=::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiFolder);
+                    std::wstring card=e.card_files.empty()?(::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiNone)):L"—";
                     if(e.backup_card<e.card_files.size()){
                         try{card=winrt::to_hstring(e.card_files[e.backup_card]).c_str();}catch(...){}
                     }
-                    rows.push_back({Kind::Choice,pt?L"Criar memory card":es?L"Crear memory card":L"Create memory card",{},std::move(kind)});
-                    rows.push_back({Kind::Choice,pt?L"Copiar memory card":es?L"Copiar memory card":L"Back up memory card",{},std::move(card)});
-                    rows.push_back({Kind::Open,pt?L"Gerenciar saves":es?L"Gestionar partidas":L"Manage saves",{}, {}});
+                    rows.push_back({Kind::Choice,::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiCreateMemoryCard),{},std::move(kind)});
+                    rows.push_back({Kind::Choice,::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiBackUpMemoryCard),{},std::move(card)});
+                    rows.push_back({Kind::Open,::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiManageSaves),{}, {}});
                 }
             }else if(e.pane==EngineSettingsPane::Xenia){
                 const auto& v=e.xenia;
-                const std::wstring next_launch=pt?L"Vale a partir da próxima abertura do jogo":
-                    es?L"Se aplica en el próximo inicio del juego":L"Applies the next time the game starts";
+                const std::wstring next_launch=::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiAppliesTheNextTimeTheGame);
                 for(std::size_t k=0;k<XeniaDisplayRows;++k)
                     {
                     auto [name,value]=XeniaRowText(v,k);
@@ -2151,15 +2131,15 @@ private:
                 }
             }else if(e.pane==EngineSettingsPane::Gow3){
                 const auto& v=e.gow3.choices;
-                const std::wstring_view names[]{pt?L"Resolução interna":es?L"Resolución interna":L"Internal resolution",
-                    pt?L"Shaders assíncronos":es?L"Shaders asíncronos":L"Async shaders",
-                    pt?L"Leitura adiada da GPU":es?L"Lectura diferida de GPU":L"Deferred readback",
-                    pt?L"Reutilizar leitura da GPU":es?L"Reutilizar lectura de GPU":L"Stale readback",
-                    pt?L"Preparar os efeitos antes do jogo":es?L"Preparar los efectos antes del juego":L"Prepare effects before the game"};
+                const std::wstring_view names[]{::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiInternalResolution),
+                    ::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiAsyncShaders),
+                    ::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiDeferredReadback),
+                    ::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiStaleReadback),
+                    ::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiPrepareEffectsBeforeTheGame)};
                 for(std::size_t k=0;k<Gow3GraphicsKeys.size();++k)
                     rows.push_back({Kind::Choice,std::wstring{names[k]},
-                        k==0?std::wstring{}:k==Gow3PreloadRow?std::wstring{pt?L"Abre mais devagar e trava menos durante a partida":es?L"Abre más despacio y da menos tirones al jugar":L"Opens more slowly and stutters less while playing"}:std::wstring{k==1?(pt?L"Evita engasgos quando um efeito novo aparece":es?L"Evita tirones cuando aparece un efecto nuevo":L"Avoids hitches when a new effect appears"):
-                            (pt?L"Recomendado: Sim. Desligue se a imagem falhar":es?L"Recomendado: Sí. Apágalo si la imagen falla":L"Recommended: Yes. Turn off if the picture breaks")},
+                        k==0?std::wstring{}:k==Gow3PreloadRow?std::wstring{::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiOpensMoreSlowlyAndStuttersLess)}:std::wstring{k==1?(::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiAvoidsHitchesWhenANewEffect)):
+                            (::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiRecommendedYesTurnOffIfThe))},
                         !e.loaded?std::wstring{L"—"}:
                         k==0?std::wstring{Gow3ResolutionLabels[v[0]]}:std::wstring{Tr(v[k]?T::Yes:T::No)}});
             }else if(e.pane==EngineSettingsPane::Classic&&e.classic<Classic::Systems.size()){
@@ -2167,22 +2147,22 @@ private:
                 for(const auto& at:ClassicRows(e)){
                     switch(at.kind){
                     case ClassicRow::Buttons:
-                        rows.push_back({Kind::Open,info.system==Classic::System::GameCube?(pt?L"Botões · GameCube":es?L"Botones · GameCube":L"Buttons · GameCube"):std::wstring{pt?L"Botões":es?L"Botones":L"Buttons"},
-                            pt?L"Qual botão do Xbox faz cada botão do console":es?L"Qué botón del Xbox hace cada botón de la consola":L"Which Xbox button plays each of the console's",{}});
+                        rows.push_back({Kind::Open,info.system==Classic::System::GameCube?(::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiButtonsGameCube)):std::wstring{::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiButtons)},
+                            ::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiWhichXboxButtonPlaysEachOf),{}});
                         break;
                     case ClassicRow::WiiButtons:
-                        rows.push_back({Kind::Open,pt?L"Botões · Wii":es?L"Botones · Wii":L"Buttons · Wii",
-                            pt?L"Os jogos de Wii guardam um mapa próprio":es?L"Los juegos de Wii tienen su propio mapa":L"Wii games keep a map of their own",{}});
+                        rows.push_back({Kind::Open,::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiButtonsWii),
+                            ::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiWiiGamesKeepAMapOf),{}});
                         break;
                     case ClassicRow::Bios:{
                         SettingsRow bios{Kind::Value,L"BIOS",
-                            pt?L"Necessária para os jogos deste console":es?L"Necesaria para los juegos de esta consola":L"Needed for this console's games",
-                            e.classic_bios.empty()?std::wstring{pt?L"Não encontrada":es?L"No encontrada":L"Not found"}:Utf8ToUtf16(e.classic_bios)};
+                            ::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiNeededForThisConsoleSGames),
+                            e.classic_bios.empty()?std::wstring{::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiNotFound)}:Utf8ToUtf16(e.classic_bios)};
                         bios.warning=e.classic_bios.empty();
                         rows.push_back(std::move(bios));
                         break;}
                     case ClassicRow::ImportBios:
-                        rows.push_back({Kind::Open,pt?L"Importar BIOS":es?L"Importar BIOS":L"Import BIOS",{},std::wstring{L"Portal Arara"}});
+                        rows.push_back({Kind::Open,::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiImportBIOS),{},std::wstring{L"Portal Arara"}});
                         break;
                     case ClassicRow::Group:{
                         // A group of the emulator's settings (classic_option_guide.h), with how many it holds.
@@ -2197,16 +2177,16 @@ private:
                             changed+=Classic::CurrentValue(o,e.classic_chosen)!=o.default_value;
                         }
                         std::wstring detail{hint[lang]};
-                        if(changed)detail=std::to_wstring(changed)+(pt?L" alterada(s) · ":es?L" cambiada(s) · ":L" changed · ")+detail;
+                        if(changed)detail=std::to_wstring(changed)+(::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiChanged))+detail;
                         rows.push_back({Kind::Open,std::wstring{name[lang]},std::move(detail),std::to_wstring(section.options.size())});
                         break;}
                     case ClassicRow::RestoreOptions:
-                        rows.push_back({Kind::Open,pt?L"Voltar ao padrão":es?L"Volver a los de siempre":L"Back to default",
-                            pt?L"Todas as opções do emulador como eram no início":es?L"Todas las opciones como al principio":L"Every emulator setting as it first was",{}});
+                        rows.push_back({Kind::Open,::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiBackToDefault),
+                            ::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiEveryEmulatorSettingAsItFirst),{}});
                         break;
                     case ClassicRow::NoOptions:
-                        rows.push_back({Kind::Value,pt?L"Opções do emulador":es?L"Opciones del emulador":L"Emulator options",
-                            pt?L"Abra um jogo deste console uma vez para ver as opções aqui":es?L"Abre un juego de esta consola una vez para verlas aquí":L"Open a game of this console once to see them here",{}});
+                        rows.push_back({Kind::Value,::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiEmulatorOptions),
+                            ::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiOpenAGameOfThisConsole),{}});
                         break;
                     }
                 }
@@ -2227,28 +2207,26 @@ private:
                             title=names[lang];
                             if(!hints[lang].empty())hint=hints[lang];
                         }
-                        rows.push_back({Kind::Choice,std::move(title),value==option.default_value?std::move(hint):std::wstring{pt?L"Alterado":es?L"Cambiado":L"Changed"},std::move(label)});
+                        rows.push_back({Kind::Choice,std::move(title),value==option.default_value?std::move(hint):std::wstring{::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiChanged2)},std::move(label)});
                     }
-                if(rows.empty())rows.push_back({Kind::Value,pt?L"Nada neste grupo":es?L"Nada en este grupo":L"Nothing in this group",{},{}});
+                if(rows.empty())rows.push_back({Kind::Value,::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiNothingInThisGroup),{},{}});
             }else if(e.pane==EngineSettingsPane::ClassicButtons&&e.classic<Classic::Systems.size()){
                 const auto& info=Classic::Systems[e.classic];
                 const auto names=Classic::ButtonNames(info.system,e.classic_wii);
                 const auto base=ClassicDefaultButtons(e);
                 for(std::size_t i=0;i<Classic::MappedButtons.size();++i)
                     rows.push_back({Kind::Choice,std::wstring{names[i]},
-                        e.classic_buttons.xbox[i]==base.xbox[i]?std::wstring{}:std::wstring{pt?L"Alterado":es?L"Cambiado":L"Changed"},
+                        e.classic_buttons.xbox[i]==base.xbox[i]?std::wstring{}:std::wstring{::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiChanged2)},
                         std::wstring{Classic::XboxName(e.classic_buttons.xbox[i])}});
-                rows.push_back({Kind::Choice,pt?L"Acelerar":es?L"Acelerar":L"Faster",
-                    pt?L"Cada toque acelera mais, até 4x, e depois volta ao normal":es?L"Cada toque acelera más, hasta 4x, y luego vuelve a la normal":
-                       L"Each press faster, up to 4x, then back to normal",std::wstring{Classic::XboxName(e.classic_buttons.faster)}});
+                rows.push_back({Kind::Choice,::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiFaster),
+                    ::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiEachPressFasterUpTo4x),std::wstring{Classic::XboxName(e.classic_buttons.faster)}});
                 const bool rewind=Classic::RewindSupported(info.system);
-                rows.push_back({Kind::Choice,pt?L"Voltar no tempo":es?L"Retroceder":L"Rewind",
-                    rewind?(pt?L"Segure para voltar alguns segundos":es?L"Mantén para volver unos segundos":L"Hold to go back a few seconds"):
-                           (pt?L"Não neste console: o momento do jogo é grande demais":es?L"No en esta consola: el momento del juego es demasiado grande":
-                               L"Not on this console: its moments are too big"),
+                rows.push_back({Kind::Choice,::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiRewind),
+                    rewind?(::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiHoldToGoBackAFew)):
+                           (::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiNotOnThisConsoleItsMoments)),
                     rewind?std::wstring{Classic::XboxName(e.classic_buttons.rewind)}:std::wstring{L"—"}});
-                rows.push_back({Kind::Open,pt?L"Voltar ao padrão":es?L"Volver a los de siempre":L"Back to default",
-                    pt?L"Todos os botões como eram no início":es?L"Todos los botones como al principio":L"Every button as it first was",{}});
+                rows.push_back({Kind::Open,::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiBackToDefault),
+                    ::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiEveryButtonAsItFirstWas),{}});
             }else{
                 rows.push_back({Kind::Open,L"Nintendo Switch",{},L"Eden"});
                 rows.push_back({Kind::Open,L"PlayStation 2",{},L"XBSX2"});
@@ -2259,9 +2237,9 @@ private:
                     rows.push_back({Kind::Open,std::wstring{info.name},{},Utf8ToUtf16(info.core_name)});
                 // The player's own account, for the classic consoles' achievements (classic_achievements.h).
                 rows.push_back({Kind::Open,L"RetroAchievements",
-                                e.ra_user.empty()?(pt?L"Opcional: conquistas dos consoles clássicos com sua conta grátis":es?L"Opcional: logros de las consolas clásicas con tu cuenta gratuita":L"Optional: classic consoles' achievements with your free account"):
-                                                  (pt?L"Conquistas dos clássicos no seu perfil. Direita: hardcore. A: sair da conta":es?L"Logros de las clásicas en tu perfil. Derecha: hardcore. A: cerrar sesión":L"Classic achievements on your profile. Right: hardcore. A: sign out"),
-                                e.ra_busy?(pt?L"Entrando…":es?L"Entrando…":L"Signing in…"):e.ra_user.empty()?(pt?L"Sem conta":es?L"Sin cuenta":L"Not signed in"):
+                                e.ra_user.empty()?(::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiOptionalClassicConsolesAchievementsWithYour)):
+                                                  (::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiClassicAchievementsOnYourProfileRight)),
+                                e.ra_busy?(::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiSigningIn)):e.ra_user.empty()?(::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiNotSignedIn)):
                                     Utf8ToUtf16(e.ra_user)+(e.ra_hardcore?L" · Hardcore":L"")});
             }
         } else if (category == HomeGraphics) {
@@ -2287,15 +2265,15 @@ private:
         } else if (category == HomeControllers && !view.controller_panel) {
             // Settings > Controls (engine_settings.h, ControlsRows): the assistant, then each platform's buttons.
             const auto tag=I18n::CurrentUiLanguage().tag;
-            const bool pt=tag.starts_with(L"pt"),es=tag.starts_with(L"es");
-            const std::wstring buttons=pt?L"Botões":es?L"Botones":L"Buttons";
+            [[maybe_unused]] const bool pt=tag.starts_with(L"pt"),es=tag.starts_with(L"es");
+            const std::wstring buttons=::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiButtons);
             for(const auto& at:ControlsRows()){
                 switch(at.kind){
                 case ControlsRow::Switch:
-                    rows.push_back({Kind::Open,L"Nintendo Switch",pt?L"Controle, teclado, giroscópio e mais":es?L"Mando, teclado, giroscopio y más":L"Controller, keyboard, gyro and more",L"Eden"});
+                    rows.push_back({Kind::Open,L"Nintendo Switch",::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiControllerKeyboardGyroAndMore),L"Eden"});
                     break;
                 case ControlsRow::Ps2:
-                    rows.push_back({Kind::Open,L"PlayStation 2",pt?L"Botões dos controles 1 e 2":es?L"Botones de los mandos 1 y 2":L"Buttons of controllers 1 and 2",L"XBSX2"});
+                    rows.push_back({Kind::Open,L"PlayStation 2",::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiButtonsOfControllers1And2),L"XBSX2"});
                     break;
                 case ControlsRow::Classic:{
                     const auto& info=Classic::Systems[at.console];
@@ -2304,8 +2282,8 @@ private:
                     break;
                 }
                 case ControlsRow::Assistant:
-                    rows.push_back({Kind::Open,pt?L"Assistente de configuração":es?L"Asistente de configuración":L"Setup assistant",
-                                    pt?L"Arquivos, BIOS e jogos, passo a passo":es?L"Archivos, BIOS y juegos, paso a paso":L"Files, BIOS and games, step by step",{}});
+                    rows.push_back({Kind::Open,::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiSetupAssistant),
+                                    ::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiFilesBIOSAndGamesStepBy),{}});
                     break;
                 }
             }
@@ -2476,8 +2454,9 @@ private:
     static constexpr float SettingsListTop = 132, SettingsListStride = 66, SettingsListHeight = 58;
     static constexpr float SettingsPaneX = SettingsListX + SettingsListWidth + 40;
     static constexpr float SettingsPaneWidth = 1280 - LibraryLayout::Margin - SettingsPaneX;
-    static constexpr float SettingsRowsTop = 226, SettingsRowStride = 58, SettingsRowHeight = 52;
-    static constexpr std::size_t SettingsVisibleRows = 7;
+    // Taller rows for the larger type (a 20 title over a 16 hint): six at a time.
+    static constexpr float SettingsRowsTop = 226, SettingsRowStride = 62, SettingsRowHeight = 58;
+    static constexpr std::size_t SettingsVisibleRows = 6;
     /// The code spaced out so it reads at a distance, as the browser asks for it.
     static std::wstring PortalDigits(const std::string& code) {
         std::wstring digits;
@@ -3504,10 +3483,10 @@ private:
     void DrawPs2SaveGrid(const LibraryView& view){
         const auto& e=view.configuration.engines;
         const auto locale=I18n::CurrentUiLanguage().tag;
-        const bool pt=locale.starts_with(L"pt"),es=locale.starts_with(L"es");
+        [[maybe_unused]] const bool pt=locale.starts_with(L"pt"),es=locale.starts_with(L"es");
         if(ps2_icon_revision!=e.card_revision){StopPs2IconPreview();ps2_save_bitmaps.clear();ps2_icon_revision=e.card_revision;}
         Type(L"PLAYSTATION 2",TypeRole::Caps,48,94,700,0x9bbdff);
-        Type(pt?L"Memory card":es?L"Tarjeta de memoria":L"Memory card",TypeRole::HeadlineLarge,48,120,710,Palette::Text);
+        Type(::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiMemoryCard),TypeRole::HeadlineLarge,48,120,710,Palette::Text);
         std::wstring card;try{card=winrt::to_hstring(e.manage_card).c_str();}catch(...){}
         Type(card,TypeRole::Body,48,170,710,Palette::TextSecondary);
         const auto count=e.managed_saves.size();
@@ -3515,7 +3494,7 @@ private:
         constexpr auto columns=Ps2SaveGridColumns,visible=columns*Ps2SaveGridRows;
         if(!count){
             StopPs2IconPreview();
-            Type(pt?L"Nenhum save":es?L"Ninguna partida":L"No saves",TypeRole::HeadlineSmall,gx,gy+80,780,Palette::TextSecondary,1,TextAlign::Center);
+            Type(::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiNoSaves),TypeRole::HeadlineSmall,gx,gy+80,780,Palette::TextSecondary,1,TextAlign::Center);
             return;
         }
         const auto focus=std::min(e.row,count-1),first=(focus/visible)*visible;
@@ -3543,13 +3522,13 @@ private:
     }
     void DrawPs2SaveOperation(const LibraryView& view){
         const auto& e=view.configuration.engines;const auto locale=I18n::CurrentUiLanguage().tag;
-        const bool pt=locale.starts_with(L"pt"),es=locale.starts_with(L"es");
+        [[maybe_unused]] const bool pt=locale.starts_with(L"pt"),es=locale.starts_with(L"es");
         const bool remove=e.pane==EngineSettingsPane::Ps2ConfirmDelete,copy=e.pane==EngineSettingsPane::Ps2CopyDestination;
         const auto found=std::find_if(e.managed_saves.begin(),e.managed_saves.end(),[&](const auto& v){return v.id==e.confirm_save;});
         if(found==e.managed_saves.end()){StopPs2IconPreview();return;}
         const auto& save=*found;
         Type(L"PLAYSTATION 2",TypeRole::Caps,48,94,700,0x9bbdff);
-        Type(remove?(pt?L"Excluir save?":es?L"¿Eliminar partida?":L"Delete save?"):copy?(pt?L"Copiar para":es?L"Copiar a":L"Copy to"):(pt?L"Gerenciar save":es?L"Gestionar partida":L"Manage save"),TypeRole::HeadlineLarge,48,120,900,Palette::Text);
+        Type(remove?(::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiDeleteSave2)):copy?(::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiCopyTo)):(::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiManageSave)),TypeRole::HeadlineLarge,48,120,900,Palette::Text);
         Round(48,205,470,380,18,Palette::Surface,0.92f);
         Outline(48.5f,205.5f,469,379,17.5f,0xffffff,0.08f);
         if(!DrawPs2AnimatedPreview(save,e.card_revision,173,226,220,remove?1u:copy?2u:0u))DrawPs2SaveIcon(save,173,226,220);
@@ -3565,12 +3544,12 @@ private:
             if(!e.card_busy)AddHit(550,y,680,64,LibraryHit::SettingRow,i);
         };
         if(remove){
-            Type(pt?L"O save será removido do cartão. Um backup completo será criado.":es?L"Se eliminará la partida. Se creará una copia de seguridad.":L"The save will be removed. A full backup will be created.",TypeRole::Body,550,205,680,Palette::TextSecondary,1,TextAlign::Leading,3);
-            row(0,298,pt?L"Cancelar":es?L"Cancelar":L"Cancel",L"");
-            row(1,376,pt?L"Excluir":es?L"Eliminar":L"Delete",L"",true);
+            Type(::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiTheSaveWillBeRemovedA),TypeRole::Body,550,205,680,Palette::TextSecondary,1,TextAlign::Leading,3);
+            row(0,298,::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiCancel),L"");
+            row(1,376,::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiDelete),L"",true);
         }else if(copy){
-            Type(pt?L"Escolha o cartão de destino. O original será preservado.":es?L"Elige la tarjeta de destino. Se conservará el original.":L"Choose a destination card. The original will be preserved.",TypeRole::Body,550,205,680,Palette::TextSecondary,1,TextAlign::Leading,3);
-            if(e.copy_cards.empty())Type(pt?L"Nenhum outro cartão compatível.":es?L"No hay otra tarjeta compatible.":L"No other compatible card.",TypeRole::BodyLarge,550,300,680,Palette::TextSecondary,1,TextAlign::Leading,3);
+            Type(::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiChooseADestinationCardTheOriginal),TypeRole::Body,550,205,680,Palette::TextSecondary,1,TextAlign::Leading,3);
+            if(e.copy_cards.empty())Type(::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiNoOtherCompatibleCard),TypeRole::BodyLarge,550,300,680,Palette::TextSecondary,1,TextAlign::Leading,3);
             else {
                 const auto first=(e.row/4)*4;
                 for(std::size_t i=first;i<std::min(first+4,e.copy_cards.size());++i){
@@ -3579,11 +3558,11 @@ private:
                 }
             }
         }else{
-            row(0,245,pt?L"Voltar":es?L"Volver":L"Back",L"");
-            row(1,323,pt?L"Copiar":es?L"Copiar":L"Copy",pt?L"Para outro memory card":es?L"A otra tarjeta":L"To another memory card");
-            row(2,401,pt?L"Excluir":es?L"Eliminar":L"Delete",pt?L"Com backup automático":es?L"Con copia automática":L"With automatic backup",true);
+            row(0,245,::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiBack),L"");
+            row(1,323,::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiCopy),::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiToAnotherMemoryCard));
+            row(2,401,::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiDelete),::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiWithAutomaticBackup),true);
         }
-        if(e.card_busy)Type(pt?L"Processando…":es?L"Procesando…":L"Working…",TypeRole::BodyLarge,550,600,680,Palette::TextSecondary);
+        if(e.card_busy)Type(::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiWorking),TypeRole::BodyLarge,550,600,680,Palette::TextSecondary);
     }
     void DrawSettings(const LibraryView& view) {
         if(view.configuration.engines.pane==EngineSettingsPane::Ps2ManageSaves){DrawPs2SaveGrid(view);return;}
@@ -3694,7 +3673,7 @@ private:
         if(engine==EngineSettingsPane::Switch&&configuration.files)page_name=ui.starts_with(L"pt")?L"Nintendo Switch · Arquivos":ui.starts_with(L"es")?L"Nintendo Switch · Archivos":L"Nintendo Switch · Files";
         if(category==HomeGraphics && !view.graphics.open && IsPs2Settings(engine)){
             const auto tag=I18n::CurrentUiLanguage().tag;
-            const bool pt=tag.starts_with(L"pt"),es=tag.starts_with(L"es");
+            [[maybe_unused]] const bool pt=tag.starts_with(L"pt"),es=tag.starts_with(L"es");
             const auto index=static_cast<std::size_t>(std::find(Ps2Panes.begin(),Ps2Panes.end(),engine)-Ps2Panes.begin());
             const std::wstring_view br[]{L"Gráficos",L"Áudio",L"Controles",L"Sistema",L"Salvamentos"};
             const std::wstring_view en[]{L"Graphics",L"Audio",L"Controls",L"System",L"Saves"};
@@ -3705,10 +3684,10 @@ private:
         }
         if(category==HomeGraphics&&IsPs2ManagerPane(engine)){
             const auto locale=I18n::CurrentUiLanguage().tag;
-            const bool pt=locale.starts_with(L"pt"),es=locale.starts_with(L"es");
-            if(engine==EngineSettingsPane::Ps2ManageCards)page_name=pt?L"Memory cards":es?L"Tarjetas de memoria":L"Memory cards";
-            else if(engine==EngineSettingsPane::Ps2ManageSaves)page_name=pt?L"Salvamentos":es?L"Partidas":L"Saved games";
-            else page_name=pt?L"Excluir save?":es?L"¿Eliminar partida?":L"Delete save?";
+            [[maybe_unused]] const bool pt=locale.starts_with(L"pt"),es=locale.starts_with(L"es");
+            if(engine==EngineSettingsPane::Ps2ManageCards)page_name=::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiMemoryCards);
+            else if(engine==EngineSettingsPane::Ps2ManageSaves)page_name=::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiSavedGames);
+            else page_name=::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiDeleteSave2);
         }
         if(category==HomeGraphics&&!view.graphics.open&&(engine==EngineSettingsPane::Classic||engine==EngineSettingsPane::ClassicButtons||engine==EngineSettingsPane::ClassicOptions)&&
            configuration.engines.classic<Classic::Systems.size()){
@@ -3732,23 +3711,23 @@ private:
         std::wstring manager_hint;
         // What the open platform's page covers, rather than the list's own subtitle again.
         if(category==HomeGraphics&&!view.graphics.open&&!IsPs2ManagerPane(engine)){
-            const bool pt=ui.starts_with(L"pt"),es=ui.starts_with(L"es");
-            if(engine==EngineSettingsPane::Switch)manager_hint=pt?L"Imagem, controles, chaves e firmware.":es?L"Imagen, mandos, claves y firmware.":L"Picture, controllers, keys and firmware.";
-            else if(engine==EngineSettingsPane::Ps2||IsPs2Settings(engine))manager_hint=pt?L"Vale para os jogos de PS2 sem ajuste próprio.":es?L"Para los juegos de PS2 sin ajustes propios.":L"For the PS2 games without settings of their own.";
+            [[maybe_unused]] const bool pt=ui.starts_with(L"pt"),es=ui.starts_with(L"es");
+            if(engine==EngineSettingsPane::Switch)manager_hint=::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiPictureControllersKeysAndFirmware);
+            else if(engine==EngineSettingsPane::Ps2||IsPs2Settings(engine))manager_hint=::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiForThePS2GamesWithoutSettings);
             if(const auto& e=view.configuration.engines;engine==EngineSettingsPane::Ps2Graphics&&e.row>=1&&e.row-1<EnginePs2Rows(engine).size())
                 if(const auto hint=Ps2GraphicsHint(Ps2Rows[EnginePs2Index(engine,e.row-1)].key,pt,es);!hint.empty())manager_hint=hint;
             if((engine==EngineSettingsPane::Classic||engine==EngineSettingsPane::ClassicButtons||engine==EngineSettingsPane::ClassicOptions)&&view.configuration.engines.classic<Classic::Systems.size()){
                 const auto core=Utf8ToUtf16(Classic::Systems[view.configuration.engines.classic].core_name);
                 manager_hint=engine==EngineSettingsPane::ClassicButtons?
-                    std::wstring{pt?L"Vale para todos os jogos. Menu + View juntos abrem o menu do jogo.":es?L"Para todos los juegos. Menu + View juntos abren el menú del juego.":L"For every game. Menu and View together open the game's menu."}:
+                    std::wstring{::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiForEveryGameMenuAndView)}:
                     (pt?L"Emulador "+core+L". Vale para todos os jogos deste console.":es?L"Emulador "+core+L". Para todos los juegos de esta consola.":L"Emulator "+core+L". For every game of this console.");
             }
-            if(engine==EngineSettingsPane::Gow3)manager_hint=pt?L"Vale na próxima vez que o jogo abrir.":es?L"Se aplica la próxima vez que se abra el juego.":L"Applies the next time the game opens.";
+            if(engine==EngineSettingsPane::Gow3)manager_hint=::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiAppliesTheNextTimeTheGame2);
         }
         if(IsPs2ManagerPane(engine)){
-            const bool pt=locale.starts_with(L"pt"),es=locale.starts_with(L"es");
-            if(engine==EngineSettingsPane::Ps2ManageCards)manager_hint=pt?L"Selecione um cartão PS2":es?L"Selecciona una tarjeta PS2":L"Select a PS2 card";
-            else if(engine==EngineSettingsPane::Ps2ConfirmDelete)manager_hint=pt?L"Um backup será criado automaticamente.":es?L"Se creará una copia automáticamente.":L"A backup will be created automatically.";
+            [[maybe_unused]] const bool pt=locale.starts_with(L"pt"),es=locale.starts_with(L"es");
+            if(engine==EngineSettingsPane::Ps2ManageCards)manager_hint=::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiSelectAPS2Card);
+            else if(engine==EngineSettingsPane::Ps2ConfirmDelete)manager_hint=::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiABackupWillBeCreatedAutomatically);
             else try{manager_hint=winrt::to_hstring(configuration.engines.manage_card).c_str();}catch(...){}
         }
         Type(configuration.engines.card_busy?busy_text:manager_hint.empty()?page_hint:std::wstring_view{manager_hint}, TypeRole::Body, px, 176, pw, Palette::TextSecondary);
@@ -3804,7 +3783,7 @@ private:
                 const float segment = (MeasureType(row.segments[i], TypeRole::LabelLarge) + 2 * pad) * scale;
                 const bool on = i == row.on_segment;
                 if (on) Round(cursor, middle - height / 2 + inset, segment, height - 2 * inset, 7, Palette::Accent);
-                Type(row.segments[i], TypeRole::LabelLarge, cursor + 3, middle - 10, std::max(1.0f, segment - 6),
+                Type(row.segments[i], TypeRole::LabelLarge, cursor + 3, middle - LineOf(TypeRole::LabelLarge) / 2, std::max(1.0f, segment - 6),
                      on ? Palette::OnAccent : Palette::TextSecondary, alpha, TextAlign::Center);
                 cursor += segment;
             }
@@ -3817,7 +3796,7 @@ private:
             const float width = text + 2 * 30;
             right -= width;
             Round(right, middle - 16, width, 32, 9, Palette::Graphite, 0.9f);
-            Type(row.value, TypeRole::LabelLarge, right + 30, middle - 10, text, Palette::Text, alpha);
+            Type(row.value, TypeRole::LabelLarge, right + 30, middle - LineOf(TypeRole::LabelLarge) / 2, text, Palette::Text, alpha);
             const unsigned arrows = focused ? Palette::Text : Palette::TextSecondary;
             Chevron(right + 16, middle, arrows, true);
             Chevron(right + width - 14, middle, arrows);
@@ -3832,7 +3811,7 @@ private:
             if (!row.value.empty()) {
                 const float text = std::min(MeasureType(row.value, TypeRole::LabelLarge) + 4, w * 0.5f);
                 right -= text;
-                Type(row.value, TypeRole::LabelLarge, right, middle - 10, text,
+                Type(row.value, TypeRole::LabelLarge, right, middle - LineOf(TypeRole::LabelLarge) / 2, text,
                      row.warning ? Palette::Warning : focused ? Palette::Text : Palette::TextHint, alpha);
             }
             break;
@@ -3840,10 +3819,10 @@ private:
         }
         const float text_w = std::max(1.0f, right - (x + 18) - 20);
         if (row.hint.empty()) {
-            Type(row.title, TypeRole::LabelLarge, x + 18, middle - 10, text_w, Palette::Text, alpha);
+            Type(row.title, TypeRole::LabelLarge, x + 18, middle - LineOf(TypeRole::LabelLarge) / 2, text_w, Palette::Text, alpha);
         } else {
-            Type(row.title, TypeRole::LabelLarge, x + 18, y + 7, text_w, Palette::Text, alpha);
-            Type(row.hint, TypeRole::Label, x + 18, y + 28, text_w, focused ? Palette::TextHint : Palette::TextSecondary,
+            Type(row.title, TypeRole::LabelLarge, x + 18, y + 5, text_w, Palette::Text, alpha);
+            Type(row.hint, TypeRole::Label, x + 18, y + 32, text_w, focused ? Palette::TextHint : Palette::TextSecondary,
                  alpha);
         }
     }
@@ -3875,25 +3854,19 @@ private:
         case EditorPurpose::RaPassword: break;
         }
         const auto lang = I18n::CurrentUiLanguage().tag;
-        const auto say = [&](std::wstring_view en, std::wstring_view pt, std::wstring_view es) {
+        [[maybe_unused]] const auto say = [&](std::wstring_view en, std::wstring_view pt, std::wstring_view es) {
             return lang.starts_with(L"pt") ? pt : lang.starts_with(L"es") ? es : en;
         };
         const bool game_name = page.editor_purpose == EditorPurpose::GameName;
         const bool ra_user = page.editor_purpose == EditorPurpose::RaUser, ra_password = page.editor_purpose == EditorPurpose::RaPassword;
-        std::wstring_view title_text = game_name ? say(L"Game name", L"Nome do jogo", L"Nombre del juego") : Tr(title);
-        std::wstring_view hint_text = game_name ? say(L"As the library and the Portal show it. Empty brings back the original.",
-                                                      L"Como ele aparece na biblioteca e no Portal. Vazio volta ao nome original.",
-                                                      L"Cómo aparece en la biblioteca y el Portal. Vacío vuelve al original.") : Tr(hint);
+        std::wstring_view title_text = game_name ? ::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiGameName) : Tr(title);
+        std::wstring_view hint_text = game_name ? ::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiAsTheLibraryAndThePortal) : Tr(hint);
         if (ra_user) {
-            title_text = say(L"RetroAchievements user name", L"Usuário do RetroAchievements", L"Usuario de RetroAchievements");
-            hint_text = say(L"A free account from retroachievements.org. The password comes next.",
-                            L"Uma conta grátis do retroachievements.org. A senha vem em seguida.",
-                            L"Una cuenta gratuita de retroachievements.org. La contraseña viene después.");
+            title_text = ::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiRetroAchievementsUserName);
+            hint_text = ::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiAFreeAccountFromRetroachievementsOrg);
         } else if (ra_password) {
-            title_text = say(L"RetroAchievements password", L"Senha do RetroAchievements", L"Contraseña de RetroAchievements");
-            hint_text = say(L"Sent once to RetroAchievements and not kept: the console keeps only the sign-in.",
-                            L"Vai uma vez para o RetroAchievements e não fica guardada: o console guarda só o acesso.",
-                            L"Va una vez a RetroAchievements y no se guarda: la consola guarda solo el acceso.");
+            title_text = ::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiRetroAchievementsPassword);
+            hint_text = ::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiSentOnceToRetroAchievementsAndNot);
         }
         DrawTextEntryPanel(*this, {*page.name_editor, title_text, hint_text, page.editor_notice, ra_password},
                            L::EditorX, L::EditorY);
@@ -3960,7 +3933,7 @@ private:
     /// A prompt's label after its badges; returns the label's width.
     float PromptLabel(std::wstring_view label, float x, float y) {
         const float width = MeasureType(label, TypeRole::LabelLarge);
-        Type(label, TypeRole::LabelLarge, x, y + 6, width + 4, Palette::TextSecondary);
+        Type(label, TypeRole::LabelLarge, x, y + 16 - LineOf(TypeRole::LabelLarge) / 2, width + 4, Palette::TextSecondary);
         return width;
     }
     /// The badge of the button that does `action`, and its label, on a 32 px line; returns the
@@ -4018,18 +3991,18 @@ private:
     }
     void DrawPs2Wizard(const Ps2BindingWizard& wizard) {
         using Phase=Ps2BindingWizard::Phase;
-        const bool pt=I18n::CurrentUiLanguage().tag.starts_with(L"pt");
+        [[maybe_unused]] const bool pt=I18n::CurrentUiLanguage().tag.starts_with(L"pt");
         hits.clear();
         Round(0,0,1280,720,0,Palette::Canvas,.97f);
         Type(L"PlayStation 2",TypeRole::LabelLarge,80,100,1120,Palette::TextSecondary);
-        Type(pt?L"Mapear controle":Spanish()?L"Asignar mando":L"Map controller",TypeRole::HeadlineLarge,80,130,1120,Palette::Text);
+        Type(::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiMapController),TypeRole::HeadlineLarge,80,130,1120,Palette::Text);
         const auto progress=std::to_wstring(std::min(wizard.step+1,Ps2BindingCount))+L" / "+std::to_wstring(Ps2BindingCount);
         Type(progress,TypeRole::HeadlineMedium,850,140,350,Palette::Accent,1,TextAlign::Trailing);
         Round(80,196,1120,8,4,Palette::Row);
         Round(80,196,1120*static_cast<float>(wizard.step)/Ps2BindingCount,8,4,Palette::Accent);
         const auto rows=Ps2BindingRows(wizard.port);
         if(wizard.phase==Phase::Review||wizard.phase==Phase::ReviewRelease){
-            Type(pt?L"Revise os comandos antes de salvar":Spanish()?L"Revisa los botones antes de guardar":L"Review bindings before saving",TypeRole::BodyLarge,80,216,1120,Palette::TextSecondary);
+            Type(::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiReviewBindingsBeforeSaving),TypeRole::BodyLarge,80,216,1120,Palette::TextSecondary);
             for(std::size_t i=0;i<rows.size();++i){
                 const auto index=rows[i];if(index>=Ps2Rows.size())continue;
                 const float x=80+static_cast<float>(i/8)*376,y=260+static_cast<float>(i%8)*42;
@@ -4037,7 +4010,7 @@ private:
                 Type(pt?Ps2Rows[index].pt:Ps2Rows[index].en,TypeRole::LabelLarge,x+10,y+8,220,Palette::Text);
                 Type(Ps2SettingLabel(index,wizard.inputs[i],pt),TypeRole::LabelLarge,x+214,y+8,136,Palette::Accent,1,TextAlign::Trailing);
             }
-            Type(wizard.phase==Phase::ReviewRelease?(pt?L"Solte o botão para continuar":Spanish()?L"Suelta el botón para continuar":L"Release the button to continue"):(pt?L"A · Salvar     X · Refazer último     B · Descartar":Spanish()?L"A · Guardar     X · Repetir el último     B · Descartar":L"A · Save     X · Redo last     B · Discard"),TypeRole::BodyLarge,80,644,1120,Palette::TextSecondary);
+            Type(wizard.phase==Phase::ReviewRelease?(::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiReleaseTheButtonToContinue)):(::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiASaveXRedoLastB)),TypeRole::BodyLarge,80,644,1120,Palette::TextSecondary);
             return;
         }
         const auto idx=rows[std::min(wizard.step,Ps2BindingCount-1)];
@@ -4046,29 +4019,29 @@ private:
         const auto label=wizard.candidate>=0?Ps2SettingLabel(idx,wizard.candidate,pt):std::wstring{L"—"};
         DrawPs2BindingDiagram(&def,label,pt,wizard.blink||wizard.phase==Phase::Release);
         const bool release=wizard.phase==Phase::Neutral||wizard.phase==Phase::Release||wizard.phase==Phase::CancelRelease;
-        Type(std::wstring{pt?L"Controle ":Spanish()?L"Mando ":L"Controller "}+std::to_wstring(wizard.port),TypeRole::LabelLarge,630,315,550,Palette::TextHint);
+        Type(std::wstring{::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiController)}+std::to_wstring(wizard.port),TypeRole::LabelLarge,630,315,550,Palette::TextHint);
         Type(pt?def.pt:def.en,TypeRole::HeadlineMedium,630,356,550,Palette::Text);
-        Type(wizard.ambiguous?(pt?L"Use uma entrada por vez.":Spanish()?L"Usa un botón a la vez.":L"Use one input at a time."):
-             wizard.duplicate?(pt?L"Botão já usado. Tente outro.":Spanish()?L"Botón ya usado. Prueba otro.":L"Input already used. Try another."):
-             release?(pt?L"Solte os botões":Spanish()?L"Suelta los botones":L"Release the inputs"):
-             (pt?L"Pressione o botão correspondente":Spanish()?L"Pulsa el botón correspondiente":L"Press the matching input"),
+        Type(wizard.ambiguous?(::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiUseOneInputAtATime)):
+             wizard.duplicate?(::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiInputAlreadyUsedTryAnother)):
+             release?(::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiReleaseTheInputs)):
+             (::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiPressTheMatchingInput)),
              TypeRole::BodyLarge,630,405,550,Palette::Accent,1,TextAlign::Leading,2);
         if(wizard.device_id.empty())
-            Type(pt?L"O controle que apertar primeiro é o que será mapeado.":Spanish()?L"El mando que pulse primero es el que se asigna.":L"The controller that presses first is the one being mapped.",
+            Type(::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiTheControllerThatPressesFirstIs),
                  TypeRole::LabelLarge,630,480,550,Palette::TextHint,1,TextAlign::Leading,2);
-        const auto next_label=wizard.candidate>=0?(pt?L"Registrado · solte para continuar":Spanish()?L"Registrado · suelta para continuar":L"Recorded · release to continue"):(pt?L"Menu + View  ·  Cancelar":Spanish()?L"Menu + View  ·  Cancelar":L"Menu + View  ·  Cancel");
+        const auto next_label=wizard.candidate>=0?(::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiRecordedReleaseToContinue)):(::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiMenuViewCancel2));
         Type(next_label,TypeRole::LabelLarge,80,644,1120,Palette::TextSecondary);
     }
     void DrawGameOptionsOverview(const GameOptionsView& view) {
         hits.clear();
         const auto& game=*view.game;
-        const bool pt=I18n::CurrentUiLanguage().tag.starts_with(L"pt");
+        [[maybe_unused]] const bool pt=I18n::CurrentUiLanguage().tag.starts_with(L"pt");
         Round(0,94,1280,626,0,Palette::Canvas,.96f);
         Round(56,124,272,492,20,Palette::Surface,.85f);
         Cover(game,80,148,224);
         Type(LibraryDisplayTitle(game),TypeRole::HeadlineSmall,80,390,224,Palette::Text,1,TextAlign::Leading,3);
         Type(LibraryPlatformLabel(game),TypeRole::LabelLarge,80,510,224,Palette::TextSecondary);
-        Type(pt?L"Opções do jogo":Spanish()?L"Opciones del juego":L"Game options",TypeRole::HeadlineLarge,360,128,864,Palette::Text);
+        Type(::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiGameOptions),TypeRole::HeadlineLarge,360,128,864,Palette::Text);
         const auto options=GameOptions(view.page.foreign,view.page.ps2,view.page.gow3,view.page.classic);
         for(std::size_t i=0;i<options.size();++i){
             const float x=360+static_cast<float>(i%2)*432,y=192+static_cast<float>(i/2)*104;
@@ -4221,12 +4194,12 @@ private:
             };
             const auto option = GameOptions(view.page.foreign, view.page.ps2, view.page.gow3, view.page.classic)[view.page.selected];
             if (option == GameOption::Gow3Graphics) {
-                const bool pt = I18n::CurrentUiLanguage().tag.starts_with(L"pt");
+                [[maybe_unused]] const bool pt = I18n::CurrentUiLanguage().tag.starts_with(L"pt");
                 const auto& choices = view.page.gow3_graphics.choices;
                 Card(56, 214, 1168, 420, 24);
                 Icon(UiIcon::Display, 80, 240, Palette::Text);
                 Type(L"God of War III", TypeRole::HeadlineMedium, 132, 234, 1056, Palette::Text);
-                Type(pt ? L"Vale na próxima vez que o jogo abrir." : Spanish() ? L"Se aplica la próxima vez que se abra el juego." : L"Applies the next time the game opens.",
+                Type(::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiAppliesTheNextTimeTheGame2),
                      TypeRole::Label, 80, 278, 1120, Palette::TextHint);
                 const auto row = [&](std::size_t index, std::wstring_view label, std::wstring_view value) {
                     const float y = 310 + static_cast<float>(index) * 54;
@@ -4236,29 +4209,25 @@ private:
                     AddHit(80, y, 1120, 46, LibraryHit::ManagerRow, index);
                 };
                 const auto toggle = [&](std::size_t i) -> std::wstring_view {
-                    return choices[i] ? (pt ? L"Ativado" : Spanish() ? L"Activado" : L"On") : (pt ? L"Desativado" : Spanish() ? L"Desactivado" : L"Off");
+                    return choices[i] ? (::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiOn)) : (::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiOff2));
                 };
-                row(0, pt ? L"Resolução interna" : Spanish() ? L"Resolución interna" : L"Internal resolution", Gow3ResolutionLabels[choices[0] % Gow3Resolutions.size()]);
-                row(1, pt ? L"Shaders assíncronos" : Spanish() ? L"Shaders asíncronos" : L"Async shaders", toggle(1));
-                row(2, pt ? L"Leitura adiada da GPU" : Spanish() ? L"Lectura diferida de GPU" : L"Deferred readback", toggle(2));
-                row(3, pt ? L"Reutilizar leitura da GPU" : Spanish() ? L"Reutilizar lectura de GPU" : L"Stale readback", toggle(3));
-                row(4, pt ? L"Preparar os efeitos antes do jogo" : Spanish() ? L"Preparar los efectos antes del juego" : L"Prepare effects before the game", toggle(4));
+                row(0, ::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiInternalResolution), Gow3ResolutionLabels[choices[0] % Gow3Resolutions.size()]);
+                row(1, ::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiAsyncShaders), toggle(1));
+                row(2, ::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiDeferredReadback), toggle(2));
+                row(3, ::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiStaleReadback), toggle(3));
+                row(4, ::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiPrepareEffectsBeforeTheGame), toggle(4));
                 Prompt(PromptKey(Navigation::Play).letters, Palette::Text, Tr(T::Change), 80, 594);
             } else if (option == GameOption::X360Graphics) {
-                const bool pt = I18n::CurrentUiLanguage().tag.starts_with(L"pt"), es = Spanish(), own = view.page.xenia_own;
+                [[maybe_unused]] const bool pt = I18n::CurrentUiLanguage().tag.starts_with(L"pt"), es = Spanish(), own = view.page.xenia_own;
                 Card(56, 214, 1168, 420, 24);
                 Type(Tr(GameOptionTitle(option)), TypeRole::HeadlineSmall, 80, 228, 300, Palette::Text);
-                Type(own ? (pt ? L"Só este jogo usa estes ajustes. O menu durante o jogo também os muda." :
-                            es ? L"Solo este juego usa estos ajustes. El menú durante el juego también los cambia." :
-                                 L"Only this game uses these settings. The menu during the game changes them too.") :
-                           (pt ? L"Iguais aos de todos os jogos de Xbox 360. Mude um e ele passa a ser só deste jogo." :
-                            es ? L"Iguales a los de todos los juegos de Xbox 360. Cambia uno y será solo de este juego." :
-                                 L"The same as for every Xbox 360 game. Change one and it becomes this game's own."),
+                Type(own ? (::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiOnlyThisGameUsesTheseSettings)) :
+                           (::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiTheSameAsForEveryXbox)),
                      TypeRole::Label, 390, 235, 810, Palette::TextHint, 1, TextAlign::Trailing);
                 for (std::size_t k = 0; k <= XeniaDisplayRows; ++k) {
                     const float y = 268 + static_cast<float>(k) * 40;
                     auto [name, value] = k ? XeniaRowText(view.page.xenia, k - 1) :
-                        std::pair<std::wstring, std::wstring>{pt ? L"Ajustes próprios deste jogo" : es ? L"Ajustes propios de este juego" : L"This game's own settings",
+                        std::pair<std::wstring, std::wstring>{::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiThisGameSOwnSettings),
                                                               std::wstring{Tr(own ? T::Yes : T::No)}};
                     const bool active = k == view.page.xenia_row;
                     Round(80, y, 1120, 36, 10, active ? Palette::RowActive : Palette::Surface);
@@ -4268,7 +4237,7 @@ private:
                     AddHit(80, y, 1120, 36, LibraryHit::ManagerRow, k);
                 }
             } else if (const auto page = Ps2OptionPage(option)) {
-                const bool pt = I18n::CurrentUiLanguage().tag.starts_with(L"pt");
+                [[maybe_unused]] const bool pt = I18n::CurrentUiLanguage().tag.starts_with(L"pt");
                 const auto& settings = view.page.ps2_graphics;
                 Round(56,214,1168,414,18,Palette::Surface,.72f);
                 Icon(GameOptionIcon(option), 80, 234, Palette::Text);
@@ -4277,12 +4246,12 @@ private:
                 const auto n = static_cast<std::size_t>(*page);
                 constexpr std::array es_titles{L"Gráficos", L"Audio", L"Mandos", L"Sistema", L"Partidas"};
                 Type(pt ? pt_titles[n] : Spanish() ? es_titles[n] : en_titles[n], TypeRole::HeadlineMedium, 132, 232, 1056, Palette::Text);
-                const auto scope = view.page.ps2_per_game ? (pt ? L"Este jogo" : Spanish() ? L"Este juego" : L"This game") :
+                const auto scope = view.page.ps2_per_game ? (::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiThisGame)) :
                     (pt ? L"Global" : L"Global");
                 const auto count = Ps2RowCount(*page, view.page.ps2_pad_port, view.page.ps2_macro_bank, view.page.ps2_system_bank,&view.page.ps2_usb_bindings,view.page.ps2_graphics_bank);
                 std::wstring scope_label = view.page.ps2_settings_loaded ?
                     std::wstring{scope} :
-                    (pt ? L"Falha ao ler perfil" : Spanish() ? L"No se pudo leer el perfil" : L"Profile read failed");
+                    (::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiProfileReadFailed));
                 std::wstring subgroup;
                 if (*page == Ps2Page::Graphics) {
                     constexpr std::array en{L"Display",L"Image quality",L"Performance",L"On-screen display",L"Textures and captures",L"Advanced"};
@@ -4292,7 +4261,7 @@ private:
                 }
                 if (*page == Ps2Page::Controls) {
                     constexpr std::array ports{L"1A",L"2A",L"1B",L"1C",L"1D",L"2B",L"2C",L"2D"};
-                    subgroup=std::wstring(pt?L"Controle ":Spanish()?L"Mando ":L"Controller ")+ports[view.page.ps2_pad_port-1];
+                    subgroup=std::wstring(::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiController))+ports[view.page.ps2_pad_port-1];
                     if(view.page.ps2_macro_bank) subgroup+=L" · Macro "+std::to_wstring(view.page.ps2_macro_bank);
                 }
                 if (*page == Ps2Page::System) {
@@ -4301,13 +4270,13 @@ private:
                     constexpr std::array sp{L"Emulación",L"Red y HDD",L"USB",L"Atajos",L"Controles USB"};
                     subgroup=(pt ? br : Spanish() ? sp : en)[view.page.ps2_system_bank];
                 }
-                if (view.page.ps2_storage_busy) scope_label = pt ? L"Criando armazenamento..." : Spanish() ? L"Creando almacenamiento..." : L"Creating storage...";
+                if (view.page.ps2_storage_busy) scope_label = ::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiCreatingStorage);
                 Type(scope_label,TypeRole::Label,80,272,260,Palette::TextHint);
                 if(!subgroup.empty()) Type(subgroup,TypeRole::LabelLarge,350,268,600,Palette::Text,1,TextAlign::Center);
                 const std::wstring position=std::to_wstring(count?std::min(view.page.ps2_graphics_row+1,count):0)+L" / "+std::to_wstring(count);
                 Type(position,TypeRole::Label,960,272,240,Palette::TextHint,1,TextAlign::Trailing);
                 if(count==0 && *page==Ps2Page::System && view.page.ps2_system_bank==4)
-                    Type(pt?L"Selecione um periférico USB com controles configuráveis":Spanish()?L"Selecciona un periférico USB con controles configurables":L"Select a USB peripheral with configurable controls",TypeRole::BodyLarge,100,330,1080,Palette::TextHint);
+                    Type(::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiSelectAUSBPeripheralWithConfigurable),TypeRole::BodyLarge,100,330,1080,Palette::TextHint);
                 const bool diagram=*page==Ps2Page::Controls && view.page.ps2_macro_bank==0;
                 if(diagram) {
                     const Ps2Row* selected=nullptr;
@@ -4323,7 +4292,7 @@ private:
                     }
                     DrawPs2BindingDiagram(selected,binding,pt);
                     Round(94,580,472,36,10,Palette::RowActive);
-                    Type(pt?L"X  ·  Mapear todos os botões":Spanish()?L"X  ·  Asignar todos los botones":L"X  ·  Map all inputs",TypeRole::LabelLarge,104,587,452,Palette::Text,1,TextAlign::Center);
+                    Type(::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiXMapAllInputs),TypeRole::LabelLarge,104,587,452,Palette::Text,1,TextAlign::Center);
                     AddHit(94,580,472,36,LibraryHit::ManagerRow,SIZE_MAX);
                 }
                 const float rx=diagram?600.0f:80.0f, rw=diagram?600.0f:1120.0f;
@@ -4366,10 +4335,10 @@ private:
                         if (!actual.empty()) {
                             try { value = winrt::to_hstring(actual).c_str(); } catch (...) {}
                             if(view.page.ps2_per_game&&settings.files[k].empty())value+=L" · global";
-                        } else value = files.empty() ? (section == "Network" ? (pt ? L"Sem imagem .raw" : Spanish() ? L"Sin imagen .raw" : L"No .raw image") :
-                            section == "USB" ? (pt ? L"Sem imagem USB" : Spanish() ? L"Sin imagen USB" : L"No USB image") :
-                            (pt ? L"Importar pelo Portal" : Spanish() ? L"Importar por el Portal" : L"Import via Portal")) :
-                            view.page.ps2_per_game ? (pt ? L"Seguir global" : Spanish() ? L"Seguir global" : L"Follow global") : (pt ? L"Automático" : Spanish() ? L"Automático" : L"Automatic");
+                        } else value = files.empty() ? (section == "Network" ? (::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiNoRawImage)) :
+                            section == "USB" ? (::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiNoUSBImage)) :
+                            (::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiImportViaPortal))) :
+                            view.page.ps2_per_game ? (::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiFollowGlobal)) : (::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiAutomatic));
                     }
                     if(row.type==Ps2Value::AudioEndpoint)
                         value=Ps2AudioEndpointLabel(settings,view.page.ps2_global_graphics,view.page.ps2_per_game,view.page.ps2_audio_catalogue,k,pt);
@@ -4384,7 +4353,7 @@ private:
                     else if (row.type == Ps2Value::CreateHdd) value = Ps2SettingLabel(k, static_cast<int>(view.page.ps2_hdd_create_type), pt);
                     else if (row.type == Ps2Value::BackupCard) {
                         const auto& files = view.page.ps2_card_files;
-                        value = pt ? L"Sem cartões" : Spanish() ? L"Sin tarjetas" : L"No cards";
+                        value = ::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiNoCards);
                         if (!files.empty()) {
                             try { value = winrt::to_hstring(files[view.page.ps2_backup_card_index % files.size()]).c_str(); } catch (...) {}
                         }
@@ -4408,22 +4377,18 @@ private:
                 // Keep action hints in the shared footer, not inside the settings card.
             } else if (option == GameOption::Edit) {
                 const auto tag = I18n::CurrentUiLanguage().tag;
-                const bool pt = tag.starts_with(L"pt"), es = tag.starts_with(L"es");
-                const auto tr = [&](const wchar_t* br, const wchar_t* en, const wchar_t* sp) { return pt ? br : es ? sp : en; };
+                [[maybe_unused]] const bool pt = tag.starts_with(L"pt"), es = tag.starts_with(L"es");
+                [[maybe_unused]] const auto tr = [&](const wchar_t* br, const wchar_t* en, const wchar_t* sp) { return pt ? br : es ? sp : en; };
                 Card(56, 214, 1168, 300, 24);
                 Icon(UiIcon::Camera, 80, 240, Palette::Text);
                 Type(GameEditTitle(), TypeRole::HeadlineMedium, 132, 234, 1056, Palette::Text);
-                Type(tr(L"O nome e a capa que a biblioteca e o Portal mostram. O arquivo do jogo não muda.",
-                        L"The name and cover the library and the Portal show. The game's file does not change.",
-                        L"El nombre y la portada que muestran la biblioteca y el Portal. El archivo del juego no cambia."),
+                Type(::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiTheNameAndCoverTheLibrary),
                      TypeRole::BodyLarge, 80, 290, 1120, Palette::TextHint, 1, TextAlign::Leading, 2);
                 float x = 80;
-                x += ControlPrompt(Navigation::Play, tr(L"Renomear", L"Rename", L"Renombrar"), x, 380) + 24;
-                x += ControlPrompt(Navigation::AddFolder, tr(L"Capa do pendrive (PNG ou JPEG)", L"Cover from a drive (PNG or JPEG)", L"Portada del USB (PNG o JPEG)"), x, 380) + 24;
-                ControlPrompt(Navigation::Refresh, tr(L"Voltar ao original", L"Back to the original", L"Volver al original"), x, 380);
-                Type(tr(L"No Portal, o lápis do jogo faz o mesmo pelo celular ou computador.",
-                        L"In the Portal, the game's pencil does the same from a phone or computer.",
-                        L"En el Portal, el lápiz del juego hace lo mismo desde el móvil o el PC."),
+                x += ControlPrompt(Navigation::Play, ::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiRename), x, 380) + 24;
+                x += ControlPrompt(Navigation::AddFolder, ::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiCoverFromADrivePNGOr), x, 380) + 24;
+                ControlPrompt(Navigation::Refresh, ::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiBackToTheOriginal), x, 380);
+                Type(::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiInThePortalTheGameS),
                      TypeRole::Label, 80, 440, 1120, Palette::TextSecondary);
             } else if (option == GameOption::Favorite) {
                 const auto& source = game.source_name;
@@ -4542,15 +4507,15 @@ private:
         // The panes that act in place have no prompts of their own; on the manager's tabs (a
         // pointer put the focus there), the bar's prompts speak over the pane's.
         if(view.page.focus==GameOptionsFocus::Content && view.page.ps2 && Ps2OptionPage(options[view.page.selected])) {
-            const bool pt=I18n::CurrentUiLanguage().tag.starts_with(L"pt");
+            [[maybe_unused]] const bool pt=I18n::CurrentUiLanguage().tag.starts_with(L"pt");
             const auto current_page=*Ps2OptionPage(options[view.page.selected]);
             Round(0,G::FooterLine+1,1280,720-G::FooterLine-1,0,Palette::Canvas);
             float next=56;
             next+=ControlPrompt(Navigation::Play,Tr(T::Change),next,footer);
-            next+=Prompt(L"←/→",Palette::Text,pt?L"Ajustar":Spanish()?L"Ajustar":L"Adjust",next,footer);
+            next+=Prompt(L"←/→",Palette::Text,::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiAdjust),next,footer);
             if(current_page==Ps2Page::Graphics || current_page==Ps2Page::Controls || current_page==Ps2Page::System)
-                next+=internal_prompt(pt?L"Seção":Spanish()?L"Sección":L"Section",next);
-            ControlPrompt(Navigation::Refresh,view.page.ps2_settings_loaded?(pt?L"Perfil":Spanish()?L"Perfil":L"Profile"):(pt?L"Tentar novamente":Spanish()?L"Reintentar":L"Retry"),next,footer);
+                next+=internal_prompt(::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiSection),next);
+            ControlPrompt(Navigation::Refresh,view.page.ps2_settings_loaded?(::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiProfile)):(::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiRetry)),next,footer);
             back_prompt(Tr(T::Back));
         } else if (view.page.focus != GameOptionsFocus::Content || !view.page.page) {
             Round(0, G::FooterLine + 1, 1280, 720 - G::FooterLine - 1, 0, Palette::Canvas);
@@ -4565,16 +4530,16 @@ private:
         if(view.page.ps2_binding_picker && *view.page.ps2_binding_picker<Ps2Rows.size()) {
             hits.clear();
             const auto index=*view.page.ps2_binding_picker;
-            const bool pt=I18n::CurrentUiLanguage().tag.starts_with(L"pt");
+            [[maybe_unused]] const bool pt=I18n::CurrentUiLanguage().tag.starts_with(L"pt");
             const auto& setting=Ps2Rows[index];
             Round(0,0,1280,720,0,Palette::Canvas,.92f);
             Card(210,42,860,636,24);
-            Type(pt?L"Escolher botão do Xbox":Spanish()?L"Elegir botón de Xbox":L"Choose Xbox button",TypeRole::HeadlineLarge,250,66,780,Palette::Text);
+            Type(::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiChooseXboxButton),TypeRole::HeadlineLarge,250,66,780,Palette::Text);
             const auto phase=view.page.ps2_binding_capture;
-            const wchar_t* capture_hint=phase==1?(pt?L"Solte todos os botões":Spanish()?L"Suelta todos los botones":L"Release all buttons"):
-                phase==2?(pt?L"Pressione o botão desejado":Spanish()?L"Pulsa el botón deseado":L"Press the desired input"):
-                phase==3?(pt?L"Solte o botão":Spanish()?L"Suelta el botón":L"Release the input"):
-                phase==4?(pt?L"Solte os botões":Spanish()?L"Suelta los botones":L"Release the inputs"):nullptr;
+            const wchar_t* capture_hint=phase==1?(::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiReleaseAllButtons)):
+                phase==2?(::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiPressTheDesiredInput)):
+                phase==3?(::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiReleaseTheInput)):
+                phase==4?(::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiReleaseTheInputs)):nullptr;
             Type(capture_hint?capture_hint:(pt?setting.pt:setting.en),TypeRole::BodyLarge,250,116,780,
                 phase?Palette::Accent:Palette::TextSecondary);
             constexpr float cell_w=183,cell_h=54,gap=10;
@@ -4589,7 +4554,7 @@ private:
                 const auto inherited=view.page.ps2_global_graphics.values[index];
                 const auto name=value<0?
                     (view.page.ps2_per_game&&inherited>=0?Ps2SettingLabel(index,inherited,pt)+L" · global":
-                    std::wstring(view.page.ps2_per_game?(pt?L"Padrão global":Spanish()?L"Predeterminado global":L"Global default"):(pt?L"Padrão do motor":Spanish()?L"Predeterminado del motor":L"Engine default"))):
+                    std::wstring(view.page.ps2_per_game?(::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiGlobalDefault)):(::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiEngineDefault)))):
                     Ps2SettingLabel(index,value,pt);
                 Type(name,TypeRole::LabelLarge,x+6,y+12,cell_w-12,active?Palette::Text:Palette::TextSecondary,1,TextAlign::Center);
                 if(saved) Round(x+cell_w/2-12,y+cell_h-8,24,3,1.5f,Palette::Accent);
@@ -4598,7 +4563,7 @@ private:
                 TypeRole::Label,250,606,780,Palette::Warning);
             if(!phase) {
                 ControlPrompt(Navigation::Play,Tr(T::Select),250,638);
-                ControlPrompt(Navigation::AddFolder,pt?L"Capturar botão":Spanish()?L"Capturar botón":L"Capture input",470,638);
+                ControlPrompt(Navigation::AddFolder,::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiCaptureInput),470,638);
                 ControlPrompt(Navigation::Back,Tr(T::Back),850,638);
             }
         }
@@ -5079,7 +5044,12 @@ LibraryCanvas::LibraryCanvas(void* window, unsigned width, unsigned height)
     : impl{std::make_unique<Impl>(window, width, height)} {
     // The console's own "show animations": off, Arara moves nothing either. Read again each time
     // the library is drawn anew (a resize, coming back from a game).
-    try { ReduceMotion = !winrt::Windows::UI::ViewManagement::UISettings{}.AnimationsEnabled(); } catch (...) {}
+    // And its text size, as far as the layouts hold (ui_painter.h, TextScale).
+    try {
+        const winrt::Windows::UI::ViewManagement::UISettings system;
+        ReduceMotion = !system.AnimationsEnabled();
+        TextScale = ClampTextScale(system.TextScaleFactor());
+    } catch (...) {}
 }
 LibraryCanvas::~LibraryCanvas() = default;
 void LibraryCanvas::InvalidateCovers() { impl->InvalidateCovers(); }

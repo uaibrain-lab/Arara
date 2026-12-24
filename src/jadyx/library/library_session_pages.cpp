@@ -299,7 +299,7 @@ bool LibrarySession::HandleSystemPage(TimePoint now) {
     return false;
 }
 
-static std::wstring_view RaSay(std::wstring_view en, std::wstring_view pt, std::wstring_view es) {
+[[maybe_unused]] static std::wstring_view RaSay(std::wstring_view en, std::wstring_view pt, std::wstring_view es) {
     const auto tag = I18n::CurrentUiLanguage().tag;
     return tag.starts_with(L"pt") ? pt : tag.starts_with(L"es") ? es : en;
 }
@@ -324,9 +324,7 @@ void LibrarySession::HandleGraphicsPage(TimePoint now) {
         if (graphics_page.open && actions & Refresh) {
             if (now >= graphics_reset_until) {
                 graphics_reset_until = now + std::chrono::seconds{4};
-                system_page.notice = RaSay(L"Press Y again to put every graphics setting back to the emulator's defaults",
-                                           L"Aperte Y de novo para voltar todos os gráficos ao padrão do emulador",
-                                           L"Pulsa Y otra vez para volver todos los gráficos a los valores del emulador");
+                system_page.notice = ::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiPressYAgainToPutEvery);
                 system_notice_until = graphics_reset_until;
             } else {
                 graphics_reset_until = {};
@@ -826,13 +824,11 @@ void LibrarySession::HandleFirstUse(){
         }else if(w.choice==1){
             // Everything can come from a drive: nobody needs a computer or a phone to start.
             const auto tag=I18n::CurrentUiLanguage().tag;
-            const bool pt=tag.starts_with(L"pt"),es=tag.starts_with(L"es");
+            [[maybe_unused]] const bool pt=tag.starts_with(L"pt"),es=tag.starts_with(L"es");
             if(checking||picker||validation.valid())configuration.notice=Tr(T::WaitForCheck);
             else if(!network_portal.BlockForLocalOperation())configuration.notice=Tr(T::NetworkBusy);
             else if(w.step==2)PickFolder(PickGames,std::wstring{Tr(T::PickGamesFolder)});
-            else PickFolder(PickSetupFolder,pt?L"Escolha o pendrive ou a pasta com as BIOS, as chaves (prod.keys) e o firmware.":
-                es?L"Elige el USB o la carpeta con las BIOS, las claves (prod.keys) y el firmware.":
-                   L"Choose the USB drive or the folder with the BIOS files, the keys (prod.keys) and the firmware.");
+            else PickFolder(PickSetupFolder,::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiChooseTheUSBDriveOrThe));
         }else if(!checking&&!picker&&!validation.valid()){
             // The Portal: its System tab takes the files of step 1, its Games tab the games of step 2.
             configuration.notice.clear();
@@ -1570,15 +1566,14 @@ void LibrarySession::HandleRetroAchievementsRow() {
     if (!e.ra_user.empty()) {
         if (!e.ra_confirm_out) {
             e.ra_confirm_out = true;
-            configuration.notice = RaSay(L"Press A again to sign out of RetroAchievements", L"Aperte A de novo para sair da conta do RetroAchievements",
-                                         L"Pulsa A otra vez para cerrar sesión en RetroAchievements");
+            configuration.notice = ::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiPressAAgainToSignOut);
             return;
         }
         e.ra_confirm_out = false;
         bool done = false;
         try { done = Classic::ForgetRaAccount(ClassicSettingsRoot()); } catch (...) {}
         if (done) e.ra_user.clear();
-        configuration.notice = done ? std::wstring{RaSay(L"Signed out of RetroAchievements", L"Você saiu da conta do RetroAchievements", L"Sesión cerrada en RetroAchievements")}
+        configuration.notice = done ? std::wstring{::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiSignedOutOfRetroAchievements)}
                                     : std::wstring{Tr(T::SystemSaveFailed)};
         return;
     }
@@ -1604,10 +1599,8 @@ void LibrarySession::ToggleRetroAchievementsHardcore() {
         }
     } catch (...) {}
     configuration.notice = !saved ? std::wstring{Tr(T::SystemSaveFailed)} : e.ra_hardcore ?
-        std::wstring{RaSay(L"Hardcore on from the next game: leaderboards count, no states loaded, no rewind or cheats",
-                           L"Hardcore ligado a partir do próximo jogo: placares valem, sem carregar estado, voltar no tempo ou códigos",
-                           L"Hardcore activado desde el próximo juego: cuentan las clasificaciones, sin cargar estados, rebobinar ni trucos")} :
-        std::wstring{RaSay(L"Hardcore off from the next game", L"Hardcore desligado a partir do próximo jogo", L"Hardcore desactivado desde el próximo juego")};
+        std::wstring{::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiHardcoreOnFromTheNextGame)} :
+        std::wstring{::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiHardcoreOffFromTheNextGame)};
 }
 
 void LibrarySession::FinishRaEditor(bool accept, TimePoint now) {
@@ -1643,7 +1636,7 @@ void LibrarySession::FinishRaEditor(bool accept, TimePoint now) {
     ra_sign_in = task.get_future();
     ra_worker = std::jthread{std::move(task)};
     configuration.engines.ra_busy = true;
-    configuration.notice = RaSay(L"Signing in to RetroAchievements…", L"Entrando no RetroAchievements…", L"Entrando en RetroAchievements…");
+    configuration.notice = ::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiSigningInToRetroAchievements);
     (void)now;
 }
 
@@ -1659,17 +1652,14 @@ void LibrarySession::PollRetroAchievements(TimePoint now) {
     e.ra_busy = false;
     if (error.empty()) {
         try { e.ra_user = Classic::ReadRaAccount(ClassicSettingsRoot()).user; } catch (...) {}
-        configuration.notice = std::wstring{RaSay(L"Signed in as ", L"Conectado como ", L"Conectado como ")} + Utf8ToUtf16(e.ra_user) +
-                               std::wstring{RaSay(L". Achievements count from the next game.", L". As conquistas valem a partir do próximo jogo.",
-                                                  L". Los logros cuentan desde el próximo juego.")};
+        configuration.notice = std::wstring{::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiSignedInAs)} + Utf8ToUtf16(e.ra_user) +
+                               std::wstring{::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiAchievementsCountFromTheNextGame)};
     } else if (error == "network") {
-        configuration.notice = RaSay(L"Could not reach RetroAchievements. Check the connection.", L"Não deu para falar com o RetroAchievements. Veja a conexão.",
-                                     L"No se pudo contactar con RetroAchievements. Revisa la conexión.");
+        configuration.notice = ::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiCouldNotReachRetroAchievementsCheckThe);
     } else if (error == "disk") {
         configuration.notice = Tr(T::SystemSaveFailed);
     } else {
-        configuration.notice = std::wstring{RaSay(L"RetroAchievements refused the sign-in: ", L"O RetroAchievements recusou a entrada: ",
-                                                  L"RetroAchievements rechazó el acceso: ")} + Utf8ToUtf16(error);
+        configuration.notice = std::wstring{::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiRetroAchievementsRefusedTheSignIn)} + Utf8ToUtf16(error);
     }
     ra_typed_user.clear();
     dirty = true;
@@ -1998,7 +1988,7 @@ void LibrarySession::ShowOnlineNetwork(bool nextendo) {
 void LibrarySession::HandleNextendoPage(TimePoint now) {
     namespace Nx = Network::Nextendo;
     auto& page = online_page.nx;
-    const auto say = [&](T text) {
+    [[maybe_unused]] const auto say = [&](T text) {
         system_page.notice = Tr(text);
         system_notice_until = now + std::chrono::seconds{3};
     };

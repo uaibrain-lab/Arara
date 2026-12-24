@@ -2,6 +2,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
+#include <algorithm>
+#include <atomic>
+
 // The frontend's drawing vocabulary on a Direct2D render target: rounded panels, text in the
 // interface language, the vector icons, rows, page headers, switches and button glyphs. The
 // library canvas draws on its swapchain with it, and the in-game menu on a CPU bitmap, so both
@@ -51,9 +54,9 @@ enum class TypeRole : unsigned {
     HeadlineLarge,  ///< 40/48 semibold, page titles.
     HeadlineMedium, ///< 28/36 medium.
     HeadlineSmall,  ///< 22/28 medium, section titles.
-    BodyLarge,      ///< 18/26.
-    Body,           ///< 16/23.
-    LabelLarge,     ///< 16/21 medium.
+    BodyLarge,      ///< 21/29.
+    Body,           ///< 20/28: the main text, 15 epx on a TV.
+    LabelLarge,     ///< 20/26 medium.
     Label,          ///< 16/20 medium, tabular figures: the smallest a TV shows well from the sofa (12 epx).
     Hint,           ///< 16/21 semibold, controller prompts.
     Caps,           ///< 14/18 semibold, tracked: the kicker over a title (pass it upper-cased).
@@ -61,6 +64,11 @@ enum class TypeRole : unsigned {
 };
 
 enum class TextAlign : unsigned { Leading, Center, Trailing };
+
+/// The console's text size (Settings > Accessibility > Text size), as a factor of the type scale
+/// and of each line's height: from 1, at most 1.2, as far as the screens' layouts hold.
+inline std::atomic<float> TextScale{1.0f};
+inline float ClampTextScale(double factor) { return static_cast<float>(std::clamp(factor, 1.0, 1.2)); }
 
 struct ChatMenuLine;
 
@@ -102,6 +110,8 @@ public:
     float Type(std::wstring_view text, TypeRole role, float x, float y, float width, unsigned color,
                float alpha = 1, TextAlign align = TextAlign::Leading, unsigned lines = 1);
     float MeasureType(std::wstring_view text, TypeRole role);
+    /// The height of one line of `role`: lay a text out on a line of another height by centring it.
+    static float LineOf(TypeRole role);
     /// The tvOS focus: a diffuse shadow, a white ring and a faint halo around the rectangle,
     /// `amount` (0..1) of the way in.
     void FocusGlow(float x, float y, float w, float h, float radius, float amount);
@@ -182,6 +192,7 @@ private:
     HRESULT last_type_error = S_OK; ///< Logs a failing text once, not every frame.
     std::unordered_map<unsigned, Microsoft::WRL::ComPtr<IDWriteTextFormat>> formats;
     std::unordered_map<unsigned, Microsoft::WRL::ComPtr<IDWriteTextFormat>> role_formats;
+    float applied_scale{1.0f}; ///< TextScale when the formats were made.
     /// Laid-out texts by content and box: a redraw lays out only what changed. Entries unused for
     /// a while are dropped at SyncLanguage.
     std::unordered_map<std::wstring, CachedLayout> layouts;

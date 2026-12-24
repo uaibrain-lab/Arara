@@ -318,9 +318,9 @@ void DrawContentPage(UiPainter& paint, const ContentPage& page, std::wstring_vie
             return item.package.kind == package.kind && (package.kind == Kind::Update || item.package.content_id == package.content_id);
         });
         paint.Type(say.keeps, TypeRole::BodyLarge, 88, Rows + 124, 1104, Palette::Text, 1, TextAlign::Leading, 2);
-        if (had) paint.Type(package.kind == Kind::Update ? say.replaces : say.again, TypeRole::BodyLarge, 88, Rows + 180, 1104, Palette::Text, 1, TextAlign::Leading, 2);
+        if (had) paint.Type(package.kind == Kind::Update ? say.replaces : say.again, TypeRole::BodyLarge, 88, Rows + 186, 1104, Palette::Text, 1, TextAlign::Leading, 2);
         if (view.game && !SameEdition(package, *view.game))
-            paint.Type(say.edition, TypeRole::BodyLarge, 88, Rows + 232, 1104, Palette::Warning, 1, TextAlign::Leading, 2);
+            paint.Type(say.edition, TypeRole::BodyLarge, 88, Rows + 248, 1104, Palette::Warning, 1, TextAlign::Leading, 2);
     } else if (view.screen == Screen::Remove) {
         const auto item = std::find_if(view.installed.begin(), view.installed.end(), [&](const Installed& i) { return i.id == view.remove; });
         paint.Card(56, Rows, 1168, 160, 24);

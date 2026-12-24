@@ -409,15 +409,15 @@ struct GameMenuSurface::Impl : UiPainter {
         if (online) {
             const unsigned dot = scene.online.empty() ? Palette::Warning : 0x5ad08a;
             Round(x + 14, S::Pill + 12, 8, 8, 4, dot);
-            Type(room, TypeRole::LabelLarge, x + 30, S::Pill + 6, room_width + 2,
+            Type(room, TypeRole::LabelLarge, x + 30, S::Pill + 3, room_width + 2,
                  scene.online.empty() ? Palette::Warning : Palette::Text);
             Round(x + online - 1, S::Pill + 9, 1, 14, 0.5f, 0xffffff, 0.2f);
         }
         const float cx = x + online;
         Icon(UiIcon::Clock, cx + 14, S::Pill + 8, Palette::TextSecondary, 16);
-        Type(clock, TypeRole::LabelLarge, cx + 38, S::Pill + 6, clock_width + 2, Palette::Text);
+        Type(clock, TypeRole::LabelLarge, cx + 38, S::Pill + 3, clock_width + 2, Palette::Text);
         Round(cx + 38 + clock_width + 12, S::Pill + 9, 1, 14, 0.5f, 0xffffff, 0.2f);
-        Type(renderer, TypeRole::LabelLarge, cx + 38 + clock_width + 25, S::Pill + 6, renderer_width + 2,
+        Type(renderer, TypeRole::LabelLarge, cx + 38 + clock_width + 25, S::Pill + 3, renderer_width + 2,
              Palette::TextSecondary);
 
         std::wstring caption = L"Arara";
@@ -487,7 +487,7 @@ struct GameMenuSurface::Impl : UiPainter {
             if (!row.value.empty()) {
                 const float value_width = std::min(MeasureType(row.value, TypeRole::Body) + 2, width * 0.5f);
                 value_left -= value_width;
-                Type(row.value, TypeRole::Body, value_left, middle - 11, value_width, label_color, 1,
+                Type(row.value, TypeRole::Body, value_left, middle - LineOf(TypeRole::Body) / 2, value_width, label_color, 1,
                      TextAlign::Trailing);
                 value_left -= 6;
             }
@@ -507,10 +507,10 @@ struct GameMenuSurface::Impl : UiPainter {
         }
         const float text_width = std::max(trailing - text_x, 40.0f);
         if (row.detail.empty()) {
-            Type(row.label, TypeRole::Body, text_x, middle - 11, text_width, label_color);
+            Type(row.label, TypeRole::Body, text_x, middle - LineOf(TypeRole::Body) / 2, text_width, label_color);
         } else {
-            Type(row.label, TypeRole::Body, text_x, top + 8, text_width, label_color);
-            Type(row.detail, TypeRole::Label, text_x, top + 31, text_width, secondary);
+            Type(row.label, TypeRole::Body, text_x, top + 4, text_width, label_color);
+            Type(row.detail, TypeRole::Label, text_x, top + 32, text_width, secondary);
         }
     }
 

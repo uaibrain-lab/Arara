@@ -34,11 +34,12 @@ constexpr std::array<TypeStyle, static_cast<size_t>(TypeRole::Count)> TypeScale{
     {40, 48, DWRITE_FONT_WEIGHT_SEMI_BOLD, -0.02f, false},
     {28, 36, DWRITE_FONT_WEIGHT_MEDIUM, -0.015f, false},
     {22, 28, DWRITE_FONT_WEIGHT_MEDIUM, -0.01f, false},
-    {18, 26, DWRITE_FONT_WEIGHT_NORMAL, -0.005f, false},
-    // Read from a sofa: Microsoft asks 12 effective pixels at least of secondary text on a TV
-    // (16 here, 1280x720 being 0.75 of them). The kicker stays a little smaller, upper-cased.
-    {16, 23, DWRITE_FONT_WEIGHT_NORMAL, 0, false},
-    {16, 21, DWRITE_FONT_WEIGHT_MEDIUM, 0, true},
+    // Read from a sofa: Microsoft asks a TV for 15 effective pixels at least of the main text and
+    // 12 of the secondary (20 and 16 here, 1280x720 being 0.75 of them). The kicker stays a
+    // little smaller, upper-cased.
+    {21, 29, DWRITE_FONT_WEIGHT_NORMAL, -0.005f, false},
+    {20, 28, DWRITE_FONT_WEIGHT_NORMAL, 0, false},
+    {20, 26, DWRITE_FONT_WEIGHT_MEDIUM, 0, true},
     {16, 20, DWRITE_FONT_WEIGHT_MEDIUM, 0.005f, true},
     {16, 21, DWRITE_FONT_WEIGHT_SEMI_BOLD, 0.01f, true},
     {14, 18, DWRITE_FONT_WEIGHT_SEMI_BOLD, 0.16f, false},
@@ -61,6 +62,12 @@ void UiPainter::Attach(ID2D1RenderTarget* target, IDWriteFactory* write_) {
 
 void UiPainter::SyncLanguage() {
     const auto tag = I18n::CurrentUiLanguage().tag;
+    if (const float scale = TextScale.load(std::memory_order_relaxed); scale != applied_scale) {
+        applied_scale = scale;
+        formats.clear();
+        role_formats.clear();
+        layouts.clear();
+    }
     if (tag != format_locale) {
         formats.clear();
         role_formats.clear();
@@ -152,12 +159,12 @@ IDWriteTextLayout* UiPainter::TypeLayout(std::wstring_view text, TypeRole role, 
     if (!format) {
         const auto typeface = InterfaceFonts(write.Get());
         if (const HRESULT result = write->CreateTextFormat(typeface.family, typeface.collection,
-                style.weight, DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL, style.size,
+                style.weight, DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL, style.size * applied_scale,
                 format_locale.c_str(), &format); FAILED(result)) {
             format.Reset();
             return failed(result, "format");
         }
-        format->SetLineSpacing(DWRITE_LINE_SPACING_METHOD_UNIFORM, style.line, style.line * 0.8f);
+        format->SetLineSpacing(DWRITE_LINE_SPACING_METHOD_UNIFORM, style.line * applied_scale, style.line * applied_scale * 0.8f);
         DWRITE_TRIMMING trim{DWRITE_TRIMMING_GRANULARITY_CHARACTER, 0, 0};
         ComPtr<IDWriteInlineObject> ellipsis;
         // Without the sign the text is still trimmed, just without the ellipsis.
@@ -166,7 +173,7 @@ IDWriteTextLayout* UiPainter::TypeLayout(std::wstring_view text, TypeRole role, 
         else
             format->SetTrimming(&trim, nullptr);
     }
-    const float height = style.line * static_cast<float>(std::max(lines, 1U));
+    const float height = style.line * applied_scale * static_cast<float>(std::max(lines, 1U));
     if (const HRESULT result = write->CreateTextLayout(text.data(), static_cast<UINT32>(text.size()),
             format.Get(), std::max(width, 1.0f), height, &cached.layout); FAILED(result)) {
         cached.layout.Reset();
@@ -181,7 +188,7 @@ IDWriteTextLayout* UiPainter::TypeLayout(std::wstring_view text, TypeRole role, 
     if (style.tracking != 0) {
         ComPtr<IDWriteTextLayout1> spaced;
         if (SUCCEEDED(cached.layout.As(&spaced)))
-            spaced->SetCharacterSpacing(0, style.tracking * style.size, 0, all);
+            spaced->SetCharacterSpacing(0, style.tracking * style.size * applied_scale, 0, all);
     }
     if (style.tabular) {
         ComPtr<IDWriteTypography> typography;
@@ -202,8 +209,12 @@ float UiPainter::Type(std::wstring_view text, TypeRole role, float x, float y, f
     surface->DrawTextLayout(D2D1::Point2F(x, y), layout, brush.Get(), D2D1_DRAW_TEXT_OPTIONS_CLIP);
     DWRITE_TEXT_METRICS metrics{};
     layout->GetMetrics(&metrics);
-    return std::min(metrics.height, TypeScale[static_cast<size_t>(role)].line *
+    return std::min(metrics.height, TypeScale[static_cast<size_t>(role)].line * applied_scale *
                                         static_cast<float>(std::max(lines, 1U)));
+}
+
+float UiPainter::LineOf(TypeRole role) {
+    return TypeScale[static_cast<size_t>(role)].line * TextScale.load(std::memory_order_relaxed);
 }
 
 float UiPainter::MeasureType(std::wstring_view text, TypeRole role) {
@@ -263,7 +274,7 @@ float UiPainter::PillButton(std::wstring_view label, std::wstring_view letters, 
         Round(x, y, width, height, height / 2, 0xffffff, 0.10f);
         Outline(x + 0.5f, y + 0.5f, width - 1, height - 1, (height - 1) / 2, 0xffffff, 0.08f);
     }
-    Type(label, TypeRole::BodyLarge, x + 28, y + (height - 26) / 2, text + 2,
+    Type(label, TypeRole::BodyLarge, x + 28, y + (height - LineOf(TypeRole::BodyLarge)) / 2, text + 2,
          primary ? Palette::OnAccent : Palette::Text);
     // The button that presses it, as everywhere: a dark badge, even on the white pill.
     if (!letters.empty()) Badge(letters, x + 28 + text + 12 + BadgeWidth(letters) / 2, y + height / 2, letters_color);
@@ -277,7 +288,7 @@ float UiPainter::Chip(std::wstring_view text, float x, float y, unsigned color, 
     return width;
 }
 IDWriteTextFormat* UiPainter::Format(float size, bool bold, bool wrap, bool center, bool trailing) {
-    const unsigned key = static_cast<unsigned>(size) * 16 + (bold ? 1 : 0) + (wrap ? 2 : 0) +
+    const unsigned key = static_cast<unsigned>(size * 4) * 16 + (bold ? 1 : 0) + (wrap ? 2 : 0) +
                          (center ? 4 : 0) + (trailing ? 8 : 0);
     auto& format = formats[key];
     if (!format) {
@@ -304,6 +315,8 @@ void UiPainter::Text(std::wstring_view text, float x, float y, float size, unsig
                      float width, float height, bool bold, bool wrap, bool center, bool trailing) {
     // Nothing smaller than the type scale's Caps on a TV; its box grows downward to hold it.
     if (size < MinimumTextSize) { size = MinimumTextSize; height = std::max(height, size * 1.35f); }
+    size *= applied_scale;
+    height *= applied_scale;
     brush->SetColor(D2D1::ColorF(color));
     surface->DrawText(text.data(), static_cast<UINT32>(text.size()),
                       Format(size, bold, wrap, center, trailing),
@@ -313,7 +326,7 @@ void UiPainter::Text(std::wstring_view text, float x, float y, float size, unsig
 
 float UiPainter::MeasureText(std::wstring_view text, float size, bool bold) {
     if (text.empty()) return 0;
-    size = std::max(size, MinimumTextSize);
+    size = std::max(size, MinimumTextSize) * applied_scale;
     ComPtr<IDWriteTextLayout> layout;
     if (FAILED(write->CreateTextLayout(text.data(), static_cast<UINT32>(text.size()),
                                        Format(size, bold, false, false, false), 4096, 100, &layout)))
@@ -599,7 +612,7 @@ float UiPainter::Prompt(std::wstring_view letters, unsigned color, std::wstring_
     const float badge = BadgeWidth(letters);
     Badge(letters, x + badge / 2, y + 16, color);
     const float width = MeasureType(label, TypeRole::LabelLarge);
-    Type(label, TypeRole::LabelLarge, x + badge + 8, y + 6, width + 4, Palette::TextSecondary);
+    Type(label, TypeRole::LabelLarge, x + badge + 8, y + 16 - LineOf(TypeRole::LabelLarge) / 2, width + 4, Palette::TextSecondary);
     return badge + 8 + width + 28;
 }
 
