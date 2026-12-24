@@ -54,7 +54,7 @@ int main() {
     Check(grid.rows.size() == 7, "two Switch rows, four platforms and the import row");
     Check(grid.rows[0].heading == L"Nintendo Switch" && grid.rows[0].section_count == 9, "Switch first");
     Check(grid.rows[1].heading.empty(), "a section's second row has no title");
-    Check(grid.rows[2].heading == L"PlayStation 4" && grid.rows[3].heading == L"PlayStation 2", "then PS4 and PS2");
+    Check(grid.rows[2].heading == L"God of War III" && grid.rows[3].heading == L"PlayStation 2", "then PS4 and PS2");
     Check(grid.rows[4].heading == L"NES" && grid.rows[5].heading == L"GBA", "then the classics in table order");
     Check(grid.rows[6].heading.empty() && grid.rows[6].first == 15, "the import tile closes the grid");
     Check(grid.Moved(8, Move::Down) == 9, "down from Switch to PS4");

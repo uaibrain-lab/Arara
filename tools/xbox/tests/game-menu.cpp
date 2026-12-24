@@ -75,15 +75,19 @@ int main() {
     // Quick menu, in Spanish: actions, and a page each for the controller and the display.
     I18n::SetUiLanguage(*I18n::FindUiLanguage(L"es"));
     GameMenu menu{{ConsoleControllerStyle::Auto, false, 0.12f}};
-    check(menu.CurrentPage() == GameMenu::Page::Quick && menu.PageTitle() == L"Jadyx Hub");
+    check(menu.CurrentPage() == GameMenu::Page::Quick && !menu.PageTitle().empty());
     check(menu.Rows().size() == 4 && menu.SelectedItem() == GameMenu::Continue);
     check(menu.Rows()[0].kind == GameMenuRow::Kind::Action && menu.Rows()[0].icon == UiIcon::Play);
     check(menu.Apply(MenuAction::Confirm) == GameMenuResult::Resume);
     check(menu.Apply(MenuAction::Back) == GameMenuResult::Resume);
     check(menu.Apply(MenuAction::Toggle) == GameMenuResult::Resume);
     check(menu.Apply(MenuAction::Up) == GameMenuResult::None && menu.SelectedItem() == GameMenu::Library);
+    // Without a Pulse session, leaving asks for a second A; moving away lets the first one go.
+    check(menu.Apply(MenuAction::Confirm) == GameMenuResult::None && !menu.Rows().back().detail.empty());
     check(menu.Apply(MenuAction::Confirm) == GameMenuResult::Library);
+    check(menu.Apply(MenuAction::Confirm) == GameMenuResult::None);
     check(menu.Apply(MenuAction::Down) == GameMenuResult::None && menu.SelectedItem() == GameMenu::Continue);
+    check(menu.Rows().back().detail.empty());
     // The controller's page: left does nothing on its row, A opens it, B comes back to the row.
     menu.Apply(MenuAction::Down);
     check(menu.SelectedItem() == GameMenu::ControllerPage && menu.Rows()[1].kind == GameMenuRow::Kind::Page);

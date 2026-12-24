@@ -52,11 +52,11 @@ enum class TypeRole : unsigned {
     HeadlineMedium, ///< 28/36 medium.
     HeadlineSmall,  ///< 22/28 medium, section titles.
     BodyLarge,      ///< 18/26.
-    Body,           ///< 15/22.
-    LabelLarge,     ///< 15/20 medium.
-    Label,          ///< 13/17 medium, tabular figures: the smallest a TV shows well from the sofa.
-    Hint,           ///< 13/18 semibold, controller prompts.
-    Caps,           ///< 12/16 semibold, widely tracked: the kicker over a title (pass it upper-cased).
+    Body,           ///< 16/23.
+    LabelLarge,     ///< 16/21 medium.
+    Label,          ///< 16/20 medium, tabular figures: the smallest a TV shows well from the sofa (12 epx).
+    Hint,           ///< 16/21 semibold, controller prompts.
+    Caps,           ///< 14/18 semibold, tracked: the kicker over a title (pass it upper-cased).
     Count,
 };
 

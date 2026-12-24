@@ -49,8 +49,9 @@ struct EngineSettingsPage {
     std::string ra_user;
     bool ra_busy{}, ra_confirm_out{}, ra_hardcore{};
 };
-/// Settings > Controls: Switch's controller page, PS2's, each classic console's buttons (the Wii's
-/// apart from the GameCube's), then the setup assistant. Each opens the same page as under Emulators.
+/// Settings > Controls: the setup assistant first (the empty library points here), then Switch's
+/// controller page, PS2's and each classic console's buttons (the Wii's apart from the GameCube's).
+/// Each opens the same page as under Emulators.
 enum class ControlsRow { Switch, Ps2, Classic, Assistant };
 struct ControlsRowAt { ControlsRow kind; std::size_t console{}; bool wii{}; };
 inline constexpr std::size_t ControlsRowCount(){
@@ -59,12 +60,11 @@ inline constexpr std::size_t ControlsRowCount(){
     return count;
 }
 inline std::vector<ControlsRowAt> ControlsRows(){
-    std::vector<ControlsRowAt> rows{{ControlsRow::Switch},{ControlsRow::Ps2}};
+    std::vector<ControlsRowAt> rows{{ControlsRow::Assistant},{ControlsRow::Switch},{ControlsRow::Ps2}};
     for(std::size_t i=0;i<Classic::Systems.size();++i){
         rows.push_back({ControlsRow::Classic,i,false});
         if(Classic::Systems[i].system==Classic::System::GameCube)rows.push_back({ControlsRow::Classic,i,true});
     }
-    rows.push_back({ControlsRow::Assistant});
     return rows;
 }
 /// The Emulators list: Switch, PS2, Xbox 360 and God of War III, then each classic console, then the

@@ -387,6 +387,9 @@ public:
 
     GameMenuResult Apply(MenuAction action) {
         const auto& items = Items();
+        // "Back to home" without a Pulse session asks for a second A; any other press lets it go.
+        const bool leave_asked = leave_armed;
+        leave_armed = false;
         switch (action) {
         case MenuAction::Toggle:
             return GameMenuResult::Resume;
@@ -425,7 +428,7 @@ public:
         case MenuAction::Left:
         case MenuAction::Right:
         case MenuAction::Confirm:
-            return Change(action);
+            return Change(action, leave_asked);
         case MenuAction::Refresh:
             // Y on a graphics page: the game follows Settings > Graphics again.
             if (OnGraphicsPage() && SyncGameGraphics(settings.graphics)) return GameMenuResult::GraphicsChanged;
@@ -937,7 +940,8 @@ private:
                     Choice, Tr(Text::MenuOfflineThisGame), UiIcon::Airplane};
         }
         case Library:
-            if (!settings.pulse_sessions) return {Tr(Text::MenuBackToHome), {}, Action, {}, UiIcon::Exit};
+            if (!settings.pulse_sessions)
+                return {Tr(Text::MenuBackToHome), {}, Action, leave_armed ? std::wstring{Tr(Text::MenuLeaveConfirm)} : std::wstring{}, UiIcon::Exit};
             return {Tr(Text::MenuBackToHome), {}, Choice,
                     Tr(keep_session ? Text::MenuKeepSession : Text::MenuSkipSession), UiIcon::Exit};
         }
@@ -962,7 +966,7 @@ private:
         return std::to_wstring(static_cast<int>(settings.deadzone * 100 + 0.5f)) + L"%";
     }
 
-    GameMenuResult Change(MenuAction action) {
+    GameMenuResult Change(MenuAction action, bool leave_asked = false) {
         const bool back = action == MenuAction::Left;
         const bool confirm = action == MenuAction::Confirm;
         switch (SelectedItem()) {
@@ -1044,6 +1048,8 @@ private:
                 if (settings.pulse_sessions) keep_session = !keep_session;
                 return GameMenuResult::None;
             }
+            // Nothing keeps the game where it is: what was not saved in it is lost, so A twice.
+            if (!settings.pulse_sessions && !leave_asked) { leave_armed = true; return GameMenuResult::None; }
             return !settings.pulse_sessions || keep_session ? GameMenuResult::Library
                                                             : GameMenuResult::LibraryWithoutSession;
         case Style:
@@ -1265,5 +1271,6 @@ private:
     std::size_t chat_unread{};
     std::uint32_t geo_marks{};
     bool keep_session{true};
+    bool leave_armed{}; ///< A once on "Back to home" without a session: a second A leaves.
 };
 } // namespace Jadyx

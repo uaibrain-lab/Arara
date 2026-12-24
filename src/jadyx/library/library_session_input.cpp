@@ -726,6 +726,9 @@ void LibrarySession::PressLibrary(float x, float y) {
     case LibraryHit::DriveSaveChoice:
         if (drive_question->open) { drive_question->choice = target.index ? 1u : 0u; actions |= Play; dirty = true; }
         break;
+    case LibraryHit::QuitChoice:
+        if (quit_question) { quit_choice = target.index ? 1u : 0u; actions |= Play; dirty = true; }
+        break;
     case LibraryHit::ImportDrive:
         actions |= Options;
         dirty = true;

@@ -73,6 +73,8 @@ struct LibraryView {
     const GameOptionsView& game_options;
     bool missing_content{};
     bool menu_hint{}; ///< How to open the menu over a game, once, before the first.
+    bool quit_question{};   ///< "Leave Arara?", after B on the Home.
+    unsigned quit_choice{}; ///< 0 Cancel, 1 Leave.
     const DriveSaves::Question* drive_question{}; ///< Which save the game goes on from, when asked.
     const ConsoleQuestion* console_question{};    ///< Which console a disc without one is for, when asked.
     bool rail{}; ///< The focus is in the played games' row (library_layout.h).
@@ -114,6 +116,7 @@ enum class LibraryHit : unsigned {
     NextendoRow,   ///< A row of the Nextendo view's left column (NextendoPage::Row).
     NextendoGame,  ///< A game of the Nextendo catalog list.
     Profile, ProfileEdit, ProfileRoute, FirstUseChoice, DriveSaveChoice,
+    QuitChoice,     ///< A button of "Leave Arara?": 0 Cancel, 1 Leave.
     ConsoleChoice,  ///< A console of the question for a disc without one (DiscConsoles).
     ShelfTool,      ///< A control of the Library tab's toolbar (LibraryLayout::ShelfTool).
     PlatformChoice, ///< A row of the toolbar's platform list.

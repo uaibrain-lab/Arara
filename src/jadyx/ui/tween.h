@@ -7,6 +7,7 @@
 // quick presses never jump. Screens draw only on change: while a tween runs they ask for frames.
 
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <cmath>
 
@@ -56,6 +57,10 @@ inline constexpr Ease EaseFocus{0.16f, 1.0f, 0.3f, 1.0f};
 /// Fades of the hero and the backdrop.
 inline constexpr Ease EaseHero{0.22f, 1.0f, 0.36f, 1.0f};
 
+/// The system's "show animations" switched off (Settings > Ease of Access on the console): every
+/// tween lands where it is going at once.
+inline std::atomic<bool> ReduceMotion{false};
+
 class Tween {
 public:
     using Clock = std::chrono::steady_clock;
@@ -67,6 +72,7 @@ public:
     /// Heads for `target` from the current value; a no-op when it already does.
     void Set(float target, Clock::time_point now) {
         if (target == to) return;
+        if (ReduceMotion.load(std::memory_order_relaxed)) { Snap(target); return; }
         from = Value(now);
         to = target;
         start = now;

@@ -195,7 +195,7 @@ inline constexpr std::wstring_view LibraryPlatformLabel(GamePlatform platform) {
     switch (platform) {
     case GamePlatform::PS2: return L"PlayStation 2";
     case GamePlatform::Xbox360: return L"Xbox 360";
-    case GamePlatform::NativePort: return L"PlayStation 4"; // What the player owns, not how it runs.
+    case GamePlatform::NativePort: return L"God of War III"; // Its own port, by name: Arara emulates no PS4.
     case GamePlatform::Switch: return L"Nintendo Switch";
     case GamePlatform::Classic: return L"Clássicos";
     }

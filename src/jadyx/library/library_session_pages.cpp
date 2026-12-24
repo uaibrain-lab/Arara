@@ -299,6 +299,11 @@ bool LibrarySession::HandleSystemPage(TimePoint now) {
     return false;
 }
 
+static std::wstring_view RaSay(std::wstring_view en, std::wstring_view pt, std::wstring_view es) {
+    const auto tag = I18n::CurrentUiLanguage().tag;
+    return tag.starts_with(L"pt") ? pt : tag.starts_with(L"es") ? es : en;
+}
+
 void LibrarySession::HandleGraphicsPage(TimePoint now) {
     if (graphics_page.open && configuration.open && !settings) {
         // Saved for the next game; a game's own Graphics pane can override each row.
@@ -314,13 +319,23 @@ void LibrarySession::HandleGraphicsPage(TimePoint now) {
         send(Right, GraphicsInput::Right);
         send(Play, GraphicsInput::Confirm);
         send(Quit, GraphicsInput::Back);
-        // Y: everything back to the emulator's defaults, from any of its lists.
+        // Y: everything back to the emulator's defaults, from any of its lists, once Y is pressed
+        // twice: the first press only says so, and anything else lets it go.
         if (graphics_page.open && actions & Refresh) {
-            const bool saved = !ResetGraphicsSettings(graphics_page.settings) ||
-                               SaveGraphicsSettings(graphics_page.settings);
-            system_page.notice = Tr(saved ? T::GraphicsResetDone : T::SystemSaveFailed);
-            system_notice_until = saved ? now + std::chrono::seconds{3} : std::chrono::steady_clock::time_point::max();
-        }
+            if (now >= graphics_reset_until) {
+                graphics_reset_until = now + std::chrono::seconds{4};
+                system_page.notice = RaSay(L"Press Y again to put every graphics setting back to the emulator's defaults",
+                                           L"Aperte Y de novo para voltar todos os gráficos ao padrão do emulador",
+                                           L"Pulsa Y otra vez para volver todos los gráficos a los valores del emulador");
+                system_notice_until = graphics_reset_until;
+            } else {
+                graphics_reset_until = {};
+                const bool saved = !ResetGraphicsSettings(graphics_page.settings) ||
+                                   SaveGraphicsSettings(graphics_page.settings);
+                system_page.notice = Tr(saved ? T::GraphicsResetDone : T::SystemSaveFailed);
+                system_notice_until = saved ? now + std::chrono::seconds{3} : std::chrono::steady_clock::time_point::max();
+            }
+        } else if (actions) graphics_reset_until = {};
         if (!graphics_page.open) configuration.selected = HomeGraphics;
         if (actions) dirty = true;
         actions = 0;
@@ -394,9 +409,21 @@ bool LibrarySession::HandleQuit() {
             dirty = true; actions &= ~Quit;
         }
         else if (tab == LibraryTab::Library) { SwitchTab(LibraryTab::Home); actions &= ~Quit; }
-        else return true;
+        // B on the Home closes the app, so it asks first, on "Cancel": B pressed again to go back
+        // stays in Arara.
+        else { quit_question = true; quit_choice = 0; dirty = true; actions &= ~Quit; }
     }
     return false;
+}
+
+bool LibrarySession::HandleQuitQuestion() {
+    if (!quit_question) return false;
+    if (actions & (Left | Right | Up | Down)) { quit_choice ^= 1u; dirty = true; }
+    const bool leave = (actions & Play) && quit_choice == 1;
+    if (actions & (Play | Quit)) { quit_question = false; dirty = true; }
+    actions = 0;
+    pressed_tab.reset();
+    return leave;
 }
 
 void LibrarySession::HandlePageShortcuts() {
@@ -1193,6 +1220,8 @@ void LibrarySession::Draw() {
                   .game_options = options_view,
                   .missing_content = missing_content,
                   .menu_hint = menu_hint,
+                  .quit_question = quit_question,
+                  .quit_choice = quit_choice,
                   .drive_question = drive_question->open && !validation.valid() ? drive_question.get() : nullptr,
                   .console_question = console_question.open ? &console_question : nullptr,
                   .rail = rail,
@@ -1532,10 +1561,6 @@ void LibrarySession::OpenOnlineEditor(EditorPurpose purpose) {
     system_page.editor_notice.clear();
 }
 
-static std::wstring_view RaSay(std::wstring_view en, std::wstring_view pt, std::wstring_view es) {
-    const auto tag = I18n::CurrentUiLanguage().tag;
-    return tag.starts_with(L"pt") ? pt : tag.starts_with(L"es") ? es : en;
-}
 
 /// A on Settings > Emulators > RetroAchievements: the name and password to sign in with, or, signed
 /// in, a sign-out on a second A.

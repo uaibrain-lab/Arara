@@ -38,7 +38,8 @@ inline constexpr float HeaderTop = 34;
 inline constexpr float HeaderButtonHeight = 40;
 inline constexpr float PillTop = 360;
 inline constexpr float PillHeight = 44;
-inline constexpr float FooterTop = 664;
+// The footer's prompts end about 36 above the bottom: inside a TV's safe area.
+inline constexpr float FooterTop = 650;
 
 /// The rail holds the pinned games, then the played ones (the library's order puts them first),
 /// at most one row of them.
@@ -185,7 +186,7 @@ inline bool TitleMatches(std::wstring_view title, std::wstring_view search) {
     return folded_search.empty() || folded_title.find(folded_search) != std::wstring::npos;
 }
 
-/// Where a platform goes among the others: Switch, PlayStation 4, PlayStation 2, Xbox 360, then
+/// Where a platform goes among the others: Switch, God of War III, PlayStation 2, Xbox 360, then
 /// the classic consoles in their table's order.
 inline unsigned PlatformRank(const LibraryEntry& entry) {
     switch (entry.platform) {

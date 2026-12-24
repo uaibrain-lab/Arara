@@ -134,6 +134,8 @@ private:
     void HandleDriveQuestion();
     void HandleConsoleQuestion();
     void HandleMenuHint();
+    /// "Leave Arara?", asked when B on the Home would close the app; true once the player chose to.
+    bool HandleQuitQuestion();
     bool PollValidation();
     void MergeMetadata();
     void ScheduleMetadata();
@@ -397,6 +399,7 @@ private:
     TimePoint keyboard_notice_until{};
     TimePoint controller_notice_until{};
     TimePoint system_notice_until{};
+    TimePoint graphics_reset_until{}; ///< Y once on Graphics: a second Y before this resets it all.
     TimePoint chat_toast_until{};
     TimePoint options_notice_until{};
     // Set by input handlers when the name editor closes: true keeps the name, false discards it.
@@ -448,6 +451,8 @@ private:
     void PollRetroAchievements(TimePoint now);
     void PollCoverPicker(TimePoint now);
     bool menu_hint{};                    ///< Open: the game chosen waits for the player to have read it.
+    bool quit_question{};                ///< Open: B on the Home asked whether to close Arara.
+    unsigned quit_choice{};              ///< 0 stays (where the focus starts), 1 closes the app.
     std::optional<bool> menu_hint_known; ///< Whether it was shown before, once asked.
     DriveSaves::Launch drive_launch;
     std::future<DriveSaves::Report> drive_copy;

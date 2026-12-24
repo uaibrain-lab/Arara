@@ -392,7 +392,7 @@ async function libraryScenario(language){
  assert.equal(element('upload').hidden,true);assert.equal(element('library').hidden,false);assert.equal(element('games').children.filter(c=>c.id!=='games-add').length,2);
  // The + card comes first; each game's card has a pencil and, when it can be deleted, a bin that asks first.
  assert.equal(element('games').children[0].id,'games-add');
- {const tile=element('games').children.filter(c=>c.id!=='games-add')[0],tools=tile.children[3];
+ {const tile=element('games').children.filter(c=>c.id!=='games-add')[0],tools=tile.children[1];
   assert.equal(tools.className,'tile-tools');assert.equal(tools.children.length,2);
   click(tools.children[1]);await delay();assert.equal(element('delete-box').hidden,false);assert.match(element('delete-title').textContent,/Game/);
   click(element('delete-no'));await delay();assert.equal(element('delete-box').hidden,true);
@@ -423,7 +423,7 @@ async function libraryScenario(language){
  await click(element('game-remove'));assert.ok(!requests.includes('DELETE /api/v1/library/'+app));
  await click(element('game-remove'));assert.ok(requests.includes('DELETE /api/v1/library/'+app));
  await delay();assert.equal(element('game').hidden,true);assert.equal(element('library-list').hidden,false);assert.equal(element('games').children.filter(c=>c.id!=='games-add').length,1);
- assert.equal(element('games').children.filter(c=>c.id!=='games-add')[0].children[1].textContent,'PS2 Game');
+ assert.equal(element('games').children.filter(c=>c.id!=='games-add')[0].children[0].children[1].textContent,'PS2 Game');
 }
 async function saveScenario(language){
  const elements=new Map(),requests=[],links=[];

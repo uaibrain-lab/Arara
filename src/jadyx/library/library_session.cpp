@@ -271,6 +271,7 @@ std::optional<std::string> LibrarySession::Run() {
             if (canvas) canvas->InvalidateCovers();
         }
         HandleMenuHint();
+        if (HandleQuitQuestion()) return launch;
         if (HandleMissingContent()) return launch;
         if (PollValidation()) return launch;
         PollSetup();

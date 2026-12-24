@@ -35,14 +35,17 @@ constexpr std::array<TypeStyle, static_cast<size_t>(TypeRole::Count)> TypeScale{
     {28, 36, DWRITE_FONT_WEIGHT_MEDIUM, -0.015f, false},
     {22, 28, DWRITE_FONT_WEIGHT_MEDIUM, -0.01f, false},
     {18, 26, DWRITE_FONT_WEIGHT_NORMAL, -0.005f, false},
-    {15, 22, DWRITE_FONT_WEIGHT_NORMAL, 0, false},
-    {15, 20, DWRITE_FONT_WEIGHT_MEDIUM, 0, true},
-    {13, 17, DWRITE_FONT_WEIGHT_MEDIUM, 0.01f, true},
-    {13, 18, DWRITE_FONT_WEIGHT_SEMI_BOLD, 0.015f, true},
-    {12, 16, DWRITE_FONT_WEIGHT_SEMI_BOLD, 0.2f, false},
+    // Read from a sofa: Microsoft asks 12 effective pixels at least of secondary text on a TV
+    // (16 here, 1280x720 being 0.75 of them). The kicker stays a little smaller, upper-cased.
+    {16, 23, DWRITE_FONT_WEIGHT_NORMAL, 0, false},
+    {16, 21, DWRITE_FONT_WEIGHT_MEDIUM, 0, true},
+    {16, 20, DWRITE_FONT_WEIGHT_MEDIUM, 0.005f, true},
+    {16, 21, DWRITE_FONT_WEIGHT_SEMI_BOLD, 0.01f, true},
+    {14, 18, DWRITE_FONT_WEIGHT_SEMI_BOLD, 0.16f, false},
 }};
 
 constexpr unsigned SweepFrames = 120;
+constexpr float MinimumTextSize = 14;
 
 } // Anonymous namespace
 
@@ -299,6 +302,8 @@ IDWriteTextFormat* UiPainter::Format(float size, bool bold, bool wrap, bool cent
 
 void UiPainter::Text(std::wstring_view text, float x, float y, float size, unsigned color,
                      float width, float height, bool bold, bool wrap, bool center, bool trailing) {
+    // Nothing smaller than the type scale's Caps on a TV; its box grows downward to hold it.
+    if (size < MinimumTextSize) { size = MinimumTextSize; height = std::max(height, size * 1.35f); }
     brush->SetColor(D2D1::ColorF(color));
     surface->DrawText(text.data(), static_cast<UINT32>(text.size()),
                       Format(size, bold, wrap, center, trailing),
@@ -308,6 +313,7 @@ void UiPainter::Text(std::wstring_view text, float x, float y, float size, unsig
 
 float UiPainter::MeasureText(std::wstring_view text, float size, bool bold) {
     if (text.empty()) return 0;
+    size = std::max(size, MinimumTextSize);
     ComPtr<IDWriteTextLayout> layout;
     if (FAILED(write->CreateTextLayout(text.data(), static_cast<UINT32>(text.size()),
                                        Format(size, bold, false, false, false), 4096, 100, &layout)))

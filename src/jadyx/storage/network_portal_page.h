@@ -52,7 +52,7 @@ body:has(#pair[hidden]) .status-off{display:none}body:has(#pair[hidden]) .status
 #connect{width:100%;height:52px;margin-top:14px}.hint{font-size:13px;margin-top:12px}
 #connection{margin-top:16px;font-size:14px;color:var(--hint)}#connection:empty{display:none}
 .app{display:none}body:has(#pair[hidden]) .app{display:block}body:has(#pair[hidden]) .gate{display:none}
-.view{max-width:960px;margin:0 auto}
+.view{max-width:960px;margin:0 auto}#view-system>.card+.card,#view-system>.card+nav.seg,#view-system>nav+.card{margin-top:24px}
 .head-row{display:flex;align-items:flex-start;justify-content:space-between;gap:20px;margin-bottom:24px}.head-row .head{margin:0}.head-row button{flex:none}.head-actions{display:flex;flex-wrap:wrap;gap:10px;justify-content:flex-end}#ps2-import .ps2-status{margin:0 0 20px}#ps2-import select{display:block;width:100%;min-height:48px;margin-bottom:16px;padding:0 16px;font:inherit;color:var(--text);background:var(--canvas);border:1px solid var(--field);border-radius:12px}#ps2-import select:focus-visible{outline:2px solid var(--text);outline-offset:3px}#ps2-import-note{margin-top:12px;color:var(--cyan)}#ps2-import-note:empty{display:none}#ps2-import .drop{padding:24px 16px}#ps2-import #ps2-bios-status,#ps2-import #ps2-cards-status{margin-top:6px}
 .items:empty{display:none}#amiibo-results{margin:16px 0 0}#amiibo-items{margin:0}
 .amiibo-tools{display:flex;gap:10px;margin-bottom:12px}.amiibo-tools button{flex:none;height:48px}
@@ -74,8 +74,8 @@ body:has(#pair[hidden]) .status-off{display:none}body:has(#pair[hidden]) .status
 .drop:focus-within,.folder:focus-within{outline:2px solid var(--text);outline-offset:3px}
 .drop:has(input:disabled){opacity:.45;cursor:default}.drop:has(input:disabled) input{cursor:default}
 .queue-list li.q-sending b{color:var(--text)}.queue-list li.q-done small{color:var(--hint)}.queue-list li.q-failed small{color:var(--warn,#f0c27a)}.queue-list li.q-waiting{opacity:.7}.cover-choices{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:12px;margin-top:12px}.cover-choice{display:flex;flex-direction:column;gap:6px;padding:8px;border-radius:12px;background:var(--surface);border:1px solid var(--line);text-align:left;cursor:pointer}.cover-choice .art{aspect-ratio:3/4;border-radius:8px;background:var(--graphite) center/cover no-repeat}.cover-choice small{font-size:12px;color:var(--hint);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}label.field{display:block;margin-top:16px}label.check{display:flex;gap:10px;align-items:flex-start;margin:16px 0;font-size:14px;color:var(--hint);line-height:1.4}label.check input{margin-top:2px;flex:none}label.field>span{display:block;font-size:14px;font-weight:500;color:var(--hint);margin-bottom:8px}label.field>input{width:100%}#game-edit summary{cursor:pointer;font-weight:600}.field{margin-top:20px}.field label{display:block;font-size:14px;font-weight:500;color:var(--hint);margin-bottom:8px}
-input#name{width:100%;height:48px;padding:0 16px;font:inherit;background:var(--canvas);color:var(--text);border:1px solid var(--field);border-radius:12px}
-input#name:focus{outline:none;border-color:var(--text)}input#name:disabled{opacity:.5}
+input#name,#ra-user,#ra-pass{width:100%;height:48px;padding:0 16px;font:inherit;background:var(--canvas);color:var(--text);border:1px solid var(--field);border-radius:12px;box-sizing:border-box}
+input#name:focus,#ra-user:focus,#ra-pass:focus{outline:none;border-color:var(--text)}input#name:disabled,#ra-user:disabled,#ra-pass:disabled{opacity:.5}
 button{font-size:14px;font-weight:600;line-height:1;height:44px;padding:0 22px;border-radius:999px;border:1px solid var(--line);cursor:pointer;color:var(--text);background:var(--graphite);
  transition:background .15s,color .15s,transform .15s,box-shadow .15s,opacity .15s}
 button:hover:not(:disabled){background:var(--active)}
@@ -106,9 +106,9 @@ progress::-moz-progress-bar{background:linear-gradient(90deg,var(--cyan),var(--c
 input[type=checkbox]{width:18px;height:18px;margin:0;accent-color:var(--text)}
 #system-confirm,#system-cancel{margin-top:16px}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:20px 18px}
-div.tile{position:relative;cursor:pointer;outline:none}div.tile:focus-visible .art{outline:2px solid var(--text);outline-offset:3px}
+div.tile{position:relative;cursor:pointer;outline:none}div.tile:focus-visible .art,.tile-main:focus-visible .art{outline:2px solid var(--text);outline-offset:3px}.tile-main{display:flex;flex-direction:column;align-items:stretch;gap:6px;outline:none;cursor:pointer}
 .tile-tools{position:absolute;top:8px;right:8px;display:flex;gap:6px;opacity:0;transition:opacity .15s}
-.tile:hover .tile-tools,.tile:focus-within .tile-tools{opacity:1}@media (hover:none){.tile-tools{opacity:1}}
+.tile:hover .tile-tools,.tile:focus-within .tile-tools{opacity:1}@media (hover:none){.tile-tools{opacity:1}}@media (pointer:coarse){.tile-tools{gap:8px}.tile-tools button{width:44px;height:44px}}.formats{margin:12px 0 4px;color:var(--muted)}.formats summary{cursor:pointer;min-height:44px;display:flex;align-items:center}.formats ul{margin:4px 0 0;padding-left:18px;line-height:1.6}.formats b{color:var(--text);font-weight:600}
 .tile-tools button{display:grid;place-items:center;width:34px;height:34px;padding:0;border-radius:10px;background:rgba(8,9,11,.82);border:1px solid rgba(255,255,255,.14);backdrop-filter:blur(8px)}
 .tile-tools svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .tile-tools .delete{color:#ff6b7d}.tile-tools .delete:hover:not(:disabled){background:rgba(224,43,65,.25);border-color:rgba(224,43,65,.6)}
@@ -140,7 +140,7 @@ button.back{height:34px;padding:0 14px;margin-bottom:20px;font-size:13px;color:v
 .hero{display:grid;grid-template-columns:96px minmax(0,1fr) auto;gap:20px;align-items:center;margin-bottom:8px}.hero .art{width:96px;margin:0}
 .hero{margin-bottom:24px}.hero p{margin-top:4px}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
-.seg{max-width:100%;overflow-x:auto;scrollbar-width:none}.seg::-webkit-scrollbar{display:none}.seg button{flex:none;white-space:nowrap}
+.seg{max-width:100%;overflow-x:auto;scrollbar-width:none}@media (max-width:600px){.seg{-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 32px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 32px),transparent)}.seg::after{content:"";flex:0 0 28px}}.seg::-webkit-scrollbar{display:none}.seg button{flex:none;white-space:nowrap}
 .seg.minor{display:flex;width:max-content;padding:0;gap:6px;background:none;border:0;border-radius:0}.seg.minor button{padding:0 16px;border:1px solid var(--line)}
 .seg.minor button[aria-selected=true],.seg.minor button[aria-selected=true]:hover{background:var(--active);color:var(--text);border-color:rgba(255,255,255,.28)}
 .card>.seg.minor{margin-bottom:24px}
@@ -183,7 +183,7 @@ body.updating .tabs{visibility:hidden}body.updating #view-content,body.updating 
 .update-top{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;margin-bottom:32px}.update-top h1{margin-top:8px}.update-top p{margin-top:6px}
 .badge{display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 12px;border-radius:999px;font-size:12px;font-weight:600;white-space:nowrap;
  color:var(--cyan);background:rgba(46,181,229,.1);border:1px solid rgba(46,181,229,.3)}.badge .ico{width:15px;height:15px;stroke-width:2.25}
-.steps{display:flex;flex-direction:column;margin:0;padding:0;list-style:none}#guide{margin-bottom:24px}.guide-steps li:last-child{padding-bottom:0}.guide-steps .actions{margin-top:10px}.guide-steps li.done p{display:none}.guide-steps li.done{padding-bottom:18px}#guide-open{align-self:flex-start}
+.steps{display:flex;flex-direction:column;margin:0;padding:0;list-style:none}#guide{margin-bottom:24px}#guide.collapsed{padding-top:16px;padding-bottom:16px}#guide.collapsed .guide-steps{display:none}#guide.collapsed .head-row{margin-bottom:0}.guide-steps li:last-child{padding-bottom:0}.guide-steps .actions{margin-top:10px}.guide-steps li.done p{display:none}.guide-steps li.done{padding-bottom:18px}#guide-open{align-self:flex-start}
 .steps li{position:relative;display:grid;grid-template-columns:36px minmax(0,1fr);gap:18px;padding-bottom:28px}
 .steps li:not(:last-child)::after{content:"";position:absolute;left:17px;top:46px;bottom:8px;width:2px;border-radius:1px;background:var(--graphite)}
 .steps li.done::after{background:var(--text)}
@@ -242,7 +242,7 @@ a.pill#nx-open{color:var(--canvas);background:var(--text);border-color:transpare
 <input id="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{4}" maxlength="4" placeholder="0000" required>
 <button id="connect" class="primary">Connect</button><p class="hint" id="code-hint">4 digits · it changes every time you open the portal</p></form>
 <p id="connection" role="status" aria-live="polite"></p></main>
-<div class="app">
+<main class="app"><h1 class="sr" id="app-title">Arara Portal</h1>
 <section class="card" id="view-update" aria-live="polite"><div class="update-top"><div><p class="kicker" id="update-kicker">Arara update</p><h1 id="update-title">Update Arara</h1>
 <p id="update-meta"></p></div><span class="badge" id="update-badge" hidden><svg class="ico" viewBox="0 0 24 24"><path d="M12 3 5 6v5c0 4.5 3 8.3 7 10 4-1.7 7-5.5 7-10V6z"/><path d="m9 12 2 2 4-4"/></svg><span id="update-verified">Signature verified</span></span></div>
 <ol class="steps" id="update-steps">
@@ -258,8 +258,8 @@ a.pill#nx-open{color:var(--canvas);background:var(--text);border-color:transpare
 <section class="panel" id="update-banner" hidden><div class="panel-top"><div><h3 id="update-banner-title"></h3><p id="update-banner-body"></p></div>
 <button class="primary" id="update-banner-open"></button></div></section>
 <div class="view" id="view-content">
-<section class="card" id="guide" hidden><div class="head-row"><div class="head"><h2 id="guide-title"></h2><p id="guide-intro"></p></div><button id="guide-skip" type="button"></button></div>
-<ol class="steps guide-steps">
+<section class="card" id="guide" hidden><div class="head-row"><div class="head"><h2 id="guide-title"></h2><p id="guide-intro"></p></div><div class="head-actions"><button id="guide-expand" type="button" aria-controls="guide-steps"></button><button id="guide-skip" type="button"></button></div></div>
+<ol class="steps guide-steps" id="guide-steps">
 <li id="guide-games"><span class="n" id="guide-games-n">1</span><div><h3 id="guide-games-h"></h3><p id="guide-games-p"></p><div class="actions"><button type="button" id="guide-games-go"></button></div></div></li>
 <li id="guide-switch"><span class="n" id="guide-switch-n">2</span><div><h3 id="guide-switch-h"></h3><p id="guide-switch-p"></p><div class="actions"><button type="button" id="guide-switch-go"></button></div></div></li>
 <li id="guide-ps2"><span class="n" id="guide-ps2-n">3</span><div><h3 id="guide-ps2-h"></h3><p id="guide-ps2-p"></p><div class="actions"><button type="button" id="guide-ps2-go"></button></div></div></li>
@@ -270,6 +270,7 @@ a.pill#nx-open{color:var(--canvas);background:var(--text);border-color:transpare
 <nav class="seg" id="where" role="tablist" hidden><button id="where-internal" role="tab" aria-selected="true">Internal storage</button><button id="where-developer" role="tab" aria-selected="false">Dev storage (D:)</button></nav>
 <label class="drop" id="files-zone"><input id="files" type="file" multiple><svg class="ico" viewBox="0 0 24 24"><path d="M12 15V4m0 0L8 8m4-4 4 4"/><path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg>
 <strong id="fileslabel">Choose games</strong><span id="files-drop">or drop them here</span><span id="game-formats">Switch: NSP, NSZ, XCI, XCZ, NCA, NRO · PS2: CHD, ISO</span><span class="picked" id="files-picked"></span></label>
+<details class="formats" id="formats-list"><summary id="formats-summary">Formats by console</summary><ul id="formats-items"></ul></details>
 <div class="field" id="iso-platform-field" hidden><label for="iso-platform" id="iso-platform-label">ISO platform</label><select id="iso-platform"><option value="" id="iso-platform-empty">Choose platform</option><option value="ps2">PlayStation 2</option><option value="x360">Xbox 360</option><option value="psp">PSP</option><option value="gc">GameCube</option><option value="wii">Wii</option><option value="ps1">PlayStation</option><option value="dc">Dreamcast</option><option value="saturn">Sega Saturn</option><option value="pcecd">PC Engine CD</option></select><div class="chips" id="console-chips" role="group"></div></div>
 <div class="field" id="name-field" hidden><label id="namelabel" for="name">Destination name (one file)</label><input id="name" maxlength="100" autocomplete="off"></div>
 <div class="actions"><button id="send" class="primary">Send to console</button><button id="pause">Pause</button><button id="rename">Rename pending file</button>
@@ -339,9 +340,7 @@ a.pill#nx-open{color:var(--canvas);background:var(--text);border-color:transpare
 <div class="field"><label id="nx-label" for="nx-url"></label><input id="nx-url" maxlength="2048" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" inputmode="url" placeholder="http://127.0.0.1/callback?code=…"></div>
 <div class="actions"><button class="primary" id="nx-send"></button></div></div></li>
 </ol><p id="nx-note" role="status" aria-live="polite"></p></section></div>
-<div class="view" id="view-system" hidden><section class="card" id="system-check" hidden><div class="head"><h2 id="check-title">What each emulator needs</h2><p id="check-intro"></p></div><ul class="checklist" id="check-list"></ul></section><section class="card" id="ra-card" hidden><div class="head"><div class="titled"><h2>RetroAchievements</h2><span id="ra-state" class="state" hidden></span></div><p id="ra-intro"></p></div>
-<form id="ra-form"><label class="field"><span id="ra-user-label"></span><input id="ra-user" autocomplete="username" maxlength="64" spellcheck="false" required></label><label class="field"><span id="ra-pass-label"></span><input id="ra-pass" type="password" autocomplete="current-password" maxlength="256" required></label><div class="actions"><button class="primary" id="ra-in" type="submit"></button></div></form>
-<div id="ra-signed" hidden><label class="check"><input id="ra-hardcore" type="checkbox"> <span id="ra-hardcore-label"></span></label><div class="actions"><button id="ra-out" type="button"></button></div></div><p id="ra-note" role="status" aria-live="polite"></p></section><nav class="seg" role="tablist"><button id="cat-switch" role="tab" aria-selected="true">Nintendo Switch</button><button id="cat-ps2" role="tab" aria-selected="false" hidden>PlayStation 2</button><button id="cat-profile" role="tab" aria-selected="false" hidden>Profile and data</button><button id="cat-logs" role="tab" aria-selected="false">Support</button></nav>
+<div class="view" id="view-system" hidden><section class="card" id="system-check" hidden><div class="head"><h2 id="check-title">What each emulator needs</h2><p id="check-intro"></p></div><ul class="checklist" id="check-list"></ul></section><nav class="seg" role="tablist"><button id="cat-switch" role="tab" aria-selected="true">Nintendo Switch</button><button id="cat-ps2" role="tab" aria-selected="false" hidden>PlayStation 2</button><button id="cat-profile" role="tab" aria-selected="false" hidden>Profile and data</button><button id="cat-logs" role="tab" aria-selected="false">Support</button></nav>
 <nav class="seg minor" id="switch-nav" role="tablist"><button id="cat-keys" role="tab" aria-selected="true">Keys</button><button id="cat-firmware" role="tab" aria-selected="false">Firmware</button><button id="cat-amiibo" role="tab" aria-selected="false" hidden>Amiibo</button></nav>
 <section id="system-upload" class="card" hidden><div class="head"><div class="titled"><h2 id="system-title">Keys</h2><span id="system-state" class="state" hidden></span></div><p id="system-intro">Everything is checked before installing. Your current files stay until you confirm.</p></div>
 <article class="sub" id="keys-pane"><h3 id="keys-title" class="sr">Import keys</h3><p id="keys-help">ZIP or prod.keys / title.keys.</p>
@@ -393,8 +392,11 @@ a.pill#nx-open{color:var(--canvas);background:var(--text);border-color:transpare
 <div class="actions"><button id="logs-download" class="primary"></button><button id="logs-cancel" hidden></button>
 <a id="logs-file" hidden></a></div><progress id="logs-progress" max="1" value="0" hidden></progress>
 <p id="logs-status" role="status" aria-live="polite"></p>
-</section></div>
+</section><section class="card" id="ra-card" hidden><div class="head"><div class="titled"><h2>RetroAchievements</h2><span id="ra-state" class="state" hidden></span></div><p id="ra-intro"></p></div>
+<form id="ra-form"><label class="field"><span id="ra-user-label"></span><input id="ra-user" autocomplete="username" maxlength="64" spellcheck="false" required></label><label class="field"><span id="ra-pass-label"></span><input id="ra-pass" type="password" autocomplete="current-password" maxlength="256" required></label><div class="actions"><button class="primary" id="ra-in" type="submit"></button></div></form>
+<div id="ra-signed" hidden><label class="check"><input id="ra-hardcore" type="checkbox"> <span id="ra-hardcore-label"></span></label><div class="actions"><button id="ra-out" type="button"></button></div></div><p id="ra-note" role="status" aria-live="polite"></p></section>
 </div>
+</main>
 </div>
 <footer><svg class="ico" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 7.5-2"/></svg><span id="privacy">A direct link to your Xbox, only on your network. Not encrypted: use a network you trust.</span></footer>
 <script>
@@ -936,7 +938,10 @@ function setGameImportMode(ps2){
  $('files').accept=ps2?'.chd,.iso':allGameTypes;
  $('uploadtitle').textContent=ps2?(pt?'Adicionar jogos de PS2':es?'Añadir juegos de PS2':'Add PS2 games'):words.uploadtitle||'Add games';
  $('fileslabel').textContent=ps2?(pt?'Selecionar jogos CHD ou ISO':es?'Seleccionar juegos CHD o ISO':'Choose CHD or ISO games'):(pt?'Selecionar jogos':es?'Seleccionar juegos':'Choose games');
- $('game-formats').textContent=ps2?'PlayStation 2 · CHD / ISO':allFormats;
+ // One line for PS2 alone; every console's formats folded away under the box, a line each.
+ $('game-formats').textContent=ps2?'PlayStation 2 · CHD / ISO':'';$('game-formats').hidden=!ps2;
+ $('formats-list').hidden=ps2;$('formats-summary').textContent=pt?'Formatos aceitos, por console':es?'Formatos aceptados, por consola':'Accepted formats, by console';
+ $('formats-items').replaceChildren(...allFormats.split(' · ').map(line=>{const at=line.indexOf(': '),li=node('li');li.append(node('b','',line.slice(0,at)),' '+line.slice(at+2));return li;}));
  isoPlatform.value=ps2?'ps2':'';isoField.hidden=true;
 }
 function pendingGamePlatform(){const s=state.transfer||{};return s.id&&s.phase!=='complete'?isoTag(s.name||'')||chdTag(s.name||'')||'':'';}
@@ -1472,7 +1477,7 @@ async function loadLibrary(){
   }
  }catch(error){if(session===token&&request>=libraryApplied)$('message').textContent=libraryReason(error);}
 }
-const platformName=game=>game.platform==='classic'?game.system||(pt?'Clássicos':es?'Clásicos':'Classics'):({ps2:'PlayStation 2',native:'PlayStation 4',xbox360:'Xbox 360'})[game.platform]||'Nintendo Switch';
+const platformName=game=>game.platform==='classic'?game.system||(pt?'Clássicos':es?'Clásicos':'Classics'):({ps2:'PlayStation 2',native:'God of War III',xbox360:'Xbox 360'})[game.platform]||'Nintendo Switch';
 function say3(en,p,e){return pt?p:es?e:en;}
 const pencilIcon='<svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m13.5 6.5 4 4"/></svg>';
 const binIcon='<svg viewBox="0 0 24 24"><path d="M4 7h16"/><path d="M10 11v6M14 11v6"/><path d="M6 7l1 13h10l1-13"/><path d="M9 7V4h6v3"/></svg>';
@@ -1487,10 +1492,14 @@ function addTile(){
  tile.append(art,node('b','',say3('Add games','Adicionar jogos','Añadir juegos')),node('small','',say3('From this computer','Deste computador','Desde este ordenador')));
  asButton(tile,()=>{if(!running)setGameImportMode(false);choosePane('games');});return tile;
 }
+// A game's card: the card itself opens the game, and its pencil and bin sit beside it, not inside,
+// so a screen reader meets three buttons rather than buttons within a button.
 function gameTile(game){
- const tile=node('div','tile'),art=node('div','art');showCover(art,game.id);
- tile.append(art,node('b','',game.name),node('small','',[platformName(game),game.version].filter(Boolean).join(' · ')));
- const open=()=>{if(!batchRunning)openGame(game.id,true);};asButton(tile,open);
+ const tile=node('div','tile game'),main=node('div','tile-main'),art=node('div','art');showCover(art,game.id);
+ main.append(art,node('b','',game.name),node('small','',[platformName(game),game.version].filter(Boolean).join(' · ')));
+ const open=()=>{if(!batchRunning)openGame(game.id,true);};asButton(main,open);tile.append(main);
+ // A click anywhere on the card, as before; the tools stop theirs.
+ tile.addEventListener('click',e=>{if(e?.target!==main&&!main.contains?.(e?.target))open();});
  // The pencil opens the game's page (name, DLC and updates, saves); the bin asks before deleting.
  const tools=node('div','tile-tools'),edit=toolButton('edit',say3('Edit','Editar','Editar'),pencilIcon);
  edit.addEventListener('click',e=>{e?.stopPropagation?.();open();const panel=$('game-edit');if(panel&&gameId===game.id)panel.open=true;});tools.append(edit);
@@ -1531,7 +1540,7 @@ async function deleteGame(id){
 // What each button does, once: on the first visit with a library.
 function renderTour(){
  let seen=true;try{seen=localStorage.getItem('arara-portal-tour')==='1';}catch{}
- $('portal-tour').hidden=seen||!session||!state.library;if($('portal-tour').hidden)return;
+ $('portal-tour').hidden=seen||!session||!state.library||!$('guide').hidden;if($('portal-tour').hidden)return;
  $('tour-title').textContent=say3('How the Portal works','Como o Portal funciona','Cómo funciona el Portal');
  const items=[[say3('+ card','Card +','Tarjeta +'),say3('adds games. When the file does not say which console it is for, you choose.','adiciona jogos. Quando o arquivo não diz de qual console é, você escolhe.','añade juegos. Cuando el archivo no dice de qué consola es, eliges tú.')],
   [say3('Pencil','Lápis','Lápiz'),say3('opens the game: updates, DLC and saves.','abre o jogo: atualizações, DLCs e saves.','abre el juego: actualizaciones, DLC y partidas.')],
@@ -1684,28 +1693,29 @@ $('classic-save-file').addEventListener('change',async()=>{
 });
 // First steps, the portal's side of the console's assistant: what each platform needs, what is
 // already there and where to send the rest. Nothing is required: each player uses some of it.
-const guideWords=pt?{title:'Primeiros passos',intro:'Você só precisa do que vai jogar. Pule o resto quando quiser.',skip:'Pular por agora',open:'Primeiros passos',done:'Pronto',
+const guideWords=pt?{title:'Primeiros passos',intro:'Você só precisa do que vai jogar. Pule o resto quando quiser.',skip:'Pular por agora',open:'Primeiros passos',done:'Pronto',expand:'Ver passos',collapse:'Recolher',left:n=>n===1?'Falta 1 passo':'Faltam '+n+' passos',
  games:['Jogos','Envie jogos de Switch, PS2, Xbox 360 (ISO, XEX ou pacote) e consoles clássicos (NES, SNES, Master System, Game Gear, Mega Drive, Game Boy, Game Boy Color, Game Boy Advance, PlayStation, Dreamcast, PSP, GameCube, Wii, PC Engine, Saturn e Nintendo DS) ou conecte um pendrive no console: no Arara, abra Configurações › Gerenciador de arquivos › Adicionar uma pasta de jogos. Os jogos rodam direto do pendrive.','Adicionar jogos'],
  keys:['Nintendo Switch','Os jogos de Switch precisam das chaves (prod.keys) do seu próprio console. Envie também o firmware: alguns jogos pedem.','Enviar chaves'],
  firmware:['Nintendo Switch · firmware','As chaves já estão no console. Falta o firmware, que alguns jogos pedem.','Enviar firmware'],
  ps2:['PlayStation 2','Os jogos de PS2 precisam da BIOS do seu próprio PlayStation 2.','Enviar BIOS'],
- psx:['PlayStation','Os jogos de PlayStation precisam da BIOS do seu próprio console (scph5501.bin, scph5500.bin ou scph5502.bin). Os outros clássicos não precisam de nada.','Enviar BIOS'],
+ psx:['PlayStation','Os jogos de PlayStation precisam da BIOS do seu próprio console (scph5501.bin, scph5500.bin ou scph5502.bin). O Saturn e o PC Engine CD também pedem BIOS (envie como BIOS de console clássico); os outros clássicos não precisam de nada.','Enviar BIOS'],
  gow3:['God of War III Remastered','Não precisa de BIOS nem de chaves. Envie a pasta inteira do seu jogo, a que tem o eboot.bin.','Enviar pasta']}:
-es?{title:'Primeros pasos',intro:'Solo necesitas lo que vas a jugar. Omite el resto cuando quieras.',skip:'Omitir por ahora',open:'Primeros pasos',done:'Listo',
+es?{title:'Primeros pasos',intro:'Solo necesitas lo que vas a jugar. Omite el resto cuando quieras.',skip:'Omitir por ahora',open:'Primeros pasos',done:'Listo',expand:'Ver pasos',collapse:'Recoger',left:n=>n===1?'Falta 1 paso':'Faltan '+n+' pasos',
  games:['Juegos','Envía juegos de Switch, PS2, Xbox 360 (ISO, XEX o paquete) y consolas clásicas (NES, SNES, Master System, Game Gear, Mega Drive, Game Boy, Game Boy Color, Game Boy Advance, PlayStation, Dreamcast, PSP, GameCube, Wii, PC Engine, Saturn y Nintendo DS) o conecta un USB a la consola: en Arara, abre Ajustes › Gestor de archivos y añade la carpeta. Los juegos funcionan directamente desde el USB.','Añadir juegos'],
  keys:['Nintendo Switch','Los juegos de Switch necesitan las claves (prod.keys) de tu propia consola. Envía también el firmware: algunos juegos lo piden.','Enviar claves'],
  firmware:['Nintendo Switch · firmware','Las claves ya están en la consola. Falta el firmware, que algunos juegos piden.','Enviar firmware'],
  ps2:['PlayStation 2','Los juegos de PS2 necesitan la BIOS de tu propia PlayStation 2.','Enviar BIOS'],
- psx:['PlayStation','Los juegos de PlayStation necesitan la BIOS de tu propia consola (scph5501.bin, scph5500.bin o scph5502.bin). Las demás clásicas no necesitan nada.','Enviar BIOS'],
+ psx:['PlayStation','Los juegos de PlayStation necesitan la BIOS de tu propia consola (scph5501.bin, scph5500.bin o scph5502.bin). Saturn y PC Engine CD también piden BIOS (envíala como BIOS de consola clásica); las demás clásicas no necesitan nada.','Enviar BIOS'],
  gow3:['God of War III Remastered','No necesita BIOS ni claves. Envía la carpeta entera de tu juego, la que tiene eboot.bin.','Enviar carpeta']}:
-{title:'First steps',intro:'You only need what you are going to play. Skip the rest at any time.',skip:'Skip for now',open:'First steps',done:'Done',
+{title:'First steps',intro:'You only need what you are going to play. Skip the rest at any time.',skip:'Skip for now',open:'First steps',done:'Done',expand:'Show steps',collapse:'Hide steps',left:n=>n===1?'1 step left':n+' steps left',
  games:['Games','Send Switch, PS2, Xbox 360 (ISO, XEX or package) and classic console games (NES, SNES, Master System, Game Gear, Mega Drive, Game Boy, Game Boy Color, Game Boy Advance, PlayStation, Dreamcast, PSP, GameCube, Wii, PC Engine, Saturn and Nintendo DS), or plug a USB drive into the console: in Arara, open Settings › File manager and add its folder. Games run straight from the drive.','Add games'],
  keys:['Nintendo Switch','Switch games need the keys (prod.keys) from your own console. Send its firmware too: some games ask for it.','Send keys'],
  firmware:['Nintendo Switch · firmware','The keys are on the console. The firmware is missing, and some games ask for it.','Send firmware'],
  ps2:['PlayStation 2','PS2 games need the BIOS from your own PlayStation 2.','Send BIOS'],
- psx:['PlayStation','PlayStation games need the BIOS from your own console (scph5501.bin, scph5500.bin or scph5502.bin). The other classic consoles need nothing.','Send BIOS'],
+ psx:['PlayStation','PlayStation games need the BIOS from your own console (scph5501.bin, scph5500.bin or scph5502.bin). Saturn and PC Engine CD need a BIOS too (send it as a classic console BIOS); the other classic consoles need nothing.','Send BIOS'],
  gow3:['God of War III Remastered','Needs no BIOS or keys. Send the whole folder of your game, the one with eboot.bin.','Send folder']};
 let guideSkipped=false;try{guideSkipped=localStorage.getItem('arara-guide')==='skipped';}catch{}
+let guideExpanded=false;try{guideExpanded=localStorage.getItem('arara-guide-open')==='1';}catch{}
 function guideSteps(){
  const keys=!!state.switch_setup?.keys,firmware=!!state.switch_setup?.firmware;
  return [{id:'games',show:!!state.uploads,done:games.some(g=>g.platform!=='native'),text:guideWords.games,go:()=>{setGameImportMode(false);choosePane('games');}},
@@ -1718,8 +1728,14 @@ function renderGuide(){
  // Only once the console has said what is there: steps that were never missing must not flash by.
  const known=!!session&&!!state.library&&revision>=0,steps=known?guideSteps():[],left=steps.some(s=>s.show&&!s.done),home=known&&pane==='library'&&!gameId;
  $('guide').hidden=!home||!left||guideSkipped;$('guide-open').hidden=!home||!left||!guideSkipped;
+ // One at a time over the games: the guide, then the Portal's tour.
+ renderTour();
  if($('guide').hidden)return;
- $('guide-title').textContent=guideWords.title;$('guide-intro').textContent=guideWords.intro;$('guide-skip').textContent=guideWords.skip;
+ // A line saying how many steps are left, over the games; the steps once asked for.
+ const remaining=steps.filter(s=>s.show&&!s.done).length;
+ $('guide').classList.toggle('collapsed',!guideExpanded);$('guide-expand').ariaExpanded=String(guideExpanded);
+ $('guide-title').textContent=guideWords.title;$('guide-intro').textContent=guideExpanded?guideWords.intro:guideWords.left(remaining);
+ $('guide-expand').textContent=guideExpanded?guideWords.collapse:guideWords.expand;$('guide-skip').textContent=guideWords.skip;
  let number=0,now=true;
  for(const step of steps){
   const row=$('guide-'+step.id);row.hidden=!step.show;if(!step.show)continue;
@@ -1730,6 +1746,9 @@ function renderGuide(){
   button.textContent=step.text[2];button.hidden=step.done;button.onclick=step.go;
  }
 }
+function expandGuide(open){guideExpanded=open;try{localStorage.setItem('arara-guide-open',open?'1':'0');}catch{}renderGuide();}
+$('guide-expand').addEventListener('click',()=>expandGuide(!guideExpanded));
+$('app-title').textContent=pt?'Portal do Arara':es?'Portal de Arara':'Arara Portal';
 function skipGuide(skipped){guideSkipped=skipped;try{if(skipped)localStorage.setItem('arara-guide','skipped');else localStorage.removeItem('arara-guide');}catch{}renderGuide();}
 $('guide-skip').addEventListener('click',()=>skipGuide(true));$('guide-open').addEventListener('click',()=>skipGuide(false));$('guide-open').textContent=guideWords.open;
 function chooseKind(next){

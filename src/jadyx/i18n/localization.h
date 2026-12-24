@@ -664,6 +664,7 @@ enum class Text : std::uint16_t {
     PulseSessionsHint,
     MenuKeepSession,
     MenuSkipSession,
+    MenuLeaveConfirm,
     PulseSession,
     PulseNone,
     PulseSavedOn,

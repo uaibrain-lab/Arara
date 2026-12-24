@@ -27,6 +27,7 @@
 #include <winrt/Windows.ApplicationModel.h>
 #include <winrt/Windows.Storage.h>
 #include <winrt/Windows.UI.Core.h>
+#include <winrt/Windows.UI.ViewManagement.h>
 #include "common/logging.h"
 #include "jadyx/cheats/cheats_view.h"
 #include "jadyx/library/game_library.h"
@@ -380,11 +381,12 @@ public:
         if (view.drive_question) DrawDriveQuestion(*view.drive_question);
         if (view.console_question) DrawConsoleQuestion(*view.console_question);
         if (view.menu_hint) DrawMenuHint();
+        if (view.quit_question) DrawQuitQuestion(view.quit_choice);
         // Over the Home as it loads; any page opened meanwhile ends it.
         if (view.tab == LibraryTab::Home && !management && !configuration.open && !configuration.network_screen &&
             !configuration.confirm_import && !view.system.updates_open && !view.controller_panel &&
             !view.missing_content && !view.drive_question && !view.console_question && !view.menu_hint &&
-            !panel.BindingEditorOpen() && !view.system.name_editor)
+            !view.quit_question && !panel.BindingEditorOpen() && !view.system.name_editor)
             DrawIntro(now);
         else EndIntro();
         // A text whose fallback font the system cannot read (0x8007067D, now and then on the
@@ -1856,6 +1858,29 @@ private:
         x += ControlPrompt(Navigation::Play, Tr(T::Select), x, 508);
         ControlPrompt(Navigation::Back, Tr(T::Cancel), x, 508);
     }
+    /// B on the Home: whether to close Arara, with the focus on staying.
+    void DrawQuitQuestion(unsigned choice) {
+        const auto tag = I18n::CurrentUiLanguage().tag;
+        const bool pt = tag.starts_with(L"pt"), es = tag.starts_with(L"es");
+        const auto tr = [&](const wchar_t* br, const wchar_t* en, const wchar_t* sp) { return pt ? br : es ? sp : en; };
+        hits.clear();
+        Round(0, 0, 1280, 720, 0, Palette::Canvas, 0.88f);
+        Card(340, 220, 600, 280, 24);
+        Type(tr(L"Sair do Arara?", L"Leave Arara?", L"¿Salir de Arara?"), TypeRole::HeadlineMedium, 380, 258, 520, Palette::Text, 1, TextAlign::Center);
+        Type(tr(L"Os jogos e os saves continuam no console.", L"Your games and saves stay on the console.", L"Los juegos y las partidas siguen en la consola."),
+             TypeRole::BodyLarge, 380, 312, 520, Palette::TextHint, 1, TextAlign::Center, 2);
+        const float w = 220, h = 64, y = 380, gap = 24, left = 640 - w - gap / 2;
+        for (unsigned i = 0; i < 2; ++i) {
+            const float x = left + static_cast<float>(i) * (w + gap);
+            const bool focused = choice == i;
+            if (focused) FocusGlow(x, y, w, h, 18, 1);
+            Round(x, y, w, h, 18, focused ? Palette::RowActive : Palette::Canvas, 0.95f);
+            Outline(x + 0.5f, y + 0.5f, w - 1, h - 1, 17.5f, focused ? Palette::Accent : 0xffffff, focused ? 0.9f : 0.08f);
+            Type(i == 0 ? std::wstring_view{Tr(T::Cancel)} : std::wstring_view{tr(L"Sair", L"Leave", L"Salir")}, TypeRole::HeadlineSmall,
+                 x, y + 18, w, Palette::Text, 1, TextAlign::Center);
+            AddHit(x, y, w, h, LibraryHit::QuitChoice, i);
+        }
+    }
     /// Before the first game: how to come back. Every engine answers the same buttons.
     void DrawMenuHint() {
         const auto tag = I18n::CurrentUiLanguage().tag;
@@ -1955,8 +1980,8 @@ private:
         if(w.persist_failed)Type(tr(L"Não foi possível salvar a conclusão.",L"Could not save completion.",L"No se pudo guardar."),TypeRole::Label,88,616,1104,Palette::Warning);
         else if(!view.configuration.notice.empty())Type(view.configuration.notice,TypeRole::LabelLarge,88,626,1104,Palette::Warning);
         float footer=88;
-        footer+=ControlPrompt(Navigation::Play,Tr(T::Select),footer,670);
-        ControlPrompt(Navigation::Back,Tr(T::Back),footer,670);
+        footer+=ControlPrompt(Navigation::Play,Tr(T::Select),footer,656);
+        ControlPrompt(Navigation::Back,Tr(T::Back),footer,656);
     }
     /// With profiles, the name lives in the profile: System's name row shows the profile and opens its
     /// editor, so there is one name, not two that disagree.
@@ -2260,7 +2285,7 @@ private:
                 rows.push_back(std::move(item));
             }
         } else if (category == HomeControllers && !view.controller_panel) {
-            // Settings > Controls (engine_settings.h, ControlsRows): each platform's buttons, then the assistant.
+            // Settings > Controls (engine_settings.h, ControlsRows): the assistant, then each platform's buttons.
             const auto tag=I18n::CurrentUiLanguage().tag;
             const bool pt=tag.starts_with(L"pt"),es=tag.starts_with(L"es");
             const std::wstring buttons=pt?L"Botões":es?L"Botones":L"Buttons";
@@ -2625,8 +2650,8 @@ private:
                  focused ? Palette::OnAccent : Palette::Text, 1, TextAlign::Center);
             AddHit(x, 594, 360, 60, LibraryHit::NetworkAction, i);
         }
-        ControlPrompt(Navigation::Play, Tr(T::Select), 80, 676);
-        ControlPrompt(Navigation::Back, Tr(T::Back), 400, 676);
+        ControlPrompt(Navigation::Play, Tr(T::Select), 80, 662);
+        ControlPrompt(Navigation::Back, Tr(T::Back), 400, 662);
     }
     /// The Online tab, in two columns. At the left, what concerns this console: the connection
     /// (its state, the room's people and the nickname they see) over a card with two modes (Y, or a
@@ -4066,9 +4091,9 @@ private:
             AddHit(x,y,w,h,LibraryHit::GameOptionSelect,i);
         }
         Round(56,644,1168,1,0,Palette::Graphite);
-        ControlPrompt(Navigation::Play,Tr(T::Open),56,660);
+        ControlPrompt(Navigation::Play,Tr(T::Open),56,646);
         const auto back=Tr(T::Back);
-        ControlPrompt(Navigation::Back,back,1224-PromptWidth(Navigation::Back,back)+28,660);
+        ControlPrompt(Navigation::Back,back,1224-PromptWidth(Navigation::Back,back)+28,646);
     }
     void DrawGameOptions(const GameOptionsView& view) {
         hits.clear();
@@ -5051,7 +5076,11 @@ private:
     std::unordered_map<unsigned, ComPtr<ID2D1RoundedRectangleGeometry>> picture_masks;
 };
 LibraryCanvas::LibraryCanvas(void* window, unsigned width, unsigned height)
-    : impl{std::make_unique<Impl>(window, width, height)} {}
+    : impl{std::make_unique<Impl>(window, width, height)} {
+    // The console's own "show animations": off, Arara moves nothing either. Read again each time
+    // the library is drawn anew (a resize, coming back from a game).
+    try { ReduceMotion = !winrt::Windows::UI::ViewManagement::UISettings{}.AnimationsEnabled(); } catch (...) {}
+}
 LibraryCanvas::~LibraryCanvas() = default;
 void LibraryCanvas::InvalidateCovers() { impl->InvalidateCovers(); }
 void LibraryCanvas::Draw(const LibraryView& view) { impl->Draw(view); }
