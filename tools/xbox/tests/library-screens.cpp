@@ -131,7 +131,8 @@ int main(int argc, char** argv) {
 
 int Run(int argc, char** argv) {
     if (argc < 3) { std::fprintf(stderr, "usage: library-screens <Assets> <output>\n"); return 2; }
-    winrt::init_apartment(winrt::apartment_type::single_threaded);
+    // Something linked in may have joined an apartment already; either kind serves WIC and DirectWrite.
+    try { winrt::init_apartment(winrt::apartment_type::multi_threaded); } catch (const winrt::hresult_error&) {}
     const fs::path assets = fs::absolute(argv[1]), out = fs::absolute(argv[2]);
     fs::create_directories(out);
     // Everything lands at once: a picture shows the screen at rest, not a transition.
