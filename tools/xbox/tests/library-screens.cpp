@@ -113,13 +113,31 @@ const Screen Screens[]{
 
 } // Anonymous namespace
 
+int Run(int argc, char** argv);
+
 int main(int argc, char** argv) {
+    // What failed, in words: a bare exit code says nothing on a CI log.
+    try { return Run(argc, argv); }
+    catch (const winrt::hresult_error& error) {
+        std::fprintf(stderr, "library-screens: %08X %s\n", static_cast<unsigned>(error.code().value),
+                     winrt::to_string(error.message()).c_str());
+    } catch (const std::exception& error) {
+        std::fprintf(stderr, "library-screens: %s\n", error.what());
+    } catch (...) {
+        std::fprintf(stderr, "library-screens: an unknown exception\n");
+    }
+    return 3;
+}
+
+int Run(int argc, char** argv) {
     if (argc < 3) { std::fprintf(stderr, "usage: library-screens <Assets> <output>\n"); return 2; }
     winrt::init_apartment(winrt::apartment_type::single_threaded);
     const fs::path assets = fs::absolute(argv[1]), out = fs::absolute(argv[2]);
     fs::create_directories(out);
     // Everything lands at once: a picture shows the screen at rest, not a transition.
     ReduceMotion = true;
+    std::printf("canvas\n");
+    std::fflush(stdout);
     auto canvas = LibraryCanvas::Offscreen(1920, 1080, assets);
     int failed = 0;
     for (const wchar_t* language : {L"pt-BR", L"es", L"en"}) {
@@ -130,6 +148,8 @@ int main(int argc, char** argv) {
             const GameOptionsView game_options{world.game_options, nullptr, nullptr, world.cheats_page, {}};
             LibraryView view = View(world, game_options);
             screen.set(world, view);
+            std::printf("drawing %s %s\n", tag.c_str(), screen.name);
+            std::fflush(stdout);
             // Twice: what the first frame sets in motion is where it rests on the second.
             canvas->Draw(view);
             canvas->Draw(view);
