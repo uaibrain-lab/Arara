@@ -243,6 +243,8 @@ jobs:
         id: screens
         continue-on-error: true
         shell: powershell
+        env:
+          SCREENS_IN_LOG: "1"
         run: |
           try { & tools/xbox/tests/run-library-screens.ps1 } catch {
               Write-Host "::warning title=Library screens::$($_ -replace '%','%25' -replace "`r",'' -replace "`n",'%0A')"

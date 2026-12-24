@@ -36,4 +36,26 @@ try {
     $count = (Get-ChildItem $out -Filter *.png).Count
     Write-Host "library screens: $count pictures"
     if ($count -eq 0) { throw 'No screen was drawn' }
+    # A copy of each in the log, as a 1280x720 JPEG in base64 between markers, for whoever can read
+    # the log but not the artifact.
+    if ($env:SCREENS_IN_LOG) {
+        Add-Type -AssemblyName System.Drawing
+        $jpeg = [System.Drawing.Imaging.ImageCodecInfo]::GetImageEncoders() | Where-Object { $_.MimeType -eq 'image/jpeg' }
+        $quality = New-Object System.Drawing.Imaging.EncoderParameters 1
+        $quality.Param[0] = New-Object System.Drawing.Imaging.EncoderParameter ([System.Drawing.Imaging.Encoder]::Quality), 82L
+        foreach ($png in Get-ChildItem $out -Filter *.png | Sort-Object Name) {
+            $source = [System.Drawing.Image]::FromFile($png.FullName)
+            $small = New-Object System.Drawing.Bitmap 1280, 720
+            $graphics = [System.Drawing.Graphics]::FromImage($small)
+            $graphics.InterpolationMode = 'HighQualityBicubic'
+            $graphics.DrawImage($source, 0, 0, 1280, 720)
+            $memory = New-Object System.IO.MemoryStream
+            $small.Save($memory, $jpeg, $quality)
+            $text = [Convert]::ToBase64String($memory.ToArray())
+            Write-Host "=== screen $($png.BaseName) ==="
+            for ($i = 0; $i -lt $text.Length; $i += 4000) { Write-Host $text.Substring($i, [Math]::Min(4000, $text.Length - $i)) }
+            Write-Host "=== end $($png.BaseName) ==="
+            $graphics.Dispose(); $small.Dispose(); $source.Dispose(); $memory.Dispose()
+        }
+    }
 } finally { Pop-Location }
