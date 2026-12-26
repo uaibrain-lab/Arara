@@ -24,6 +24,12 @@ jobs:
       - run: node tools/xbox/tests/network-portal-page.cjs
       - run: g++ -std=c++20 -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all -Isrc tools/xbox/tests/ps2-cover.cpp -o /tmp/ps2-cover && /tmp/ps2-cover
       - run: python3 tools/xbox/tests/ps2-pe-exports.py
+      - name: System settings page (clock, languages, region, names)
+        run: >-
+          g++ -std=c++20 -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all -DJADYX_NO_WINRT
+          -include tools/xbox/tests/posix-localtime.h -Isrc tools/xbox/tests/system-settings.cpp
+          src/jadyx/i18n/localization.cpp src/jadyx/i18n/locales/en.cpp src/jadyx/i18n/locales/es.cpp
+          src/jadyx/i18n/locales/pt_br.cpp src/jadyx/i18n/locales/registry.cpp -o /tmp/system-settings && /tmp/system-settings
   host:
     uses: ./.github/workflows/build.yml
     with:

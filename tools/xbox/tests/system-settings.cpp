@@ -69,7 +69,7 @@ int main() {
     check(SanitizeUserName(L"  Ana  ") == L"Ana");
     check(SanitizeUserName(L"\tJulián\n") == L"Julián");
     check(SanitizeUserName(L"ABCDEFGHIJKLMN") == L"ABCDEFGHIJ");
-    check(SanitizeUserName(L"ABCDEFGHI😀") == L"ABCDEFGHI");
+    if constexpr (sizeof(wchar_t) == 2) check(SanitizeUserName(L"ABCDEFGHI😀") == L"ABCDEFGHI"); // UTF-16 only.
     check(SanitizeUserName(L"   ").empty());
 
     // The page: values, changes and the name editor.
@@ -102,7 +102,7 @@ int main() {
     SystemPage page;
     page.open = true;
     page.locale = locale(L"es-CO", L"CO");
-    check(SystemRowValue(page, SystemPage::UserName) == L"Jogador");
+    check(SystemRowValue(page, SystemPage::UserName) == DefaultUserName);
     check(SystemRowValue(page, SystemPage::InterfaceLanguage) == L"Automático · Español");
     check(SystemRowValue(page, SystemPage::GameLanguage) == L"Automático · Español (Latinoamérica)");
     check(SystemRowValue(page, SystemPage::Region) == L"Automático · América");
@@ -203,9 +203,7 @@ int main() {
     check(HandleSystemInput(page, SystemInput::Down) == SystemPageEffect::None &&
           page.selected == SystemPage::ClearCache);
     check(HandleSystemInput(page, SystemInput::Confirm) == SystemPageEffect::ClearCache);
-    check(HandleSystemInput(page, SystemInput::Down) == SystemPageEffect::None &&
-          page.selected == SystemPage::Updates);
-    check(HandleSystemInput(page, SystemInput::Confirm) == SystemPageEffect::OpenUpdates);
+    // The legacy updater has no row any more: Clear cache wraps round to the name.
     check(HandleSystemInput(page, SystemInput::Down) == SystemPageEffect::None &&
           page.selected == SystemPage::UserName);
     check(HandleSystemInput(page, SystemInput::Left) == SystemPageEffect::None && !page.name_editor);
