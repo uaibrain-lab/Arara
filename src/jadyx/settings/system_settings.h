@@ -117,7 +117,7 @@ struct SystemSettings {
     bool track_play_time{true}; ///< Counts play time per game and orders the library by it (play_history.h).
     bool offline_mode{true}; ///< Games see no internet, as in airplane mode, so none waits on an online login.
     bool memory_edit_warned{}; ///< The player took Memory Edit's warning: it does not come up again.
-    bool clock_24h{};          ///< Clocks in the library and Jadyx Hub; 12 hours by default.
+    std::optional<bool> clock_24h; ///< Clocks in the library and Jadyx Hub; nullopt follows the console.
     std::optional<GameDate> game_date; ///< nullopt: games see the Xbox's date.
     bool surround_sound{true}; ///< Games get 5.1 when the Xbox outputs surround; off forces stereo.
 
@@ -129,6 +129,7 @@ struct SystemSettings {
 struct SystemLocale {
     std::vector<std::wstring> languages;
     std::wstring region;
+    std::optional<bool> clock_24h; ///< The console's own clock (24 or 12 hours), when Windows says.
 };
 
 /// Settings with every "follow the system" choice resolved.
@@ -348,6 +349,22 @@ Settings::Language PickGameLanguage(Settings::Language preferred, Supports&& sup
     for (const auto language : SelectableGameLanguages())
         if (supports(language)) return language;
     return preferred;
+}
+
+/// The clock people read where the console is set: Windows' own choice when it gives one, otherwise
+/// 24 hours except in the few regions that read 12 (an English language with no region among them).
+inline bool Clock24hForLocale(const SystemLocale& locale) {
+    if (locale.clock_24h) return *locale.clock_24h;
+    std::wstring region = locale.region;
+    if (region.empty() && !locale.languages.empty()) region = SystemDetail::TagRegion(locale.languages.front());
+    if (region.empty())
+        return locale.languages.empty() || !SystemDetail::Lower(locale.languages.front()).starts_with(L"en");
+    static constexpr std::array<std::wstring_view, 9> twelve{L"AU", L"CA", L"EG", L"IN", L"NZ", L"PH", L"PK", L"SA", L"US"};
+    return std::find(twelve.begin(), twelve.end(), SystemDetail::Upper(region)) == twelve.end();
+}
+/// The clock to show: the player's choice, or the console's.
+inline bool UseClock24h(const SystemSettings& settings, const SystemLocale& locale) {
+    return settings.clock_24h ? *settings.clock_24h : Clock24hForLocale(locale);
 }
 
 /// Steps an optional choice through "follow the system" (nullopt) and then every option.

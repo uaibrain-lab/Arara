@@ -102,7 +102,7 @@ int main() {
     SystemPage page;
     page.open = true;
     page.locale = locale(L"es-CO", L"CO");
-    check(SystemRowValue(page, SystemPage::UserName) == L"Jadyx");
+    check(SystemRowValue(page, SystemPage::UserName) == L"Jogador");
     check(SystemRowValue(page, SystemPage::InterfaceLanguage) == L"Automático · Español");
     check(SystemRowValue(page, SystemPage::GameLanguage) == L"Automático · Español (Latinoamérica)");
     check(SystemRowValue(page, SystemPage::Region) == L"Automático · América");
@@ -113,14 +113,23 @@ int main() {
     check(page.settings.ui_language.empty());
     page.selected = SystemPage::Region;
     check(HandleSystemInput(page, SystemInput::Confirm) == SystemPageEffect::Changed && page.settings.region);
-    // Clock: 12 hours by default, toggled to 24.
+    // Clock: the console's by default, then 12 hours, then 24, and back to the console's.
     check(HandleSystemInput(page, SystemInput::Down) == SystemPageEffect::None &&
           page.selected == SystemPage::ClockFormat && !page.settings.clock_24h);
-    check(SystemRowValue(page, SystemPage::ClockFormat) == L"12 horas");
+    check(SystemRowValue(page, SystemPage::ClockFormat) == L"Automático · 24 horas");
+    check(UseClock24h(page.settings, page.locale));
+    check(Clock24hForLocale(locale(L"pt-BR", L"BR")) && Clock24hForLocale(locale(L"en-GB")) &&
+          !Clock24hForLocale(locale(L"en-US", L"US")) && !Clock24hForLocale(locale(L"en")) &&
+          !Clock24hForLocale(locale(L"es-ES", L"US")));
+    check(Clock24hForLocale(SystemLocale{{L"en-US"}, L"US", true}) && !Clock24hForLocale(SystemLocale{{L"pt-BR"}, L"BR", false}));
     check(FormatClock(0, 5, false) == L"12:05 a. m." && FormatClock(13, 7, false) == L"1:07 p. m." &&
           FormatClock(12, 0, false) == L"12:00 p. m." && FormatClock(9, 3, true) == L"09:03");
-    check(HandleSystemInput(page, SystemInput::Confirm) == SystemPageEffect::Changed && page.settings.clock_24h);
+    check(HandleSystemInput(page, SystemInput::Confirm) == SystemPageEffect::Changed && page.settings.clock_24h == false);
+    check(SystemRowValue(page, SystemPage::ClockFormat) == L"12 horas" && !UseClock24h(page.settings, page.locale));
+    check(HandleSystemInput(page, SystemInput::Confirm) == SystemPageEffect::Changed && page.settings.clock_24h == true);
     check(HandleSystemInput(page, SystemInput::Confirm) == SystemPageEffect::Changed && !page.settings.clock_24h);
+    check(HandleSystemInput(page, SystemInput::Left) == SystemPageEffect::Changed && page.settings.clock_24h == true);
+    check(HandleSystemInput(page, SystemInput::Right) == SystemPageEffect::Changed && !page.settings.clock_24h);
     // Game date: the Xbox's until one is picked; a field change starts a custom date from today.
     check(HandleSystemInput(page, SystemInput::Down) == SystemPageEffect::None &&
           page.selected == SystemPage::GameDate && !page.settings.game_date);

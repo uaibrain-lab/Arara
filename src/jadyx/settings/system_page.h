@@ -190,8 +190,12 @@ inline SystemPageEffect HandleSystemInput(SystemPage& page, SystemInput input) {
     case Row::Region:
         settings.region = StepChoice(settings.region, SelectableRegions(), back);
         return SystemPageEffect::Changed;
-    case Row::ClockFormat:
-        settings.clock_24h = !settings.clock_24h;
+    case Row::ClockFormat: {
+        // Automatic (the console's), then 12 hours, then 24.
+        static constexpr std::array<bool, 2> clocks{false, true};
+        settings.clock_24h = StepChoice<bool>(settings.clock_24h, clocks, back);
+        return SystemPageEffect::Changed;
+    }
         return SystemPageEffect::Changed;
     case Row::GameDate:
         // Automatic <-> custom; a new custom date starts at today's.
@@ -363,7 +367,8 @@ inline std::wstring SystemRowValue(const SystemPage& page, SystemPage::Row row) 
         if (settings.region) return std::wstring{I18n::Tr(RegionText(*settings.region))};
         return automatic(I18n::Tr(RegionText(RegionForLocale(page.locale))));
     case SystemPage::ClockFormat:
-        return std::wstring{I18n::Tr(settings.clock_24h ? Text::Clock24h : Text::Clock12h)};
+        if (settings.clock_24h) return std::wstring{I18n::Tr(*settings.clock_24h ? Text::Clock24h : Text::Clock12h)};
+        return automatic(I18n::Tr(Clock24hForLocale(page.locale) ? Text::Clock24h : Text::Clock12h));
     case SystemPage::GameDate:
         if (settings.game_date) return I18n::Format(Text::GameDateCustom, {FormatGameDate(*settings.game_date)});
         return automatic(FormatGameDate(TodayLocal()));

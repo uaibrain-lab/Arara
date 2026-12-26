@@ -6,6 +6,7 @@
 #include <type_traits>
 
 #include <winrt/Windows.Foundation.Collections.h>
+#include <winrt/Windows.Globalization.DateTimeFormatting.h>
 #include <winrt/Windows.Storage.h>
 #include <winrt/Windows.System.UserProfile.h>
 #include "common/logging.h"
@@ -29,7 +30,8 @@ constexpr auto PulseSessionsKey = L"system_pulse_sessions";
 constexpr auto PlayTimeKey = L"system_track_play_time";
 constexpr auto OfflineModeKey = L"system_offline_mode";
 constexpr auto MemoryEditWarnedKey = L"system_memory_edit_warned";
-constexpr auto Clock24hKey = L"system_clock_24h";
+constexpr auto Clock24hKey = L"system_clock_24h"; // Before Automatic: true only when 24 hours was chosen.
+constexpr auto ClockFormatKey = L"system_clock_format"; // 0 follows the console, 12 or 24.
 constexpr auto SurroundSoundKey = L"system_surround_sound";
 constexpr auto GameDateKey = L"system_game_date"; ///< yyyymmdd, or -1 for the Xbox's date.
 std::atomic<bool> clock_24h_now{};
@@ -87,7 +89,13 @@ SystemSettings LoadSystemSettings() {
         if (values.HasKey(PlayTimeKey)) settings.track_play_time = winrt::unbox_value<bool>(values.Lookup(PlayTimeKey));
         if (values.HasKey(OfflineModeKey)) settings.offline_mode = winrt::unbox_value<bool>(values.Lookup(OfflineModeKey));
         if (values.HasKey(MemoryEditWarnedKey)) settings.memory_edit_warned = winrt::unbox_value<bool>(values.Lookup(MemoryEditWarnedKey));
-        if (values.HasKey(Clock24hKey)) settings.clock_24h = winrt::unbox_value<bool>(values.Lookup(Clock24hKey));
+        if (values.HasKey(ClockFormatKey)) {
+            const auto hours = winrt::unbox_value<int32_t>(values.Lookup(ClockFormatKey));
+            if (hours == 12 || hours == 24) settings.clock_24h = hours == 24;
+        } else if (values.HasKey(Clock24hKey) && winrt::unbox_value<bool>(values.Lookup(Clock24hKey))) {
+            // The old switch was always saved, at 12 hours unless changed: only 24 was a choice.
+            settings.clock_24h = true;
+        }
         if (values.HasKey(SurroundSoundKey)) settings.surround_sound = winrt::unbox_value<bool>(values.Lookup(SurroundSoundKey));
         if (values.HasKey(GameDateKey)) {
             const auto raw = winrt::unbox_value<int32_t>(values.Lookup(GameDateKey));
@@ -114,7 +122,8 @@ bool SaveSystemSettings(const SystemSettings& settings) {
         values.Insert(PlayTimeKey, winrt::box_value(settings.track_play_time));
         values.Insert(OfflineModeKey, winrt::box_value(settings.offline_mode));
         values.Insert(MemoryEditWarnedKey, winrt::box_value(settings.memory_edit_warned));
-        values.Insert(Clock24hKey, winrt::box_value(settings.clock_24h));
+        values.Insert(ClockFormatKey, winrt::box_value<int32_t>(settings.clock_24h ? (*settings.clock_24h ? 24 : 12) : 0));
+        if (values.HasKey(Clock24hKey)) values.Remove(Clock24hKey);
         values.Insert(SurroundSoundKey, winrt::box_value(settings.surround_sound));
         int32_t date = -1;
         if (settings.game_date) {
@@ -179,6 +188,13 @@ SystemLocale DetectSystemLocale() {
     } catch (const winrt::hresult_error&) {}
     try {
         locale.region = GlobalizationPreferences::HomeGeographicRegion().c_str();
+    } catch (const winrt::hresult_error&) {}
+    try {
+        // The console's language and region decide its clock; Windows knows which.
+        const winrt::Windows::Globalization::DateTimeFormatting::DateTimeFormatter time{L"shorttime"};
+        const auto clock = time.Clock();
+        if (clock == L"24HourClock") locale.clock_24h = true;
+        else if (clock == L"12HourClock") locale.clock_24h = false;
     } catch (const winrt::hresult_error&) {}
     return locale;
 }
@@ -314,7 +330,8 @@ ResolvedSystem ApplySystemSettings() {
     // The console's nickname, which some games show; Eden's default is its own name.
     Settings::values.device_name.SetValue("Arara");
     Settings::values.airplane_mode.SetValue(settings.offline_mode);
-    clock_24h_now.store(settings.clock_24h, std::memory_order_relaxed);
+    const bool clock_24h = UseClock24h(settings, locale);
+    clock_24h_now.store(clock_24h, std::memory_order_relaxed);
     // Surround lets the audio sink offer 5.1 when the Xbox outputs it (audio_core surround_layout.h).
     Settings::values.sound_index.SetValue(settings.surround_sound ? Settings::AudioMode::Surround
                                                                   : Settings::AudioMode::Stereo);
@@ -325,7 +342,7 @@ ResolvedSystem ApplySystemSettings() {
     Settings::values.custom_rtc_offset.SetValue(rtc_offset);
     LOG_INFO(Frontend, "System: game date {} (offset {} s), clock {} h",
              settings.game_date ? I18n::ToUtf8(FormatGameDate(*settings.game_date)) : std::string{"Xbox"},
-             rtc_offset, settings.clock_24h ? 24 : 12);
+             rtc_offset, clock_24h ? 24 : 12);
     LOG_INFO(Frontend, "System: surround sound {}", settings.surround_sound ? "on" : "off");
     LOG_INFO(Frontend, "System: Windows language {}, region {}; interface {}, game language {}, region {}",
              locale.languages.empty() ? std::string{"(none)"} : I18n::ToUtf8(locale.languages.front()),

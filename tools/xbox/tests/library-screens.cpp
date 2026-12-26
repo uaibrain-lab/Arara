@@ -149,7 +149,9 @@ int Run(int argc, char** argv) {
             World world;
             // As a player who chose the language, and the clock people there read.
             world.system.settings.ui_language = language;
-            world.system.settings.clock_24h = std::wstring_view{language} != L"en";
+            // The clock follows the console, set to the language's own country.
+            const std::wstring_view lang{language};
+            world.system.locale = SystemLocale{{std::wstring{lang}}, lang == L"pt-BR" ? L"BR" : lang == L"es" ? L"ES" : L"US", {}};
             const GameOptionsView game_options{world.game_options, nullptr, nullptr, world.cheats_page, {}};
             LibraryView view = View(world, game_options);
             screen.set(world, view);

@@ -925,7 +925,7 @@ private:
             Badge(next,left+width+16+BadgeWidth(next)/2,middle,Palette::TextSecondary);
         }
         SYSTEMTIME time_of_day{};GetLocalTime(&time_of_day);
-        const auto clock=FormatClock(time_of_day.wHour,time_of_day.wMinute,view.system.settings.clock_24h);
+        const auto clock=FormatClock(time_of_day.wHour,time_of_day.wMinute,UseClock24h(view.system.settings,view.system.locale));
         const float clock_width=MeasureType(clock,TypeRole::LabelLarge)+2;
         float right=1280-Margin-clock_width;
         Type(clock,TypeRole::LabelLarge,right,middle-10,clock_width,Palette::Text);
