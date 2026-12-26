@@ -1434,10 +1434,20 @@ void LibrarySession::HandleOnlineHost(TimePoint now) {
     }
 }
 
+std::wstring LibrarySession::PlayerName() const {
+#ifdef ARARA_ACHIEVEMENTS_ENABLED
+    // One name: with profiles, System's name row opens the profile, so the rooms use it too.
+    if (achievement_runtime)
+        if (auto name = Utf8ToUtf16(profile_navigation.active.name); !name.empty()) return name;
+#endif
+    const auto& user = system_page.settings.user_name;
+    return user.empty() ? std::wstring{DefaultUserName} : user;
+}
+
 void LibrarySession::HostOnline(TimePoint now) {
     if (RoomsRefused(now)) return;
-    const auto& user = system_page.settings.user_name;
-    const std::wstring_view name = user.empty() ? std::wstring_view{DefaultUserName} : std::wstring_view{user};
+    const auto player = PlayerName();
+    const std::wstring_view name{player};
     const auto& page = online_page;
     Online::Host(OnlineNickname(page, name), {.name = OnlineRoomName(page, name),
                                              .slots = page.fields.slots,
@@ -1859,9 +1869,7 @@ void LibrarySession::SendOnlineChat(std::wstring_view text) {
 void LibrarySession::JoinOnline(const std::string& address, std::uint16_t port, const std::string& password,
                                 TimePoint now) {
     if (RoomsRefused(now)) return;
-    const auto& user = system_page.settings.user_name;
-    Online::Join(OnlineNickname(online_page, user.empty() ? std::wstring_view{DefaultUserName} : std::wstring_view{user}),
-                 address, port, password);
+    Online::Join(OnlineNickname(online_page, PlayerName()), address, port, password);
     system_page.notice.clear();
     system_notice_until = now;
 }

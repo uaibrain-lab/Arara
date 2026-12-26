@@ -224,6 +224,8 @@ private:
     void JoinOnline(const std::string& address, std::uint16_t port, const std::string& password, TimePoint now);
     void HandleOnlineHost(TimePoint now);
     void HostOnline(TimePoint now);
+    /// The player's name for online rooms: the profile's, where profiles are on, else Settings'.
+    std::wstring PlayerName() const;
     void PollOnline();
     void PollOnlineChat();
     /// The Online tab's Nextendo view: copies the service's state while the tab shows, tells the

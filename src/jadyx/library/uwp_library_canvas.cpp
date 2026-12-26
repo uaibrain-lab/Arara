@@ -846,18 +846,21 @@ private:
             Round(cx - r, cy - r, 2 * r, 2 * r, r, Palette::Warning);
         }
     }
+    /// The player's name: the profile's where profiles are on (System's name row opens it), else
+    /// Settings'. The header and the online rooms show the same one.
+    static std::wstring PlayerName(const LibraryView& view) {
+#ifdef ARARA_ACHIEVEMENTS_ENABLED
+        if(view.profile_navigation)
+            if(auto name=Utf8ToUtf16(view.profile_navigation->active.name);!name.empty())return name;
+#endif
+        const auto& user=view.system.settings.user_name;
+        return user.empty()?std::wstring{DefaultUserName}:user;
+    }
     /// Local player identity, fixed centred navigation, independent device status.
     void DrawHeader(const LibraryView& view, Tween::Clock::time_point now) {
         using namespace LibraryLayout;
-        std::wstring_view name=view.system.settings.user_name.empty()?
-            std::wstring_view{DefaultUserName}:std::wstring_view{view.system.settings.user_name};
-#ifdef ARARA_ACHIEVEMENTS_ENABLED
-        std::wstring local_name;
-        if(view.profile_navigation){
-            local_name=Utf8ToUtf16(view.profile_navigation->active.name);
-            if(!local_name.empty())name=local_name;
-        }
-#endif
+        const auto player=PlayerName(view);
+        const std::wstring_view name{player};
         constexpr float profile_width=280;
         const float middle=HeaderTop+HeaderButtonHeight/2;
         const bool pf=view.header_focus&&*view.header_focus==0;
@@ -2744,8 +2747,8 @@ private:
         }
         const auto& status = page.status;
         const bool in_rooms = OnlineInRooms(page);
-        const auto user = view.system.settings.user_name.empty() ? std::wstring_view{DefaultUserName}
-                                                                  : std::wstring_view{view.system.settings.user_name};
+        const auto player = PlayerName(view);
+        const std::wstring_view user{player};
         // A row of the left column, and the card's main button (OnlineField, OnlineButton).
         const auto field = [&](std::size_t row, UiIcon icon, T label, const std::wstring& value, bool placeholder,
                                float x, float y, float w) {
