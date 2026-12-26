@@ -11,7 +11,8 @@ d.text((64*S,48*S),'PLATFORMS',font=F('SemiBold',14),fill='#92959a')
 d.text((64*S,72*S),'One app, every engine inside it',font=F('SemiBold',36),fill='#f5f5f7')
 cards=[('Nintendo Switch','Eden · Jadyx Direct3D 12','console'),('PlayStation 2','XBSX2 (PCSX2)','console'),('Xbox 360','Xenia Canary','dev'),('God of War III','SpartanPort · gow3_xbox','console'),
 ('NES','Mesen','dev'),('Super Nintendo','bsnes','dev'),('Mega Drive','clownmdemu','dev'),('Master System · Game Gear','Gearsystem','dev'),
-('Game Boy · Color · Advance','mGBA','dev'),('PlayStation','SwanStation','dev'),('Dreamcast','parallel-dc (Flycast)','dev'),('PSP','PPSSPP','dev'),('GameCube · Wii','Dolphin','dev')]
+('Game Boy · Color · Advance','mGBA','dev'),('PlayStation','SwanStation','console'),('Dreamcast','parallel-dc (Flycast)','dev'),('PSP','PPSSPP','dev'),
+('GameCube · Wii','Dolphin','dev'),('PC Engine · CD','Beetle PCE Fast','dev'),('Sega Saturn','Beetle Saturn','dev'),('Nintendo DS','melonDS','dev')]
 cols=4;cw,ch,gx,gy=278,92,14,14;x0,y0=64,140
 for i,(n,e,s) in enumerate(cards):
     c,r=i%cols,i//cols;x,y=x0+c*(cw+gx),y0+r*(ch+gy)
@@ -22,5 +23,5 @@ for i,(n,e,s) in enumerate(cards):
     col,lab=((123,201,111),'Runs on Xbox') if s=='console' else ((240,194,122),'In development')
     d.ellipse([(x+18)*S,(y+71)*S,(x+26)*S,(y+79)*S],fill=col)
     d.text(((x+32)*S,(y+67)*S),lab,font=F('Medium',12),fill='#92959a')
-d.text((64*S,600*S),'Status as of Arara 0.5.0.2. Bring your own games, BIOS and keys.',font=F('Medium',14),fill='#92959a')
+d.text((64*S,600*S),'Status on the development branch, December 26, 2026. Bring your own games, BIOS and keys.',font=F('Medium',14),fill='#92959a')
 img.convert('RGB').resize((1280,640),Image.LANCZOS).save(out,optimize=True)

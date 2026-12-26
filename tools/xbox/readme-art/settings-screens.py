@@ -85,7 +85,7 @@ class Screen:
         s.header()
         LX,LW,LT,LS,LH=64,360,132,66,58;PX=LX+LW+40;PW=1280-64-PX
         s.text('Settings','Caps',LX,96,LW,TextSecondary)
-        cats=[('General','Player · English'),('Emulators','Switch · PS2 · Xbox 360 · GoW III · classics'),('Setup assistant','Initial setup'),('File manager','Portal and USB drive')]
+        cats=[('General','Player · English'),('Emulators','Switch · PS2 · Xbox 360 · GoW III · classics'),('Controls','Buttons for each console · assistant'),('File manager','Portal and USB drive')]
         for i,(t,sm) in enumerate(cats):
             x,y=LX,LT+i*LS;ch=i==1
             if ch and category_focus:s.glowfocus(x,y,LW,LH)
@@ -117,7 +117,7 @@ class Screen:
     def save(s,name):
         s.img.convert('RGB').resize((1280,720),Image.LANCZOS).save(f'{outdir}/{name}',optimize=True)
 
-systems=[('Nintendo Entertainment System','Mesen'),('Super Nintendo','bsnes'),('Mega Drive','clownmdemu'),('Master System','Gearsystem'),('Game Gear','Gearsystem'),('Game Boy','mGBA'),('Game Boy Color','mGBA'),('Game Boy Advance','mGBA'),('PlayStation','SwanStation'),('Dreamcast','parallel-dc'),('PlayStation Portable','PPSSPP'),('GameCube / Wii','Dolphin')]
+systems=[('Nintendo Entertainment System','Mesen'),('Super Nintendo','bsnes'),('Mega Drive','clownmdemu'),('Master System','Gearsystem'),('Game Gear','Gearsystem'),('Game Boy','mGBA'),('Game Boy Color','mGBA'),('Game Boy Advance','mGBA'),('PlayStation','SwanStation'),('Dreamcast','parallel-dc'),('PlayStation Portable','PPSSPP'),('GameCube / Wii','Dolphin'),('PC Engine / CD','Beetle PCE Fast'),('Sega Saturn','Beetle Saturn'),('Nintendo DS','melonDS')]
 emu=[('open','Nintendo Switch','','Eden'),('open','PlayStation 2','','XBSX2'),('open','Xbox 360','','Xenia'),('open','God of War III','','')]+[('open',n,'',c) for n,c in systems]
 a=Screen();a.settings('Emulators','Default settings for each emulator.',emu,6);a.save('settings-emulators.png')
 psx=[('open','Buttons',"Which Xbox button plays each of the console's",''),('value','BIOS','Needed for this console\'s games','scph5501.bin'),('open','Import BIOS','','Portal Arara'),('value','Emulator options','Open a game of this console once to see them here','')]

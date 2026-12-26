@@ -108,7 +108,33 @@ Responsabilidades: Integração central possui cabeçalho, navegação, bibliote
 - [x] Código (falta ver no Xbox): consoles clássicos dentro do Arara, por núcleos libretro carregados pelo próprio app, sem RetroArch nem janela de outro programa. Imagem, som, controle, saves do jogo, estados com imagem (10 slots e o de saída), retomada ao reabrir, menu Menu + View igual aos outros motores, imagem nítida/suave/tela inteira por jogo. Biblioteca, Portal (jogos e BIOS do PS1) e cópia dos saves no pendrive. Detalhes em `docs/xbox/classic-consoles.md`.
   - Primeiros núcleos: Mesen (NES) e mGBA (Game Boy, Color e Advance), compilados para UWP na CI a partir das revisões em `tools/xbox/classic-cores.txt`.
   - Rodou no PC com os núcleos reais e ROMs de teste; no console, ainda não.
-- [ ] Clássicos: bsnes (SNES), clownmdemu (Mega Drive), Gearsystem (Master System e Game Gear), SwanStation (PlayStation, com BIOS).
-- [ ] Dreamcast (Flycast): conferir a licença (GPL-2.0) e o desenho por hardware antes de começar.
-- [ ] Depois do bloco clássico: GameCube e Wii pelo Dolphin; PSP pelo PPSSPP.
+- [x] Clássicos: bsnes (SNES), clownmdemu (Mega Drive), Gearsystem (Master System e Game Gear), SwanStation (PlayStation, com BIOS). PlayStation rodou num Xbox Series S em 21/12; os outros ainda não foram vistos no console.
+- [x] Dreamcast (parallel-dc, o Flycast do libretro, GPL-2.0-or-later), desenhando na GPU do console (Direct3D 11). Sem teste no Xbox.
+- [x] GameCube e Wii pelo Dolphin do libretro; PSP pelo PPSSPP, ambos na GPU. Sem teste no Xbox.
 - [x] README: tabela da versão testada de cada port de um jogo só. God of War III: CUSA01715, Xbox Series S.
+
+## Entregas de 20 a 24/12/2026 (código e CI; falta ver no Xbox)
+
+Tudo abaixo está no ramo central, compilado e testado pela CI (última execução verde: 51679327935, commit 8bed3ed1). Nada foi visto no console depois da 0.5.0.2, salvo o PlayStation.
+
+- [x] Clássicos: PC Engine (e CD) pelo Beetle PCE Fast, Sega Saturn pelo Beetle Saturn e Nintendo DS pelo melonDS (duas telas, toque no direcional direito). Saturn e PC Engine CD pedem BIOS e aceitam .cue e .chd.
+- [x] Clássicos: até quatro jogadores (portas próprias no Dreamcast e no GameCube, adaptador de quatro do núcleo no SNES e afins, multitap do PlayStation como opção do emulador).
+- [x] Clássicos: imagem Linhas de TV (CRT), cheats por .cht, avançar mais rápido a cada toque e voltar no tempo enquanto segura, troca de disco, resolução trocada com o jogo rodando.
+- [x] RetroAchievements completo, com a conta do próprio jogador: entrar pelas Configurações > Emuladores ou pelo Portal, softcore por padrão, hardcore com placares, insígnias nos desbloqueios, lista de cada jogo no menu e no Portal, discos .chd reconhecidos.
+- [x] Perfil: o tempo de jogo dos clássicos entra nas estatísticas e na retrospectiva.
+- [x] Portal em duas abas (Jogos e Sistema), como desenhado em 22/12: cartão + primeiro, lápis e lixeira em cada jogo, console escolhido em cartões, lista do que cada emulador precisa, nome e capa escolhidos pelo lápis.
+- [x] Configurações: categoria Controles (botões do Switch, PS2 e de cada clássico, e o assistente).
+- [x] Assistente de primeiro uso em três passos; .iso sem console no nome pergunta qual é e renomeia.
+- [x] Auditoria de UI/UX (24/12): letras maiores para TV, tamanho de texto do console respeitado, B no Início pergunta antes de sair, redefinir os gráficos pede dois toques, os 396 textos das telas nos catálogos de idioma (português do Brasil, inglês e espanhol).
+- [x] CI: as telas da biblioteca desenhadas pelo próprio código em português, espanhol e inglês a cada mudança, como etapa obrigatória.
+
+## Próximos passos (escolhas do usuário em 23/12 e 26/12)
+
+- [ ] Formato da hora com Automático, seguindo o console, além de 12 h e 24 h.
+- [ ] Os dois itens abertos de P1 acima: componentes do ramo de conquistas e o editor de nome repetido em Geral.
+- [ ] N64 com um porte próprio (sem OpenGL).
+- [ ] Arcade pelo FinalBurn Neo, entregue como arquivo à parte da APPX por causa da licença.
+- [ ] Mais filtros de imagem além do CRT.
+- [ ] Jogo em rede onde o núcleo já suporta.
+- [ ] Clássicos e PS1: travamento ao salvar e sair, e a rodada de testes no Xbox.
+- Fora do plano: saves na nuvem (decisão do usuário).
