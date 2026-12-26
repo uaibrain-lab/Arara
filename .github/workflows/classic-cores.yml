@@ -5,7 +5,7 @@ name: Classic cores
 on:
   push:
     branches: ['feature/arara-classic-*']
-    paths: ['tools/xbox/classic-cores.txt', 'tools/xbox/classic/**', 'tools/xbox/build-classic-cores.ps1', '.github/workflows/classic-cores.yml']
+    paths: ['tools/xbox/classic-cores.txt', 'tools/xbox/classic-cores-arcade.txt', 'tools/xbox/classic/**', 'tools/xbox/build-classic-cores.ps1', '.github/workflows/classic-cores.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -28,10 +28,27 @@ jobs:
           if ("$env:COMMIT_MESSAGE" -match '(?m)^classic-only:\s*([a-z0-9_,\s]+?)\s*$') { $only = $Matches[1] }
           try { & tools/xbox/build-classic-cores.ps1 -WorkDir (Join-Path $env:RUNNER_TEMP 'classic') -OutDir classic-out -Only $only }
           catch { Write-Host "::error title=classic cores::$($_ -replace "`r",'' -replace "`n",'%0A')"; exit 1 }
-          Get-Content classic-out/Classic-Cores.json
+          if (Test-Path classic-out/Classic-Cores.json) { Get-Content classic-out/Classic-Cores.json }
+      - name: Build the pinned arcade cores for UWP (kept out of the APPX)
+        shell: pwsh
+        env:
+          COMMIT_MESSAGE: ${{ github.event.head_commit.message }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $only = ''
+          if ("$env:COMMIT_MESSAGE" -match '(?m)^classic-only:\s*([a-z0-9_,\s]+?)\s*$') { $only = $Matches[1] }
+          try { & tools/xbox/build-classic-cores.ps1 -WorkDir (Join-Path $env:RUNNER_TEMP 'arcade') -OutDir arcade-out -Only $only -List tools/xbox/classic-cores-arcade.txt }
+          catch { Write-Host "::error title=arcade cores::$($_ -replace "`r",'' -replace "`n",'%0A')"; exit 1 }
+          if (Test-Path arcade-out/Classic-Cores.json) { Get-Content arcade-out/Classic-Cores.json }
       - uses: actions/upload-artifact@v7
         with:
           name: classic-runtime
           path: classic-out
-          if-no-files-found: error
+          if-no-files-found: ignore
+          retention-days: 14
+      - uses: actions/upload-artifact@v7
+        with:
+          name: classic-arcade
+          path: arcade-out
+          if-no-files-found: ignore
           retention-days: 14

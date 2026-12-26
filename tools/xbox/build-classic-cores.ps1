@@ -7,11 +7,15 @@
 # UWP app may not load.
 #
 #   tools/xbox/build-classic-cores.ps1 -WorkDir C:\work\classic -OutDir classic-out [-Only mesen[,melonds]]
+#       [-List tools\xbox\classic-cores-arcade.txt]
+# -List names another list: classic-cores-arcade.txt holds the cores whose licence keeps them out of the
+# APPX (FinalBurn Neo's is non-commercial), built the same way into a folder of their own.
 param(
     [Parameter(Mandatory = $true)] [string] $WorkDir,
     [Parameter(Mandatory = $true)] [string] $OutDir,
     [string] $Only = '',
-    [string] $Generator = ''
+    [string] $Generator = '',
+    [string] $List = 'tools\xbox\classic-cores.txt'
 )
 $ErrorActionPreference = 'Stop'
 $repo = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
@@ -39,7 +43,7 @@ $exports = 'retro_api_version', 'retro_init', 'retro_deinit', 'retro_get_system_
 
 $built = @()
 $failed = @()
-foreach ($line in Get-Content (Join-Path $repo 'tools\xbox\classic-cores.txt')) {
+foreach ($line in Get-Content (Join-Path $repo $List)) {
     if ($line -match '^\s*(#|$)') { continue }
     $name, $url, $revision, $method, $licence = $line -split '\s+'
     if ($Only -and ($Only -split ',' | ForEach-Object { $_.Trim() }) -notcontains $name) { continue }
@@ -119,6 +123,21 @@ foreach ($line in Get-Content (Join-Path $repo 'tools\xbox\classic-cores.txt')) 
             New-Item -ItemType Directory -Force $build | Out-Null
             Copy-Item (Join-Path $source "libretro\$target.dll") $build -Force
         }
+        'fbneo' { # FinalBurn Neo's libretro Makefile has a UWP build for Visual Studio 2017; given the runner's
+            # Visual Studio as its install root, it finds that one's compiler, libraries and Windows SDK. Its
+            # generated driver lists come with the source (REGEN_HEADERS stays 0), so only make is needed.
+            $msys = 'C:\msys64\usr\bin'
+            if (!(Test-Path "$msys\make.exe")) { & "$msys\pacman.exe" -S --noconfirm --needed make | Out-Host }
+            $target = 'fbneo_libretro'
+            $env:MSYSTEM = 'MSYS'
+            $env:CHERE_INVOKING = '1'
+            $unix = (& "$msys\cygpath.exe" -u $source).Trim()
+            $vsUnix = (& "$msys\cygpath.exe" -u $vs).Trim()
+            & "$msys\bash.exe" -lc "cd '$unix/src/burner/libretro' && make platform=windows_msvc2017_uwp_x64 'VsInstallRoot=$vsUnix' -j4"
+            if ($LASTEXITCODE) { throw "$name : FinalBurn Neo build failed" }
+            New-Item -ItemType Directory -Force $build | Out-Null
+            Copy-Item (Join-Path $source "src\burner\libretro\$target.dll") $build -Force
+        }
         default { throw "$name : unknown method $method" }
     }
     if ($LASTEXITCODE) { throw "$name : configure failed" }
@@ -157,7 +176,8 @@ foreach ($line in Get-Content (Join-Path $repo 'tools\xbox\classic-cores.txt')) 
         New-Item -ItemType Directory -Force (Split-Path $to) | Out-Null
         Copy-Item -Recurse (Join-Path $source $assets[0]) $to
     }
-    $licenceFile = Get-ChildItem $source -File | Where-Object { $_.Name -match '^(LICEN[CS]E|COPYING)(\.(txt|md))?$' } | Select-Object -First 1
+    $licenceFile = if ($method -eq 'fbneo') { Get-Item (Join-Path $source 'src\license.txt') } # The root one only points to it.
+                   else { Get-ChildItem $source -File | Where-Object { $_.Name -match '^(LICEN[CS]E|COPYING)(\.(txt|md))?$' } | Select-Object -First 1 }
     if (!$licenceFile) { throw "$name : no licence file" }
     Copy-Item $licenceFile.FullName (Join-Path $OutDir "$target.LICENSE.txt") -Force
     $built += [ordered]@{
@@ -172,6 +192,7 @@ foreach ($line in Get-Content (Join-Path $repo 'tools\xbox\classic-cores.txt')) 
         $failed += $name
     }
 }
+if (!$built -and !$failed -and $Only) { Write-Host "classic: nothing in $List matches -Only $Only"; return }
 if (!$built) { throw 'No core was built' }
 [ordered]@{ cores = $built } | ConvertTo-Json -Depth 4 | Set-Content -Encoding utf8 (Join-Path $OutDir 'Classic-Cores.json')
 if ($failed) { throw "Cores that did not build: $($failed -join ', ')" }

@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Cores built like those of classic-cores.txt but kept out of Arara's APPX, because their licence does not
+# allow selling them: they are delivered as a file apart. Same columns: name, repository, the exact
+# revision, how it is built, its licence.
+fbneo https://github.com/libretro/FBNeo 463c546b4d200d5c6b56139b1dd04a1cfea9ed4e fbneo LicenseRef-FBNeo-NonCommercial
