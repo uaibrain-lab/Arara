@@ -16,6 +16,19 @@ index 259755a..fa453bf 100644
  
  			CloseHandle(our_thread);
  			our_thread = nullptr;
+diff --git a/src/burn/drv/snes/msu1_backend.cpp b/src/burn/drv/snes/msu1_backend.cpp
+index 6867ede..33a1777 100644
+--- a/src/burn/drv/snes/msu1_backend.cpp
++++ b/src/burn/drv/snes/msu1_backend.cpp
+@@ -9,7 +9,7 @@
+ #include <stdlib.h>
+ #include <ctype.h>
+ #ifdef _MSC_VER
+-#include "dirent.h"
++#include "../../../dep/vc/include/dirent.h" // FBNeo's own, which only its Visual Studio project puts on the path
+ #else
+ #include <dirent.h>
+ #endif
 diff --git a/src/burner/libretro/Makefile b/src/burner/libretro/Makefile
 index 61a2864..19f92c0 100644
 --- a/src/burner/libretro/Makefile

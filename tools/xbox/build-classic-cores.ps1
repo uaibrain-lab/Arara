@@ -125,7 +125,8 @@ foreach ($line in Get-Content (Join-Path $repo $List)) {
         }
         'fbneo' { # FinalBurn Neo's libretro Makefile has a UWP build for Visual Studio 2017; given the runner's
             # Visual Studio as its install root, it finds that one's compiler, libraries and Windows SDK. Its
-            # generated driver lists come with the source (REGEN_HEADERS stays 0), so only make is needed.
+            # generated driver lists come with the source (REGEN_HEADERS stays 0), so only make is needed. Its
+            # recompiler framework catches faults with a vectored handler, which an app cannot install: off.
             $msys = 'C:\msys64\usr\bin'
             if (!(Test-Path "$msys\make.exe")) { & "$msys\pacman.exe" -S --noconfirm --needed make | Out-Host }
             $target = 'fbneo_libretro'
@@ -133,7 +134,7 @@ foreach ($line in Get-Content (Join-Path $repo $List)) {
             $env:CHERE_INVOKING = '1'
             $unix = (& "$msys\cygpath.exe" -u $source).Trim()
             $vsUnix = (& "$msys\cygpath.exe" -u $vs).Trim()
-            & "$msys\bash.exe" -lc "cd '$unix/src/burner/libretro' && make platform=windows_msvc2017_uwp_x64 'VsInstallRoot=$vsUnix' -j4 -k"
+            & "$msys\bash.exe" -lc "cd '$unix/src/burner/libretro' && make platform=windows_msvc2017_uwp_x64 'VsInstallRoot=$vsUnix' ENABLE_RECOMPILER_FRAMEWORK=0 -j4 -k"
             if ($LASTEXITCODE) { throw "$name : FinalBurn Neo build failed" }
             New-Item -ItemType Directory -Force $build | Out-Null
             Copy-Item (Join-Path $source "src\burner\libretro\$target.dll") $build -Force
