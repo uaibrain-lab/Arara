@@ -388,7 +388,9 @@ public:
                 float w = sw, h = sw / aspect;
                 if (h > sh) { h = sh; w = sh * aspect; }
                 // Sharp pixels: a whole number of screen lines for each of the game's lines, when it fits.
-                if (mode == Classic::Menu::PictureMode::Sharp && game_size.second && h >= game_size.second) {
+                const bool whole_lines = mode == Classic::Menu::PictureMode::Sharp ||
+                                         mode == Classic::Menu::PictureMode::HandheldLcd;
+                if (whole_lines && game_size.second && h >= game_size.second) {
                     const float lines = std::floor(h / static_cast<float>(game_size.second));
                     if (lines >= 1 && lines * game_size.second >= h * 0.85f) {
                         h = lines * game_size.second;
@@ -397,7 +399,9 @@ public:
                 }
                 dest = {(sw - w) / 2, (sh - h) / 2, (sw + w) / 2, (sh + h) / 2};
             }
-            const bool tv = mode == Classic::Menu::PictureMode::TvLines;
+            const bool old_tv = mode == Classic::Menu::PictureMode::OldTv;
+            const bool tv = mode == Classic::Menu::PictureMode::TvLines || old_tv;
+            const bool lcd = mode == Classic::Menu::PictureMode::HandheldLcd;
             dc->DrawBitmap(game.Get(), dest, 1.0f,
                            mode == Classic::Menu::PictureMode::Smooth ? D2D1_INTERPOLATION_MODE_HIGH_QUALITY_CUBIC
                            : tv                                       ? D2D1_INTERPOLATION_MODE_LINEAR
@@ -409,6 +413,8 @@ public:
                 // after it, as on a television, at any screen height.
                 if (tv_mask) dc->DrawBitmap(tv_mask.Get(), dest, 1.0f, D2D1_INTERPOLATION_MODE_LINEAR);
             }
+            if (old_tv) DrawVignette(dest);
+            if (lcd) DrawLcdGrid(dest);
         }
         if (overlay && menu) {
             const auto ms = menu->GetPixelSize();
@@ -431,6 +437,8 @@ public:
         game_texture = nullptr;
         menu.Reset();
         tv_mask.Reset();
+        vignette.Reset();
+        lcd_brush.Reset();
         target.Reset();
         brush.Reset();
         badge.Reset();
@@ -529,6 +537,54 @@ private:
     }
 
     /// One column of rows, TvLinePattern for each of the console's lines: black, by how much it darkens.
+    /// The curved tube's darker edges, over the picture only.
+    void DrawVignette(const D2D1_RECT_F& dest) {
+        const float w = dest.right - dest.left, h = dest.bottom - dest.top;
+        if (w <= 0 || h <= 0) return;
+        if (!vignette) {
+            const auto& v = Classic::OldTvVignette;
+            const D2D1_GRADIENT_STOP stops[]{{0.0f, D2D1::ColorF(0, 0, 0, 0)},
+                                             {v.clear, D2D1::ColorF(0, 0, 0, 0)},
+                                             {1.0f, D2D1::ColorF(0, 0, 0, v.edge)}};
+            ComPtr<ID2D1GradientStopCollection> collection;
+            if (FAILED(static_cast<ID2D1RenderTarget*>(dc.Get())->CreateGradientStopCollection(stops, 3, &collection)) ||
+                FAILED(dc->CreateRadialGradientBrush(D2D1::RadialGradientBrushProperties({0, 0}, {0, 0}, 1, 1),
+                                                     collection.Get(), &vignette)))
+                return;
+        }
+        // The ellipse reaches the picture's corners: half its diagonal along each side.
+        constexpr float corner = 1.41421356f;
+        vignette->SetCenter({(dest.left + dest.right) / 2, (dest.top + dest.bottom) / 2});
+        vignette->SetRadiusX(w / 2 * corner);
+        vignette->SetRadiusY(h / 2 * corner);
+        dc->FillRectangle(dest, vignette.Get());
+    }
+
+    /// The grid of a handheld's screen: one 4x4 cell for each of the console's pixels, tiled by a brush.
+    void DrawLcdGrid(const D2D1_RECT_F& dest) {
+        const auto grid = Classic::ConsolePixels(game_size.first, game_size.second);
+        if (!grid.columns || !grid.rows) return;
+        if (!lcd_brush) {
+            const auto& pattern = Classic::LcdGridPattern;
+            std::vector<std::uint8_t> cell(pattern.size() * 4, 0);
+            for (std::size_t i = 0; i < pattern.size(); ++i) cell[i * 4 + 3] = pattern[i]; // Premultiplied black.
+            const auto props = D2D1::BitmapProperties1(D2D1_BITMAP_OPTIONS_NONE,
+                D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED));
+            ComPtr<ID2D1Bitmap1> bitmap;
+            const auto n = static_cast<std::uint32_t>(Classic::LcdCell);
+            const auto brush_props = D2D1::BitmapBrushProperties1(D2D1_EXTEND_MODE_WRAP, D2D1_EXTEND_MODE_WRAP,
+                                                                  D2D1_INTERPOLATION_MODE_LINEAR);
+            if (FAILED(dc->CreateBitmap({n, n}, cell.data(), n * 4, props, &bitmap)) ||
+                FAILED(dc->CreateBitmapBrush(bitmap.Get(), &brush_props, nullptr, &lcd_brush)))
+                return;
+        }
+        const float cell = static_cast<float>(Classic::LcdCell);
+        const float sx = (dest.right - dest.left) / (grid.columns * cell);
+        const float sy = (dest.bottom - dest.top) / (grid.rows * cell);
+        lcd_brush->SetTransform(D2D1::Matrix3x2F::Scale(sx, sy) * D2D1::Matrix3x2F::Translation(dest.left, dest.top));
+        dc->FillRectangle(dest, lcd_brush.Get());
+    }
+
     void MakeTvMask(std::uint32_t lines) {
         tv_mask.Reset();
         tv_mask_lines = lines;
@@ -562,6 +618,8 @@ private:
     ComPtr<IDWriteFactory> dwrite;
     ComPtr<IDWriteTextFormat> title_format, detail_format;
     ComPtr<ID2D1SolidColorBrush> brush;
+    ComPtr<ID2D1RadialGradientBrush> vignette; ///< Old TV's edges.
+    ComPtr<ID2D1BitmapBrush1> lcd_brush;       ///< The handheld screen's grid cell.
     ComPtr<IWICImagingFactory> wic;
     ComPtr<ID2D1Bitmap1> badge;
     std::uint64_t badge_serial{~0ull};
@@ -809,6 +867,8 @@ GameSettings ReadSettings(const fs::path& file) {
         if (key == "picture") {
             if (value == "smooth") out.picture = Classic::Menu::PictureMode::Smooth;
             else if (value == "tvlines") out.picture = Classic::Menu::PictureMode::TvLines;
+            else if (value == "oldtv") out.picture = Classic::Menu::PictureMode::OldTv;
+            else if (value == "lcd") out.picture = Classic::Menu::PictureMode::HandheldLcd;
             else if (value == "stretched") out.picture = Classic::Menu::PictureMode::Stretched;
         } else if (key.starts_with("core.")) out.options[key.substr(5)] = value;
     }
@@ -819,6 +879,8 @@ void WriteSettings(const fs::path& file, const GameSettings& settings) {
     std::string text = "picture=";
     text += settings.picture == Classic::Menu::PictureMode::Smooth ? "smooth" :
             settings.picture == Classic::Menu::PictureMode::TvLines ? "tvlines" :
+            settings.picture == Classic::Menu::PictureMode::OldTv ? "oldtv" :
+            settings.picture == Classic::Menu::PictureMode::HandheldLcd ? "lcd" :
             settings.picture == Classic::Menu::PictureMode::Stretched ? "stretched" : "sharp";
     text += '\n';
     for (const auto& [key, value] : settings.options)

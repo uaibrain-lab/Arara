@@ -39,9 +39,10 @@ enum class Command : std::uint8_t { None, Resume, Save, Load, Reset, SaveAndExit
 
 /// How the game's picture fills the TV.
 /// How the game fills the screen. TvLines draws it smooth with the dark lines between its lines that a
-/// CRT television showed, one for each line the console drew.
-enum class PictureMode : std::uint8_t { Sharp, Smooth, TvLines, Stretched };
-inline constexpr int PictureModeCount = 4;
+/// CRT television showed, one for each line the console drew; OldTv adds the darker edges of a curved
+/// tube; HandheldLcd draws sharp pixels with the grid of a handheld's screen between them.
+enum class PictureMode : std::uint8_t { Sharp, Smooth, TvLines, OldTv, HandheldLcd, Stretched };
+inline constexpr int PictureModeCount = 6;
 
 struct Slot {
     bool used{};
@@ -173,6 +174,8 @@ inline std::wstring PictureName(SayFn say, PictureMode mode) {
     switch (mode) {
     case PictureMode::Smooth: return ::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiSmooth);
     case PictureMode::TvLines: return ::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiTVLinesCRT);
+    case PictureMode::OldTv: return ::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiOldTv);
+    case PictureMode::HandheldLcd: return ::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiHandheldLcd);
     case PictureMode::Stretched: return ::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiWholeScreen);
     default: return ::Jadyx::I18n::TrC(::Jadyx::I18n::Text::UiSharpPixels);
     }

@@ -1614,6 +1614,8 @@ enum class Text : std::uint16_t {
     UiSystem,
     UiSystemFiles,
     UiTVLinesCRT,
+    UiOldTv,
+    UiHandheldLcd,
     UiTenSlotsEachWithItsPicture,
     UiTextureFiltering,
     UiTexturePreload,

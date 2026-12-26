@@ -134,7 +134,7 @@ Tudo abaixo está no ramo central, compilado e testado pela CI (última execuç�
 - [x] Os dois itens abertos de P1 acima: componentes do ramo de conquistas e o editor de nome repetido em Geral.
 - [ ] N64 com um porte próprio (sem OpenGL).
 - [ ] Arcade pelo FinalBurn Neo, entregue como arquivo à parte da APPX por causa da licença.
-- [ ] Mais filtros de imagem além do CRT.
+- [x] Mais filtros de imagem além do CRT (26/12): TV antiga (linhas e bordas de tubo curvo) e Tela de portátil (grade de LCD). Sem teste no Xbox.
 - [ ] Jogo em rede onde o núcleo já suporta.
 - [ ] Clássicos e PS1: travamento ao salvar e sair, e a rodada de testes no Xbox.
 - Fora do plano: saves na nuvem (decisão do usuário).

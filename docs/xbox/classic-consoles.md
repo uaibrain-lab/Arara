@@ -46,9 +46,12 @@ Genesis Plus GX, PicoDrive e Snes9x proíbem uso comercial e não podem ser junt
 - **Estados:** `LocalState/classic/games/<console>/<jogo>/state-<n>.bin` com a imagem `state-<n>.pic`.
 - **Retomada:** "Salvar estado e sair", ir para a tela inicial do console ou fechar o app guardam o slot 0
   e a marca `resume`; a próxima abertura volta a esse ponto. "Sair sem salvar estado" tira a marca.
-- **Imagem:** Pixels nítidos, Suave, Linhas de TV (CRT) e Tela inteira, no menu do jogo. As linhas de TV
-  seguem as linhas do próprio console (cerca de 240), também quando a placa de vídeo desenha em resolução
-  maior (`classic_picture.h`).
+- **Imagem:** Pixels nítidos, Suave, Linhas de TV (CRT), TV antiga (CRT, curva), Tela de portátil (LCD) e
+  Tela inteira, no menu do jogo. As linhas de TV seguem as linhas do próprio console (cerca de 240), também
+  quando a placa de vídeo desenha em resolução maior; a TV antiga soma a elas as bordas mais escuras de um
+  tubo curvo; a tela de portátil desenha pixels nítidos com a grade fina entre eles, uma célula para cada
+  pixel do console (a tela dupla do DS conta como 256x384). Tudo no Direct2D do apresentador, sem shader
+  (`classic_picture.h`).
 - **Controles:** Configurações > Controles abre os botões de cada console (GameCube e Wii à parte), os mesmos
   de Emuladores.
 - **Perfil:** o tempo de jogo dos clássicos entra nas estatísticas e na retrospectiva do perfil.

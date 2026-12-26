@@ -57,13 +57,26 @@ static int MenuChecks() {
     CHECK(Change(m, 1) == Command::PictureChanged && m.picture == PictureMode::Smooth);
     Change(m, -2);
     CHECK(m.picture == PictureMode::Stretched && BuildPage(m, Say).sharp);
+    CHECK(Change(m, -1) == Command::PictureChanged && m.picture == PictureMode::HandheldLcd);
+    CHECK(Change(m, -1) == Command::PictureChanged && m.picture == PictureMode::OldTv);
     CHECK(Change(m, -1) == Command::PictureChanged && m.picture == PictureMode::TvLines);
     CHECK(PictureName(Say, PictureMode::TvLines) == L"TV lines (CRT)");
-    Change(m, 1);
+    CHECK(PictureName(Say, PictureMode::OldTv) == L"Old TV (CRT, curved)");
+    CHECK(PictureName(Say, PictureMode::HandheldLcd) == L"Handheld screen (LCD)");
+    Change(m, 3);
+    CHECK(m.picture == PictureMode::Stretched);
     // The TV lines follow the console's own lines, also when the GPU draws at a higher resolution.
     CHECK(TvLineCount(224) == 224 && TvLineCount(240) == 240 && TvLineCount(144) == 144);
     CHECK(TvLineCount(960) == 240 && TvLineCount(480) == 240 && TvLineCount(448) == 224);
     CHECK(TvLineCount(816) == 272 && TvLineCount(1056) == 264);
+    // The handheld grid follows the console's pixels too: a GBA's 240x160, a PSP drawn at 3x.
+    CHECK(ConsolePixels(240, 160).columns == 240 && ConsolePixels(240, 160).rows == 160);
+    CHECK(ConsolePixels(1440, 816).columns == 480 && ConsolePixels(1440, 816).rows == 272);
+    CHECK(ConsolePixels(256, 384).columns == 256 && ConsolePixels(256, 384).rows == 384);
+    CHECK(ConsolePixels(640, 480).columns == 320 && ConsolePixels(640, 480).rows == 240);
+    CHECK(ConsolePixels(0, 160).columns == 0);
+    CHECK(LcdGridPattern[0] == 0 && LcdGridPattern[LcdCell - 1] > 0 && LcdGridPattern.back() > LcdGridPattern[LcdCell - 1]);
+    CHECK(OldTvVignette.clear > 0 && OldTvVignette.clear < 1 && OldTvVignette.edge <= 0.75f);
     m.Select(Reset);
     CHECK(Choose(m) == Command::None && Choose(m) == Command::Reset);
     Move(m, -1);

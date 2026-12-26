@@ -1587,6 +1587,8 @@ const Catalog EnglishCatalog = MakeCatalog({
     {Text::UiSystem, L"System"},
     {Text::UiSystemFiles, L"System files"},
     {Text::UiTVLinesCRT, L"TV lines (CRT)"},
+    {Text::UiOldTv, L"Old TV (CRT, curved)"},
+    {Text::UiHandheldLcd, L"Handheld screen (LCD)"},
     {Text::UiTenSlotsEachWithItsPicture, L"Ten slots, each with its picture"},
     {Text::UiTextureFiltering, L"Texture filtering"},
     {Text::UiTexturePreload, L"Texture preload"},

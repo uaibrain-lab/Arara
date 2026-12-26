@@ -1587,6 +1587,8 @@ const Catalog SpanishCatalog = MakeCatalog({
     {Text::UiSystem, L"Sistema"},
     {Text::UiSystemFiles, L"Archivos del sistema"},
     {Text::UiTVLinesCRT, L"Líneas de TV (CRT)"},
+    {Text::UiOldTv, L"TV antigua (CRT, curva)"},
+    {Text::UiHandheldLcd, L"Pantalla de portátil (LCD)"},
     {Text::UiTenSlotsEachWithItsPicture, L"Diez slots, cada uno con su imagen"},
     {Text::UiTextureFiltering, L"Filtro de texturas"},
     {Text::UiTexturePreload, L"Precargar texturas"},
