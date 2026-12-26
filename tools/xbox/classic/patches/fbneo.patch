@@ -19,6 +19,25 @@ index 61a2864..19f92c0 100644
  	export LIB := $(LIB);$(WindowsSDKUCRTLibDir);$(WindowsSDKUMLibDir)
  	TARGET := $(TARGET_NAME)_libretro.dll
  	PSS_STYLE :=2
+diff --git a/src/burner/libretro/Makefile.common b/src/burner/libretro/Makefile.common
+index 7e1ba09..6d0a0b1 100644
+--- a/src/burner/libretro/Makefile.common
++++ b/src/burner/libretro/Makefile.common
+@@ -249,11 +249,9 @@ ifneq ($(STATIC_LINKING), 1)
+ 		$(LIBRETRO_COMM_DIR)/lists/string_list.c \
+ 		$(LIBRETRO_COMM_DIR)/memmap/memalign.c \
+ 		$(LIBRETRO_COMM_DIR)/time/rtime.c
+-	ifeq ($(HAVE_UWP), 1)
+-		SOURCES_CXX += $(LIBRETRO_COMM_DIR)/vfs/vfs_implementation_uwp.cpp
+-	else
+-		SOURCES_C += $(LIBRETRO_COMM_DIR)/vfs/vfs_implementation.c
+-	endif
++	# The UWP file functions need a libretro-common header this copy lacks; the frontend gives the core its
++	# own file interface, so the plain one is enough.
++	SOURCES_C += $(LIBRETRO_COMM_DIR)/vfs/vfs_implementation.c
+ endif
+ 
+ INCLUDE_DIRS := $(FBNEO_BURNER_DIR)/win32 \
 diff --git a/src/burner/libretro/libretro.cpp b/src/burner/libretro/libretro.cpp
 index 364840c..47bfe72 100644
 --- a/src/burner/libretro/libretro.cpp
