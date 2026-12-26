@@ -133,7 +133,7 @@ foreach ($line in Get-Content (Join-Path $repo $List)) {
             $env:CHERE_INVOKING = '1'
             $unix = (& "$msys\cygpath.exe" -u $source).Trim()
             $vsUnix = (& "$msys\cygpath.exe" -u $vs).Trim()
-            & "$msys\bash.exe" -lc "cd '$unix/src/burner/libretro' && make platform=windows_msvc2017_uwp_x64 'VsInstallRoot=$vsUnix' -j4"
+            & "$msys\bash.exe" -lc "cd '$unix/src/burner/libretro' && make platform=windows_msvc2017_uwp_x64 'VsInstallRoot=$vsUnix' -j4 -k"
             if ($LASTEXITCODE) { throw "$name : FinalBurn Neo build failed" }
             New-Item -ItemType Directory -Force $build | Out-Null
             Copy-Item (Join-Path $source "src\burner\libretro\$target.dll") $build -Force
