@@ -1,12 +1,13 @@
 # parallel-dc (libretro's Flycast: Dreamcast, NAOMI, Atomiswave), GPL-2.0-or-later: the C sources its
 # libretro Makefile builds for 64-bit Windows with only the Direct3D 11 renderer (HAVE_GL=0 HAVE_GL3=0
-# HAVE_GL4=0 HAVE_VULKAN=0 HAVE_D3D9=0 HAVE_D3D12=0 ENABLE_MODEM=0), at the pinned revision.
+# HAVE_GL4=0 HAVE_VULKAN=0 HAVE_D3D9=0 HAVE_D3D12=0) and ENABLE_MODEM=1: the modem, the Broadband Adapter
+# and DCNet, for the Dreamcast's online games, at the pinned revision.
 # toolset: ClangCL
 # It is C89 with GNU extensions, which clang-cl takes. flycast/uwp.h, on every file, has its memory,
 # its recompiler's and its fastmem views made with the calls a UWP app may use. Arara gives it the
 # Direct3D 11 device; it needs no BIOS (its own HLE one).
 set(CORE_OUTPUT flycast_libretro)
-set(CORE_DEFINES __WINRT__=1 HOST_CPU=0x20000004 PICO_SUPPORT_UDP PICO_SUPPORT_DHCPD __LIBRETRO__ HAVE_GLSYM_PRIVATE NO_VERIFY HAVE_RBZIP2 NDEBUG HAVE_THREADS HAVE_TEXUPSCALE HAVE_D3D11 HAVE_CHD HAVE_RCHD HAVE_RCHD_DEFLATE HAVE_RCHD_LZMA HAVE_RCHD_FLAC HAVE_RCHD_ZSTD HAVE_RFLAC HAVE_RZSTD)
+set(CORE_DEFINES ENABLE_MODEM __WINRT__=1 HOST_CPU=0x20000004 PICO_SUPPORT_UDP PICO_SUPPORT_DHCPD __LIBRETRO__ HAVE_GLSYM_PRIVATE NO_VERIFY HAVE_RBZIP2 NDEBUG HAVE_THREADS HAVE_TEXUPSCALE HAVE_D3D11 HAVE_CHD HAVE_RCHD HAVE_RCHD_DEFLATE HAVE_RCHD_LZMA HAVE_RCHD_FLAC HAVE_RCHD_ZSTD HAVE_RFLAC HAVE_RZSTD)
 set(CORE_INCLUDES core/libretro core core/deps core/libretro-common/include core/deps/picotcp/include core/deps/picotcp/modules)
 set(CORE_LINK_LIBRARIES d3d11 dxgi dxguid)
 # Its assembly is GNU's (AT&T); the instructions its CRC, deflate and threads code picks at run time
@@ -184,6 +185,21 @@ set(CORE_SOURCES
     core/libretro-common/net/net_socket.c
     core/libretro-common/net/net_compat.c
     core/network/netstate.c
+    # ENABLE_MODEM: the modem and the Broadband Adapter, DCNet, and UPnP for the gateway's ports.
+    core/network/picoppp.c
+    core/hw/modem/modem.c
+    core/hw/modem/v42.c
+    core/network/miniupnp.c
+    core/hw/modem/dns.c
+    core/hw/modem/v42bis.c
+    core/hw/bba/bba.c
+    core/hw/bba/rtl8139c.c
+    core/network/dcnet.c
+    core/libretro-common/net/net_upnp.c
+    core/libretro-common/net/net_http.c
+    core/libretro-common/formats/xml/rxml.c
+    core/libretro-common/lists/string_list.c
+    core/libretro-common/encodings/encoding_base64.c
     core/paths.c
     core/nullDC.c
     core/cheats.c
