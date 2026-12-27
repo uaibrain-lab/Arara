@@ -138,8 +138,9 @@ int main() {
     LeaveGameOptionsPane(options, false);
     check(options.focus == GameOptionsFocus::Sections && !options.confirm_discard);
 
-    // Pulse still requires two confirms; changing category cancels it.
+    // Pulse still requires two confirms; changing category cancels it. Edit and Remove follow it now.
     options = {true, 7};
+    options.selected = 6;
     HandleGameOptionsInput(options, GameOptionsInput::Up);
     check(GameOptions()[options.selected] == GameOption::Pulse);
     HandleGameOptionsInput(options, GameOptionsInput::Confirm);
@@ -153,9 +154,10 @@ int main() {
 
     for (std::size_t i = 0; i < GameOptions().size(); ++i) {
         SelectGameOption(options, i);
-        check(options.selected == i && options.activate && (options.focus == GameOptionsFocus::Sections));
+        // A pick from the sections goes straight to its pane; only managers open a page.
+        check(options.selected == i && options.activate && options.focus == GameOptionsFocus::Content);
         check(!options.discard && !options.confirm_discard);
-        check(GameOptions()[i] == GameOption::Pulse ? !options.page : options.page == GameOptions()[i]);
+        check(GameOptionHasManager(GameOptions()[i]) ? options.page == GameOptions()[i] : !options.page);
     }
     SelectGameOption(options, GameOptions().size());
     check(options.selected == GameOptions().size() - 1); // invalid pointer index is ignored

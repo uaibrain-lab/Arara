@@ -13,7 +13,7 @@ concurrency:
 jobs:
   settings-regression:
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
         with:
@@ -24,6 +24,8 @@ jobs:
       - run: node tools/xbox/tests/network-portal-page.cjs
       - run: g++ -std=c++20 -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all -Isrc tools/xbox/tests/ps2-cover.cpp -o /tmp/ps2-cover && /tmp/ps2-cover
       - run: python3 tools/xbox/tests/ps2-pe-exports.py
+      - name: Frontend pages and input (run-frontend.ps1's tests, built here with the sanitizers)
+        run: tools/xbox/tests/run-frontend.sh
       - name: System settings page (clock, languages, region, names)
         run: >-
           g++ -std=c++20 -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all -DJADYX_NO_WINRT

@@ -101,7 +101,7 @@ int main() {
     check(menu.Apply(MenuAction::Left) == GameMenuResult::SettingsChanged);
     check(menu.Apply(MenuAction::Left) == GameMenuResult::SettingsChanged);
     check(menu.Settings().style == ConsoleControllerStyle::RightJoycon);
-    check(menu.Rows()[0].label == L"La consola lo ve como");
+    check(menu.Rows()[0].label == L"Modo del mando");
     check(menu.Rows()[0].kind == GameMenuRow::Kind::Choice);
     check(menu.Rows()[0].value.find(L"Joy-Con derecho") != std::wstring::npos);
     menu.Apply(MenuAction::Down);
