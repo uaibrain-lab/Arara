@@ -69,6 +69,11 @@ Genesis Plus GX, PicoDrive e Snes9x proíbem uso comercial e não podem ser junt
   faixas. O envio continua de onde parou, como o do God of War III (`dump_upload.cpp`).
   O Portal também apaga um disco assim, a pasta inteira, quando ela é só dele: as listas e os arquivos que
   elas citam, sem outra pasta dentro (`ClassicDiscFolder`); um .cue que divide a pasta com outros jogos fica.
+- **GameCube em rede** (27/12): o adaptador da porta serial 1 do Dolphin (`dolphin_gc_sp1`) vai para o grupo
+  Jogo em rede. Ficam só Nenhum, Embutido (a rede do próprio Dolphin, que leva jogos como Phantasy Star Online
+  aos servidores mantidos pela comunidade) e XLink (jogos de rede local pelo XLink Kai num computador). Os
+  que pedem um driver de rede ou programa do computador (TAP, tapserver, IPC) e a placa de arcade saem da
+  lista (`Guide::HiddenValues`). Sem teste no Xbox.
 - **Voltar no tempo no Nintendo DS** (27/12): os momentos de voltar no tempo guardam o mais novo inteiro e os
   mais velhos só com o que mudou para o seguinte (`classic_rewind.h`). Os 6,5 MB de cada estado do melonDS
   cabem assim nos mesmos 48 MB, e o DS ganhou o voltar no tempo (LT por padrão).

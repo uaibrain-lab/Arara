@@ -568,10 +568,16 @@ bool Core::Environment(unsigned command, void* data) {
         option.label = label ? label : key;
         option.info = info ? info : "";
         option.category = category ? category : "";
+        const auto hidden = setup.hidden_values.find(option.key);
+        const auto left_out = [&](const char* value) {
+            return hidden != setup.hidden_values.end() &&
+                   std::find(hidden->second.begin(), hidden->second.end(), value) != hidden->second.end();
+        };
         for (std::size_t i = 0; i < RETRO_NUM_CORE_OPTION_VALUES_MAX && values[i].value; ++i)
-            option.values.emplace_back(values[i].value, values[i].label ? values[i].label : values[i].value);
+            if (!left_out(values[i].value))
+                option.values.emplace_back(values[i].value, values[i].label ? values[i].label : values[i].value);
         if (option.values.empty()) return;
-        option.value = fallback && *fallback ? fallback : option.values.front().first;
+        option.value = fallback && *fallback && !left_out(fallback) ? fallback : option.values.front().first;
         if (const auto start = setup.start_values.find(option.key); start != setup.start_values.end())
             for (const auto& v : option.values)
                 if (v.first == start->second) option.value = start->second;

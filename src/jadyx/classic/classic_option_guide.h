@@ -145,6 +145,13 @@ inline constexpr std::array Entries{
           L"Online through the DCNet relay, where the games' servers are kept going", L"Online pelo DCNet, onde os servidores dos jogos continuam no ar",
           L"En línea por DCNet, donde los servidores de los juegos siguen activos"},
     Entry{"reicast_gdrom_fast_loading", Group::System, L"Faster disc loading", L"Leitura de disco mais rápida", L"Lectura de disco más rápida", {}, {}, {}},
+    // GameCube (Dolphin): the Broadband Adapter in serial port 1. Built in, Dolphin's own network answers
+    // for it (games online on the servers kept going for them, Phantasy Star Online first); XLink
+    // Kai joins LAN games through its program on a computer of the network.
+    Entry{"dolphin_gc_sp1", Group::Network, L"Network adapter (SP1)", L"Adaptador de rede (SP1)", L"Adaptador de red (SP1)",
+          L"Built-in goes online; XLink plays LAN games through XLink Kai on a computer",
+          L"Embutido entra na internet; XLink joga em rede local pelo XLink Kai num computador",
+          L"Integrado entra en internet; XLink juega en red local con XLink Kai en un ordenador"},
     // Nintendo 64 (ParaLLEl-N64, angrylion on the CPU). The recompiler is the fast one; Arara starts on the
     // cached interpreter until the recompiler is proven on the console, and falls back to it where the
     // recompiler cannot have its code cache.
@@ -208,6 +215,12 @@ inline bool Hidden(std::string_view key) {
                                           "swanstation_Controller6", "swanstation_Controller7", "swanstation_Controller8"})
         if (key.starts_with(prefix)) return true;
     return false;
+}
+
+/// Values a setting has that the console cannot use, left out of its list: the GameCube adapters that
+/// need a network driver or a program of the computer's (TAP, tapserver, IPC), and the arcade board.
+inline std::map<std::string, std::vector<std::string>> HiddenValues() {
+    return {{"dolphin_gc_sp1", {"0", "5", "6", "11", "13", "14"}}};
 }
 
 /// The value a setting starts at in Arara, where it is not the core's own (and is one of its values).

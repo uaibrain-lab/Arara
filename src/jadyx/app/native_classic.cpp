@@ -1069,6 +1069,7 @@ int RunNativeClassic(const winrt::Windows::UI::Core::CoreWindow& window, const B
     }
     setup.options = console_settings.options;
     setup.start_values = Classic::Guide::StartValues();
+    setup.hidden_values = Classic::Guide::HiddenValues();
     for (const auto& [key, value] : settings.options) setup.options[key] = value;
     setup.log = [core = std::string{info->core_name}](int level, const std::string& text) {
         if (level >= 2) WriteDiag("Classic (" + core + "): " + text);

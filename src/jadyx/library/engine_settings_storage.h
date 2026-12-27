@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
+#include <algorithm>
 #include "jadyx/library/gow3_preparation.h"
 #include "jadyx/library/ps2_local_files.h"
 #include "jadyx/library/engine_settings.h"
@@ -62,6 +63,10 @@ inline void ReadClassicConsole(EngineSettingsPage& e,std::size_t console,bool wi
     e.classic_options=Classic::ParseOptionInfo(ReadWholeFile(ClassicConsoleFile(console,L"options")).value_or(""));
     // A list an older game menu wrote can hold settings Arara no longer shows.
     std::erase_if(e.classic_options,[](const Classic::OptionInfo& o){return Classic::Guide::Hidden(o.key);});
+    // And values the console cannot use, which an older list may still name.
+    for(const auto& [key,hidden]:Classic::Guide::HiddenValues())
+        for(auto& o:e.classic_options)
+            if(o.key==key)std::erase_if(o.values,[&](const auto& v){return std::find(hidden.begin(),hidden.end(),v.first)!=hidden.end();});
     e.classic_chosen=Classic::ParseConsoleOptions(ReadWholeFile(ClassicConsoleFile(console,L"txt")).value_or(""));
     const auto base=ClassicDefaultButtons(e);
     const auto controls=ReadWholeFile(ClassicControlsFile(console,e.classic_wii));

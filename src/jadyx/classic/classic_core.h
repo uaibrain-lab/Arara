@@ -106,6 +106,8 @@ struct CoreSetup {
     /// Where Arara starts a setting at a value of its own (classic_option_guide.h): that value is then the
     /// setting's default, the one "back to default" gives, when it is one of the core's values.
     std::map<std::string, std::string> start_values;
+    /// Values of a setting the console cannot use (a driver it cannot have), left out of its list.
+    std::map<std::string, std::vector<std::string>> hidden_values;
     std::function<void(int level, const std::string&)> log; ///< 0 debug ... 3 error.
     HardwareRender* hardware{}; ///< Null: software pictures only.
 };

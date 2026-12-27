@@ -178,6 +178,9 @@ static int MenuChecks() {
         CHECK(Guide::ValueLabel(L"Enabled", 1) == L"Ligado" && Guide::ValueLabel(L"4x", 1) == L"4x");
         CHECK(Guide::StartValues().at("swanstation_GPU_ResolutionScale") == "4");
         CHECK(Guide::StartValues().at("parallel-n64-cpucore") == "cached_interpreter");
+        CHECK(Guide::Find("dolphin_gc_sp1")->group == Guide::Group::Network);
+        const auto sp1 = Guide::HiddenValues().at("dolphin_gc_sp1"); // TAP, tapserver, IPC and the arcade board
+        CHECK(std::find(sp1.begin(), sp1.end(), "12") == sp1.end() && std::find(sp1.begin(), sp1.end(), "5") != sp1.end());
         const std::vector<std::pair<std::string, std::string>> backends{{"auto", "Automatic"}, {"vulkan", "Vulkan"}};
         const std::vector<std::pair<std::string, std::string>> scales{{"1x", "1x"}, {"2x", "2x"}};
         CHECK(HiddenCoreOption("ppsspp_backend", backends) && HiddenCoreOption("dolphin_renderer", scales) &&
@@ -397,6 +400,20 @@ int main(int argc, char** argv) {
         CHECK(core->FlushSaveRam());
         CHECK(fs::exists(root / "saves" / "Meu Jogo.srm"));
         CHECK(core->OptionValues().at("fake_color") == "red");
+    }
+    {
+        // A value the console cannot use is left out, and a choice of it falls back to one shown.
+        std::string error;
+        auto library = OpenLibrary(fake, error);
+        CHECK(library);
+        CoreSetup setup;
+        setup.system_dir = root / "system";
+        setup.save_dir = root / "saves";
+        setup.options = {{"fake_color", "blue"}};
+        setup.hidden_values = {{"fake_color", {"blue"}}};
+        auto core = Core::Open(std::move(library), std::move(setup), error);
+        CHECK(core && core->Options()[0].values.size() == 1 && core->Options()[0].value == "red" &&
+              core->Options()[0].default_value == "red");
     }
     {
         // A second session in the same process, its battery save put back and the option kept.
