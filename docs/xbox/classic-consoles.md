@@ -56,6 +56,10 @@ Genesis Plus GX, PicoDrive e Snes9x proíbem uso comercial e não podem ser junt
   com cache roda o jogo (`.z64`, `.n64`, `.v64`). Os renderizadores e o RSP que pedem OpenGL ou Vulkan ficam
   escondidos nas opções. A velocidade ainda precisa ser medida no Series S; o recompilador x64 do núcleo é o
   próximo passo se faltar.
+- **Jogo em rede** (27/12): o grupo Jogo em rede das opções mostra o ad hoc do PPSSPP (ligar, servidor
+  público ou endereço IP, ser o servidor, canal). O endereço IP vai dígito por dígito, como o PPSSPP pede.
+  O MAC de cada console o próprio PPSSPP sorteia. O Dreamcast online (modem, DCNet) ainda não: o núcleo é
+  compilado com ENABLE_MODEM=0.
 - **Controles:** Configurações > Controles abre os botões de cada console (GameCube e Wii à parte), os mesmos
   de Emuladores.
 - **Perfil:** o tempo de jogo dos clássicos entra nas estatísticas e na retrospectiva do perfil.

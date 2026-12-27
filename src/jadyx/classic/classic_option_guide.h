@@ -3,7 +3,7 @@
 #pragma once
 
 // How Arara shows a core's own settings: the ones that matter on a TV first, in groups and in the
-// player's language (Picture, Sound, Controls, System), every other one under Advanced with the core's
+// player's language (Picture, Sound, Controls, System, Network), every other one under Advanced with the core's
 // own words, and none of those that do nothing on the console or would take the game off the screen.
 // Some settings also start at Arara's value rather than the core's (the resolution of the 3D consoles,
 // for a 1080p TV). Used by the game's menu (classic_menu.h) and by Settings > Emulators.
@@ -19,7 +19,7 @@
 
 namespace Jadyx::Classic::Guide {
 
-enum class Group : unsigned char { Picture, Sound, Controls, System, Advanced, Count };
+enum class Group : unsigned char { Picture, Sound, Controls, System, Network, Advanced, Count };
 
 /// The group's name, in English, Portuguese and Spanish.
 inline std::array<std::wstring_view, 3> GroupName(Group group) {
@@ -28,6 +28,7 @@ inline std::array<std::wstring_view, 3> GroupName(Group group) {
     case Group::Sound: return {L"Sound", L"Som", L"Sonido"};
     case Group::Controls: return {L"Controls", L"Controles", L"Mandos"};
     case Group::System: return {L"System", L"Sistema", L"Sistema"};
+    case Group::Network: return {L"Network play", L"Jogo em rede", L"Juego en red"};
     default: return {L"Advanced", L"Avançadas", L"Avanzadas"};
     }
 }
@@ -37,6 +38,8 @@ inline std::array<std::wstring_view, 3> GroupHint(Group group) {
     case Group::Sound: return {L"How the console sounds", L"Como o console soa", L"Cómo suena la consola"};
     case Group::Controls: return {L"Vibration and the console's pad", L"Vibração e o controle do console", L"Vibración y el mando de la consola"};
     case Group::System: return {L"Region, language and loading", L"Região, idioma e carregamento", L"Región, idioma y carga"};
+    case Group::Network: return {L"Playing with other consoles, on your network or online", L"Jogar com outros consoles, na sua rede ou pela internet",
+                                 L"Jugar con otras consolas, en tu red o por internet"};
     default: return {L"Everything else, in the emulator's own words", L"Todo o resto, com os nomes do próprio emulador", L"Todo lo demás, con los nombres del propio emulador"};
     }
 }
@@ -105,6 +108,18 @@ inline constexpr std::array Entries{
     Entry{"ppsspp_language", Group::System, L"Language", L"Idioma", L"Idioma",
           L"The PSP's own language, for games that have several", L"O idioma do próprio PSP, nos jogos que têm vários", L"El idioma de la PSP, en juegos con varios"},
     Entry{"ppsspp_psp_model", Group::System, L"PSP model", L"Modelo do PSP", L"Modelo de PSP", {}, {}, {}},
+    // PSP ad hoc play, the PSP's own wireless games: with a public server online, or one console of the
+    // network as the server for the others (they give its IP address, digit by digit, NetworkKey).
+    Entry{"ppsspp_enable_wlan", Group::Network, L"Ad hoc play", L"Jogo ad hoc", L"Juego ad hoc",
+          L"On in every console that plays together; a few games misbehave with it", L"Ligado em todo console que joga junto; alguns jogos estranham",
+          L"Activado en cada consola que juega junta; algunos juegos fallan"},
+    Entry{"ppsspp_change_pro_ad_hoc_server_address", Group::Network, L"Ad hoc server", L"Servidor ad hoc", L"Servidor ad hoc",
+          L"A public one to play online, or IP address for a console of your network", L"Um público para jogar pela internet, ou endereço IP para um console da sua rede",
+          L"Uno público para jugar por internet, o dirección IP para una consola de tu red"},
+    Entry{"ppsspp_enable_builtin_pro_ad_hoc_server", Group::Network, L"Be the server", L"Ser o servidor", L"Ser el servidor",
+          L"On one console of your network; the others give its IP address", L"Em um console da sua rede; os outros põem o IP dele",
+          L"En una consola de tu red; las demás ponen su IP"},
+    Entry{"ppsspp_wlan_channel", Group::Network, L"Wireless channel", L"Canal sem fio", L"Canal inalámbrico", {}, {}, {}},
     Entry{"ppsspp_cache_iso", Group::System, L"Load the game into memory", L"Carregar o jogo na memória", L"Cargar el juego en memoria",
           L"Faster loading; uses more memory", L"Carrega mais rápido; usa mais memória", L"Carga más rápido; usa más memoria"},
     // Dreamcast (parallel-dc).
@@ -164,18 +179,17 @@ inline const Entry* Find(std::string_view key) {
 /// Settings that do nothing on the console, or would take the game off the screen or out of the
 /// package: BIOS paths, logging, network play, the memory a UWP app cannot map, renderers, VR.
 inline bool Hidden(std::string_view key) {
-    constexpr std::array<std::string_view, 30> exact{
+    constexpr std::array<std::string_view, 26> exact{
         "swanstation_BIOS_PathNTSCJ", "swanstation_BIOS_PathNTSCU", "swanstation_BIOS_PathPAL", "swanstation_Logging_LogLevel",
         "swanstation_CPU_FastmemMode", "swanstation_CPU_FastmemRewrite", "swanstation_GPU_Renderer", "swanstation_Display_ShowOSDMessages",
         "swanstation_GPU_UseSoftwareRendererForReadbacks", "swanstation_GPU_UseThread",
-        "ppsspp_enable_upnp", "ppsspp_upnp_use_original_port", "ppsspp_enable_wlan", "ppsspp_wlan_channel", "ppsspp_port_offset",
-        "ppsspp_minimum_timeout", "ppsspp_forced_first_connect", "ppsspp_enable_builtin_pro_ad_hoc_server",
-        "ppsspp_change_pro_ad_hoc_server_address", "ppsspp_vr_mode", "ppsspp_software_rendering", "ppsspp_backend",
+        "ppsspp_enable_upnp", "ppsspp_upnp_use_original_port", "ppsspp_port_offset",
+        "ppsspp_minimum_timeout", "ppsspp_forced_first_connect", "ppsspp_vr_mode", "ppsspp_software_rendering", "ppsspp_backend",
         "reicast_network_device", "reicast_dcnet", "reicast_dump_textures", "reicast_texture_debug", "reicast_custom_textures",
         "dolphin_renderer", "mesen_hdpacks", "mesen_ramstate"};
     if (std::find(exact.begin(), exact.end(), key) != exact.end()) return true;
     for (const std::string_view prefix : {"melonds_opengl", "melonds_jit", "melonds_screen_layout", "melonds_hybrid", "melonds_screen_gap",
-                                          "ppsspp_change_mac_address", "ppsspp_pro_ad_hoc_server_address", "reicast_hdr_",
+                                          "ppsspp_change_mac_address", "reicast_hdr_",
                                           // N64: the renderers and the RSP need OpenGL or Vulkan, which this build has not.
                                           "parallel-n64-gfxplugin", "parallel-n64-rspplugin", "parallel-n64-parallel-rdp",
                                           "parallel-n64-mouse",
@@ -214,13 +228,18 @@ struct Section {
 
 /// The settings in view grouped: Picture, Sound, Controls, System (Arara's named settings, in the order
 /// above), then Advanced (every other, in the core's order). A group with nothing in it is left out.
+/// Settings Arara does not name one by one but keeps in Network play: the digits of the ad hoc server's
+/// IP address, which PPSSPP asks for one option a digit.
+inline bool NetworkKey(std::string_view key) { return key.starts_with("ppsspp_pro_ad_hoc_server_address"); }
+
 template <class Option>
 inline std::vector<Section> Sections(const std::vector<Option>& options) {
     std::array<std::vector<std::pair<std::size_t, std::size_t>>, static_cast<std::size_t>(Group::Count)> found;
     for (std::size_t i = 0; i < options.size(); ++i) {
         const auto* entry = Find(options[i].key);
-        const auto group = entry ? entry->group : Group::Advanced;
-        const auto order = entry ? static_cast<std::size_t>(entry - Entries.data()) : i;
+        const auto group = entry ? entry->group : NetworkKey(options[i].key) ? Group::Network : Group::Advanced;
+        // Named ones first, in Entries' order; the rest after them, in the core's.
+        const auto order = entry ? static_cast<std::size_t>(entry - Entries.data()) : Entries.size() + i;
         found[static_cast<std::size_t>(group)].emplace_back(order, i);
     }
     std::vector<Section> out;
