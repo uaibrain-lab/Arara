@@ -144,3 +144,36 @@ index c252d92..56a9bce 100644
 +}
 +#endif
 +#endif
+diff --git a/src/libretro/libretro_host_interface.cpp b/src/libretro/libretro_host_interface.cpp
+index 6f97a84..47fa0d3 100644
+--- a/src/libretro/libretro_host_interface.cpp
++++ b/src/libretro/libretro_host_interface.cpp
+@@ -2329,10 +2329,28 @@ void HostInterface::SwitchToHardwareRenderer()
+   m_using_hardware_renderer = true;
+ }
+ 
++#if defined(_WIN32)
++#include <winapifamily.h>
++#if !WINAPI_FAMILY_PARTITION(WINAPI_PARTITION_DESKTOP)
++#define SWANSTATION_UWP_CLOSE_ON_CONTEXT_DESTROY 1
++#endif
++#endif
++
+ void HostInterface::HardwareRendererContextDestroy()
+ {
+   Log_InfoPrintf("Hardware context destroyed");
+ 
++#if defined(SWANSTATION_UWP_CLOSE_ON_CONTEXT_DESTROY)
++  // Arara lets go of the device only to close the game, which it unloads next: the system closes
++  // here, on the device it drew on, without reading the picture back into a software renderer
++  // (and starting its thread) that would be closed a moment later.
++  if (System::IsValid())
++  {
++    g_host_interface_storage.DestroySystem();
++    g_host_interface_storage.m_using_hardware_renderer = false;
++  }
++#endif
++
+   // switch back to software
+   if (g_host_interface_storage.m_using_hardware_renderer)
+     g_host_interface_storage.SwitchToSoftwareRenderer();
