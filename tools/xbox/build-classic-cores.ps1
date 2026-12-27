@@ -123,22 +123,30 @@ foreach ($line in Get-Content (Join-Path $repo $List)) {
             New-Item -ItemType Directory -Force $build | Out-Null
             Copy-Item (Join-Path $source "libretro\$target.dll") $build -Force
         }
-        'fbneo' { # FinalBurn Neo's libretro Makefile has a UWP build for Visual Studio 2017; given the runner's
-            # Visual Studio as its install root, it finds that one's compiler, libraries and Windows SDK. Its
-            # generated driver lists come with the source (REGEN_HEADERS stays 0), so only make is needed. Its
-            # recompiler framework catches faults with a vectored handler, which an app cannot install: off.
-            # Its thousands of objects go to the linker in a response file (SPLIT_UP_LINK), past bash's limit.
+        'msvc2017-make' { # A libretro Makefile with a UWP build for Visual Studio 2017 (FinalBurn Neo,
+            # ParaLLEl-N64), run with MSYS2's make: given the runner's Visual Studio as its install root, it
+            # finds that one's compiler, libraries and Windows SDK. Where each keeps its Makefile and what it
+            # needs said, by core:
+            # - fbneo: its generated driver lists come with the source (REGEN_HEADERS stays 0); its
+            #   recompiler framework catches faults with a vectored handler, which an app cannot install,
+            #   so it is off; its thousands of objects go to the linker in a response file (SPLIT_UP_LINK).
+            # - parallel_n64: picture by angrylion (software) and the interpreter, as its UWP build has it.
+            $make = @{
+                fbneo = @{ dir = 'src/burner/libretro'; vars = 'ENABLE_RECOMPILER_FRAMEWORK=0 SPLIT_UP_LINK=1' }
+                parallel_n64 = @{ dir = '.'; vars = '' }
+            }[$name]
+            if (!$make) { throw "$name : no Makefile settings for msvc2017-make" }
             $msys = 'C:\msys64\usr\bin'
             if (!(Test-Path "$msys\make.exe")) { & "$msys\pacman.exe" -S --noconfirm --needed make | Out-Host }
-            $target = 'fbneo_libretro'
+            $target = "${name}_libretro"
             $env:MSYSTEM = 'MSYS'
             $env:CHERE_INVOKING = '1'
             $unix = (& "$msys\cygpath.exe" -u $source).Trim()
             $vsUnix = (& "$msys\cygpath.exe" -u $vs).Trim()
-            & "$msys\bash.exe" -lc "cd '$unix/src/burner/libretro' && make platform=windows_msvc2017_uwp_x64 'VsInstallRoot=$vsUnix' ENABLE_RECOMPILER_FRAMEWORK=0 SPLIT_UP_LINK=1 -j4 -k"
-            if ($LASTEXITCODE) { throw "$name : FinalBurn Neo build failed" }
+            & "$msys\bash.exe" -lc "cd '$unix/$($make.dir)' && make platform=windows_msvc2017_uwp_x64 'VsInstallRoot=$vsUnix' $($make.vars) -j4 -k"
+            if ($LASTEXITCODE) { throw "$name : make failed" }
             New-Item -ItemType Directory -Force $build | Out-Null
-            Copy-Item (Join-Path $source "src\burner\libretro\$target.dll") $build -Force
+            Copy-Item (Join-Path $source "$($make.dir)\$target.dll") $build -Force
         }
         default { throw "$name : unknown method $method" }
     }
@@ -178,7 +186,9 @@ foreach ($line in Get-Content (Join-Path $repo $List)) {
         New-Item -ItemType Directory -Force (Split-Path $to) | Out-Null
         Copy-Item -Recurse (Join-Path $source $assets[0]) $to
     }
-    $licenceFile = if ($method -eq 'fbneo') { Get-Item (Join-Path $source 'src\license.txt') } # The root one only points to it.
+    # FBNeo's root licence only points to its own; ParaLLEl-N64 has none at its root, mupen64plus' is its core.
+    $licencePath = @{ fbneo = 'src\license.txt'; parallel_n64 = 'mupen64plus-core\LICENSES' }[$name]
+    $licenceFile = if ($licencePath) { Get-Item (Join-Path $source $licencePath) }
                    else { Get-ChildItem $source -File | Where-Object { $_.Name -match '^(LICEN[CS]E|COPYING)(\.(txt|md))?$' } | Select-Object -First 1 }
     if (!$licenceFile) { throw "$name : no licence file" }
     Copy-Item $licenceFile.FullName (Join-Path $OutDir "$target.LICENSE.txt") -Force
