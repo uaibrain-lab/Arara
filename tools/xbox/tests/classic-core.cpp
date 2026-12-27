@@ -177,6 +177,7 @@ static int MenuChecks() {
               !Guide::Hidden("reicast_dcnet") && Guide::Find("reicast_network_device")->group == Guide::Group::Network);
         CHECK(Guide::ValueLabel(L"Enabled", 1) == L"Ligado" && Guide::ValueLabel(L"4x", 1) == L"4x");
         CHECK(Guide::StartValues().at("swanstation_GPU_ResolutionScale") == "4");
+        CHECK(Guide::StartValues().at("parallel-n64-cpucore") == "cached_interpreter");
         const std::vector<std::pair<std::string, std::string>> backends{{"auto", "Automatic"}, {"vulkan", "Vulkan"}};
         const std::vector<std::pair<std::string, std::string>> scales{{"1x", "1x"}, {"2x", "2x"}};
         CHECK(HiddenCoreOption("ppsspp_backend", backends) && HiddenCoreOption("dolphin_renderer", scales) &&

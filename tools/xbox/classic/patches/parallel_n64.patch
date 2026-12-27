@@ -1,3 +1,16 @@
+diff --git a/Makefile b/Makefile
+index 2712097..a847f0b 100644
+--- a/Makefile
++++ b/Makefile
+@@ -1281,7 +1281,7 @@ endif
+ 
+ .PHONY: asm-defines-regen
+ asm-defines-regen:
+-	$(CC) $(CFLAGS) $(DYNAFLAGS) -DNEW_DYNAREC=$(ASM_DEFINES_DYNAREC) -c $(CORE_DIR)/src/asm_defines/asm_defines.c $(OBJOUT)$(CORE_DIR)/src/asm_defines/asm_defines.o
++	$(CC) $(CFLAGS) $(DYNAFLAGS) $(if $(findstring msvc,$(platform)),-GL-,) -DNEW_DYNAREC=$(ASM_DEFINES_DYNAREC) -c $(CORE_DIR)/src/asm_defines/asm_defines.c $(OBJOUT)$(CORE_DIR)/src/asm_defines/asm_defines.o
+ 	$(STRINGS) "$(CORE_DIR)/src/asm_defines/asm_defines.o" | $(TR) -d '\r' | $(AWK) -v dest_dir="$(ASM_DEFINES_DIR)" -f $(CORE_DIR)/tools/gen_asm_defines.awk
+ 	$(RM) $(CORE_DIR)/src/asm_defines/asm_defines.o
+ 
 diff --git a/libretro-common/include/glsym/rglgen_private_headers.h b/libretro-common/include/glsym/rglgen_private_headers.h
 index 8a70440..de8b7b5 100644
 --- a/libretro-common/include/glsym/rglgen_private_headers.h
@@ -28,6 +41,159 @@ index 8a70440..de8b7b5 100644
  #include <GL/glext.h>
  #else
  /* We need to avoid including <GL/gl.h> on this platform */
+diff --git a/libretro/libretro.c b/libretro/libretro.c
+index 927c504..9810903 100644
+--- a/libretro/libretro.c
++++ b/libretro/libretro.c
+@@ -3051,6 +3051,10 @@ bool libretro_vr_aim_stick(int port, float *x, float *y) { return false; }
+ unsigned libretro_vr_aim_dirs(int port) { return 0; }
+ #endif /* HAVE_GLIDEN64 */
+ 
++#if defined(NEW_DYNAREC) && defined(_WIN32) && defined(WINAPI_FAMILY) && WINAPI_FAMILY == WINAPI_FAMILY_APP
++int new_dynarec_uwp_reserve(void);
++#endif
++
+ void update_variables(bool startup)
+ {
+    struct retro_variable var;
+@@ -3095,6 +3099,12 @@ void update_variables(bool startup)
+        * value at all, is the cached interpreter */
+       if (r4300_emumode > 1)
+          r4300_emumode = 1;
++#endif
++#if defined(NEW_DYNAREC) && defined(_WIN32) && defined(WINAPI_FAMILY) && WINAPI_FAMILY == WINAPI_FAMILY_APP
++      /* A UWP app has the recompiler only where it can have its code cache (the codeGeneration
++       * capability, memory near the core): otherwise the cached interpreter runs the game. */
++      if (r4300_emumode > 1 && !new_dynarec_uwp_reserve())
++         r4300_emumode = 1;
+ #endif
+    }
+    /* NOTE: the CPU core / JIT backend is applied at startup only. Changing it in
+diff --git a/mupen64plus-core/src/device/r4300/new_dynarec/new_dynarec.c b/mupen64plus-core/src/device/r4300/new_dynarec/new_dynarec.c
+index dba555b..cb95c0f 100644
+--- a/mupen64plus-core/src/device/r4300/new_dynarec/new_dynarec.c
++++ b/mupen64plus-core/src/device/r4300/new_dynarec/new_dynarec.c
+@@ -76,6 +76,93 @@ static inline void jit_write_disable(void) { }
+ #include "device/r4300/pure_interp.h"
+ #include "device/rcp/rsp/rsp_core.h"
+ 
++#if defined(WIN32) && defined(WINAPI_FAMILY) && WINAPI_FAMILY == WINAPI_FAMILY_APP
++/* A UWP app may not have memory writable and executable at once: the code cache's pages are
++ * writable or executable, and a fault on one switches it, the dynarec writing only from its C
++ * code and running only what it wrote. The cache is the app's own memory, within the 2 GB the
++ * generated code reaches g_dev and the linkage in. */
++#include <windows.h>
++#define NEW_DYNAREC_UWP 1
++static u_char *uwp_cache;
++static PVOID uwp_cache_handler;
++
++static LONG CALLBACK uwp_cache_fault(PEXCEPTION_POINTERS info)
++{
++  const EXCEPTION_RECORD *r = info->ExceptionRecord;
++  uintptr_t at, page;
++  DWORD old, protect;
++  if (r->ExceptionCode != EXCEPTION_ACCESS_VIOLATION || r->NumberParameters < 2 || !uwp_cache)
++    return EXCEPTION_CONTINUE_SEARCH;
++  at = (uintptr_t)r->ExceptionInformation[1];
++  if (at < (uintptr_t)uwp_cache || at >= (uintptr_t)uwp_cache + ((uintptr_t)1 << TARGET_SIZE_2))
++    return EXCEPTION_CONTINUE_SEARCH;
++  if (r->ExceptionInformation[0] == 1)
++    protect = PAGE_READWRITE;
++  else if (r->ExceptionInformation[0] == 8)
++    protect = PAGE_EXECUTE_READ;
++  else
++    return EXCEPTION_CONTINUE_SEARCH;
++  page = at & ~(uintptr_t)4095;
++  if (!VirtualProtectFromApp((void*)page, 4096, protect, &old))
++    return EXCEPTION_CONTINUE_SEARCH;
++  return EXCEPTION_CONTINUE_EXECUTION;
++}
++
++static void *uwp_cache_try(uintptr_t at)
++{
++  void *p = VirtualAllocFromApp((void*)at, (SIZE_T)1 << TARGET_SIZE_2, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE);
++  DWORD old;
++  if (!p)
++    return NULL;
++  /* The codeGeneration capability is what lets a page execute: without it, no cache. */
++  if (!VirtualProtectFromApp(p, 4096, PAGE_EXECUTE_READ, &old) || !VirtualProtectFromApp(p, 4096, PAGE_READWRITE, &old))
++  {
++    VirtualFree(p, 0, MEM_RELEASE);
++    return NULL;
++  }
++  return p;
++}
++
++/* Called before a game starts with the dynarec: 0 when this app cannot have its cache. */
++int new_dynarec_uwp_reserve(void)
++{
++  typedef PVOID (WINAPI *add_handler_fn)(ULONG, PVECTORED_EXCEPTION_HANDLER);
++  const uintptr_t size = (uintptr_t)1 << TARGET_SIZE_2, step = 0x10000, reach = 0x40000000;
++  const uintptr_t low = ((uintptr_t)&g_dev & ~(step - 1)), high = low + ((sizeof(g_dev) + step - 1) & ~(step - 1));
++  uintptr_t d;
++  if (uwp_cache)
++    return 1;
++  for (d = step; d < reach && !uwp_cache; d += step)
++  {
++    if (low > d + size)
++      uwp_cache = (u_char*)uwp_cache_try(low - d - size);
++    if (!uwp_cache)
++      uwp_cache = (u_char*)uwp_cache_try(high + d);
++  }
++  if (!uwp_cache)
++  {
++    DebugMessage(M64MSG_WARNING, "dynarec: no code cache within reach, the interpreter runs");
++    return 0;
++  }
++  if (!uwp_cache_handler)
++  {
++    /* By name: an import of the error handling API set keeps an app from starting on the console. */
++    HMODULE base = GetModuleHandleW(L"kernelbase.dll");
++    add_handler_fn add = base ? (add_handler_fn)GetProcAddress(base, "AddVectoredExceptionHandler") : NULL;
++    uwp_cache_handler = add ? add(1, uwp_cache_fault) : NULL;
++  }
++  if (!uwp_cache_handler)
++  {
++    VirtualFree(uwp_cache, 0, MEM_RELEASE);
++    uwp_cache = NULL;
++    DebugMessage(M64MSG_WARNING, "dynarec: no fault handler for the code cache, the interpreter runs");
++    return 0;
++  }
++  DebugMessage(M64MSG_INFO, "dynarec: code cache at %p (g_dev at %p)", uwp_cache, (void*)&g_dev);
++  return 1;
++}
++#endif
++
+ #if !defined(WIN32)
+ #if defined(HAVE_LIBNX)
+ #include "arm64/switch_jit.h"
+@@ -9606,7 +9693,16 @@ void new_dynarec_init(void)
+   base_addr = g_dev.r4300.extra_memory;
+   base_addr_rx = base_addr;
+ #else
+-#if defined(WIN32)
++#if defined(NEW_DYNAREC_UWP)
++  {
++    DWORD old_protect;
++    BOOL res = new_dynarec_uwp_reserve() &&
++               VirtualProtectFromApp(uwp_cache, (SIZE_T)1 << TARGET_SIZE_2, PAGE_READWRITE, &old_protect);
++    assert(res!=0);
++    (void)res;
++    base_addr = base_addr_rx = (void*)uwp_cache;
++  }
++#elif defined(WIN32)
+   DWORD dummy;
+   BOOL res=VirtualProtect((void*)g_dev.r4300.extra_memory, 33554432, PAGE_EXECUTE_READWRITE, &dummy);
+   assert(res!=0);
+@@ -9681,6 +9777,8 @@ void new_dynarec_cleanup(void)
+ #if !defined(RECOMP_DBG)
+   #if defined(HAVE_LIBNX)
+     /* The mapping belongs to content load/unload, including reset. */
++  #elif defined(NEW_DYNAREC_UWP)
++    /* Kept for the next game: the same pages, made writable again when it starts. */
+   #elif defined(WIN32)
+     VirtualFree(base_addr, 0, MEM_RELEASE);
+   #elif defined(__APPLE__) && defined(__aarch64__)
 diff --git a/mupen64plus-core/src/plugin/emulate_game_controller_via_libretro.c b/mupen64plus-core/src/plugin/emulate_game_controller_via_libretro.c
 index 8c5a3d4..92c56f1 100644
 --- a/mupen64plus-core/src/plugin/emulate_game_controller_via_libretro.c

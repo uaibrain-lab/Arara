@@ -124,18 +124,26 @@ foreach ($line in Get-Content (Join-Path $repo $List)) {
         'msvc2017-make' { # A libretro Makefile with a UWP build for Visual Studio 2017 (ParaLLEl-N64), run
             # with MSYS2's make: given the runner's Visual Studio as its install root, it finds that one's
             # compiler, libraries and Windows SDK. Where each keeps its Makefile and what it needs said:
-            # - parallel_n64: picture by angrylion (software) and the interpreter, as its UWP build has it.
+            # - parallel_n64: picture by angrylion (software), and the x64 recompiler (ari64) beside the
+            #   interpreters. Its linkage is assembled with nasm, and the struct offsets the assembly uses
+            #   are regenerated with this compiler first: the ones it ships are gcc's on Linux.
             $make = @{
-                parallel_n64 = @{ dir = '.'; vars = '' }
+                parallel_n64 = @{ dir = '.'; vars = "WITH_DYNAREC=x86_64 HAVE_ARI64_X64=1 WANT_HACKTARUX=0 'NASMFLAGS=-f win64 -DWIN64' 'STRINGS=strings -a'"; tools = @('nasm', 'binutils'); first = 'asm-defines-regen'; show = 'mupen64plus-core/src/device/r4300/new_dynarec/x64/asm_defines_nasm.h' }
             }[$name]
             if (!$make) { throw "$name : no Makefile settings for msvc2017-make" }
             $msys = 'C:\msys64\usr\bin'
-            if (!(Test-Path "$msys\make.exe")) { & "$msys\pacman.exe" -S --noconfirm --needed make | Out-Host }
+            $needed = @('make') + @($make.tools | Where-Object { $_ })
+            & "$msys\pacman.exe" -S --noconfirm --needed @needed | Out-Host
             $target = "${name}_libretro"
             $env:MSYSTEM = 'MSYS'
             $env:CHERE_INVOKING = '1'
             $unix = (& "$msys\cygpath.exe" -u $source).Trim()
             $vsUnix = (& "$msys\cygpath.exe" -u $vs).Trim()
+            if ($make.first) {
+                & "$msys\bash.exe" -lc "cd '$unix/$($make.dir)' && make platform=windows_msvc2017_uwp_x64 'VsInstallRoot=$vsUnix' $($make.vars) $($make.first)"
+                if ($LASTEXITCODE) { throw "$name : make $($make.first) failed" }
+                if ($make.show) { Get-Content (Join-Path $source $make.show) | ForEach-Object { Write-Host "classic: $name $_" } }
+            }
             & "$msys\bash.exe" -lc "cd '$unix/$($make.dir)' && make platform=windows_msvc2017_uwp_x64 'VsInstallRoot=$vsUnix' $($make.vars) -j4 -k"
             if ($LASTEXITCODE) { throw "$name : make failed" }
             New-Item -ItemType Directory -Force $build | Out-Null

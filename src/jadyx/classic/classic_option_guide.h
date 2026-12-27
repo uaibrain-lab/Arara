@@ -145,10 +145,13 @@ inline constexpr std::array Entries{
           L"Online through the DCNet relay, where the games' servers are kept going", L"Online pelo DCNet, onde os servidores dos jogos continuam no ar",
           L"En línea por DCNet, donde los servidores de los juegos siguen activos"},
     Entry{"reicast_gdrom_fast_loading", Group::System, L"Faster disc loading", L"Leitura de disco mais rápida", L"Lectura de disco más rápida", {}, {}, {}},
-    // Nintendo 64 (ParaLLEl-N64, angrylion on the CPU and the interpreter, its defaults in this build).
+    // Nintendo 64 (ParaLLEl-N64, angrylion on the CPU). The recompiler is the fast one; Arara starts on the
+    // cached interpreter until the recompiler is proven on the console, and falls back to it where the
+    // recompiler cannot have its code cache.
     Entry{"parallel-n64-cpucore", Group::System, L"CPU", L"Processador", L"Procesador",
-          L"The cached interpreter is the faster one here", L"O interpretador com cache é o mais rápido aqui",
-          L"El intérprete con caché es el más rápido aquí"},
+          L"The recompiler is faster; the cached interpreter is the safe choice",
+          L"O recompilador é mais rápido; o interpretador com cache é a escolha segura",
+          L"El recompilador es más rápido; el intérprete con caché es la opción segura", "cached_interpreter"},
     Entry{"parallel-n64-pak1", Group::Controls, L"Controller pak", L"Acessório do controle", L"Accesorio del mando",
           L"Memory for saves, or vibration", L"Memória para saves, ou vibração", L"Memoria para guardar, o vibración"},
     Entry{"parallel-n64-angrylion-overscan", Group::Picture, L"Show the edges (overscan)", L"Mostrar as bordas (overscan)",
