@@ -274,6 +274,7 @@ static void DiscGames(const fs::path& root) {
         const auto scan = ScanGameLibrary(games);
         CHECK(scan.entries.size() == 1 && scan.entries[0].platform == GamePlatform::Classic &&
               scan.entries[0].relative_path.filename() == "Game.cue");
+        CHECK(ClassicDiscFolder(games, "ps1/Game/Game.cue")); // What the Portal sends, it can delete.
     }
     DumpUpload upload{games};
     upload.SetAvailable(true);
@@ -302,6 +303,27 @@ static void Removals(const fs::path& root) {
     CHECK(RemoveClassicRom(games, "ps1/game.cue") == "game" && fs::exists(games / "ps1/game.bin"));
     CHECK(RemoveClassicRom(games, "c.nsp") == "game" && RemoveClassicRom(games, "../removal/ps1/other.chd") == "game");
     CHECK(RemoveClassicRom(games, "ps1/other.chd").empty() && fs::exists(games / "ps1/game.cue"));
+    // A disc in several files with a folder to itself goes whole; one that shares its folder stays.
+    const std::string two = "FILE \"Disc (Track 1).bin\" BINARY\nFILE \"Disc (Track 2).bin\" BINARY\n";
+    Write(games / "ps1/Disc/Disc.cue", two); Write(games / "ps1/Disc/Disc (Track 1).bin", "a"); Write(games / "ps1/Disc/Disc (Track 2).bin", "b");
+    CHECK(ClassicDiscFolder(games, "ps1/Disc/Disc.cue") && !ClassicDiscFolder(games, "ps1/game.cue"));
+    Write(games / "ps1/Disc/readme.txt", "hi");
+    CHECK(!ClassicDiscFolder(games, "ps1/Disc/Disc.cue") && RemoveClassicRom(games, "ps1/Disc/Disc.cue", trash) == "game");
+    fs::remove(games / "ps1/Disc/readme.txt");
+    CHECK(RemoveClassicRom(games, "ps1/Disc/Disc.cue", trash).empty() && !fs::exists(games / "ps1/Disc") && fs::exists(games / "ps1/game.cue"));
+    // Two discs in one folder: the .m3u is the game, a disc's own .cue is not.
+    Write(games / "ps1/Two/Two.m3u", "Two (Disc 1).cue\nTwo (Disc 2).cue\n");
+    Write(games / "ps1/Two/Two (Disc 1).cue", "FILE \"Two (Disc 1).bin\" BINARY\n"); Write(games / "ps1/Two/Two (Disc 1).bin", "1");
+    Write(games / "ps1/Two/Two (Disc 2).cue", "FILE \"Two (Disc 2).bin\" BINARY\n"); Write(games / "ps1/Two/Two (Disc 2).bin", "2");
+    CHECK(!ClassicDiscFolder(games, "ps1/Two/Two (Disc 1).cue") && ClassicDiscFolder(games, "ps1/Two/Two.m3u"));
+    CHECK(RemoveClassicRom(games, "ps1/Two/Two.m3u").empty() && !fs::exists(games / "ps1/Two"));
+    // A track the list does not name, or a folder inside, keeps the folder.
+    Write(games / "saturn/Sat/Sat.cue", "FILE Sat.bin BINARY\n"); Write(games / "saturn/Sat/Sat.bin", "s"); Write(games / "saturn/Sat/Other.bin", "o");
+    CHECK(!ClassicDiscFolder(games, "saturn/Sat/Sat.cue"));
+    fs::remove(games / "saturn/Sat/Other.bin"); Write(games / "saturn/Sat/extra/x.bin", "x");
+    CHECK(!ClassicDiscFolder(games, "saturn/Sat/Sat.cue"));
+    fs::remove_all(games / "saturn/Sat/extra");
+    CHECK(ClassicDiscFolder(games, "saturn/Sat/Sat.cue") && RemoveClassicRom(games, "saturn/Sat/Sat.cue").empty() && !fs::exists(games / "saturn"));
     dump(games / "gow"); dump(games / "mixed"); dump(games);
     Write(games / "mixed/other.chd", "x");
     CHECK(RemoveDumpFolder(games, "gow/eboot.bin", trash).empty() && !fs::exists(games / "gow") && !fs::exists(trash / "removed-0"));

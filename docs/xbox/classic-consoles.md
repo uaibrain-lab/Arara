@@ -67,6 +67,8 @@ Genesis Plus GX, PicoDrive e Snes9x proíbem uso comercial e não podem ser junt
   um .cue, o nome de uma pasta acima diz o console ou o jogador escolhe (PlayStation primeiro). Cada lista é
   lida assim que chega inteira, e um arquivo que ela cita e não veio recusa o envio (`dump_disc`), antes das
   faixas. O envio continua de onde parou, como o do God of War III (`dump_upload.cpp`).
+  O Portal também apaga um disco assim, a pasta inteira, quando ela é só dele: as listas e os arquivos que
+  elas citam, sem outra pasta dentro (`ClassicDiscFolder`); um .cue que divide a pasta com outros jogos fica.
 - **Saída do PlayStation** (27/12): ao fechar, o SwanStation trocava o Direct3D 11 por um renderizador de
   software (lendo a imagem de volta e abrindo a thread dele) só para fechar o jogo logo depois. No UWP ele
   agora fecha o sistema direto no Direct3D 11. É o passo pesado que vinha antes do travamento em "Salvar e

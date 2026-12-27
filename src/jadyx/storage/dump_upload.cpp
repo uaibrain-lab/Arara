@@ -11,6 +11,7 @@
 #include <stdexcept>
 #include <nlohmann/json.hpp>
 #include <openssl/rand.h>
+#include "jadyx/library/disc_list.h"
 #include "jadyx/library/gow3_dump.h"
 #include "jadyx/library/x360_content.h"
 #include "jadyx/storage/storage_location.h"
@@ -193,18 +194,9 @@ constexpr std::array<std::string_view, 4> DiscConsoles{"ps1", "dreamcast", "satu
 /// A disc's list of its files is small: a .cue of 99 tracks is a few kilobytes.
 constexpr std::uint64_t DiscListMax = 1u << 20;
 
-std::string_view Extension(std::string_view lower) {
-    const auto dot = lower.rfind('.');
-    return dot == std::string_view::npos ? std::string_view{} : lower.substr(dot);
-}
-bool DiscList(std::string_view lower) {
-    const auto ext = Extension(lower);
-    return ext == ".cue" || ext == ".gdi" || ext == ".m3u" || ext == ".ccd";
-}
-bool DiscTrack(std::string_view lower) {
-    const auto ext = Extension(lower);
-    return ext == ".bin" || ext == ".img" || ext == ".sub" || ext == ".iso" || ext == ".raw" || ext == ".wav";
-}
+std::string_view Extension(std::string_view lower) { return DiscExtension(lower); }
+bool DiscList(std::string_view lower) { return IsDiscListName(lower); }
+bool DiscTrack(std::string_view lower) { return IsDiscTrackName(lower); }
 /// "<console>/<game>/<file>": the three parts, or false.
 bool DiscParts(const std::string& path, std::string& console, std::string& game, std::string& name) {
     const auto first = path.find('/');
@@ -255,50 +247,8 @@ bool IsDiscSet(const std::vector<DumpFile>& files) {
 
 std::vector<std::string> DiscListMissing(std::string_view list_name, std::string_view text,
                                          const std::set<std::string>& names) {
-    std::vector<std::string> wanted;
-    const auto lower_name = Lower(std::string{list_name});
-    const auto ext = Extension(lower_name);
-    const auto trim = [](std::string_view line) {
-        while (!line.empty() && (line.front() == ' ' || line.front() == '\t')) line.remove_prefix(1);
-        while (!line.empty() && (line.back() == ' ' || line.back() == '\t' || line.back() == '\r')) line.remove_suffix(1);
-        return line;
-    };
-    // A name in quotes, or the first word of what is left.
-    const auto take = [](std::string_view rest) {
-        if (!rest.empty() && rest.front() == '"') {
-            const auto end = rest.find('"', 1);
-            return std::string{end == std::string_view::npos ? rest.substr(1) : rest.substr(1, end - 1)};
-        }
-        return std::string{rest.substr(0, rest.find_first_of(" \t"))};
-    };
-    if (ext == ".ccd") {
-        const auto stem = std::string{list_name.substr(0, list_name.rfind('.'))};
-        wanted.push_back(stem + ".img");
-    } else {
-        std::size_t line_number = 0;
-        for (std::size_t start = 0; start <= text.size();) {
-            const auto end = text.find('\n', start);
-            auto line = trim(text.substr(start, end == std::string_view::npos ? std::string_view::npos : end - start));
-            start = end == std::string_view::npos ? text.size() + 1 : end + 1;
-            if (line.empty()) continue;
-            ++line_number;
-            if (ext == ".m3u") {
-                if (line.front() != '#') wanted.push_back(std::string{line});
-            } else if (ext == ".cue") {
-                const auto upper = [](std::string_view word) { std::string out{word}; for (auto& c : out) if (c >= 'a' && c <= 'z') c = static_cast<char>(c - 'a' + 'A'); return out; };
-                if (line.size() > 5 && upper(line.substr(0, 5)) == "FILE " ) wanted.push_back(take(trim(line.substr(5))));
-            } else if (ext == ".gdi" && line_number > 1) {
-                // "<track> <lba> <type> <sector size> <file> <offset>": the file is the fifth field.
-                for (int field = 0; field < 4 && !line.empty(); ++field) {
-                    line = trim(line.substr(std::min(line.size(), line.find_first_of(" \t"))));
-                }
-                if (!line.empty()) wanted.push_back(take(line));
-            }
-        }
-        if (ext != ".gdi" && wanted.empty()) wanted.push_back(std::string{list_name}); // Names nothing: not a list.
-    }
     std::vector<std::string> missing;
-    for (auto& file : wanted) {
+    for (auto& file : DiscListNames(list_name, text)) {
         // Beside the list only: a name with a folder in it, or one not sent, is missing.
         if (file.empty() || file.find_first_of("/\\") != std::string::npos || !names.contains(Lower(file)))
             missing.push_back(file);

@@ -16,6 +16,7 @@
 #include <string_view>
 #include <system_error>
 #include <vector>
+#include "jadyx/library/disc_list.h"
 #include "jadyx/library/game_library.h"
 #include "jadyx/library/gow3_dump.h"
 
@@ -54,16 +55,72 @@ inline bool ClassicSingleFile(std::string_view path) {
     return Classic::ForMediaPath(path) && ext != ".cue" && ext != ".ccd" && ext != ".m3u" && ext != ".gdi";
 }
 
-/// Deletes one classic game's file (ClassicSingleFile); its saves and states stay. Returns an error word.
-inline std::string RemoveClassicRom(const std::filesystem::path& root, const std::filesystem::path& relative) {
+/// A classic disc in several files that has a folder to itself, as the Portal sends one: `relative`
+/// (from the games folder) is its list, at least two folders deep ("ps1/<game>/<game>.cue"), and the
+/// folder holds nothing but its lists and the files they name, with no folder inside. Its list is the
+/// .m3u, or the folder's only list. Such a folder is the game, and is deleted whole.
+inline bool ClassicDiscFolder(const std::filesystem::path& root, const std::filesystem::path& relative) {
+    namespace fs = std::filesystem;
+    if (!InsideGames(relative)) return false;
+    const auto normal = relative.lexically_normal();
+    if (std::distance(normal.begin(), normal.end()) < 3) return false;
+    const auto own = normal.filename().u8string();
+    const auto own_lower = DiscLower(std::string_view{reinterpret_cast<const char*>(own.data()), own.size()});
+    if (!IsDiscListName(own_lower)) return false;
+    const auto folder = root / normal.parent_path();
+    std::error_code ec;
+    std::vector<std::string> files, lists;
+    std::vector<std::string> named;
+    for (fs::directory_iterator it{folder, ec}, end; !ec && it != end; it.increment(ec)) {
+        if (it->is_symlink(ec) || !it->is_regular_file(ec)) return false;
+        const auto name = it->path().filename().u8string();
+        const std::string text{name.begin(), name.end()};
+        const auto lower = DiscLower(text);
+        files.push_back(lower);
+        if (!IsDiscListName(lower)) continue;
+        lists.push_back(lower);
+        std::ifstream in{it->path(), std::ios::binary};
+        std::string body(64 * 1024, '\0');
+        in.read(body.data(), static_cast<std::streamsize>(body.size()));
+        body.resize(static_cast<std::size_t>(in.gcount()));
+        for (auto& wanted : DiscListNames(text, body)) named.push_back(DiscLower(wanted));
+        if (DiscExtension(lower) == ".ccd") named.push_back(lower.substr(0, lower.size() - 4) + ".sub");
+    }
+    if (ec || files.empty()) return false;
+    if (DiscExtension(own_lower) != ".m3u" && lists.size() != 1) return false;
+    for (const auto& file : files)
+        if (!IsDiscListName(file) && std::find(named.begin(), named.end(), file) == named.end()) return false;
+    return true;
+}
+
+/// Deletes one classic game's file (ClassicSingleFile), or the folder of a disc in several files
+/// (ClassicDiscFolder), renamed into `trash` first where one is given; its saves and states stay.
+/// Returns an error word.
+inline std::string RemoveClassicRom(const std::filesystem::path& root, const std::filesystem::path& relative,
+                                    const std::filesystem::path& trash = {}) {
     namespace fs = std::filesystem;
     if (!InsideGames(relative)) return "game";
     const auto file = root / relative;
     // A PlayStation CHD is told by its folder, so ask with the whole path.
     const auto whole = relative.generic_u8string();
     const std::string path{whole.begin(), whole.end()};
-    if (!ClassicSingleFile(path) || !Classic::ForMediaPath(path)) return "game";
     std::error_code ec;
+    if (!ClassicSingleFile(path) && Classic::ForMediaPath(path) && ClassicDiscFolder(root, relative)) {
+        const auto folder = root / relative.lexically_normal().parent_path();
+        auto doomed = folder;
+        if (!trash.empty()) {
+            fs::create_directories(trash, ec);
+            doomed = trash / "removed-0";
+            for (unsigned i = 1; fs::exists(doomed, ec) && i < 100; ++i) doomed = trash / ("removed-" + std::to_string(i));
+            fs::rename(folder, doomed, ec); // A locked file stops it here, before anything is lost.
+            if (ec) return "game";
+        }
+        fs::remove_all(doomed, ec);
+        if (ec && doomed == folder) return "game";
+        RemoveEmptyParents(root, folder.parent_path());
+        return {};
+    }
+    if (!ClassicSingleFile(path) || !Classic::ForMediaPath(path)) return "game";
     if (!fs::is_regular_file(fs::symlink_status(file, ec)) || ec || !fs::remove(file, ec)) return "game";
     RemoveEmptyParents(root, file.parent_path());
     return {};

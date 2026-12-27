@@ -161,9 +161,11 @@ void PortalLibrarySource::Publish(const std::vector<LibraryEntry>& entries, std:
         const auto known = std::find_if(previous.begin(), previous.end(), [&](const auto& g) {
             return g.info.ps2 && g.launch_path == entry.launch_path;
         });
-        // A classic game is removable when it is one file (a cartridge, a PBP or a CHD), not a CUE and its tracks.
+        // A classic game is removable when it is one file (a cartridge, a PBP or a CHD), or a CUE and its
+        // tracks in a folder of their own (as the Portal sends them), in the internal games.
         const bool removable = !IsStoragePath(entry.launch_path) && (!x360 || X360::WholeGameFile(root / entry.relative_path)) &&
-                               (!classic || ClassicSingleFile(entry.launch_path));
+                               (!classic || ClassicSingleFile(entry.launch_path) ||
+                                (entry.relative_path.is_relative() && ClassicDiscFolder(root, entry.relative_path)));
         const bool cover_ready = !entry.icon.empty() || (known != previous.end() && known->ps2_cover_ready);
         next.push_back({.info = {.program_id = id, .name = Utf16ToUtf8(LibraryDisplayTitle(entry)),
                                  .developer = native ? Utf16ToUtf8(entry.developer) : x360 ? "Xbox 360"
@@ -511,7 +513,7 @@ std::string PortalLibrarySource::Remove(const PortalRemoval& removal, std::stop_
         EmptyDumpTrash(trash);
         const auto error = game->info.native ? RemoveDumpFolder(base, relative, trash) :
                            game->info.x360 ? X360::RemoveGameFile(base, relative) :
-                           game->info.classic ? RemoveClassicRom(base, relative) : RemoveDiscImage(base, relative);
+                           game->info.classic ? RemoveClassicRom(base, relative, trash) : RemoveDiscImage(base, relative);
         // Its Pulse sessions stay with the saves: sending the same game again finds them.
         if (!error.empty()) LOG_WARNING(Frontend, "Portal: {} not deleted: {}", game->info.name, error);
         return error;
