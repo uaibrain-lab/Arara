@@ -7,7 +7,8 @@ set -euo pipefail
 out=${1:-/tmp/frontend-tests}
 mkdir -p "$out"
 tests=(frontend-input controller-selection pad-mapping player-slots stick-navigation game-menu right-stick
-       game-keyboard graphics-settings cheats-page mods-page amiibo-page text-entry localization-catalogs play-history)
+       game-keyboard graphics-settings cheats-page mods-page amiibo-page text-entry localization-catalogs play-history
+       classic-rewind)
 catalogs=(src/jadyx/i18n/localization.cpp src/jadyx/i18n/locales/en.cpp src/jadyx/i18n/locales/es.cpp
           src/jadyx/i18n/locales/pt_br.cpp src/jadyx/i18n/locales/registry.cpp)
 for test in "${tests[@]}"; do

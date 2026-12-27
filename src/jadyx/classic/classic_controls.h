@@ -57,11 +57,13 @@ inline bool UsesTriggers(System system) {
     return system == System::PlayStation || system == System::GameCube || system == System::Dreamcast || system == System::Saturn ||
            system == System::Nintendo64;
 }
-/// Going back in time keeps a few seconds of the game in memory: only consoles whose moment is small.
+/// Going back in time keeps a few seconds of the game in memory: consoles whose moment is small, and the
+/// Nintendo DS, whose 6.5 MB moments are kept as what changed between them (classic_rewind.h).
 inline bool RewindSupported(System system) {
     switch (system) {
     case System::Nes: case System::Snes: case System::MegaDrive: case System::MasterSystem: case System::GameGear:
-    case System::GameBoy: case System::GameBoyColor: case System::GameBoyAdvance: case System::PcEngine: return true;
+    case System::GameBoy: case System::GameBoyColor: case System::GameBoyAdvance: case System::PcEngine:
+    case System::NintendoDs: return true;
     default: return false;
     }
 }

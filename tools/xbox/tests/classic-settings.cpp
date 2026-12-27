@@ -153,6 +153,9 @@ int main() {
         const auto snes = Classic::DefaultButtons(false, Classic::System::Snes), psx = Classic::DefaultButtons(false, Classic::System::PlayStation);
         Check(snes.faster == Classic::XboxButton::RT && snes.rewind == Classic::XboxButton::LT, "SNES: RT runs faster, LT rewinds");
         Check(psx.faster == Classic::XboxButton::RS && psx.rewind == Classic::XboxButton::None, "PlayStation: faster on the right stick, no rewind");
+        const auto ds = Classic::DefaultButtons(false, Classic::System::NintendoDs);
+        Check(Classic::RewindSupported(Classic::System::NintendoDs) && ds.rewind == Classic::XboxButton::LT,
+              "Nintendo DS: LT rewinds, its moments kept as what changed");
         Check(Classic::NextSpeed(1) == 2 && Classic::NextSpeed(4) == 1, "each press faster, then back to normal");
         auto map = snes;
         Classic::Bound(map, Classic::FasterRow) = Classic::XboxButton::Y;

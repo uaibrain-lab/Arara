@@ -69,6 +69,9 @@ Genesis Plus GX, PicoDrive e Snes9x proíbem uso comercial e não podem ser junt
   faixas. O envio continua de onde parou, como o do God of War III (`dump_upload.cpp`).
   O Portal também apaga um disco assim, a pasta inteira, quando ela é só dele: as listas e os arquivos que
   elas citam, sem outra pasta dentro (`ClassicDiscFolder`); um .cue que divide a pasta com outros jogos fica.
+- **Voltar no tempo no Nintendo DS** (27/12): os momentos de voltar no tempo guardam o mais novo inteiro e os
+  mais velhos só com o que mudou para o seguinte (`classic_rewind.h`). Os 6,5 MB de cada estado do melonDS
+  cabem assim nos mesmos 48 MB, e o DS ganhou o voltar no tempo (LT por padrão).
 - **Saída do PlayStation** (27/12): ao fechar, o SwanStation trocava o Direct3D 11 por um renderizador de
   software (lendo a imagem de volta e abrindo a thread dele) só para fechar o jogo logo depois. No UWP ele
   agora fecha o sistema direto no Direct3D 11. É o passo pesado que vinha antes do travamento em "Salvar e

@@ -47,6 +47,7 @@
 #include "jadyx/classic/classic_core.h"
 #include "jadyx/classic/libretro.h"
 #include "jadyx/classic/classic_controls.h"
+#include "jadyx/classic/classic_rewind.h"
 #include "jadyx/classic/classic_menu.h"
 #include "jadyx/classic/classic_picture.h"
 #include "jadyx/classic/classic_settings.h"
@@ -811,37 +812,30 @@ bool Holds(const winrt::Windows::Gaming::Input::GamepadReading& r, Classic::Xbox
 }
 
 /// The last seconds of the game, for going back in time: a moment every few frames, the oldest
-/// dropped past the time or the memory it may take.
+/// dropped past the time or the memory it may take. Older moments are kept as what changed
+/// (classic_rewind.h), so a Nintendo DS's fits too.
 class Rewind {
 public:
     static constexpr unsigned FramesApart = 10;
     static constexpr std::size_t MaxMoments = 90;            ///< About 15 seconds at 60 frames a second.
     static constexpr std::size_t MaxBytes = 48u << 20;
-    void Clear() { moments.clear(); bytes = 0; since = 0; }
+    void Clear() { history.Clear(); since = 0; }
     void AfterFrame(Classic::Core& core) {
         if (++since < FramesApart) return;
         since = 0;
         auto state = core.SaveState();
         if (!state || state->empty()) return;
-        bytes += state->size();
-        moments.push_back(std::move(*state));
-        while (!moments.empty() && (moments.size() > MaxMoments || bytes > MaxBytes)) {
-            bytes -= moments.front().size();
-            moments.pop_front();
-        }
+        history.Push(std::move(*state));
     }
     /// One step back; false when there is nothing older.
     bool Back(Classic::Core& core) {
-        if (moments.empty()) return false;
-        const bool ok = core.LoadState(moments.back());
-        bytes -= moments.back().size();
-        moments.pop_back();
+        const auto moment = history.Pop();
+        if (!moment) return false;
         since = 0;
-        return ok;
+        return core.LoadState(*moment);
     }
 private:
-    std::deque<std::vector<std::uint8_t>> moments;
-    std::size_t bytes{};
+    Classic::RewindHistory history{MaxMoments, MaxBytes};
     unsigned since{};
 };
 
