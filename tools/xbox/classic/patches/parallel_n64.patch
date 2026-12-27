@@ -1,0 +1,79 @@
+diff --git a/libretro-common/include/glsym/rglgen_private_headers.h b/libretro-common/include/glsym/rglgen_private_headers.h
+index 8a70440..de8b7b5 100644
+--- a/libretro-common/include/glsym/rglgen_private_headers.h
++++ b/libretro-common/include/glsym/rglgen_private_headers.h
+@@ -74,6 +74,25 @@
+ #endif
+ #ifndef HAVE_LIBNX
+ #include <GL/gl.h>
++#if defined(_WIN32) && defined(WINAPI_FAMILY) && WINAPI_FAMILY == WINAPI_FAMILY_APP && !defined(GL_VERSION_1_1)
++/* An app's Windows SDK keeps gl.h's contents for desktop programs only: the types glext.h builds on,
++ * for a build that draws without OpenGL and still compiles the headers. */
++typedef unsigned int GLenum;
++typedef unsigned char GLboolean;
++typedef unsigned int GLbitfield;
++typedef signed char GLbyte;
++typedef short GLshort;
++typedef int GLint;
++typedef int GLsizei;
++typedef unsigned char GLubyte;
++typedef unsigned short GLushort;
++typedef unsigned int GLuint;
++typedef float GLfloat;
++typedef float GLclampf;
++typedef double GLdouble;
++typedef double GLclampd;
++typedef void GLvoid;
++#endif
+ #include <GL/glext.h>
+ #else
+ /* We need to avoid including <GL/gl.h> on this platform */
+diff --git a/mupen64plus-core/src/plugin/emulate_game_controller_via_libretro.c b/mupen64plus-core/src/plugin/emulate_game_controller_via_libretro.c
+index 8c5a3d4..92c56f1 100644
+--- a/mupen64plus-core/src/plugin/emulate_game_controller_via_libretro.c
++++ b/mupen64plus-core/src/plugin/emulate_game_controller_via_libretro.c
+@@ -233,7 +233,7 @@ static unsigned char DataCRC( unsigned char *Data, int iLenght )
+             initilize controller: 01 03 00 FF FF FF
+             read controller:      01 04 01 FF FF FF FF
+ *******************************************************************/
+-EXPORT void CALL inputControllerCommand(int Control, unsigned char *Command)
++void inputControllerCommand(int Control, unsigned char *Command)
+ {
+     unsigned char *Data = &Command[5];
+ 
+@@ -1325,7 +1325,7 @@ void inputInitiateCallback(const char *headername)
+               the emulator to know how to handle each controller.
+   output:   none
+ *******************************************************************/
+-EXPORT void CALL inputInitiateControllers(CONTROL_INFO ControlInfo)
++void inputInitiateControllers(CONTROL_INFO ControlInfo)
+ {
+     int i;
+ 
+@@ -1364,7 +1364,7 @@ EXPORT void CALL inputInitiateControllers(CONTROL_INFO ControlInfo)
+   note:     This function is only needed if the DLL is allowing raw
+             data.
+ *******************************************************************/
+-EXPORT void CALL inputReadController(int Control, unsigned char *Command)
++void inputReadController(int Control, unsigned char *Command)
+ {
+    inputControllerCommand(Control, Command);
+ }
+@@ -1375,7 +1375,7 @@ EXPORT void CALL inputReadController(int Control, unsigned char *Command)
+   input:    none
+   output:   none
+ *******************************************************************/
+-EXPORT void CALL inputRomClosed(void) { }
++void inputRomClosed(void) { }
+ 
+ /******************************************************************
+   Function: RomOpen
+@@ -1384,7 +1384,7 @@ EXPORT void CALL inputRomClosed(void) { }
+   input:    none
+   output:   none
+ *******************************************************************/
+-EXPORT int CALL inputRomOpen(void) { return 1; }
++int inputRomOpen(void) { return 1; }
+ 
+ 
+ int egcvip_is_connected(void* opaque, enum pak_type* pak)
