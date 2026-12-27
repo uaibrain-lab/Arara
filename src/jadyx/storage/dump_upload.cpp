@@ -5,6 +5,7 @@
 #include <cctype>
 #include <chrono>
 #include <fstream>
+#include <iterator>
 #include <mutex>
 #include <set>
 #include <stdexcept>
@@ -186,6 +187,125 @@ bool IsPackageDump(const std::vector<DumpFile>& files) {
     });
 }
 
+namespace {
+/// The console folders a disc in several files goes to, as the library tells them apart.
+constexpr std::array<std::string_view, 4> DiscConsoles{"ps1", "dreamcast", "saturn", "pcecd"};
+/// A disc's list of its files is small: a .cue of 99 tracks is a few kilobytes.
+constexpr std::uint64_t DiscListMax = 1u << 20;
+
+std::string_view Extension(std::string_view lower) {
+    const auto dot = lower.rfind('.');
+    return dot == std::string_view::npos ? std::string_view{} : lower.substr(dot);
+}
+bool DiscList(std::string_view lower) {
+    const auto ext = Extension(lower);
+    return ext == ".cue" || ext == ".gdi" || ext == ".m3u" || ext == ".ccd";
+}
+bool DiscTrack(std::string_view lower) {
+    const auto ext = Extension(lower);
+    return ext == ".bin" || ext == ".img" || ext == ".sub" || ext == ".iso" || ext == ".raw" || ext == ".wav";
+}
+/// "<console>/<game>/<file>": the three parts, or false.
+bool DiscParts(const std::string& path, std::string& console, std::string& game, std::string& name) {
+    const auto first = path.find('/');
+    if (first == std::string::npos) return false;
+    const auto second = path.find('/', first + 1);
+    if (second == std::string::npos || path.find('/', second + 1) != std::string::npos) return false;
+    console = path.substr(0, first);
+    game = path.substr(first + 1, second - first - 1);
+    name = path.substr(second + 1);
+    return true;
+}
+/// Each list of the disc, read back from the folder, names only files that came with it.
+bool DiscSetWhole(const fs::path& data, const std::vector<DumpFile>& files) {
+    std::set<std::string> names;
+    std::string console, game, name;
+    for (const auto& file : files)
+        if (DiscParts(file.path, console, game, name)) names.insert(Lower(name));
+    for (const auto& file : files) {
+        if (!DiscParts(file.path, console, game, name) || !DiscList(Lower(name))) continue;
+        std::ifstream in{data / Native(file.path), std::ios::binary};
+        const std::string text{std::istreambuf_iterator<char>{in}, std::istreambuf_iterator<char>{}};
+        if (!in.eof() && in.fail()) return false;
+        if (!DiscListMissing(name, text, names).empty()) return false;
+    }
+    return true;
+}
+} // namespace
+
+bool IsDiscSet(const std::vector<DumpFile>& files) {
+    if (files.empty()) return false;
+    std::string console, game, name, first_console, first_game;
+    bool list = false, gdi = false;
+    for (const auto& file : files) {
+        if (!DiscParts(file.path, console, game, name) || !file.length) return false;
+        if (first_console.empty()) { first_console = console; first_game = game; }
+        else if (console != first_console || game != first_game) return false;
+        const auto lower = Lower(name);
+        if (DiscList(lower)) {
+            if (file.length > DiscListMax) return false;
+            list = true;
+            gdi = gdi || Extension(lower) == ".gdi";
+        } else if (!DiscTrack(lower)) return false;
+    }
+    if (std::find(DiscConsoles.begin(), DiscConsoles.end(), first_console) == DiscConsoles.end()) return false;
+    // A .gdi is the Dreamcast's own list.
+    return list && (!gdi || first_console == "dreamcast");
+}
+
+std::vector<std::string> DiscListMissing(std::string_view list_name, std::string_view text,
+                                         const std::set<std::string>& names) {
+    std::vector<std::string> wanted;
+    const auto lower_name = Lower(std::string{list_name});
+    const auto ext = Extension(lower_name);
+    const auto trim = [](std::string_view line) {
+        while (!line.empty() && (line.front() == ' ' || line.front() == '\t')) line.remove_prefix(1);
+        while (!line.empty() && (line.back() == ' ' || line.back() == '\t' || line.back() == '\r')) line.remove_suffix(1);
+        return line;
+    };
+    // A name in quotes, or the first word of what is left.
+    const auto take = [](std::string_view rest) {
+        if (!rest.empty() && rest.front() == '"') {
+            const auto end = rest.find('"', 1);
+            return std::string{end == std::string_view::npos ? rest.substr(1) : rest.substr(1, end - 1)};
+        }
+        return std::string{rest.substr(0, rest.find_first_of(" \t"))};
+    };
+    if (ext == ".ccd") {
+        const auto stem = std::string{list_name.substr(0, list_name.rfind('.'))};
+        wanted.push_back(stem + ".img");
+    } else {
+        std::size_t line_number = 0;
+        for (std::size_t start = 0; start <= text.size();) {
+            const auto end = text.find('\n', start);
+            auto line = trim(text.substr(start, end == std::string_view::npos ? std::string_view::npos : end - start));
+            start = end == std::string_view::npos ? text.size() + 1 : end + 1;
+            if (line.empty()) continue;
+            ++line_number;
+            if (ext == ".m3u") {
+                if (line.front() != '#') wanted.push_back(std::string{line});
+            } else if (ext == ".cue") {
+                const auto upper = [](std::string_view word) { std::string out{word}; for (auto& c : out) if (c >= 'a' && c <= 'z') c = static_cast<char>(c - 'a' + 'A'); return out; };
+                if (line.size() > 5 && upper(line.substr(0, 5)) == "FILE " ) wanted.push_back(take(trim(line.substr(5))));
+            } else if (ext == ".gdi" && line_number > 1) {
+                // "<track> <lba> <type> <sector size> <file> <offset>": the file is the fifth field.
+                for (int field = 0; field < 4 && !line.empty(); ++field) {
+                    line = trim(line.substr(std::min(line.size(), line.find_first_of(" \t"))));
+                }
+                if (!line.empty()) wanted.push_back(take(line));
+            }
+        }
+        if (ext != ".gdi" && wanted.empty()) wanted.push_back(std::string{list_name}); // Names nothing: not a list.
+    }
+    std::vector<std::string> missing;
+    for (auto& file : wanted) {
+        // Beside the list only: a name with a folder in it, or one not sent, is missing.
+        if (file.empty() || file.find_first_of("/\\") != std::string::npos || !names.contains(Lower(file)))
+            missing.push_back(file);
+    }
+    return missing;
+}
+
 std::string PlanDump(std::vector<DumpFile>& files) {
     if (files.empty()) return "dump_files";
     if (files.size() > DumpUpload::MaxFiles) return "dump_limit";
@@ -206,6 +326,13 @@ std::string PlanDump(std::vector<DumpFile>& files) {
     }
     // "data" cannot be a file and a folder.
     for (const auto& folder : folders) if (names.contains(folder)) return "dump_path";
+    if (IsDiscSet(files)) { // The lists first: what they name is checked as soon as they are whole.
+        std::stable_sort(files.begin(), files.end(), [](const auto& a, const auto& b) {
+            const bool left = DiscList(Lower(a.path)), right = DiscList(Lower(b.path));
+            return left != right ? left : a.path < b.path;
+        });
+        return {};
+    }
     if (IsPackageDump(files)) { // The package first: it says what the game is and how much data it has.
         std::sort(files.begin(), files.end(), [](const auto& a, const auto& b) { return a.path < b.path; });
         return {};
@@ -243,6 +370,12 @@ struct DumpUpload::Impl {
         return (developer ? DeveloperFiles() / L"Jadyx" / L"transfers" / L"dump" : folder) / L"data";
     }
     bool Package() const { return IsPackageDump(files); }
+    bool Disc() const { return IsDiscSet(files); }
+    /// "<console>/<game>", where a disc in several files goes under the games.
+    fs::path DiscFolder() const {
+        const auto& path = files.front().path;
+        return Native(path.substr(0, path.rfind('/')));
+    }
     /// Where the console keeps such a game: "<title>/<type>" under the games.
     fs::path PackageFolder(const X360::Package& package) const {
         constexpr char hex[] = "0123456789ABCDEF";
@@ -384,7 +517,10 @@ UploadResult DumpUpload::Create(std::vector<DumpFile> files, bool developer) {
         impl->developer = developer;
         const auto games = impl->Games();
         fs::create_directories(games);
-        if (!IsPackageDump(files) && fs::exists(games / FolderName)) return {409, "exists"};
+        if (IsDiscSet(files)) {
+            const auto& path = files.front().path;
+            if (fs::exists(games / Native(path.substr(0, path.rfind('/'))))) return {409, "dump_exists"};
+        } else if (!IsPackageDump(files) && fs::exists(games / FolderName)) return {409, "exists"};
         impl->Forget(); // Nothing of an older upload may end up in this one.
         impl->Adopt(std::move(files));
         if (Free(games) < impl->total + StorageReserveFor(games)) { impl->Clear(); return {507, "space"}; }
@@ -437,7 +573,18 @@ UploadResult DumpUpload::Append(const std::string& id, std::uint64_t index, std:
     } catch (...) { error = "disk"; }
     // The two files that decide everything are read as soon as they are whole.
     if (error.empty() && offset + length == size) {
-        if (index == 0 && impl->Package()) {
+        if (impl->Disc()) {
+            // A list, once whole: everything it names must be among the files sent.
+            std::string console, game, name;
+            if (DiscParts(impl->files[index].path, console, game, name) && DiscList(Lower(name))) {
+                std::set<std::string> names;
+                for (const auto& file : impl->files) if (DiscParts(file.path, console, game, name)) names.insert(Lower(name));
+                DiscParts(impl->files[index].path, console, game, name);
+                std::ifstream in{path, std::ios::binary};
+                const std::string text{std::istreambuf_iterator<char>{in}, std::istreambuf_iterator<char>{}};
+                if (!DiscListMissing(name, text, names).empty()) error = "dump_disc";
+            }
+        } else if (index == 0 && impl->Package()) {
             const auto package = X360::ReadPackage(path);
             std::error_code ec;
             if (!package || package->kind != X360::Kind::Game || !package->split || package->data_files != impl->files.size() - 1) error = "dump_package";
@@ -511,6 +658,21 @@ std::string DumpUpload::Finalize() {
             if (fs::file_size(data / Native(file.path), ec) != file.length || ec) { error = "dump_damaged"; break; }
         }
         std::error_code ec;
+        if (impl->Disc()) {
+            if (error.empty() && !DiscSetWhole(data, impl->files)) error = "dump_disc";
+            if (error.empty()) {
+                const auto folder = impl->DiscFolder();
+                target = impl->Games() / folder;
+                fs::create_directories(target.parent_path(), ec);
+                if (fs::exists(target, ec)) error = "dump_exists";
+                else if (!MoveFolder(data / folder, target)) error = "disk";
+            }
+            std::lock_guard lock{impl->mutex};
+            impl->error = error;
+            impl->phase = error.empty() ? "complete" : "paused";
+            if (error.empty()) impl->Forget();
+            return error;
+        }
         if (impl->Package()) {
             const auto name = Native(impl->files[0].path);
             const auto package = X360::ReadPackage(data / name);

@@ -280,6 +280,7 @@ a.pill#nx-open{color:var(--canvas);background:var(--text);border-color:transpare
 <ul class="items queue-list" id="queue-list" hidden></ul>
 <div class="panel" id="dump-box" hidden><h3 id="dump-title"></h3><p id="dump-hint"></p>
 <label class="folder"><input id="dump-folder" type="file" webkitdirectory multiple><span id="dump-pick"></span></label><p id="dump-picked"></p>
+<div class="field" id="dump-console-field" hidden><label for="dump-console" id="dump-console-label"></label><select id="dump-console"><option value="ps1">PlayStation</option><option value="saturn">Sega Saturn</option><option value="pcecd">PC Engine CD</option></select></div>
 <div class="actions"><button class="primary" id="dump-send"></button><button id="dump-pause"></button><button class="danger" id="dump-discard"></button></div>
 <div id="dump-status" hidden><div class="panel-top"><p id="dump-job" role="status" aria-live="polite"></p><span class="pct" id="dump-percent"></span></div>
 <progress id="dump-progress" max="1" value="0"></progress><div class="stats"><p id="dump-rate"></p><p id="dump-eta"></p></div></div>
@@ -413,7 +414,7 @@ const words=pt?{
  receiving:'Recebendo',paused:'Pausado. Selecione o mesmo arquivo para continuar.',ready:'Aguardando validação',validating:'Validando arquivo',publishing:'Adicionando à biblioteca',complete:'Instalado na biblioteca',
  busy:'Aguarde o fim da operação no Arara.',exists:'Esse nome já existe. Altere o nome de destino e tente de novo.',space:'Não há espaço suficiente.',
  file:'Nome ou arquivo inválido. Selecione um NSP, NSZ, XCI, XCZ, NCA, NRO, CHD, XEX ou ISO.',base:'Somente jogos base são aceitos; não atualizações, DLC nem pacotes mistos.',
- nsp:'A estrutura do arquivo é inválida.',solid:'NSZ/XCZ com compressão sólida não é compatível. Use um com compressão em blocos.',incomplete:'O arquivo está incompleto.',psx_bin:'Esse .bin não é um disco de PlayStation inteiro. Envie um .bin de uma faixa (MODE2/2352), um PBP ou um CHD.',psx_single_file:'Envie o jogo de PlayStation em um arquivo só: BIN, PBP ou CHD. O CUE e o M3U precisam dos outros arquivos, que vão por pendrive.',keys:'Não foi possível ler os metadados. Verifique as chaves do seu console e o arquivo.',
+ nsp:'A estrutura do arquivo é inválida.',solid:'NSZ/XCZ com compressão sólida não é compatível. Use um com compressão em blocos.',incomplete:'O arquivo está incompleto.',psx_bin:'Esse .bin não é um disco de PlayStation inteiro. Envie um .bin de uma faixa (MODE2/2352), um PBP ou um CHD.',psx_single_file:'Aqui vai um arquivo só: BIN, PBP ou CHD. Para um CUE ou M3U com as faixas, envie a pasta do jogo em Jogos em pasta, mais abaixo.',disc_single_file:'Aqui vai um arquivo só: CDI ou CHD. Para um GDI com as faixas, envie a pasta do jogo em Jogos em pasta, mais abaixo.',keys:'Não foi possível ler os metadados. Verifique as chaves do seu console e o arquivo.',
  disk:'Não foi possível gravar ou publicar o arquivo.',interrupted:'Transferência interrompida. Você pode retomar a partir do progresso confirmado.',
  partial:'Há uma transferência pendente. Retome ou apague.',recovery:'Não foi possível recuperar o arquivo parcial. Apague-o antes de iniciar outro.',unavailable:'A importação não está disponível no momento.',destination:'O armazenamento dev (D:) não está disponível. Escolha o armazenamento interno.',
  attempts:'Tentativas demais. Aguarde um minuto.',version:'Versão de transferência incompatível. Recarregue a página.',idle:'Pronto para importar.'
@@ -428,7 +429,7 @@ const words=pt?{
  receiving:'Recibiendo',paused:'En pausa. Selecciona el mismo archivo para continuar.',ready:'Esperando a validar',validating:'Validando archivo',publishing:'Añadiendo a la biblioteca',complete:'Instalado en la biblioteca',
  busy:'Espera a que termine la operación en Arara.',exists:'Ese nombre ya existe. Cambia el nombre de destino y vuelve a intentarlo.',space:'No hay espacio suficiente.',
  file:'Nombre o archivo no válido. Selecciona un NSP, NSZ, XCI, XCZ, NCA, NRO, CHD, XEX o ISO.',base:'Solo se admiten juegos base; no actualizaciones, DLC ni paquetes mezclados.',
- nsp:'La estructura del archivo no es válida.',solid:'Los NSZ/XCZ con compresión sólida no son compatibles. Usa uno comprimido por bloques.',incomplete:'El archivo está incompleto.',psx_bin:'Ese .bin no es un disco de PlayStation entero. Envía un .bin de una pista (MODE2/2352), un PBP o un CHD.',psx_single_file:'Envía el juego de PlayStation en un solo archivo: BIN, PBP o CHD. El CUE y el M3U necesitan los otros archivos, que van por USB.',keys:'No se pueden leer sus metadatos. Revisa las claves de tu consola y el archivo.',
+ nsp:'La estructura del archivo no es válida.',solid:'Los NSZ/XCZ con compresión sólida no son compatibles. Usa uno comprimido por bloques.',incomplete:'El archivo está incompleto.',psx_bin:'Ese .bin no es un disco de PlayStation entero. Envía un .bin de una pista (MODE2/2352), un PBP o un CHD.',psx_single_file:'Aquí va un solo archivo: BIN, PBP o CHD. Para un CUE o M3U con sus pistas, envía la carpeta del juego en Juegos en carpeta, más abajo.',disc_single_file:'Aquí va un solo archivo: CDI o CHD. Para un GDI con sus pistas, envía la carpeta del juego en Juegos en carpeta, más abajo.',keys:'No se pueden leer sus metadatos. Revisa las claves de tu consola y el archivo.',
  disk:'No se pudo escribir o publicar el archivo.',interrupted:'Transferencia interrumpida. Puedes reanudar desde el progreso confirmado.',
  partial:'Hay una transferencia pendiente. Reanúdala o elimínala.',recovery:'No se pudo recuperar el parcial. Elimínalo antes de iniciar otro.',unavailable:'La importación no está disponible en este momento.',destination:'El almacenamiento dev (D:) no está disponible. Elige el almacenamiento interno.',
  attempts:'Demasiados intentos. Espera un minuto.',version:'Versión de transferencia incompatible. Recarga la página.',idle:'Listo para importar.'
@@ -437,7 +438,7 @@ const words=pt?{
  same:'A different file is pending. Select the same file to resume, or discard the partial upload.',receiving:'Receiving',paused:'Paused. Select the same file to continue.',
  ready:'Waiting for validation',validating:'Validating file',publishing:'Adding to library',complete:'Installed in your library',busy:'Wait for the operation in Arara to finish.',
  exists:'This destination already exists. Change its name and try again.',space:'Not enough free space.',file:'Invalid filename or file. Choose an NSP, NSZ, XCI, XCZ, NCA, NRO, CHD, XEX or ISO file.',
- base:'Base games only; updates, DLC and mixed packages are not supported.',nsp:'Invalid file structure.',solid:'Solid-compressed NSZ/XCZ is not supported. Use a block-compressed one.',incomplete:'The file is incomplete.',psx_bin:'That .bin is not a whole PlayStation disc. Send a single-track .bin (MODE2/2352), a PBP or a CHD.',psx_single_file:'Send the PlayStation game as one file: BIN, PBP or CHD. A CUE or M3U needs its other files, which go on a USB drive.',
+ base:'Base games only; updates, DLC and mixed packages are not supported.',nsp:'Invalid file structure.',solid:'Solid-compressed NSZ/XCZ is not supported. Use a block-compressed one.',incomplete:'The file is incomplete.',psx_bin:'That .bin is not a whole PlayStation disc. Send a single-track .bin (MODE2/2352), a PBP or a CHD.',psx_single_file:'This takes one file: BIN, PBP or CHD. For a CUE or M3U with its tracks, send the game\'s folder under Games in a folder, below.',disc_single_file:'This takes one file: CDI or CHD. For a GDI with its tracks, send the game\'s folder under Games in a folder, below.',
  keys:'Cannot read its metadata. Check your console keys and the file.',disk:'Could not write or publish this file.',
  interrupted:'Transfer interrupted. You can resume from confirmed progress.',partial:'An upload is pending. Resume or discard it.',
  recovery:'Cannot recover the partial file. Discard it before starting another.',unavailable:'Import is currently unavailable.',destination:'Dev storage (D:) is not available. Choose internal storage.',
@@ -1031,7 +1032,7 @@ $('rename').addEventListener('click',async()=>{try{await api('/api/v1/uploads/'+
 // God of War III is a folder. The console names the file and the offset it wants next, so a page
 // opened again with the same folder continues where the last one stopped.
 const dumpWords=pt?{
- title:'Jogos em pasta',hint:'God of War III Remastered: a pasta do jogo extraído e descriptografado, com eboot.bin, sce_sys e sce_module (PKG não é aceito). Xbox 360 (GOD): a pasta que contém o arquivo do jogo e a pasta .data dele.',pick:'Selecionar pasta do jogo',send:'Enviar pasta',resume:'Retomar envio',pause:'Pausar',discard:'Descartar envio',
+ title:'Jogos em pasta',hint:'God of War III Remastered: a pasta do jogo extraído e descriptografado, com eboot.bin, sce_sys e sce_module (PKG não é aceito). Xbox 360 (GOD): a pasta que contém o arquivo do jogo e a pasta .data dele. PlayStation, Saturn, PC Engine CD e Dreamcast: a pasta com o CUE, GDI ou M3U e as faixas.',console:'Console do disco',dump_disc:'O CUE, GDI ou M3U cita um arquivo que não está nessa pasta. Confira os nomes e envie a pasta inteira.',pick:'Selecionar pasta do jogo',send:'Enviar pasta',resume:'Retomar envio',pause:'Pausar',discard:'Descartar envio',
  receiving:'Enviando',paused:'Pausado. Selecione a mesma pasta para continuar.',ready:'Aguardando o console',validating:'Conferindo os arquivos',files:'arquivos',done:'O jogo está na biblioteca do Arara.',dump_package:'Esses arquivos não formam um jogo de Xbox 360 completo.',dump_exists:'Esse jogo já está no console. Apague-o da biblioteca antes de enviar de novo.',
  dump_files:'Essa pasta não é um jogo completo: faltam eboot.bin, sce_sys/param.sfo ou os módulos de sce_module.',dump_multiple:'Há mais de um jogo nessa pasta. Selecione a pasta de um só.',dump_path:'Há um arquivo com nome que o console não aceita.',dump_limit:'A pasta tem arquivos demais.',
  dump_title:'Esse não é o God of War III Remastered (CUSA01623, CUSA01715 ou CUSA01720).',dump_encrypted:'O eboot.bin está criptografado. É preciso um dump descriptografado do seu jogo.',dump_damaged:'Um arquivo chegou incompleto ao disco. Descarte e envie de novo.',dump_other:'Há um envio pendente de outra pasta. Continue com ela ou descarte.',
@@ -1040,7 +1041,7 @@ const dumpWords=pt?{
  saves:'Saves',none:'Nenhum save gravado ainda.',loading:'Lendo os saves…',failed:'Não foi possível ler os saves.',note:'Só aparecem saves concluídos. Baixe uma cópia em ZIP para guardar.',download:'Baixar',
  dump_root:'O jogo está solto na pasta de jogos; mova-o para uma subpasta para poder apagá-lo.',dump_shared:'Há outros jogos dentro da pasta do God of War III; nada foi apagado.',refused:'O console recusou o envio.'
 }:es?{
- title:'Juegos en carpeta',hint:'God of War III Remastered: la carpeta del juego extraído y descifrado, con eboot.bin, sce_sys y sce_module (no se admite PKG). Xbox 360 (GOD): la carpeta que contiene el archivo del juego y su carpeta .data.',pick:'Seleccionar carpeta del juego',send:'Enviar carpeta',resume:'Reanudar envío',pause:'Pausar',discard:'Descartar subida',
+ title:'Juegos en carpeta',hint:'God of War III Remastered: la carpeta del juego extraído y descifrado, con eboot.bin, sce_sys y sce_module (no se admite PKG). Xbox 360 (GOD): la carpeta que contiene el archivo del juego y su carpeta .data. PlayStation, Saturn, PC Engine CD y Dreamcast: la carpeta con el CUE, GDI o M3U y sus pistas.',console:'Consola del disco',dump_disc:'El CUE, GDI o M3U nombra un archivo que no está en esa carpeta. Revisa los nombres y envía la carpeta entera.',pick:'Seleccionar carpeta del juego',send:'Enviar carpeta',resume:'Reanudar envío',pause:'Pausar',discard:'Descartar subida',
  receiving:'Subiendo',paused:'En pausa. Selecciona la misma carpeta para continuar.',ready:'Esperando a la consola',validating:'Comprobando los archivos',files:'archivos',done:'El juego está en la biblioteca de Arara.',dump_package:'Esos archivos no forman un juego de Xbox 360 completo.',dump_exists:'Ese juego ya está en la consola. Elimínalo de la biblioteca antes de subirlo otra vez.',
  dump_files:'Esa carpeta no es un juego completo: faltan eboot.bin, sce_sys/param.sfo o los módulos de sce_module.',dump_multiple:'Hay más de un juego en esa carpeta. Selecciona la carpeta de uno solo.',dump_path:'Hay un archivo con un nombre que la consola no admite.',dump_limit:'La carpeta tiene demasiados archivos.',
  dump_title:'Ese no es God of War III Remastered (CUSA01623, CUSA01715 o CUSA01720).',dump_encrypted:'El eboot.bin está cifrado. Hace falta un volcado descifrado de tu juego.',dump_damaged:'Un archivo llegó incompleto al disco. Descártalo y súbelo de nuevo.',dump_other:'Hay una subida pendiente de otra carpeta. Continúa con ella o descártala.',
@@ -1049,7 +1050,7 @@ const dumpWords=pt?{
  saves:'Partidas',none:'Todavía no hay partidas guardadas.',loading:'Leyendo las partidas…',failed:'No se pudieron leer las partidas.',note:'Solo aparecen partidas completas. Descarga una copia en ZIP para guardarla.',download:'Descargar',
  dump_root:'El juego está suelto en la carpeta de juegos; muévelo a una subcarpeta para poder borrarlo.',dump_shared:'Hay otros juegos dentro de la carpeta de God of War III; no se borró nada.',refused:'La consola rechazó el envío.'
 }:{
- title:'Games in a folder',hint:'God of War III Remastered: the extracted, decrypted game folder, with eboot.bin, sce_sys and sce_module (no PKG). Xbox 360 (GOD): the folder that has the game file and its .data folder.',pick:'Choose game folder',send:'Send folder',resume:'Resume upload',pause:'Pause',discard:'Discard upload',
+ title:'Games in a folder',hint:'God of War III Remastered: the extracted, decrypted game folder, with eboot.bin, sce_sys and sce_module (no PKG). Xbox 360 (GOD): the folder that has the game file and its .data folder. PlayStation, Saturn, PC Engine CD and Dreamcast: the folder with the CUE, GDI or M3U and its tracks.',console:'The disc\'s console',dump_disc:'The CUE, GDI or M3U names a file that is not in that folder. Check the names and send the whole folder.',pick:'Choose game folder',send:'Send folder',resume:'Resume upload',pause:'Pause',discard:'Discard upload',
  receiving:'Uploading',paused:'Paused. Choose the same folder to continue.',ready:'Waiting for the console',validating:'Checking the files',files:'files',done:'The game is in the Arara library.',dump_package:'Those files do not make a whole Xbox 360 game.',dump_exists:'That game is already on the console. Delete it from the library before uploading again.',
  dump_files:'That folder is not a whole game: eboot.bin, sce_sys/param.sfo or the sce_module files are missing.',dump_multiple:'There is more than one game in that folder. Choose the folder of one.',dump_path:'A file has a name the console cannot hold.',dump_limit:'The folder has too many files.',
  dump_title:'That is not God of War III Remastered (CUSA01623, CUSA01715 or CUSA01720).',dump_encrypted:'eboot.bin is encrypted. A decrypted dump of your game is needed.',dump_damaged:'A file reached the disk incomplete. Discard it and upload again.',dump_other:'An upload of another folder is pending. Continue with that one or discard it.',
@@ -1058,7 +1059,7 @@ const dumpWords=pt?{
  saves:'Saves',none:'No saves yet.',loading:'Reading the saves…',failed:'The saves could not be read.',note:'Only finished saves are listed. Download a ZIP copy to keep.',download:'Download',
  dump_root:'The game sits loose in the games folder; move it into a subfolder to delete it.',dump_shared:'Other games are inside the God of War III folder; nothing was deleted.',refused:'The console refused the upload.'
 };
-for(const [id,key]of[['dump-title','title'],['dump-hint','hint'],['dump-pick','pick'],['dump-send','send'],['dump-pause','pause'],['dump-discard','discard'],['native-saves-title','saves'],['native-saves-note','note']])$(id).textContent=dumpWords[key];
+for(const [id,key]of[['dump-title','title'],['dump-console-label','console'],['dump-hint','hint'],['dump-pick','pick'],['dump-send','send'],['dump-pause','pause'],['dump-discard','discard'],['native-saves-title','saves'],['native-saves-note','note']])$(id).textContent=dumpWords[key];
 // A refusal this page has no words for is told with its code: never as a lost connection.
 const dumpReason=error=>dumpWords[error.message]||words[error.message]||dumpWords.refused+' ('+error.message+')';
 /// An Xbox 360 game on demand: a file and, beside it, "<file>.data" with Data0000, Data0001...
@@ -1074,12 +1075,39 @@ function planPackage(entries){
  const files=new Map([[found[0].name,found[0].head],...found[0].data]);
  return {files,bytes:[...files.values()].reduce((a,f)=>a+f.size,0)};
 }
+/// A classic console's disc in several files: the folder with its list (.cue, .gdi, .m3u, .ccd) and the
+/// tracks beside it, sent as "<console>/<game>/<file>". A .gdi is the Dreamcast's; for a .cue the folder's
+/// name may say the console (saturn, pcecd...), else the player picks it (PlayStation first).
+const discList=/\.(cue|gdi|m3u|ccd)$/i,discTrack=/\.(bin|img|sub|iso|raw|wav)$/i;
+function discConsole(folder,chosen){
+ const parts=folder.map(p=>p.toLowerCase());
+ if(parts.some(p=>['saturn','sega saturn'].includes(p)))return 'saturn';
+ if(parts.some(p=>['pcecd','pce-cd','pce cd','pc engine cd','turbografx-cd','tg16cd'].includes(p)))return 'pcecd';
+ if(parts.some(p=>['dreamcast','dc'].includes(p)))return 'dreamcast';
+ return chosen||'ps1';
+}
+function planDisc(entries,chosen){
+ const lists=entries.filter(e=>discList.test(e.path[e.path.length-1]));
+ if(!lists.length)return null;
+ const folder=lists[0].path.slice(0,-1),key=folder.join('/');
+ if(lists.some(e=>e.path.slice(0,-1).join('/')!==key))throw Error('dump_multiple');
+ const gdi=lists.some(e=>/\.gdi$/i.test(e.path[e.path.length-1])),console=gdi?'dreamcast':discConsole(folder,chosen);
+ const head=lists.find(e=>/\.m3u$/i.test(e.path[e.path.length-1]))||lists[0];
+ const game=((folder[folder.length-1]||head.path[head.path.length-1].replace(/\.[^.]+$/,'')).replace(/[\\:<>"|?*\u0000-\u001f]/g,'_').replace(/[. ]+$/,'').slice(0,100))||'Disc';
+ const plan=new Map();let bytes=0;
+ for(const {file,path}of entries){
+  const name=path[path.length-1];
+  if(path.slice(0,-1).join('/')!==key||!(discList.test(name)||discTrack.test(name)))continue;
+  plan.set(console+'/'+game+'/'+name,file);bytes+=file.size;
+ }
+ return {files:plan,bytes,disc:true,console,fixed:gdi||discConsole(folder,'')!=='ps1'};
+}
 /// The files of the one game in a chosen folder, at any depth, named as the console keeps them.
-function planDump(files){
+function planDump(files,chosen){
  const entries=files.map(file=>({file,path:(file.webkitRelativePath||file.name).split('/')})),paths=new Set(entries.map(e=>e.path.join('/').toLowerCase()));
  const roots=entries.filter(e=>e.path.slice(-2).join('/').toLowerCase()==='sce_sys/param.sfo').map(e=>e.path.slice(0,-2))
   .filter(root=>paths.has([...root,'eboot.bin'].join('/').toLowerCase()));
- if(!roots.length)return planPackage(entries);if(roots.length>1)throw Error('dump_multiple');
+ if(!roots.length)return planDisc(entries,chosen)||planPackage(entries);if(roots.length>1)throw Error('dump_multiple');
  const root=roots[0],plan=new Map();let bytes=0;
  for(const {file,path}of entries){
   const inside=path.slice(root.length);
@@ -1124,6 +1152,7 @@ function renderDump(){
  if(pending&&!running&&!state.transfer?.id){where=d.destination==='developer'?'developer':'internal';}
  for(const id of ['internal','developer'])if(pending||dumpRunning){$('where-'+id).disabled=true;$('where-'+id).setAttribute('aria-selected',String(where===id));}
  $('dump-folder').disabled=dumpRunning;
+ $('dump-console-field').hidden=!dumpPlan?.disc||dumpPlan.fixed;$('dump-console').disabled=dumpRunning;
  $('dump-send').disabled=!dumpPlan||dumpRunning||finishing||running||contentRunning||systemRunning||!!state.system?.busy||!!state.transfer?.busy||!!state.content?.busy;
  $('dump-pause').hidden=!pending||finishing||!dumpRunning;$('dump-discard').hidden=!pending||finishing||dumpRunning;
  $('dump-status').hidden=!pending;
@@ -1131,12 +1160,13 @@ function renderDump(){
  $('dump-percent').textContent=percent(d.received||0,d.length);$('dump-progress').value=d.length?Math.min(1,(d.received||0)/d.length):0;
  if(d.error&&!dumpRunning)$('dump-note').textContent=dumpReason(Error(d.error));
 }
-$('dump-folder').addEventListener('change',()=>{
+function pickDump(){
  dumpPlan=null;$('dump-note').textContent='';$('dump-picked').textContent='';
  const files=Array.from($('dump-folder').files||[]);
- if(files.length)try{dumpPlan=planDump(files);$('dump-picked').textContent=dumpPlan.files.size+' '+dumpWords.files+' · '+size(dumpPlan.bytes);}catch(error){$('dump-note').textContent=dumpReason(error);}
+ if(files.length)try{dumpPlan=planDump(files,$('dump-console').value);$('dump-picked').textContent=dumpPlan.files.size+' '+dumpWords.files+' · '+size(dumpPlan.bytes);}catch(error){$('dump-note').textContent=dumpReason(error);}
  renderDump();
-});
+}
+$('dump-folder').addEventListener('change',pickDump);$('dump-console').addEventListener('change',pickDump);
 $('dump-send').addEventListener('click',async()=>{
  if(dumpRunning||!dumpPlan)return;
  dumpRunning=true;dumpStopped=false;$('dump-note').textContent='';render();let note='';

@@ -132,10 +132,12 @@ Tudo abaixo está no ramo central, compilado e testado pela CI (última execuç�
 
 - [x] Formato da hora com Automático, seguindo o console, além de 12 h e 24 h (26/12; quem tinha escolhido 24 h continua em 24 h). O teste da página de Sistema passou a rodar na CI.
 - [x] Os dois itens abertos de P1 acima: componentes do ramo de conquistas e o editor de nome repetido em Geral.
-- [x] N64 com um porte próprio (sem OpenGL), 27/12: ParaLLEl-N64 com imagem pelo angrylion (CPU) e o interpretador, compilado para UWP pela CI. Falta medir a velocidade no console; se for pouca, o próximo passo é o recompilador x64 do núcleo.
+- [x] N64 com um porte próprio (sem OpenGL), 27/12: ParaLLEl-N64 com imagem pelo angrylion (CPU) e o interpretador, compilado para UWP pela CI. Falta medir a velocidade no console.
 - [x] Mais filtros de imagem além do CRT (26/12): TV antiga (linhas e bordas de tubo curvo) e Tela de portátil (grade de LCD). Sem teste no Xbox.
 - [x] Jogo em rede onde o núcleo já suporta, parte 1 (27/12): PSP ad hoc, com um servidor público pela internet ou um console da rede como servidor, em Configurações > Emuladores > PSP > Jogo em rede e no menu do jogo. Sem teste no Xbox.
 - [x] Jogo em rede, parte 2 (27/12): Dreamcast online. O Flycast agora é compilado com o modem, o Broadband Adapter e o DCNet (ENABLE_MODEM), e o grupo Jogo em rede escolhe o aparelho e liga o DCNet. Sem teste no Xbox.
-- [ ] Clássicos e PS1: travamento ao salvar e sair, e a rodada de testes no Xbox.
+- [x] N64 mais rápido (27/12): o recompilador x64 do núcleo no pacote, como escolha em Sistema > Processador (começa no interpretador até o teste no console).
+- [x] Discos em vários arquivos pelo Portal (27/12): a pasta com o .cue, .gdi ou .m3u e as faixas, em Jogos em pasta, para PlayStation, Saturn, PC Engine CD e Dreamcast. Sem teste no Xbox.
+- [ ] Clássicos e PS1: travamento ao salvar e sair, e a rodada de testes no Xbox. 27/12: a saída do SwanStation não troca mais de renderizador antes de fechar (o passo pesado antes do travamento); falta confirmar no console.
 - Fora do plano: saves na nuvem (decisão do usuário).
 - Fora do plano: arcade (decisão do usuário em 27/12). A licença do FinalBurn Neo proíbe uso comercial e não cabe num app GPL; o MAME caberia, mas é pesado demais para compensar no Series S.

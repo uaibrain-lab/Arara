@@ -234,6 +234,59 @@ static void WholeDump(const fs::path& root) {
     CHECK(PlanDump(many) == "dump_limit");
 }
 
+/// A classic console's disc in several files: a .cue, .gdi or .m3u with its tracks, under "<console>/<game>".
+static void DiscGames(const fs::path& root) {
+    const auto games = root / "discs" / "games";
+    const std::string cue = "FILE \"Game (Track 1).bin\" BINARY\r\n  TRACK 01 MODE2/2352\r\n    INDEX 01 00:00:00\r\nFILE \"Game (Track 2).bin\" BINARY\r\n  TRACK 02 AUDIO\r\n";
+    const Content content{{"ps1/Game/Game (Track 2).bin", std::string(5000, 'b')}, {"ps1/Game/Game.cue", cue},
+                          {"ps1/Game/Game (Track 1).bin", std::string(9000, 'a')}};
+    auto files = List(content);
+    CHECK(IsDiscSet(files) && PlanDump(files).empty() && files[0].path == "ps1/Game/Game.cue"); // The list first.
+    // Not a disc of a known console, two games, a stray file, a folder deeper, a .gdi off the Dreamcast.
+    const auto refused = [&](std::vector<DumpFile> edit) { return !IsDiscSet(edit); };
+    CHECK(refused({{"nes/Game/Game.cue", 10}, {"nes/Game/a.bin", 10}}));
+    CHECK(refused({{"ps1/Game/Game.cue", 10}, {"ps1/Other/a.bin", 10}}));
+    CHECK(refused({{"ps1/Game/Game.cue", 10}, {"ps1/Game/readme.txt", 10}}));
+    CHECK(refused({{"ps1/Game/x/Game.cue", 10}, {"ps1/Game/x/a.bin", 10}}));
+    CHECK(refused({{"ps1/Game/Game.gdi", 10}, {"ps1/Game/track01.bin", 10}}));
+    CHECK(refused({{"ps1/Game/a.bin", 10}})); // No list: the console cannot tell the tracks' order.
+    CHECK(!refused({{"dreamcast/Game/disc.gdi", 10}, {"dreamcast/Game/track01.bin", 10}, {"dreamcast/Game/track02.raw", 10}}));
+    // What each list names.
+    const std::set<std::string> names{"game (track 1).bin", "game (track 2).bin", "track01.bin", "track03.bin", "disc 1.cue"};
+    CHECK(DiscListMissing("Game.cue", cue, names).empty());
+    CHECK(DiscListMissing("Game.cue", "FILE \"Lost.bin\" BINARY\n", names) == std::vector<std::string>{"Lost.bin"});
+    CHECK(DiscListMissing("Game.cue", "FILE track01.bin BINARY\n", names).empty());
+    CHECK(DiscListMissing("Game.cue", "FILE \"../track01.bin\" BINARY\n", names).size() == 1); // Only beside the list.
+    CHECK(DiscListMissing("Game.cue", "REM nothing\n", names).size() == 1); // A list that names nothing.
+    CHECK(DiscListMissing("disc.gdi", "3\n1 0 4 2352 track01.bin 0\n2 600 0 2352 \"track02.raw\" 0\n3 45000 4 2352 track03.bin 0\n", names) ==
+          std::vector<std::string>{"track02.raw"});
+    CHECK(DiscListMissing("Game.m3u", "#EXTM3U\nDisc 1.cue\n\nDisc 2.cue\n", names) == std::vector<std::string>{"Disc 2.cue"});
+    CHECK(DiscListMissing("game.ccd", "[CloneCD]\n", std::set<std::string>{"game.img"}).empty());
+    {
+        DumpUpload upload{games};
+        upload.SetAvailable(true);
+        files = List(content);
+        CHECK(upload.Create(files, false).status == 201);
+        SendAll(upload, content, 4096);
+        CHECK(upload.Snapshot().phase == "ready" && upload.Finalize().empty());
+        for (const auto& [path, data] : content) CHECK(Read(games / path) == data);
+        CHECK(!fs::exists(root / "discs" / "jadyx" / "transfers" / "dump" / "manifest.json"));
+        const auto scan = ScanGameLibrary(games);
+        CHECK(scan.entries.size() == 1 && scan.entries[0].platform == GamePlatform::Classic &&
+              scan.entries[0].relative_path.filename() == "Game.cue");
+    }
+    DumpUpload upload{games};
+    upload.SetAvailable(true);
+    files = List(content);
+    CHECK(upload.Create(files, false).error == "dump_exists"); // Sent before: told at once.
+    // A list that names a file not sent is told as soon as the list is whole.
+    const Content short_disc{{"saturn/Short/Short.cue", "FILE \"Short (Track 1).bin\" BINARY\nFILE \"Short (Track 2).bin\" BINARY\n"},
+                             {"saturn/Short/Short (Track 1).bin", "track"}};
+    files = List(short_disc);
+    CHECK(upload.Create(files, false).status == 201 && Step(upload, short_disc, 1 << 20).error == "dump_disc");
+    CHECK(upload.Discard(upload.Snapshot().id).status == 204 && !fs::exists(games / "saturn" / "Short"));
+}
+
 static void Removals(const fs::path& root) {
     const auto games = root / "removal", trash = root / "trash";
     const auto dump = [&](const fs::path& folder) { for (const auto& [path, data] : Dump()) Write(folder / path, data); };
@@ -288,8 +341,9 @@ int main() {
     Uploads(root);
     WholeDump(root);
     PackageGame(root);
+    DiscGames(root);
     Removals(root);
     Saves(root);
     fs::remove_all(root);
-    std::puts("PASS: GoW III folder upload (resume, refusals, publication), PS2 and GoW III deletion, engine saves");
+    std::puts("PASS: GoW III folder upload (resume, refusals, publication), classic discs in several files, PS2 and GoW III deletion, engine saves");
 }

@@ -54,8 +54,23 @@ Genesis Plus GX, PicoDrive e Snes9x proíbem uso comercial e não podem ser junt
   (`classic_picture.h`).
 - **Nintendo 64** (27/12): ParaLLEl-N64 sem OpenGL. O angrylion desenha a imagem na CPU e o interpretador
   com cache roda o jogo (`.z64`, `.n64`, `.v64`). Os renderizadores e o RSP que pedem OpenGL ou Vulkan ficam
-  escondidos nas opções. A velocidade ainda precisa ser medida no Series S; o recompilador x64 do núcleo é o
-  próximo passo se faltar.
+  escondidos nas opções. A velocidade ainda precisa ser medida no Series S.
+  - O recompilador x64 do núcleo (Ari64) também vem no pacote, em Sistema > Processador; o Arara começa no
+    interpretador até ele ser testado no console. Um app UWP não pode ter páginas graváveis e executáveis ao
+    mesmo tempo, então o cache de código fica numa memória própria perto do núcleo (o código gerado alcança o
+    núcleo por endereços relativos de 2 GB) e cada página é gravável ou executável: uma falha de acesso nela
+    troca o modo. Sem a capacidade codeGeneration ou sem memória ao alcance, o jogo roda no interpretador.
+    Os deslocamentos de struct que o assembly usa são gerados de novo com o MSVC antes do build.
+- **Discos em vários arquivos pelo Portal** (27/12): em Jogos em pasta, a pasta com o .cue, .gdi, .m3u ou
+  .ccd e as faixas (.bin, .img, .sub, .iso, .raw, .wav) vai para `<console>/<jogo>/` na pasta de jogos
+  (`ps1`, `dreamcast`, `saturn` ou `pcecd`), onde a biblioteca já sabe o console. O .gdi é do Dreamcast; para
+  um .cue, o nome de uma pasta acima diz o console ou o jogador escolhe (PlayStation primeiro). Cada lista é
+  lida assim que chega inteira, e um arquivo que ela cita e não veio recusa o envio (`dump_disc`), antes das
+  faixas. O envio continua de onde parou, como o do God of War III (`dump_upload.cpp`).
+- **Saída do PlayStation** (27/12): ao fechar, o SwanStation trocava o Direct3D 11 por um renderizador de
+  software (lendo a imagem de volta e abrindo a thread dele) só para fechar o jogo logo depois. No UWP ele
+  agora fecha o sistema direto no Direct3D 11. É o passo pesado que vinha antes do travamento em "Salvar e
+  sair"; sem teste no Xbox ainda, e o vigia de 20 s por passo continua valendo.
 - **Jogo em rede** (27/12): o grupo Jogo em rede das opções mostra o ad hoc do PPSSPP (ligar, servidor
   público ou endereço IP, ser o servidor, canal). O endereço IP vai dígito por dígito, como o PPSSPP pede.
   O MAC de cada console o próprio PPSSPP sorteia. No Dreamcast, o Flycast vem com ENABLE_MODEM: o grupo

@@ -1292,3 +1292,23 @@ async function xbox360Scenario(language){
  await element('dump-send').listeners.click();await settle();
  assert.deepEqual(drafts[0],[['ABCD',0x2000],['ABCD.data/Data0000',5],['ABCD.data/Data0001',6]]);assert.ok(element('dump-note').textContent.length>20);
 }
+// A classic disc in several files: the folder with its list and tracks, sent under "<console>/<game>/".
+{
+ const start=script.indexOf('function planPackage('),end=script.indexOf('\nfunction patchDump(');
+ const plan=vm.runInNewContext(script.slice(start,end)+';planDump');
+ const pick=(...paths)=>paths.map(p=>({name:p.split('/').pop(),webkitRelativePath:p,size:p.length}));
+ const ps1=plan(pick('Final Fantasy VII/FF7 (Disc 1).cue','Final Fantasy VII/FF7 (Disc 1).bin','Final Fantasy VII/cover.jpg','Final Fantasy VII/FF7.m3u'),'');
+ assert.ok(ps1.disc&&!ps1.fixed);
+ assert.deepEqual([...ps1.files.keys()].sort(),['ps1/Final Fantasy VII/FF7 (Disc 1).bin','ps1/Final Fantasy VII/FF7 (Disc 1).cue','ps1/Final Fantasy VII/FF7.m3u']);
+ assert.equal([...plan(pick('Nights/Nights.cue','Nights/Nights.bin'),'saturn').files.keys()][0],'saturn/Nights/Nights.cue');
+ const sat=plan(pick('saturn/Nights/Nights.cue','saturn/Nights/Nights.bin'),'');
+ assert.ok(sat.fixed&&[...sat.files.keys()].every(k=>k.startsWith('saturn/Nights/')));
+ const dc=plan(pick('Shenmue/disc.gdi','Shenmue/track01.bin','Shenmue/track02.raw'),'ps1');
+ assert.ok(dc.fixed&&[...dc.files.keys()].every(k=>k.startsWith('dreamcast/Shenmue/')));
+ assert.throws(()=>plan(pick('a/A.cue','a/A.bin','b/B.cue','b/B.bin'),''),/dump_multiple/);
+ assert.equal([...plan(pick('Bad:Name?/x.cue','Bad:Name?/x.bin'),'').files.keys()][0].split('/')[1],'Bad_Name_');
+ // A God of War III dump is still a dump, whatever discs sit beside it.
+ assert.ok(!plan(pick('g/sce_sys/param.sfo','g/eboot.bin','g/sce_module/libc.prx'),'').disc);
+ for(const lang of ['pt','es','en'])assert.ok(script.includes('dump_disc:'),lang);
+ console.log('PASS: portal: classic discs in several files planned by console and folder');
+}
