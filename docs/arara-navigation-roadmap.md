@@ -133,8 +133,8 @@ Tudo abaixo está no ramo central, compilado e testado pela CI (última execuç�
 - [x] Formato da hora com Automático, seguindo o console, além de 12 h e 24 h (26/12; quem tinha escolhido 24 h continua em 24 h). O teste da página de Sistema passou a rodar na CI.
 - [x] Os dois itens abertos de P1 acima: componentes do ramo de conquistas e o editor de nome repetido em Geral.
 - [ ] N64 com um porte próprio (sem OpenGL).
-- [ ] Arcade pelo FinalBurn Neo, entregue como arquivo à parte da APPX por causa da licença.
 - [x] Mais filtros de imagem além do CRT (26/12): TV antiga (linhas e bordas de tubo curvo) e Tela de portátil (grade de LCD). Sem teste no Xbox.
 - [ ] Jogo em rede onde o núcleo já suporta.
 - [ ] Clássicos e PS1: travamento ao salvar e sair, e a rodada de testes no Xbox.
 - Fora do plano: saves na nuvem (decisão do usuário).
+- Fora do plano: arcade (decisão do usuário em 27/12). A licença do FinalBurn Neo proíbe uso comercial e não cabe num app GPL; o MAME caberia, mas é pesado demais para compensar no Series S.
