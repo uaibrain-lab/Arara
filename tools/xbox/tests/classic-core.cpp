@@ -173,7 +173,8 @@ static int MenuChecks() {
         CHECK(net_sections.size() == 1 && net_sections[0].group == Guide::Group::Network &&
               net_sections[0].options == (std::vector<std::size_t>{1, 0}) && Guide::GroupName(Guide::Group::Network)[1] == L"Jogo em rede");
         CHECK(!Guide::Hidden("ppsspp_enable_wlan") && !Guide::Hidden("ppsspp_pro_ad_hoc_server_address01") &&
-              Guide::Hidden("parallel-n64-gfxplugin-accuracy") && !Guide::Hidden("parallel-n64-cpucore"));
+              Guide::Hidden("parallel-n64-gfxplugin-accuracy") && !Guide::Hidden("parallel-n64-cpucore") &&
+              !Guide::Hidden("reicast_dcnet") && Guide::Find("reicast_network_device")->group == Guide::Group::Network);
         CHECK(Guide::ValueLabel(L"Enabled", 1) == L"Ligado" && Guide::ValueLabel(L"4x", 1) == L"4x");
         CHECK(Guide::StartValues().at("swanstation_GPU_ResolutionScale") == "4");
         const std::vector<std::pair<std::string, std::string>> backends{{"auto", "Automatic"}, {"vulkan", "Vulkan"}};

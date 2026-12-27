@@ -135,7 +135,7 @@ Tudo abaixo está no ramo central, compilado e testado pela CI (última execuç�
 - [x] N64 com um porte próprio (sem OpenGL), 27/12: ParaLLEl-N64 com imagem pelo angrylion (CPU) e o interpretador, compilado para UWP pela CI. Falta medir a velocidade no console; se for pouca, o próximo passo é o recompilador x64 do núcleo.
 - [x] Mais filtros de imagem além do CRT (26/12): TV antiga (linhas e bordas de tubo curvo) e Tela de portátil (grade de LCD). Sem teste no Xbox.
 - [x] Jogo em rede onde o núcleo já suporta, parte 1 (27/12): PSP ad hoc, com um servidor público pela internet ou um console da rede como servidor, em Configurações > Emuladores > PSP > Jogo em rede e no menu do jogo. Sem teste no Xbox.
-- [ ] Jogo em rede, parte 2: Dreamcast online (modem e DCNet do Flycast), que pede compilar o núcleo com ENABLE_MODEM.
+- [x] Jogo em rede, parte 2 (27/12): Dreamcast online. O Flycast agora é compilado com o modem, o Broadband Adapter e o DCNet (ENABLE_MODEM), e o grupo Jogo em rede escolhe o aparelho e liga o DCNet. Sem teste no Xbox.
 - [ ] Clássicos e PS1: travamento ao salvar e sair, e a rodada de testes no Xbox.
 - Fora do plano: saves na nuvem (decisão do usuário).
 - Fora do plano: arcade (decisão do usuário em 27/12). A licença do FinalBurn Neo proíbe uso comercial e não cabe num app GPL; o MAME caberia, mas é pesado demais para compensar no Series S.

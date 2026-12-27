@@ -58,8 +58,9 @@ Genesis Plus GX, PicoDrive e Snes9x proíbem uso comercial e não podem ser junt
   próximo passo se faltar.
 - **Jogo em rede** (27/12): o grupo Jogo em rede das opções mostra o ad hoc do PPSSPP (ligar, servidor
   público ou endereço IP, ser o servidor, canal). O endereço IP vai dígito por dígito, como o PPSSPP pede.
-  O MAC de cada console o próprio PPSSPP sorteia. O Dreamcast online (modem, DCNet) ainda não: o núcleo é
-  compilado com ENABLE_MODEM=0.
+  O MAC de cada console o próprio PPSSPP sorteia. No Dreamcast, o Flycast vem com ENABLE_MODEM: o grupo
+  escolhe o modem ou o Broadband Adapter na porta de expansão e liga o DCNet, o relay que leva os jogos
+  online aos servidores que ainda funcionam.
 - **Controles:** Configurações > Controles abre os botões de cada console (GameCube e Wii à parte), os mesmos
   de Emuladores.
 - **Perfil:** o tempo de jogo dos clássicos entra nas estatísticas e na retrospectiva do perfil.

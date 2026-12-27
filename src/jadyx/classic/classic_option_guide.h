@@ -136,6 +136,14 @@ inline constexpr std::array Entries{
     Entry{"reicast_analog_stick_deadzone", Group::Controls, L"Analog dead zone", L"Zona morta do analógico", L"Zona muerta del analógico", {}, {}, {}},
     Entry{"reicast_region", Group::System, L"Region", L"Região", L"Región", {}, {}, {}},
     Entry{"reicast_language", Group::System, L"Language", L"Idioma", L"Idioma", {}, {}, {}},
+    // Dreamcast online: the modem or the Broadband Adapter in the expansion port, and DCNet, the relay
+    // that takes the games' old online services to the servers that keep them going.
+    Entry{"reicast_network_device", Group::Network, L"Expansion port", L"Porta de expansão", L"Puerto de expansión",
+          L"The modem or the Broadband Adapter, for the online games; restart the game", L"O modem ou o Broadband Adapter, para os jogos online; reinicie o jogo",
+          L"El módem o el Broadband Adapter, para los juegos en línea; reinicia el juego"},
+    Entry{"reicast_dcnet", Group::Network, L"DCNet", L"DCNet", L"DCNet",
+          L"Online through the DCNet relay, where the games' servers are kept going", L"Online pelo DCNet, onde os servidores dos jogos continuam no ar",
+          L"En línea por DCNet, donde los servidores de los juegos siguen activos"},
     Entry{"reicast_gdrom_fast_loading", Group::System, L"Faster disc loading", L"Leitura de disco mais rápida", L"Lectura de disco más rápida", {}, {}, {}},
     // Nintendo 64 (ParaLLEl-N64, angrylion on the CPU and the interpreter, its defaults in this build).
     Entry{"parallel-n64-cpucore", Group::System, L"CPU", L"Processador", L"Procesador",
@@ -179,13 +187,13 @@ inline const Entry* Find(std::string_view key) {
 /// Settings that do nothing on the console, or would take the game off the screen or out of the
 /// package: BIOS paths, logging, network play, the memory a UWP app cannot map, renderers, VR.
 inline bool Hidden(std::string_view key) {
-    constexpr std::array<std::string_view, 26> exact{
+    constexpr std::array<std::string_view, 24> exact{
         "swanstation_BIOS_PathNTSCJ", "swanstation_BIOS_PathNTSCU", "swanstation_BIOS_PathPAL", "swanstation_Logging_LogLevel",
         "swanstation_CPU_FastmemMode", "swanstation_CPU_FastmemRewrite", "swanstation_GPU_Renderer", "swanstation_Display_ShowOSDMessages",
         "swanstation_GPU_UseSoftwareRendererForReadbacks", "swanstation_GPU_UseThread",
         "ppsspp_enable_upnp", "ppsspp_upnp_use_original_port", "ppsspp_port_offset",
         "ppsspp_minimum_timeout", "ppsspp_forced_first_connect", "ppsspp_vr_mode", "ppsspp_software_rendering", "ppsspp_backend",
-        "reicast_network_device", "reicast_dcnet", "reicast_dump_textures", "reicast_texture_debug", "reicast_custom_textures",
+        "reicast_dump_textures", "reicast_texture_debug", "reicast_custom_textures",
         "dolphin_renderer", "mesen_hdpacks", "mesen_ramstate"};
     if (std::find(exact.begin(), exact.end(), key) != exact.end()) return true;
     for (const std::string_view prefix : {"melonds_opengl", "melonds_jit", "melonds_screen_layout", "melonds_hybrid", "melonds_screen_gap",
