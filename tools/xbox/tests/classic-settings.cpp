@@ -119,6 +119,8 @@ int main() {
     Check(Classic::ForMediaPath("games/ps1/Crash.cue") == &Classic::Info(Classic::System::PlayStation), "a PlayStation .cue stays one");
     Check(Classic::ForMediaPath("games/Bonk.pce") == &Classic::Info(Classic::System::PcEngine), "a HuCard");
     Check(Classic::ForMediaPath("games/Mario Kart DS.nds") == &Classic::Info(Classic::System::NintendoDs), "a DS game");
+    Check(Classic::ForMediaPath("games/Mario 64.z64") == &Classic::Info(Classic::System::Nintendo64) &&
+          Classic::ForMediaPath("games/Zelda.V64") == &Classic::Info(Classic::System::Nintendo64), "an N64 game, in any byte order");
     // Their BIOS files, by name and size.
     Check(Classic::ForBiosName("mpr-17933.bin") == &Classic::Info(Classic::System::Saturn), "the Saturn's BIOS");
     Check(Classic::ForBiosName("SYSCARD3.PCE") == &Classic::Info(Classic::System::PcEngineCd), "the System Card, in any case");

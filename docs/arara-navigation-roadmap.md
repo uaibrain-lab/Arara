@@ -132,7 +132,7 @@ Tudo abaixo está no ramo central, compilado e testado pela CI (última execuç�
 
 - [x] Formato da hora com Automático, seguindo o console, além de 12 h e 24 h (26/12; quem tinha escolhido 24 h continua em 24 h). O teste da página de Sistema passou a rodar na CI.
 - [x] Os dois itens abertos de P1 acima: componentes do ramo de conquistas e o editor de nome repetido em Geral.
-- [ ] N64 com um porte próprio (sem OpenGL).
+- [x] N64 com um porte próprio (sem OpenGL), 27/12: ParaLLEl-N64 com imagem pelo angrylion (CPU) e o interpretador, compilado para UWP pela CI. Falta medir a velocidade no console; se for pouca, o próximo passo é o recompilador x64 do núcleo.
 - [x] Mais filtros de imagem além do CRT (26/12): TV antiga (linhas e bordas de tubo curvo) e Tela de portátil (grade de LCD). Sem teste no Xbox.
 - [ ] Jogo em rede onde o núcleo já suporta.
 - [ ] Clássicos e PS1: travamento ao salvar e sair, e a rodada de testes no Xbox.

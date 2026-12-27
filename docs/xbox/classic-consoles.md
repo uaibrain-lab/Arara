@@ -52,6 +52,10 @@ Genesis Plus GX, PicoDrive e Snes9x proíbem uso comercial e não podem ser junt
   tubo curvo; a tela de portátil desenha pixels nítidos com a grade fina entre eles, uma célula para cada
   pixel do console (a tela dupla do DS conta como 256x384). Tudo no Direct2D do apresentador, sem shader
   (`classic_picture.h`).
+- **Nintendo 64** (27/12): ParaLLEl-N64 sem OpenGL. O angrylion desenha a imagem na CPU e o interpretador
+  com cache roda o jogo (`.z64`, `.n64`, `.v64`). Os renderizadores e o RSP que pedem OpenGL ou Vulkan ficam
+  escondidos nas opções. A velocidade ainda precisa ser medida no Series S; o recompilador x64 do núcleo é o
+  próximo passo se faltar.
 - **Controles:** Configurações > Controles abre os botões de cada console (GameCube e Wii à parte), os mesmos
   de Emuladores.
 - **Perfil:** o tempo de jogo dos clássicos entra nas estatísticas e na retrospectiva do perfil.

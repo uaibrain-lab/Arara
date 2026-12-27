@@ -43,6 +43,7 @@ inline std::string_view Repository(Classic::System system, bool wii = false) {
     case System::PcEngineCd: return "NEC_-_PC_Engine_CD_-_TurboGrafx-CD";
     case System::Saturn: return "Sega_-_Saturn";
     case System::NintendoDs: return "Nintendo_-_Nintendo_DS";
+    case System::Nintendo64: return "Nintendo_-_Nintendo_64";
     }
     return {};
 }

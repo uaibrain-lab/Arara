@@ -122,6 +122,14 @@ inline constexpr std::array Entries{
     Entry{"reicast_region", Group::System, L"Region", L"Região", L"Región", {}, {}, {}},
     Entry{"reicast_language", Group::System, L"Language", L"Idioma", L"Idioma", {}, {}, {}},
     Entry{"reicast_gdrom_fast_loading", Group::System, L"Faster disc loading", L"Leitura de disco mais rápida", L"Lectura de disco más rápida", {}, {}, {}},
+    // Nintendo 64 (ParaLLEl-N64, angrylion on the CPU and the interpreter, its defaults in this build).
+    Entry{"parallel-n64-cpucore", Group::System, L"CPU", L"Processador", L"Procesador",
+          L"The cached interpreter is the faster one here", L"O interpretador com cache é o mais rápido aqui",
+          L"El intérprete con caché es el más rápido aquí"},
+    Entry{"parallel-n64-pak1", Group::Controls, L"Controller pak", L"Acessório do controle", L"Accesorio del mando",
+          L"Memory for saves, or vibration", L"Memória para saves, ou vibração", L"Memoria para guardar, o vibración"},
+    Entry{"parallel-n64-angrylion-overscan", Group::Picture, L"Show the edges (overscan)", L"Mostrar as bordas (overscan)",
+          L"Mostrar los bordes (overscan)", {}, {}, {}},
     // GameCube and Wii (Dolphin).
     Entry{"dolphin_efb_scale", Group::Picture, L"Internal resolution", L"Resolução interna", L"Resolución interna",
           L"Higher is sharper and slower", L"Mais alto fica mais nítido e pesa mais", L"Más alto es más nítido y más lento"},
@@ -168,6 +176,9 @@ inline bool Hidden(std::string_view key) {
     if (std::find(exact.begin(), exact.end(), key) != exact.end()) return true;
     for (const std::string_view prefix : {"melonds_opengl", "melonds_jit", "melonds_screen_layout", "melonds_hybrid", "melonds_screen_gap",
                                           "ppsspp_change_mac_address", "ppsspp_pro_ad_hoc_server_address", "reicast_hdr_",
+                                          // N64: the renderers and the RSP need OpenGL or Vulkan, which this build has not.
+                                          "parallel-n64-gfxplugin", "parallel-n64-rspplugin", "parallel-n64-parallel-rdp",
+                                          "parallel-n64-mouse",
                                           "swanstation_Controller3", "swanstation_Controller4", "swanstation_Controller5",
                                           "swanstation_Controller6", "swanstation_Controller7", "swanstation_Controller8"})
         if (key.starts_with(prefix)) return true;

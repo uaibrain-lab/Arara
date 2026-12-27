@@ -7,11 +7,13 @@
 # UWP app may not load.
 #
 #   tools/xbox/build-classic-cores.ps1 -WorkDir C:\work\classic -OutDir classic-out [-Only mesen[,melonds]]
+#       [-List <another list of the same columns>]
 param(
     [Parameter(Mandatory = $true)] [string] $WorkDir,
     [Parameter(Mandatory = $true)] [string] $OutDir,
     [string] $Only = '',
-    [string] $Generator = ''
+    [string] $Generator = '',
+    [string] $List = 'tools\xbox\classic-cores.txt'
 )
 $ErrorActionPreference = 'Stop'
 $repo = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
@@ -39,7 +41,7 @@ $exports = 'retro_api_version', 'retro_init', 'retro_deinit', 'retro_get_system_
 
 $built = @()
 $failed = @()
-foreach ($line in Get-Content (Join-Path $repo 'tools\xbox\classic-cores.txt')) {
+foreach ($line in Get-Content (Join-Path $repo $List)) {
     if ($line -match '^\s*(#|$)') { continue }
     $name, $url, $revision, $method, $licence = $line -split '\s+'
     if ($Only -and ($Only -split ',' | ForEach-Object { $_.Trim() }) -notcontains $name) { continue }
@@ -119,6 +121,26 @@ foreach ($line in Get-Content (Join-Path $repo 'tools\xbox\classic-cores.txt')) 
             New-Item -ItemType Directory -Force $build | Out-Null
             Copy-Item (Join-Path $source "libretro\$target.dll") $build -Force
         }
+        'msvc2017-make' { # A libretro Makefile with a UWP build for Visual Studio 2017 (ParaLLEl-N64), run
+            # with MSYS2's make: given the runner's Visual Studio as its install root, it finds that one's
+            # compiler, libraries and Windows SDK. Where each keeps its Makefile and what it needs said:
+            # - parallel_n64: picture by angrylion (software) and the interpreter, as its UWP build has it.
+            $make = @{
+                parallel_n64 = @{ dir = '.'; vars = '' }
+            }[$name]
+            if (!$make) { throw "$name : no Makefile settings for msvc2017-make" }
+            $msys = 'C:\msys64\usr\bin'
+            if (!(Test-Path "$msys\make.exe")) { & "$msys\pacman.exe" -S --noconfirm --needed make | Out-Host }
+            $target = "${name}_libretro"
+            $env:MSYSTEM = 'MSYS'
+            $env:CHERE_INVOKING = '1'
+            $unix = (& "$msys\cygpath.exe" -u $source).Trim()
+            $vsUnix = (& "$msys\cygpath.exe" -u $vs).Trim()
+            & "$msys\bash.exe" -lc "cd '$unix/$($make.dir)' && make platform=windows_msvc2017_uwp_x64 'VsInstallRoot=$vsUnix' $($make.vars) -j4 -k"
+            if ($LASTEXITCODE) { throw "$name : make failed" }
+            New-Item -ItemType Directory -Force $build | Out-Null
+            Copy-Item (Join-Path $source "$($make.dir)\$target.dll") $build -Force
+        }
         default { throw "$name : unknown method $method" }
     }
     if ($LASTEXITCODE) { throw "$name : configure failed" }
@@ -157,7 +179,10 @@ foreach ($line in Get-Content (Join-Path $repo 'tools\xbox\classic-cores.txt')) 
         New-Item -ItemType Directory -Force (Split-Path $to) | Out-Null
         Copy-Item -Recurse (Join-Path $source $assets[0]) $to
     }
-    $licenceFile = Get-ChildItem $source -File | Where-Object { $_.Name -match '^(LICEN[CS]E|COPYING)(\.(txt|md))?$' } | Select-Object -First 1
+    # ParaLLEl-N64 has no licence at its root; mupen64plus' is its core's.
+    $licencePath = @{ parallel_n64 = 'mupen64plus-core\LICENSES' }[$name]
+    $licenceFile = if ($licencePath) { Get-Item (Join-Path $source $licencePath) }
+                   else { Get-ChildItem $source -File | Where-Object { $_.Name -match '^(LICEN[CS]E|COPYING)(\.(txt|md))?$' } | Select-Object -First 1 }
     if (!$licenceFile) { throw "$name : no licence file" }
     Copy-Item $licenceFile.FullName (Join-Path $OutDir "$target.LICENSE.txt") -Force
     $built += [ordered]@{
@@ -172,6 +197,7 @@ foreach ($line in Get-Content (Join-Path $repo 'tools\xbox\classic-cores.txt')) 
         $failed += $name
     }
 }
+if (!$built -and !$failed -and $Only) { Write-Host "classic: nothing in $List matches -Only $Only"; return }
 if (!$built) { throw 'No core was built' }
 [ordered]@{ cores = $built } | ConvertTo-Json -Depth 4 | Set-Content -Encoding utf8 (Join-Path $OutDir 'Classic-Cores.json')
 if ($failed) { throw "Cores that did not build: $($failed -join ', ')" }

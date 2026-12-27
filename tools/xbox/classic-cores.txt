@@ -14,3 +14,4 @@ dolphin https://github.com/libretro/dolphin e322f66d9cca0396cdfa540878f6bac3beb0
 mednafen_pce_fast https://github.com/libretro/beetle-pce-fast-libretro 2e08e70fdb558ad865b738d48ffab5b03c4716e7 recipe GPL-2.0-only
 mednafen_saturn https://github.com/libretro/beetle-saturn-libretro 0094b49fc0c01acb6d6636506559ed6c7378ae1f recipe GPL-2.0-only
 melonds https://github.com/libretro/melonds 4081e8358e66f1ea11879560be6b813dfeaab75a recipe GPL-3.0-only
+parallel_n64 https://github.com/libretro/parallel-n64 58b5b5b498708d393583dfdd9d858eb3bce3b9aa msvc2017-make GPL-2.0-or-later

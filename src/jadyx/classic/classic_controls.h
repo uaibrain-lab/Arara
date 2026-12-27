@@ -54,7 +54,8 @@ inline XboxButton Bound(const ButtonMap& map, std::size_t row) { return Bound(co
 
 /// Consoles that play with the triggers (L2/R2, or the GameCube's and Dreamcast's analog L and R).
 inline bool UsesTriggers(System system) {
-    return system == System::PlayStation || system == System::GameCube || system == System::Dreamcast || system == System::Saturn;
+    return system == System::PlayStation || system == System::GameCube || system == System::Dreamcast || system == System::Saturn ||
+           system == System::Nintendo64;
 }
 /// Going back in time keeps a few seconds of the game in memory: only consoles whose moment is small.
 inline bool RewindSupported(System system) {
@@ -101,6 +102,10 @@ inline std::array<std::wstring_view, MappedButtons.size()> ButtonNames(System sy
     // melonDS: the right stick moves the stylus and R3 touches; L3 closes the lid.
     if (system == System::NintendoDs)
         return {L"B", L"A", L"Y", L"X", L"L", L"R", L"L2", L"R2", L"Lid", L"Touch", L"Start", L"Select"};
+    // ParaLLEl-N64's RetroPad: A and B on the face, the C buttons on the rest of it and on the right
+    // stick, Z and R on the triggers, L on Select.
+    if (system == System::Nintendo64)
+        return {L"A", L"C-Down", L"B", L"C-Up", L"C-Left", L"C-Right", L"Z", L"R", L"L3", L"R3", L"Start", L"L"};
     return {L"B", L"A", L"Y", L"X", L"L", L"R", L"L2", L"R2", L"L3", L"R3", L"Start", L"Select"};
 }
 

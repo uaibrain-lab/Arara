@@ -19,7 +19,7 @@ namespace Jadyx::Classic {
 
 enum class System : std::uint8_t {
     Nes, Snes, MegaDrive, MasterSystem, GameGear, GameBoy, GameBoyColor, GameBoyAdvance, PlayStation, Dreamcast, Psp, GameCube,
-    PcEngine, PcEngineCd, Saturn, NintendoDs
+    PcEngine, PcEngineCd, Saturn, NintendoDs, Nintendo64
 };
 
 /// A file the console's core needs before any game starts (a BIOS), looked for in the system folder.
@@ -94,6 +94,10 @@ inline constexpr std::array Systems{
     // Both screens, one above the other: a picture as tall as it is wide times one and a half.
     SystemInfo{System::NintendoDs, "nds", L"Nintendo DS", L"Nintendo DS", {".nds"},
                L"melonds_libretro.dll", "melonDS", 2.0f / 3.0f, true, {}},
+    // ParaLLEl-N64 without OpenGL: angrylion draws the picture on the CPU, the interpreter runs the game.
+    // Cartridges in each of their byte orders (.z64 big-endian, .v64 byte-swapped, .n64 little-endian).
+    SystemInfo{System::Nintendo64, "n64", L"Nintendo 64", L"Nintendo 64", {".z64", ".n64", ".v64"},
+               L"parallel_n64_libretro.dll", "ParaLLEl-N64", 4.0f / 3.0f, false, {}},
 };
 
 inline std::string Lower(std::string_view text) {

@@ -39,6 +39,7 @@ unsigned RaConsole(System system, bool wii) {
     case System::PcEngineCd: return RC_CONSOLE_PC_ENGINE_CD;
     case System::Saturn: return RC_CONSOLE_SATURN;
     case System::NintendoDs: return RC_CONSOLE_NINTENDO_DS;
+    case System::Nintendo64: return RC_CONSOLE_NINTENDO_64;
     }
     return 0;
 }
