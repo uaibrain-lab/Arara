@@ -277,6 +277,26 @@ static void DiscGames(const fs::path& root) {
         CHECK(ClassicDiscFolder(games, "ps1/Game/Game.cue")); // What the Portal sends, it can delete.
     }
     {
+        // Two discs sent without an .m3u: one is made, in the order of the discs, and the game is one entry.
+        CHECK(MakeDiscPlaylist({"G (Disc 10).cue", "G (Disc 2).cue", "G (Disc 2).bin", "G (Disc 1).cue"}) ==
+              "G (Disc 1).cue\nG (Disc 2).cue\nG (Disc 10).cue\n");
+        CHECK(MakeDiscPlaylist({"G.cue", "G.bin"}).empty() && MakeDiscPlaylist({"a.cue", "b.cue", "G.m3u"}).empty());
+        const Content two{{"ps1/Duo/Duo (Disc 1).cue", "FILE \"Duo (Disc 1).bin\" BINARY\n"}, {"ps1/Duo/Duo (Disc 1).bin", "one"},
+                          {"ps1/Duo/Duo (Disc 2).cue", "FILE \"Duo (Disc 2).bin\" BINARY\n"}, {"ps1/Duo/Duo (Disc 2).bin", "two"}};
+        DumpUpload upload{games};
+        upload.SetAvailable(true);
+        files = List(two);
+        CHECK(upload.Create(files, false).status == 201);
+        SendAll(upload, two, 4096);
+        CHECK(upload.Finalize().empty());
+        CHECK(Read(games / "ps1/Duo/Duo.m3u") == "Duo (Disc 1).cue\nDuo (Disc 2).cue\n");
+        const auto scan = ScanGameLibrary(games);
+        CHECK(std::count_if(scan.entries.begin(), scan.entries.end(), [](const auto& e) {
+                  return e.relative_path.parent_path() == "ps1/Duo"; }) == 1);
+        CHECK(ClassicDiscFolder(games, "ps1/Duo/Duo.m3u") && RemoveClassicRom(games, "ps1/Duo/Duo.m3u").empty() &&
+              !fs::exists(games / "ps1/Duo"));
+    }
+    {
         // Two discs as CHDs in an .m3u, with a LibCrypt subchannel: one game in the library, deleted whole.
         const Content chds{{"ps1/Epic/Epic.m3u", "Epic (Disc 1).chd\nEpic (Disc 2).chd\n"}, {"ps1/Epic/Epic (Disc 1).chd", "one"},
                            {"ps1/Epic/Epic (Disc 2).chd", "two"}, {"ps1/Epic/Epic (Disc 1).sbi", "sbi"}};

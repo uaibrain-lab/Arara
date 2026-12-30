@@ -612,10 +612,20 @@ std::string DumpUpload::Finalize() {
             if (error.empty() && !DiscSetWhole(data, impl->files)) error = "dump_disc";
             if (error.empty()) {
                 const auto folder = impl->DiscFolder();
+                // Several discs and no .m3u: one is made, so that the library shows one game.
+                std::vector<std::string> names;
+                std::string console, game, name;
+                for (const auto& file : impl->files)
+                    if (DiscParts(file.path, console, game, name)) names.push_back(name);
+                if (const auto playlist = MakeDiscPlaylist(names); !playlist.empty()) {
+                    std::ofstream out{data / folder / Native(game + ".m3u"), std::ios::binary | std::ios::trunc};
+                    out << playlist;
+                    if (!out.flush()) error = "disk";
+                }
                 target = impl->Games() / folder;
                 fs::create_directories(target.parent_path(), ec);
-                if (fs::exists(target, ec)) error = "dump_exists";
-                else if (!MoveFolder(data / folder, target)) error = "disk";
+                if (error.empty() && fs::exists(target, ec)) error = "dump_exists";
+                else if (error.empty() && !MoveFolder(data / folder, target)) error = "disk";
             }
             std::lock_guard lock{impl->mutex};
             impl->error = error;

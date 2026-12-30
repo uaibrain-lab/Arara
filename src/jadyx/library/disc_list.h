@@ -86,4 +86,46 @@ inline std::vector<std::string> DiscListNames(std::string_view list_name, std::s
     return wanted;
 }
 
+/// The .m3u for a game sent on several discs without one, so that it is one game whose discs are
+/// changed from its menu: the discs' own lists (.cue, .ccd, .gdi) among `names`, in the order of their
+/// names, with "Disc 2" before "Disc 10". Empty when there is an .m3u already or fewer than two discs.
+inline std::string MakeDiscPlaylist(std::vector<std::string> names) {
+    std::vector<std::string> discs;
+    for (auto& name : names) {
+        const auto lower = DiscLower(name);
+        const auto ext = DiscExtension(lower);
+        if (ext == ".m3u") return {};
+        if (ext == ".cue" || ext == ".ccd" || ext == ".gdi") discs.push_back(std::move(name));
+    }
+    if (discs.size() < 2) return {};
+    const auto natural = [](const std::string& a, const std::string& b) {
+        const auto x = DiscLower(a), y = DiscLower(b);
+        std::size_t i = 0, j = 0;
+        while (i < x.size() && j < y.size()) {
+            const bool dx = x[i] >= '0' && x[i] <= '9', dy = y[j] >= '0' && y[j] <= '9';
+            if (dx && dy) {
+                auto ei = i, ej = j;
+                while (ei < x.size() && x[ei] >= '0' && x[ei] <= '9') ++ei;
+                while (ej < y.size() && y[ej] >= '0' && y[ej] <= '9') ++ej;
+                auto a_digits = std::string_view{x}.substr(i, ei - i), b_digits = std::string_view{y}.substr(j, ej - j);
+                while (a_digits.size() > 1 && a_digits.front() == '0') a_digits.remove_prefix(1);
+                while (b_digits.size() > 1 && b_digits.front() == '0') b_digits.remove_prefix(1);
+                if (a_digits.size() != b_digits.size()) return a_digits.size() < b_digits.size();
+                if (a_digits != b_digits) return a_digits < b_digits;
+                i = ei;
+                j = ej;
+            } else {
+                if (x[i] != y[j]) return x[i] < y[j];
+                ++i;
+                ++j;
+            }
+        }
+        return x.size() - i < y.size() - j || (x.size() - i == y.size() - j && a < b);
+    };
+    std::sort(discs.begin(), discs.end(), natural);
+    std::string text;
+    for (const auto& disc : discs) text += disc + "\n";
+    return text;
+}
+
 } // namespace Jadyx
