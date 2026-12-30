@@ -1,0 +1,36 @@
+# Arara
+
+> Arara is a free, open source emulation hub for Xbox Series X|S in Developer Mode: Nintendo Switch, PlayStation 2, Xbox 360, God of War III and classic consoles in one library.
+
+Arara brings several emulators together in one Xbox app: one library for every system, the same menus everywhere, a web portal to send games from a phone or computer, and a player profile with achievements and play time.
+Each emulator is the work of its own project (Eden, XBSX2, Xenia Canary, SpartanPort and the libretro cores). Arara adapts them to the Xbox and adds the shared library, the portal, the profile and the interface.
+
+## Systems
+- Nintendo Switch (Eden, through Jadyx's Direct3D 12 Xbox port): Playable foundation; compatibility varies by game. Updates, DLC, mods and cheats in the app.
+- PlayStation 2 (XBSX2, the Xbox version of PCSX2): Games run on the console, with memory cards and per-game settings.
+- Xbox 360 (Xenia Canary): Integrated, with title updates and DLC; gameplay inside Arara not yet confirmed on console.
+- God of War III Remastered (SpartanPort (gow3_xbox)): Runs on the console from your own copy, also from a USB drive.
+- Classic consoles (libretro cores loaded by Arara): NES, SNES, Mega Drive, Master System, Game Gear, Game Boy, Game Boy Color, Game Boy Advance, PlayStation, Dreamcast, PSP, GameCube, Wii, PC Engine and CD, Sega Saturn, Nintendo DS and Nintendo 64. PlayStation runs on an Xbox Series S; the others are not yet tested on console.
+
+## Features
+- One library: covers, favorites, search, one platform at a time or a section for each, and box art found by the file's name.
+- Arara Portal: a page on your phone or computer, on the same network, to send games, updates, saves, BIOS files and covers.
+- Built for a TV: controller-first menus, text sized for a TV, and a three-step first-use assistant.
+- Classic extras: save states with pictures, rewind, fast-forward, cheats, CRT and LCD pictures, up to four players and disc swapping.
+- RetroAchievements: with your own free account, softcore or hardcore, shown over the game and kept in your profile.
+- Network play: PSP ad hoc and online, Dreamcast online through DCNet, GameCube with the Broadband Adapter or XLink Kai.
+- Games on a USB drive: play without filling the console's storage, with a copy of the saves on the drive.
+- Three languages: Portuguese (Brazil), English and Spanish, following the console by default.
+
+## Links
+- [Source code](https://github.com/uaibrain-lab/Arara/tree/feature/universal-hub)
+- [Releases](https://github.com/uaibrain-lab/Arara/releases)
+- [Roadmap](https://github.com/uaibrain-lab/Arara/blob/feature/universal-hub/docs/arara-navigation-roadmap.md)
+- [Page in Portuguese](https://uaibrain-lab.github.io/Arara/pt-br/)
+
+## Questions
+- Is Arara free? Yes. Arara is open source under the GPL-3.0 license, and so is its code on GitHub.
+- Does it come with games, BIOS files or keys? No. You use your own legally obtained games and the files each system needs.
+- Does it need a modded console? No. It runs in the Xbox's official Developer Mode, which needs a Microsoft developer account.
+- Which consoles does it run on? Xbox Series X and Xbox Series S. Most testing so far is on a Series S.
+- Is Arara made by Microsoft, Nintendo or Sony? No. It is an independent project, not affiliated with or endorsed by any of them.

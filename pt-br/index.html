@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Arara para Xbox: Switch, PS2, Xbox 360 e consoles clássicos no Xbox Series X|S (Dev Mode)</title>
+<meta name="description" content="Arara é um hub de emulação gratuito e de código aberto para Xbox Series X|S no Modo Desenvolvedor: Nintendo Switch, PlayStation 2, Xbox 360, God of War III e consoles clássicos numa biblioteca só.">
+<link rel="canonical" href="https://uaibrain-lab.github.io/Arara/pt-br/">
+<link rel="alternate" hreflang="en" href="https://uaibrain-lab.github.io/Arara/">
+<link rel="alternate" hreflang="pt-BR" href="https://uaibrain-lab.github.io/Arara/pt-br/">
+<link rel="alternate" hreflang="x-default" href="https://uaibrain-lab.github.io/Arara/">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Arara para Xbox: Switch, PS2, Xbox 360 e consoles clássicos no Xbox Series X|S (Dev Mode)">
+<meta property="og:description" content="Arara é um hub de emulação gratuito e de código aberto para Xbox Series X|S no Modo Desenvolvedor: Nintendo Switch, PlayStation 2, Xbox 360, God of War III e consoles clássicos numa biblioteca só.">
+<meta property="og:url" content="https://uaibrain-lab.github.io/Arara/pt-br/">
+<meta property="og:image" content="https://uaibrain-lab.github.io/Arara/assets/arara-card.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="../assets/arara-card.png">
+<style>
+:root{--bg:#0d1411;--panel:#16211c;--line:#26372f;--text:#eef4f0;--muted:#a8bbb1;--accent:#3ddc84;--accent2:#ffb02e}
+*{box-sizing:border-box}html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--text);font:17px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+a{color:var(--accent)}a:focus-visible,.button:focus-visible{outline:3px solid var(--accent2);outline-offset:3px}
+header,main,footer{max-width:1040px;margin:0 auto;padding:0 20px}
+nav{display:flex;justify-content:space-between;align-items:center;padding:16px 0}
+nav strong{font-size:20px;letter-spacing:.5px}
+.hero{text-align:center;padding:12px 0 8px}.hero img{width:100%;max-width:860px;height:auto;border-radius:14px;border:1px solid var(--line)}
+h1{font-size:clamp(30px,5vw,46px);line-height:1.15;margin:22px 0 6px}
+.tagline{font-size:22px;color:var(--accent2);margin:0}.lead{color:var(--muted);max-width:720px;margin:10px auto 22px}
+.buttons{display:flex;flex-wrap:wrap;gap:12px;justify-content:center}
+.button{display:inline-block;padding:12px 20px;border-radius:10px;text-decoration:none;font-weight:600;border:1px solid var(--line);color:var(--text);background:var(--panel)}
+.button.primary{background:var(--accent);color:#06210f;border-color:var(--accent)}
+.status{margin:26px auto 0;max-width:760px;padding:12px 16px;border-left:4px solid var(--accent2);background:var(--panel);border-radius:8px;color:var(--muted);font-size:15px}
+section{padding:26px 0;border-bottom:1px solid var(--line)}h2{font-size:28px;margin:0 0 14px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px}
+.card h3{margin:0 0 4px;font-size:18px}.card .engine{color:var(--accent);font-size:14px;margin:0 0 6px}.card p{margin:0;color:var(--muted);font-size:15px}
+.shots{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px}
+figure{margin:0}figure img{width:100%;height:auto;border-radius:10px;border:1px solid var(--line)}
+figcaption,.note{color:var(--muted);font-size:14px}
+ol li{margin:6px 0}details{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 16px;margin:10px 0}
+summary{cursor:pointer;font-weight:600}details p{margin:8px 0 0;color:var(--muted)}
+footer{padding:24px 20px 40px;color:var(--muted);font-size:14px}
+</style>
+<script type="application/ld+json">[{"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "Arara", "alternateName": ["Arara for Xbox", "Arara Xbox emulator"], "url": "https://uaibrain-lab.github.io/Arara/pt-br/", "description": "Arara é um hub de emulação gratuito e de código aberto para Xbox Series X|S no Modo Desenvolvedor: Nintendo Switch, PlayStation 2, Xbox 360, God of War III e consoles clássicos numa biblioteca só.", "applicationCategory": "GameApplication", "operatingSystem": "Xbox Series X|S (Developer Mode)", "softwareVersion": "0.5.0.2", "license": "https://www.gnu.org/licenses/gpl-3.0.html", "codeRepository": "https://github.com/uaibrain-lab/Arara", "downloadUrl": "https://github.com/uaibrain-lab/Arara/releases", "image": "https://uaibrain-lab.github.io/Arara/assets/arara-card.png", "isAccessibleForFree": true, "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}, "inLanguage": ["pt-BR", "en", "es"], "dateModified": "2026-12-30"}, {"@context": "https://schema.org", "@type": "FAQPage", "mainEntity": [{"@type": "Question", "name": "O Arara é gratuito?", "acceptedAnswer": {"@type": "Answer", "text": "Sim. O Arara é de código aberto, sob a licença GPL-3.0, com o código no GitHub."}}, {"@type": "Question", "name": "Vem com jogos, BIOS ou chaves?", "acceptedAnswer": {"@type": "Answer", "text": "Não. Você usa seus próprios jogos, obtidos de forma legal, e os arquivos que cada sistema pede."}}, {"@type": "Question", "name": "Precisa de console desbloqueado?", "acceptedAnswer": {"@type": "Answer", "text": "Não. Ele roda no Modo Desenvolvedor oficial do Xbox, que pede uma conta de desenvolvedor da Microsoft."}}, {"@type": "Question", "name": "Em quais consoles ele roda?", "acceptedAnswer": {"@type": "Answer", "text": "Xbox Series X e Xbox Series S. Os testes até agora foram feitos num Series S."}}, {"@type": "Question", "name": "O Arara é da Microsoft, da Nintendo ou da Sony?", "acceptedAnswer": {"@type": "Answer", "text": "Não. É um projeto independente, sem ligação com nenhuma delas e sem o apoio delas."}}]}]</script>
+</head>
+<body>
+<header><nav><strong>Arara</strong><a href="../" hreflang="en">English</a></nav>
+<div class="hero">
+<img src="../assets/arara-card.png" alt="Arara: uma biblioteca, vários sistemas, para Xbox Series X|S no Modo Desenvolvedor" width="1280" height="720">
+<h1>Arara para Xbox</h1>
+<p class="tagline">Uma biblioteca. Vários sistemas.</p>
+<p class="lead">Um hub de jogos e emulação gratuito e de código aberto para Xbox Series X e Series S no Modo Desenvolvedor, feito para controle e TV.</p>
+<div class="buttons"><a class="button primary" href="https://github.com/uaibrain-lab/Arara/releases/latest">Baixar a versão mais recente</a><a class="button" href="https://github.com/uaibrain-lab/Arara/tree/feature/universal-hub">Código no GitHub</a><a class="button" href="https://github.com/uaibrain-lab/Arara/blob/feature/universal-hub/docs/arara-navigation-roadmap.md">Roadmap</a></div>
+<p class="status">Versões de teste: o Arara 0.5.0.2 é o pacote mais recente, feito para testar num Xbox Series S. O suporte e o desempenho ainda variam por emulador e por jogo.</p>
+</div></header>
+<main>
+<section id="about"><h2>O que é o Arara</h2><p>O Arara junta vários emuladores num app só para o Xbox: uma biblioteca para todos os sistemas, os mesmos menus em todos, um portal na web para mandar jogos pelo celular ou computador e um perfil com conquistas e tempo de jogo.</p>
+<p>Cada emulador é trabalho do seu próprio projeto (Eden, XBSX2, Xenia Canary, SpartanPort e os núcleos libretro). O Arara adapta todos ao Xbox e acrescenta a biblioteca, o portal, o perfil e a interface.</p></section>
+<section id="systems"><h2>Sistemas</h2><div class="grid"><div class="card"><h3>Nintendo Switch</h3><p class="engine">Eden, pelo porte Direct3D 12 do Jadyx para Xbox</p><p>Base jogável; a compatibilidade varia por jogo. Atualizações, DLC, mods e cheats no app.</p></div>
+<div class="card"><h3>PlayStation 2</h3><p class="engine">XBSX2, a versão para Xbox do PCSX2</p><p>Os jogos rodam no console, com cartões de memória e ajustes por jogo.</p></div>
+<div class="card"><h3>Xbox 360</h3><p class="engine">Xenia Canary</p><p>Integrado, com atualizações e DLC; jogar dentro do Arara ainda não foi confirmado no console.</p></div>
+<div class="card"><h3>God of War III Remastered</h3><p class="engine">SpartanPort (gow3_xbox)</p><p>Roda no console a partir da sua própria cópia, também de um pendrive.</p></div>
+<div class="card"><h3>Consoles clássicos</h3><p class="engine">núcleos libretro carregados pelo Arara</p><p>NES, SNES, Mega Drive, Master System, Game Gear, Game Boy, Game Boy Color, Game Boy Advance, PlayStation, Dreamcast, PSP, GameCube, Wii, PC Engine e CD, Sega Saturn, Nintendo DS e Nintendo 64. O PlayStation roda num Xbox Series S; os outros ainda não foram testados no console.</p></div></div></section>
+<section id="features"><h2>O que vem junto</h2><div class="grid"><div class="card"><h3>Uma biblioteca</h3><p>capas, favoritos, busca, uma plataforma por vez ou uma seção para cada, e capas encontradas pelo nome do arquivo.</p></div>
+<div class="card"><h3>Portal Arara</h3><p>uma página no celular ou no computador, na mesma rede, para mandar jogos, atualizações, saves, BIOS e capas.</p></div>
+<div class="card"><h3>Feito para TV</h3><p>menus pensados para o controle, texto no tamanho da TV e um assistente de primeiro uso em três passos.</p></div>
+<div class="card"><h3>Extras nos clássicos</h3><p>save states com imagem, voltar no tempo, acelerar, cheats, imagens de CRT e LCD, até quatro jogadores e troca de disco.</p></div>
+<div class="card"><h3>RetroAchievements</h3><p>com a sua própria conta gratuita, softcore ou hardcore, mostradas sobre o jogo e guardadas no perfil.</p></div>
+<div class="card"><h3>Jogo em rede</h3><p>PSP ad hoc e online, Dreamcast online pelo DCNet, GameCube com o adaptador de rede ou XLink Kai.</p></div>
+<div class="card"><h3>Jogos no pendrive</h3><p>jogue sem encher o armazenamento do console, com uma cópia dos saves no próprio pendrive.</p></div>
+<div class="card"><h3>Três idiomas</h3><p>português (Brasil), inglês e espanhol, seguindo o console por padrão.</p></div></div></section>
+<section id="look"><h2>Por dentro</h2><div class="shots"><figure><img src="../assets/platforms.png" alt="Todas as plataformas do Arara, com o emulador e a situação de cada uma" width="1280" height="640" loading="lazy"></figure>
+<figure><img src="../assets/settings-emulators.png" alt="Configurações, Emuladores: todos os emuladores e consoles clássicos" width="1280" height="720" loading="lazy"></figure>
+<figure><img src="../assets/settings-playstation.png" alt="A página de um console clássico: botões, BIOS e opções do emulador" width="1280" height="720" loading="lazy"></figure>
+<figure><img src="../assets/settings-playstation-buttons.png" alt="Os botões de um console clássico: qual botão do Xbox faz cada um" width="1280" height="720" loading="lazy"></figure></div><p class="note">Ilustrações desenhadas a partir do código da interface, não fotos de um console.</p></section>
+<section id="start"><h2>Como começar</h2><ol><li>Ative o Modo Desenvolvedor num Xbox Series X ou Series S e abra o Dev Home.</li>
+<li>Baixe um pacote assinado do Arara na página de versões (Releases).</li>
+<li>Num computador na mesma rede, abra o Xbox Device Portal no endereço que o Dev Home mostra e instale o pacote com as dependências.</li>
+<li>No Dev Home, marque o tipo do app como Game e abra o Arara.</li>
+<li>Adicione seus próprios jogos, obtidos de forma legal, e a BIOS, o firmware ou as chaves que cada sistema pede, pelo Portal Arara ou por um pendrive.</li></ol></section>
+<section id="faq"><h2>Perguntas</h2><details><summary>O Arara é gratuito?</summary><p>Sim. O Arara é de código aberto, sob a licença GPL-3.0, com o código no GitHub.</p></details>
+<details><summary>Vem com jogos, BIOS ou chaves?</summary><p>Não. Você usa seus próprios jogos, obtidos de forma legal, e os arquivos que cada sistema pede.</p></details>
+<details><summary>Precisa de console desbloqueado?</summary><p>Não. Ele roda no Modo Desenvolvedor oficial do Xbox, que pede uma conta de desenvolvedor da Microsoft.</p></details>
+<details><summary>Em quais consoles ele roda?</summary><p>Xbox Series X e Xbox Series S. Os testes até agora foram feitos num Series S.</p></details>
+<details><summary>O Arara é da Microsoft, da Nintendo ou da Sony?</summary><p>Não. É um projeto independente, sem ligação com nenhuma delas e sem o apoio delas.</p></details></section>
+</main>
+<footer><p>A emulação é trabalho dos projetos em que o Arara se apoia: veja os <a href="https://github.com/uaibrain-lab/Arara/tree/feature/universal-hub#credits-and-original-projects">créditos completos</a> no GitHub.</p><p>Xbox, Nintendo Switch, PlayStation e os outros nomes desta página são marcas dos seus donos. O Arara não tem ligação com eles nem o apoio deles.</p><p>Atualizado em 2026-12-30 · <a href="https://github.com/uaibrain-lab/Arara">github.com/uaibrain-lab/Arara</a> · GPL-3.0</p></footer>
+</body>
+</html>
