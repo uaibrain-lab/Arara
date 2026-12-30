@@ -15,6 +15,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 </p>
 
 <p align="center">
+  <a href="https://uaibrain-lab.github.io/Arara/">Website</a> ·
   <a href="https://github.com/uaibrain-lab/Arara/tree/feature/universal-hub">Source code</a> ·
   <a href="https://github.com/uaibrain-lab/Arara/releases">Releases</a> ·
   <a href="https://github.com/uaibrain-lab/Arara/actions">Development builds</a> ·
