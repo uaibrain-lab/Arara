@@ -7,6 +7,7 @@
 #include <fstream>
 #include <iostream>
 #include "jadyx/classic/classic_core.h"
+#include "jadyx/classic/classic_netplay_options.h"
 #include "jadyx/classic/libretro.h"
 #include "jadyx/classic/classic_systems.h"
 #include "jadyx/classic/classic_audio.h"
@@ -414,6 +415,25 @@ int main(int argc, char** argv) {
         auto core = Core::Open(std::move(library), std::move(setup), error);
         CHECK(core && core->Options()[0].values.size() == 1 && core->Options()[0].value == "red" &&
               core->Options()[0].default_value == "red");
+    }
+    {
+        // Arara's own network play setting, after the core's, in the player's language, with its value kept.
+        std::string error;
+        auto library = OpenLibrary(fake, error);
+        CHECK(library);
+        CoreSetup setup;
+        setup.system_dir = root / "system";
+        setup.save_dir = root / "saves";
+        setup.options = {{"arara_netplay", "join"}};
+        setup.extra_options = Jadyx::Classic::Netplay::Definitions("pt");
+        auto core = Core::Open(std::move(library), std::move(setup), error);
+        CHECK(core);
+        const auto& options = core->Options();
+        const auto net = std::find_if(options.begin(), options.end(), [](const auto& o) { return o.key == "arara_netplay"; });
+        CHECK(net != options.end() && net == options.end() - 1 && net->value == "join" && net->default_value == "disabled");
+        CHECK(net->values.size() == 3 && net->values[1].second == "Hospedar (jogador 1)");
+        CHECK(core->OptionValues().at("arara_netplay") == "join");
+        CHECK(Jadyx::Classic::Netplay::Offered(Jadyx::Classic::System::Nes) && !Jadyx::Classic::Netplay::Offered(Jadyx::Classic::System::Psp));
     }
     {
         // A second session in the same process, its battery save put back and the option kept.

@@ -210,6 +210,9 @@ std::unique_ptr<Core> Core::Open(std::unique_ptr<Library> core_library, CoreSetu
     a.set_environment(&Callbacks::Environment);
     a.init();
     core->initialized = true;
+    // Arara's own settings go after the core's, with the values chosen before.
+    if (core->setup.extra_options)
+        core->Environment(RETRO_ENVIRONMENT_SET_CORE_OPTIONS, const_cast<retro_core_option_definition*>(core->setup.extra_options));
     a.set_video_refresh(&Callbacks::Video);
     a.set_audio_sample(&Callbacks::Sample);
     a.set_audio_sample_batch(&Callbacks::Batch);

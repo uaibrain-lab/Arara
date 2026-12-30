@@ -108,6 +108,8 @@ struct CoreSetup {
     std::map<std::string, std::string> start_values;
     /// Values of a setting the console cannot use (a driver it cannot have), left out of its list.
     std::map<std::string, std::vector<std::string>> hidden_values;
+    /// Arara's own settings, listed with the core's (null-terminated; network play), or null.
+    const retro_core_option_definition* extra_options{};
     std::function<void(int level, const std::string&)> log; ///< 0 debug ... 3 error.
     HardwareRender* hardware{}; ///< Null: software pictures only.
 };

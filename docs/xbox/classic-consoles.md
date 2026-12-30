@@ -86,6 +86,15 @@ Genesis Plus GX, PicoDrive e Snes9x proíbem uso comercial e não podem ser junt
   software (lendo a imagem de volta e abrindo a thread dele) só para fechar o jogo logo depois. No UWP ele
   agora fecha o sistema direto no Direct3D 11. É o passo pesado que vinha antes do travamento em "Salvar e
   sair"; sem teste no Xbox ainda, e o vigia de 20 s por passo continua valendo.
+- **Jogo em rede entre dois consoles** (30/12): nos clássicos que não têm rede própria (todos menos PSP,
+  Dreamcast e GameCube), a opção do Arara `arara_netplay` no grupo Jogo em rede: Desligado, Hospedar (jogador 1)
+  ou Entrar (jogador 2). Os dois consoles abrem o mesmo jogo na mesma rede; quem entra procura o anfitrião sozinho
+  (UDP 55435, broadcast) e o anfitrião manda o estado dele, então os dois começam do mesmo momento. Cada lado manda
+  os botões do quadro 3 à frente e o jogo só anda quando os dois chegaram (lockstep, `classic_netplay.h`); a cada
+  300 quadros os dois comparam o checksum do estado, e se diferir o anfitrião manda o estado de novo. O jogo recusa
+  quem tem outra cópia, outra versão do emulador ou outras opções do emulador. Voltar no tempo e acelerar ficam
+  desligados, e o hardcore do RetroAchievements deixa o jogo em rede de fora. Teste: `classic-netplay.cpp` (perda,
+  repetição e troca de ordem dos pacotes, ressincronia, recusas, sockets). Sem teste no Xbox.
 - **Jogo em rede** (27/12): o grupo Jogo em rede das opções mostra o ad hoc do PPSSPP (ligar, servidor
   público ou endereço IP, ser o servidor, canal). O endereço IP vai dígito por dígito, como o PPSSPP pede.
   O MAC de cada console o próprio PPSSPP sorteia. No Dreamcast, o Flycast vem com ENABLE_MODEM: o grupo

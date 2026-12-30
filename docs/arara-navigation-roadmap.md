@@ -140,6 +140,8 @@ Tudo abaixo está no ramo central, compilado e testado pela CI (última execuç�
 - [x] Discos em vários arquivos pelo Portal (27/12): a pasta com o .cue, .gdi ou .m3u e as faixas, em Jogos em pasta, para PlayStation, Saturn, PC Engine CD e Dreamcast; o Portal também apaga um disco que tem a pasta só para ele. Sem teste no Xbox.
 - [x] Jogos de vários discos como uma entrada só (30/12): a biblioteca esconde os discos que o .m3u cita, o Portal escreve o .m3u quando ele não vem e aceita .chd no .m3u e o .sbi do LibCrypt. Sem teste no Xbox.
 - [x] Jogo em rede, parte 3 (27/12): GameCube com o adaptador de rede embutido do Dolphin ou o XLink Kai, no grupo Jogo em rede. Sem teste no Xbox.
+- [x] Jogo em rede, parte 4 (30/12): dois Xbox na mesma rede jogando juntos os clássicos sem rede própria (NES, SNES, Mega Drive, Master System, Game Gear, Game Boy, GBA, PlayStation, PC Engine, Saturn, DS, N64), com Hospedar ou Entrar no grupo Jogo em rede. Sem teste no Xbox.
+- [x] PS2 em rede (30/12): o adaptador de rede do PS2 (Sistema > Rede) agora liga de fato, pelo modo Sockets do XBSX2, para os jogos com servidor da comunidade. Sem teste no Xbox.
 - [x] Voltar no tempo no Nintendo DS (27/12): os momentos guardados só com o que mudou entre eles; LT por padrão. Sem teste no Xbox.
 - [ ] Clássicos e PS1: travamento ao salvar e sair, e a rodada de testes no Xbox. 27/12: a saída do SwanStation não troca mais de renderizador antes de fechar (o passo pesado antes do travamento); falta confirmar no console.
 - Fora do plano: saves na nuvem (decisão do usuário).

@@ -1673,6 +1673,22 @@ enum class Text : std::uint16_t {
     UiWorking2,
     UiXMapAllInputs,
     UiYourGamesAndSavesStayOn,
+    UiNetplayWaiting,
+    UiNetplayWaitingDetail,
+    UiNetplaySearching,
+    UiNetplaySearchingDetail,
+    UiNetplayStarting,
+    UiNetplayConnected,
+    UiNetplayYouArePlayer,
+    UiNetplayResync,
+    UiNetplayEnded,
+    UiNetplayOtherGame,
+    UiNetplayOtherOptions,
+    UiNetplayOtherVersion,
+    UiNetplayBusy,
+    UiNetplayLost,
+    UiNetplayLeft,
+    UiNetplayNoNetwork,
     Count
 };
 inline constexpr std::size_t TextCount = static_cast<std::size_t>(Text::Count);

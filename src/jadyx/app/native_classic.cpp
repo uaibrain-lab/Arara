@@ -9,6 +9,7 @@
 #include <chrono>
 #include <condition_variable>
 #include <cmath>
+#include <cstdio>
 #include <cstring>
 #include <deque>
 #include <map>
@@ -16,6 +17,7 @@
 #include <future>
 #include <mutex>
 #include <optional>
+#include <random>
 #include <string>
 #include <thread>
 #include <tuple>
@@ -49,6 +51,9 @@
 #include "jadyx/classic/classic_controls.h"
 #include "jadyx/classic/classic_rewind.h"
 #include "jadyx/classic/classic_menu.h"
+#include "jadyx/classic/classic_netplay.h"
+#include "jadyx/classic/classic_netplay_options.h"
+#include "jadyx/classic/classic_netplay_socket.h"
 #include "jadyx/classic/classic_picture.h"
 #include "jadyx/classic/classic_settings.h"
 #include "jadyx/classic/classic_states.h"
@@ -1071,6 +1076,8 @@ int RunNativeClassic(const winrt::Windows::UI::Core::CoreWindow& window, const B
     setup.start_values = Classic::Guide::StartValues();
     setup.hidden_values = Classic::Guide::HiddenValues();
     for (const auto& [key, value] : settings.options) setup.options[key] = value;
+    // Network play, Arara's own setting, with the core's settings of the consoles that can play it.
+    if (Classic::Netplay::Offered(info->system)) setup.extra_options = Classic::Netplay::Definitions(setup.language);
     setup.log = [core = std::string{info->core_name}](int level, const std::string& text) {
         if (level >= 2) WriteDiag("Classic (" + core + "): " + text);
     };
@@ -1090,6 +1097,15 @@ int RunNativeClassic(const winrt::Windows::UI::Core::CoreWindow& window, const B
     auto core = Classic::Core::Open(std::move(library), std::move(setup), error);
     if (!core) { WriteDiag("Classic: " + error); return NativeClassicUnavailable; }
     WriteDiag("Classic: " + core->CoreName() + " " + core->CoreVersion() + " for " + std::string{info->id});
+    // The game as network play tells it to the other console: its size and the checksum of its start.
+    std::string net_game;
+    {
+        const auto start = bytes ? std::vector<std::uint8_t>(bytes->begin(), bytes->begin() + static_cast<std::ptrdiff_t>(std::min<std::size_t>(bytes->size(), 1u << 20)))
+                                 : ReadAppFileStart(file, 1u << 20);
+        char text[32];
+        std::snprintf(text, sizeof text, "%zu %08x", bytes ? bytes->size() : start.size(), static_cast<unsigned>(Classic::Netplay::Crc32(start)));
+        net_game = text;
+    }
     if (core->NeedsPath()) bytes.reset();
     else if (!bytes) { WriteDiag("Classic: the game file could not be read"); return 16; }
     // RetroAchievements recognizes the game by its file: the player's account, when they signed in,
@@ -1215,6 +1231,106 @@ int RunNativeClassic(const winrt::Windows::UI::Core::CoreWindow& window, const B
         const auto cheats_file = game_folder / L"cheats.cht";
         if (const auto text = ReadWholeFile(cheats_file)) model.cheats = Classic::ParseCheats(*text);
         if (!model.cheats.empty() && !hardcore && !core->SetCheats(model.cheats)) WriteDiag("Classic: this emulator takes no cheats");
+        // Network play with a second console (classic_netplay.h), when the player chose Host or Join: the
+        // game waits until both are in, from the host's moment, then each frame waits for both pads.
+        struct Net {
+            Classic::Netplay::Socket socket;
+            Classic::Netplay::Session session;
+            Classic::Netplay::Session::Phase shown{Classic::Netplay::Session::Phase::Connecting};
+        };
+        std::optional<Net> net;
+        const auto show = [&](std::wstring title, std::wstring detail) {
+            Presenter::Toast t{std::move(title), std::move(detail), {}};
+            t.serial = ++toast_serial;
+            toasts.clear(); // The newest word on the network play is the one that counts.
+            toast.reset();
+            toasts.push_back(std::move(t));
+        };
+        {
+            const auto values = core->OptionValues();
+            const auto chosen = values.find(std::string{Classic::Netplay::OptionKey});
+            const auto mode = chosen == values.end() ? Classic::Netplay::Mode::Off : Classic::Netplay::ModeOf(chosen->second);
+            if (mode != Classic::Netplay::Mode::Off && hardcore) WriteDiag("Classic: network play is left off in hardcore");
+            else if (mode != Classic::Netplay::Mode::Off) {
+                const bool hosting = mode == Classic::Netplay::Mode::Host;
+                auto socket = hosting ? Classic::Netplay::Socket::Listen() : Classic::Netplay::Socket::Find();
+                if (!socket) {
+                    WriteDiag("Classic: network play could not open its socket");
+                    show(I18n::TrC(I18n::Text::UiNetplayEnded), I18n::TrC(I18n::Text::UiNetplayNoNetwork));
+                } else {
+                    const Classic::Netplay::Identity id{core->CoreName() + " " + core->CoreVersion(), net_game, Classic::Netplay::OptionsHash(values)};
+                    const auto nonce = static_cast<std::uint32_t>(std::random_device{}()) | 1u;
+                    net.emplace(Net{std::move(*socket), Classic::Netplay::Session{hosting ? Classic::Netplay::Role::Host : Classic::Netplay::Role::Guest, id, nonce}});
+                    WriteDiag(std::string{"Classic: network play, "} + (hosting ? "hosting" : "joining") + ", game " + net_game);
+                    if (hosting) show(I18n::TrC(I18n::Text::UiNetplayWaiting), I18n::TrC(I18n::Text::UiNetplayWaitingDetail));
+                    else show(I18n::TrC(I18n::Text::UiNetplaySearching), I18n::TrC(I18n::Text::UiNetplaySearchingDetail));
+                    model.rewind = false; // Each side's own moment in time would split the game in two.
+                }
+            }
+        }
+        // Packets in and out, the state the host gives and the guest loads, and a word when that changes.
+        // Every turn of the loop, also with the menu open or the console at its home, or the other side
+        // would take the silence for a lost connection.
+        const auto pump = [&] {
+            if (!net) return;
+            using Phase = Classic::Netplay::Session::Phase;
+            auto& session = net->session;
+            const auto at = Clock::now();
+            for (int i = 0; i < 4096; ++i) {
+                auto packet = net->socket.Receive();
+                if (!packet) break;
+                if (!packet->empty()) session.Receive(*packet, at);
+            }
+            if (session.NeedsState()) {
+                // The host's own game goes on from the very state it sends, as the guest's does.
+                if (auto state = core->SaveState()) {
+                    session.ProvideState(*state);
+                    core->LoadState(*state);
+                    WriteDiag("Classic: network play, sending the state (" + std::to_string(state->size()) + " bytes) at frame " + std::to_string(session.Frame()));
+                } else {
+                    WriteDiag("Classic: network play, this game gives no state now");
+                    session.Leave();
+                }
+            }
+            if (auto state = session.TakeStateToLoad()) {
+                if (!core->LoadState(*state)) { WriteDiag("Classic: network play, the host's state could not be loaded"); session.Leave(); }
+                else WriteDiag("Classic: network play, the host's state is loaded at frame " + std::to_string(session.Frame()));
+            }
+            for (const auto& packet : session.Poll(at)) net->socket.Send(packet);
+            const auto phase = session.GetPhase();
+            if (phase != net->shown) {
+                if (phase == Phase::Transferring && net->shown == Phase::Playing) {
+                    WriteDiag("Classic: network play, the two games went apart; the host sends its state again");
+                    show(I18n::TrC(I18n::Text::UiNetplayResync), {});
+                } else if (phase == Phase::Transferring) show(I18n::TrC(I18n::Text::UiNetplayStarting), {});
+                else if (phase == Phase::Playing && net->shown == Phase::Transferring && session.Resyncs() == 0 && session.Frame() < 600) {
+                    show(I18n::TrC(I18n::Text::UiNetplayConnected),
+                         I18n::Format(I18n::Text::UiNetplayYouArePlayer, {std::to_wstring(session.LocalPlayer() + 1)}));
+                } else if (phase == Phase::Failed) {
+                    using F = Classic::Netplay::Failure;
+                    const auto why = session.GetFailure();
+                    const auto text = why == F::OtherGame ? I18n::Text::UiNetplayOtherGame : why == F::OtherOptions ? I18n::Text::UiNetplayOtherOptions
+                                    : why == F::OtherCore || why == F::OtherVersion ? I18n::Text::UiNetplayOtherVersion : why == F::Busy ? I18n::Text::UiNetplayBusy
+                                    : why == F::Lost ? I18n::Text::UiNetplayLost : I18n::Text::UiNetplayLeft;
+                    WriteDiag("Classic: network play ended (" + std::to_string(static_cast<int>(why)) + ")");
+                    show(I18n::TrC(I18n::Text::UiNetplayEnded), I18n::TrC(text));
+                }
+                net->shown = phase;
+            }
+            // While the other console is not there yet, the word stays on the screen.
+            if (phase == Phase::Connecting && !toast && toasts.empty()) {
+                if (session.GetRole() == Classic::Netplay::Role::Host) show(I18n::TrC(I18n::Text::UiNetplayWaiting), I18n::TrC(I18n::Text::UiNetplayWaitingDetail));
+                else show(I18n::TrC(I18n::Text::UiNetplaySearching), I18n::TrC(I18n::Text::UiNetplaySearchingDetail));
+            }
+            // Ended: the game goes on alone, with the player's own pads.
+            if (phase == Phase::Failed) net.reset();
+        };
+        const auto leave_net = [&] {
+            if (!net) return;
+            net->session.Leave();
+            for (const auto& packet : net->session.Poll(Clock::now())) net->socket.Send(packet);
+            net.reset();
+        };
         // Faster: each press the next speed, then normal again. Rewind: held, back in time.
         unsigned speed = 1;
         Rewind history;
@@ -1464,6 +1580,7 @@ int RunNativeClassic(const winrt::Windows::UI::Core::CoreWindow& window, const B
         while (!leave) {
             watchdog.Beat("playing", PlayLimit);
             dispatcher.ProcessEvents(CoreProcessEventsOption::ProcessAllIfPresent);
+            pump();
             if (closed) {
                 // The console closes the app: keep the moment, as Quick Resume would. A restart now
                 // would open the app the player just closed.
@@ -1623,7 +1740,30 @@ int RunNativeClassic(const winrt::Windows::UI::Core::CoreWindow& window, const B
                     frames = std::clamp(frames, 0, 3);
                 }
                 const bool rewind_on = model.rewind && buttons.rewind != Classic::XboxButton::None;
-                if (rewinding && rewind_on) {
+                if (net) {
+                    // The first pad here plays this console's player; the game runs a frame once the other
+                    // console's buttons for it have come, one more when this side is behind.
+                    speed = 1;
+                    auto& session = net->session;
+                    if (session.GetPhase() == Classic::Netplay::Session::Phase::Playing) {
+                        if (session.RemoteLead() > 2) ++frames;
+                        for (int i = 0; i < frames; ++i) {
+                            session.SetLocalInput(players[0]);
+                            const auto inputs = session.Inputs();
+                            if (!inputs) break;
+                            core->SetPlayers(2);
+                            for (unsigned p = 0; p < players.size(); ++p)
+                                core->SetPad(p, p < 2 ? (*inputs)[p] : Classic::PadState{});
+                            core->RunFrame();
+                            if (ra) ra->Frame();
+                            session.FrameDone([&] {
+                                const auto state = core->SaveState();
+                                return state ? Classic::Netplay::Crc32(*state) : 0u;
+                            });
+                        }
+                    }
+                    for (const auto& packet : session.Poll(Clock::now())) net->socket.Send(packet);
+                } else if (rewinding && rewind_on) {
                     // Back a moment every few screens (about three times as fast as it was played), with
                     // its picture and no sound; at the oldest, the game waits there.
                     if (++rewind_tick % 3 == 0 && history.Back(*core)) core->RunFrame();
@@ -1674,12 +1814,13 @@ int RunNativeClassic(const winrt::Windows::UI::Core::CoreWindow& window, const B
                         if (toasts.size() < 6) toasts.push_back(std::move(*shown));
                     }
                 }
-                if (toast && now >= toast_until) toast.reset();
-                if (!toast && !toasts.empty() && !menu_open) {
-                    toast = std::move(toasts.front());
-                    toasts.pop_front();
-                    toast_until = now + std::chrono::seconds(5);
-                }
+            }
+            // The notices one after the other, five seconds each: RetroAchievements' and network play's.
+            if (toast && now >= toast_until) toast.reset();
+            if (!toast && !toasts.empty() && !menu_open) {
+                toast = std::move(toasts.front());
+                toasts.pop_front();
+                toast_until = now + std::chrono::seconds(5);
             }
             const bool changed = std::exchange(menu_dirty, false);
             if (!presenter.Present(core->LastFrame(), aspect, model.picture, menu_open ? &menu_image : nullptr, changed,
@@ -1693,6 +1834,7 @@ int RunNativeClassic(const winrt::Windows::UI::Core::CoreWindow& window, const B
             last_present = presented;
             if (interval > 0.004 && interval < 0.05) refresh = refresh * 0.95 + interval * 0.05;
         }
+        leave_net(); // The other console is told at once, not after its wait for a lost connection.
         const bool watched = !closed; // Closed by the console: it ends the app itself.
         const auto step = [&](const char* name) { watchdog.Beat(name, watched ? ExitLimit : 0); };
         if (save_on_leave) {
