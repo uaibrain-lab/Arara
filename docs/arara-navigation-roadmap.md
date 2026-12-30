@@ -138,6 +138,7 @@ Tudo abaixo está no ramo central, compilado e testado pela CI (última execuç�
 - [x] Jogo em rede, parte 2 (27/12): Dreamcast online. O Flycast agora é compilado com o modem, o Broadband Adapter e o DCNet (ENABLE_MODEM), e o grupo Jogo em rede escolhe o aparelho e liga o DCNet. Sem teste no Xbox.
 - [x] N64 mais rápido (27/12): o recompilador x64 do núcleo no pacote, como escolha em Sistema > Processador (começa no interpretador até o teste no console).
 - [x] Discos em vários arquivos pelo Portal (27/12): a pasta com o .cue, .gdi ou .m3u e as faixas, em Jogos em pasta, para PlayStation, Saturn, PC Engine CD e Dreamcast; o Portal também apaga um disco que tem a pasta só para ele. Sem teste no Xbox.
+- [x] Jogos de vários discos como uma entrada só (30/12): a biblioteca esconde os discos que o .m3u cita, o Portal escreve o .m3u quando ele não vem e aceita .chd no .m3u e o .sbi do LibCrypt. Sem teste no Xbox.
 - [x] Jogo em rede, parte 3 (27/12): GameCube com o adaptador de rede embutido do Dolphin ou o XLink Kai, no grupo Jogo em rede. Sem teste no Xbox.
 - [x] Voltar no tempo no Nintendo DS (27/12): os momentos guardados só com o que mudou entre eles; LT por padrão. Sem teste no Xbox.
 - [ ] Clássicos e PS1: travamento ao salvar e sair, e a rodada de testes no Xbox. 27/12: a saída do SwanStation não troca mais de renderizador antes de fechar (o passo pesado antes do travamento); falta confirmar no console.
