@@ -276,6 +276,23 @@ static void DiscGames(const fs::path& root) {
               scan.entries[0].relative_path.filename() == "Game.cue");
         CHECK(ClassicDiscFolder(games, "ps1/Game/Game.cue")); // What the Portal sends, it can delete.
     }
+    {
+        // Two discs as CHDs in an .m3u, with a LibCrypt subchannel: one game in the library, deleted whole.
+        const Content chds{{"ps1/Epic/Epic.m3u", "Epic (Disc 1).chd\nEpic (Disc 2).chd\n"}, {"ps1/Epic/Epic (Disc 1).chd", "one"},
+                           {"ps1/Epic/Epic (Disc 2).chd", "two"}, {"ps1/Epic/Epic (Disc 1).sbi", "sbi"}};
+        DumpUpload upload{games};
+        upload.SetAvailable(true);
+        files = List(chds);
+        CHECK(IsDiscSet(files) && upload.Create(files, false).status == 201);
+        SendAll(upload, chds, 4096);
+        CHECK(upload.Finalize().empty());
+        const auto scan = ScanGameLibrary(games);
+        CHECK(std::count_if(scan.entries.begin(), scan.entries.end(), [](const auto& e) {
+                  return e.relative_path.parent_path() == "ps1/Epic"; }) == 1);
+        CHECK(std::any_of(scan.entries.begin(), scan.entries.end(), [](const auto& e) { return e.relative_path == "ps1/Epic/Epic.m3u"; }));
+        CHECK(ClassicDiscFolder(games, "ps1/Epic/Epic.m3u") && RemoveClassicRom(games, "ps1/Epic/Epic.m3u").empty() &&
+              !fs::exists(games / "ps1/Epic"));
+    }
     DumpUpload upload{games};
     upload.SetAvailable(true);
     files = List(content);

@@ -1306,6 +1306,7 @@ async function xbox360Scenario(language){
  const dc=plan(pick('Shenmue/disc.gdi','Shenmue/track01.bin','Shenmue/track02.raw'),'ps1');
  assert.ok(dc.fixed&&[...dc.files.keys()].every(k=>k.startsWith('dreamcast/Shenmue/')));
  assert.throws(()=>plan(pick('a/A.cue','a/A.bin','b/B.cue','b/B.bin'),''),/dump_multiple/);
+ assert.equal(plan(pick('Epic/Epic.m3u','Epic/Epic (Disc 1).chd','Epic/Epic (Disc 2).chd','Epic/Epic (Disc 1).sbi'),'').files.size,4);
  assert.equal([...plan(pick('Bad:Name?/x.cue','Bad:Name?/x.bin'),'').files.keys()][0].split('/')[1],'Bad_Name_');
  // A God of War III dump is still a dump, whatever discs sit beside it.
  assert.ok(!plan(pick('g/sce_sys/param.sfo','g/eboot.bin','g/sce_module/libc.prx'),'').disc);

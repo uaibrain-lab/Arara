@@ -479,6 +479,25 @@ std::vector<StorageBrowserEntry> ContentFolderSources() {
     }
     return result;
 }
+/// The start of a small file of a chosen folder (an .m3u's list of discs); empty when it cannot be read.
+static std::string ReadSmallStorageText(std::string_view path) {
+    try {
+        const auto parsed = ParseStoragePath(path);
+        if (!parsed) return {};
+        const auto slash = parsed->relative.rfind('/');
+        const auto parent = slash == std::string::npos ? "" : parsed->relative.substr(0, slash);
+        const auto name = slash == std::string::npos ? parsed->relative : parsed->relative.substr(slash + 1);
+        const auto file = ResolveFolder(*parsed, parent).GetFileAsync(winrt::to_hstring(name)).get();
+        auto stream = file.OpenReadAsync().get();
+        const auto size = static_cast<unsigned>(std::min<std::uint64_t>(stream.Size(), 64 * 1024));
+        Buffer buffer{size};
+        auto read = stream.ReadAsync(buffer, size, InputStreamOptions::None).get();
+        std::string text{reinterpret_cast<const char*>(read.data()), read.Length()};
+        stream.Close();
+        return text;
+    } catch (...) { return {}; }
+}
+
 LibraryScan ScanExternalGameFolders(std::stop_token stop) {
     EnsureStorageApartment();
     LibraryScan result;
@@ -495,6 +514,7 @@ LibraryScan ScanExternalGameFolders(std::stop_token stop) {
             ScanFolder(folder, token, std::wstring{folder.Name()}, "", 0, visited, result, stop);
         } catch (const winrt::hresult_error& e) { AddError(result, ErrorText(e)); }
         DropPackageParts(result.entries, first); // Per folder: relative paths repeat across them.
+        DropPlaylistDiscs(result.entries, [](const LibraryEntry& e) { return ReadSmallStorageText(e.launch_path); }, first);
         if (result.limited) break;
     }
     return result;

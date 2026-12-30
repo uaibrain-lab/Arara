@@ -67,6 +67,9 @@ Genesis Plus GX, PicoDrive e Snes9x proíbem uso comercial e não podem ser junt
   um .cue, o nome de uma pasta acima diz o console ou o jogador escolhe (PlayStation primeiro). Cada lista é
   lida assim que chega inteira, e um arquivo que ela cita e não veio recusa o envio (`dump_disc`), antes das
   faixas. O envio continua de onde parou, como o do God of War III (`dump_upload.cpp`).
+  Um .m3u pode listar discos em .chd, e o .sbi do LibCrypt (PlayStation europeu) vai junto quando tem o
+  nome de um disco. Na biblioteca, um jogo com .m3u é uma entrada só: os discos que ele cita, na mesma
+  pasta, não aparecem como jogos à parte (`DropPlaylistDiscs`, também no pendrive).
   O Portal também apaga um disco assim, a pasta inteira, quando ela é só dele: as listas e os arquivos que
   elas citam, sem outra pasta dentro (`ClassicDiscFolder`); um .cue que divide a pasta com outros jogos fica.
 - **GameCube em rede** (27/12): o adaptador da porta serial 1 do Dolphin (`dolphin_gc_sp1`) vai para o grupo

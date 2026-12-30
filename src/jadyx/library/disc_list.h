@@ -27,10 +27,18 @@ inline bool IsDiscListName(std::string_view lower) {
     const auto ext = DiscExtension(lower);
     return ext == ".cue" || ext == ".gdi" || ext == ".m3u" || ext == ".ccd";
 }
-/// A file such a list names (lower-case name): a track, an image or a subchannel.
+/// A file such a list names (lower-case name): a track, an image, a subchannel, or a whole disc (.chd)
+/// that an .m3u lists.
 inline bool IsDiscTrackName(std::string_view lower) {
     const auto ext = DiscExtension(lower);
-    return ext == ".bin" || ext == ".img" || ext == ".sub" || ext == ".iso" || ext == ".raw" || ext == ".wav";
+    return ext == ".bin" || ext == ".img" || ext == ".sub" || ext == ".iso" || ext == ".raw" || ext == ".wav" || ext == ".chd";
+}
+/// A file no list names that goes with a disc by sharing its name: a PlayStation disc's LibCrypt
+/// subchannel (.sbi), which SwanStation reads beside the .cue, .bin or .chd of the same name.
+inline bool IsDiscCompanionName(std::string_view lower) { return DiscExtension(lower) == ".sbi"; }
+inline std::string DiscStem(std::string_view name) {
+    const auto dot = name.rfind('.');
+    return DiscLower(dot == std::string_view::npos ? name : name.substr(0, dot));
 }
 
 /// The names `text`, the list called `list_name`, gives, as written. A list that names nothing gives

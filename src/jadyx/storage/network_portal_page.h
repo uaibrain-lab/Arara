@@ -1078,7 +1078,7 @@ function planPackage(entries){
 /// A classic console's disc in several files: the folder with its list (.cue, .gdi, .m3u, .ccd) and the
 /// tracks beside it, sent as "<console>/<game>/<file>". A .gdi is the Dreamcast's; for a .cue the folder's
 /// name may say the console (saturn, pcecd...), else the player picks it (PlayStation first).
-const discList=/\.(cue|gdi|m3u|ccd)$/i,discTrack=/\.(bin|img|sub|iso|raw|wav)$/i;
+const discList=/\.(cue|gdi|m3u|ccd)$/i,discTrack=/\.(bin|img|sub|iso|raw|wav|chd|sbi)$/i;
 function discConsole(folder,chosen){
  const parts=folder.map(p=>p.toLowerCase());
  if(parts.some(p=>['saturn','sega saturn'].includes(p)))return 'saturn';

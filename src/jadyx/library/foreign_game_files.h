@@ -88,8 +88,16 @@ inline bool ClassicDiscFolder(const std::filesystem::path& root, const std::file
     }
     if (ec || files.empty()) return false;
     if (DiscExtension(own_lower) != ".m3u" && lists.size() != 1) return false;
+    // A LibCrypt subchannel goes with the list or the disc of its name.
+    const auto companion_of = [&](const std::string& file) {
+        const auto stem = DiscStem(file);
+        return std::any_of(files.begin(), files.end(), [&](const std::string& other) {
+            return &other != &file && !IsDiscCompanionName(other) && DiscStem(other) == stem;
+        });
+    };
     for (const auto& file : files)
-        if (!IsDiscListName(file) && std::find(named.begin(), named.end(), file) == named.end()) return false;
+        if (!IsDiscListName(file) && std::find(named.begin(), named.end(), file) == named.end() &&
+            !(IsDiscCompanionName(file) && companion_of(file))) return false;
     return true;
 }
 

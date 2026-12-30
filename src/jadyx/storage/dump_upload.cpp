@@ -238,7 +238,7 @@ bool IsDiscSet(const std::vector<DumpFile>& files) {
             if (file.length > DiscListMax) return false;
             list = true;
             gdi = gdi || Extension(lower) == ".gdi";
-        } else if (!DiscTrack(lower)) return false;
+        } else if (!DiscTrack(lower) && !IsDiscCompanionName(lower)) return false;
     }
     if (std::find(DiscConsoles.begin(), DiscConsoles.end(), first_console) == DiscConsoles.end()) return false;
     // A .gdi is the Dreamcast's own list.

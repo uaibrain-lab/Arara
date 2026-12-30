@@ -7,6 +7,7 @@
 #include <cctype>
 #include <cstdint>
 #include <filesystem>
+#include <fstream>
 #include <iterator>
 #include <set>
 #include <stop_token>
@@ -16,6 +17,7 @@
 #include <vector>
 #include <utility>
 #include "jadyx/classic/classic_systems.h"
+#include "jadyx/library/disc_list.h"
 #include "jadyx/library/gow3_dump.h"
 
 namespace Jadyx {
@@ -269,6 +271,26 @@ template <typename Entry> void DropPackageParts(std::vector<Entry>& entries, std
     }), entries.end());
 }
 
+/// A game on several discs listed by an .m3u is that one entry: the discs it names, beside it, are not
+/// listed as games of their own (`read` gives a list's text, from wherever the entries are).
+template <typename Entry, typename Read>
+void DropPlaylistDiscs(std::vector<Entry>& entries, const Read& read, std::size_t first = 0) {
+    std::set<std::pair<std::filesystem::path, std::string>> discs;
+    for (auto i = first; i < entries.size(); ++i) {
+        const auto name = entries[i].relative_path.filename().u8string();
+        const std::string text{name.begin(), name.end()};
+        if (DiscExtension(DiscLower(text)) != ".m3u") continue;
+        for (const auto& disc : DiscListNames(text, read(entries[i])))
+            if (disc != text && disc.find_first_of("/\\") == std::string::npos)
+                discs.insert({entries[i].relative_path.parent_path(), DiscLower(disc)});
+    }
+    if (discs.empty()) return;
+    entries.erase(std::remove_if(entries.begin() + static_cast<std::ptrdiff_t>(first), entries.end(), [&](const Entry& e) {
+        const auto name = e.relative_path.filename().u8string();
+        return discs.contains({e.relative_path.parent_path(), DiscLower(std::string{name.begin(), name.end()})});
+    }), entries.end());
+}
+
 struct LibraryScan {
     std::vector<LibraryEntry> entries;
     std::string error;
@@ -337,6 +359,13 @@ inline LibraryScan ScanGameLibrary(const std::filesystem::path& root,
         result.entries.push_back(std::move(entry));
     }
     DropPackageParts(result.entries);
+    DropPlaylistDiscs(result.entries, [&](const LibraryEntry& entry) {
+        std::ifstream in{root / entry.relative_path, std::ios::binary};
+        std::string text(64 * 1024, '\0'); // A list of discs is a few lines.
+        in.read(text.data(), static_cast<std::streamsize>(text.size()));
+        text.resize(static_cast<std::size_t>(in.gcount()));
+        return text;
+    });
     if (ec) result.error = ec.message();
     std::sort(result.entries.begin(), result.entries.end(), [](const auto& a, const auto& b) {
         return a.relative_path < b.relative_path;
