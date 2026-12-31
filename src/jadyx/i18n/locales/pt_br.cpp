@@ -1662,5 +1662,7 @@ const Catalog PortugueseBrazilCatalog = MakeCatalog({
     {Text::UiNetplayLost, L"A conexão com o outro console caiu"},
     {Text::UiNetplayLeft, L"O outro jogador saiu do jogo"},
     {Text::UiNetplayNoNetwork, L"Não deu para abrir a rede do console para o jogo em rede"},
+    {Text::UiNetplayWaitingRoomDetail, L"O jogador 2 abre o mesmo jogo com Entrar, nesta sala online"},
+    {Text::UiNetplaySearchingRoomDetail, L"O jogador 1 abre o mesmo jogo com Hospedar, nesta sala online"},
 });
 } // namespace Jadyx::I18n

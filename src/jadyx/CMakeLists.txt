@@ -39,6 +39,11 @@ add_executable(jadyx WIN32
     classic/classic_audio.h
     classic/classic_core.cpp
     classic/classic_core.h
+    classic/classic_netplay.h
+    classic/classic_netplay_options.h
+    classic/classic_netplay_room.cpp
+    classic/classic_netplay_room.h
+    classic/classic_netplay_socket.h
     classic/classic_menu.h
     classic/classic_states.h
     classic/classic_systems.h

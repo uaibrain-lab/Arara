@@ -95,6 +95,12 @@ Genesis Plus GX, PicoDrive e Snes9x proíbem uso comercial e não podem ser junt
   quem tem outra cópia, outra versão do emulador ou outras opções do emulador. Voltar no tempo e acelerar ficam
   desligados, e o hardcore do RetroAchievements deixa o jogo em rede de fora. Teste: `classic-netplay.cpp` (perda,
   repetição e troca de ordem dos pacotes, ressincronia, recusas, sockets). Sem teste no Xbox.
+- **Jogo em rede pela internet** (31/12): quando o console está numa sala online (aba Online, as salas de
+  multijogador do Eden, as mesmas do Switch), o jogo em rede vai pela sala (`classic_netplay_room.cpp`): os pacotes
+  viajam como pacotes de proxy UDP da sala, de membro a membro, e ninguém precisa abrir porta no roteador. Quem
+  entra pergunta a todos da sala até o anfitrião responder. O atraso dos botões sai do tempo até a sala (ida e
+  volta e variação, em quadros, mais 2; de 3 a 15), e cada lado usa o seu. Sem sala, continua a rede do console.
+  Sem teste no Xbox.
 - **Jogo em rede** (27/12): o grupo Jogo em rede das opções mostra o ad hoc do PPSSPP (ligar, servidor
   público ou endereço IP, ser o servidor, canal). O endereço IP vai dígito por dígito, como o PPSSPP pede.
   O MAC de cada console o próprio PPSSPP sorteia. No Dreamcast, o Flycast vem com ENABLE_MODEM: o grupo

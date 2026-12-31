@@ -30,7 +30,8 @@ using Bytes = std::vector<std::uint8_t>;
 inline constexpr std::uint16_t Port = 55435;
 inline constexpr std::uint16_t Version = 1;
 inline constexpr std::uint32_t Magic = 0x314E5241; // "ARN1"
-inline constexpr unsigned Delay = 3;               ///< Frames between reading a button and its frame.
+inline constexpr unsigned Delay = 3;               ///< Frames between reading a button and its frame, on one network.
+inline constexpr unsigned MaxDelay = 15;           ///< Through a far room: a quarter of a second at most.
 inline constexpr std::uint32_t CheckEvery = 300;   ///< Frames between two checksums (5 s at 60 fps).
 inline constexpr std::size_t Chunk = 1024;         ///< State bytes in one packet.
 inline constexpr std::size_t Window = 64;          ///< State packets sent ahead of the guest's answer.
@@ -130,7 +131,10 @@ class Session {
 public:
     enum class Phase { Connecting, Transferring, Playing, Failed };
 
-    Session(Role role, Identity identity, std::uint32_t nonce) : role{role}, me{std::move(identity)}, nonce{nonce} {}
+    /// `delay`: frames between reading this side's buttons and the frame they play in; more when the
+    /// packets take longer to reach the other side (each side picks its own).
+    Session(Role role, Identity identity, std::uint32_t nonce, unsigned delay = Delay)
+        : role{role}, me{std::move(identity)}, nonce{nonce}, delay{std::clamp(delay, 1u, MaxDelay)} {}
 
     [[nodiscard]] Role GetRole() const { return role; }
     [[nodiscard]] Phase GetPhase() const { return phase; }
@@ -164,7 +168,7 @@ public:
     /// The buttons this console reads now, for the frame Delay frames ahead. Call once per frame run.
     void SetLocalInput(const PadState& pad) {
         if (phase != Phase::Playing) return;
-        const auto target = frame + Delay;
+        const auto target = frame + delay;
         while (local_next <= target) {
             local[local_next] = local_next == target ? pad : PadState{};
             ++local_next;
@@ -173,15 +177,13 @@ public:
     /// Both players' buttons for Frame(), when the other side's have come: then the frame can run.
     [[nodiscard]] std::optional<std::array<PadState, 2>> Inputs() const {
         if (phase != Phase::Playing) return std::nullopt;
+        // Each side sends its first frames too (no buttons), however many its delay makes.
         const auto mine = local.find(frame);
         const auto theirs = remote.find(frame);
-        PadState none{};
-        const PadState* m = mine != local.end() ? &mine->second : frame < Delay ? &none : nullptr;
-        const PadState* t = theirs != remote.end() ? &theirs->second : frame < Delay ? &none : nullptr;
-        if (!m || !t) return std::nullopt;
+        if (mine == local.end() || theirs == remote.end()) return std::nullopt;
         std::array<PadState, 2> out{};
-        out[LocalPlayer()] = *m;
-        out[1 - LocalPlayer()] = *t;
+        out[LocalPlayer()] = mine->second;
+        out[1 - LocalPlayer()] = theirs->second;
         return out;
     }
     /// The frame ran. When it is time, `checksum` gives the state's checksum to compare.
@@ -417,6 +419,7 @@ private:
     Role role;
     Identity me;
     std::uint32_t nonce{}, peer_nonce{};
+    unsigned delay{Delay};
     Phase phase{Phase::Connecting};
     Failure failure{Failure::None};
     bool started_clock{}, welcome{}, welcomed{}, leaving{}, state_wanted{}, ack_due{};

@@ -25,7 +25,27 @@
 
 namespace Jadyx::Classic::Netplay {
 
-class Socket {
+/// Where a network game's packets go: a socket on the console's network, or the online room the
+/// console is in (classic_netplay_room.h).
+class Transport {
+public:
+    virtual ~Transport() = default;
+    virtual bool Send(const Bytes& packet) = 0;
+    /// The next packet that has come, if any; an empty one is a packet that is not for the game.
+    virtual std::optional<Bytes> Receive() = 0;
+    /// The delay this link wants (Session's): more when its packets take long.
+    [[nodiscard]] virtual unsigned SuggestedDelay() const { return Delay; }
+    /// Through an online room (over the internet), not the console's own network.
+    [[nodiscard]] virtual bool Online() const { return false; }
+};
+
+/// True when the packet starts with network play's magic word.
+inline bool OurPacket(const Bytes& packet) {
+    return packet.size() >= 4 && packet[0] == (Magic & 0xFF) && packet[1] == ((Magic >> 8) & 0xFF) &&
+           packet[2] == ((Magic >> 16) & 0xFF) && packet[3] == (Magic >> 24);
+}
+
+class Socket final : public Transport {
 public:
 #ifdef _WIN32
     using Handle = SOCKET;
@@ -78,15 +98,15 @@ public:
         }
         return *this;
     }
-    ~Socket() { Close(); }
+    ~Socket() override { Close(); }
 
-    bool Send(const Bytes& packet) {
+    bool Send(const Bytes& packet) override {
         if (!has_peer) return false;
         return ::sendto(handle, reinterpret_cast<const char*>(packet.data()), static_cast<int>(packet.size()), 0,
                         reinterpret_cast<const sockaddr*>(&peer), sizeof peer) == static_cast<int>(packet.size());
     }
     /// The next packet that has come, if any.
-    std::optional<Bytes> Receive() {
+    std::optional<Bytes> Receive() override {
         std::array<std::uint8_t, 2048> buffer{};
         sockaddr_in from{};
 #ifdef _WIN32
@@ -98,8 +118,7 @@ public:
                                   reinterpret_cast<sockaddr*>(&from), &length);
         if (n <= 0) return std::nullopt;
         Bytes packet(buffer.begin(), buffer.begin() + n);
-        const bool ours = packet.size() >= 4 && packet[0] == (Magic & 0xFF) && packet[1] == ((Magic >> 8) & 0xFF) &&
-                          packet[2] == ((Magic >> 16) & 0xFF) && packet[3] == (Magic >> 24);
+        const bool ours = OurPacket(packet);
         // The first console that answers the search is the host; from then on, only it is heard.
         if (finding && ours && from.sin_port == peer.sin_port) { peer = from; finding = false; return packet; }
         if (fixed_peer && (finding || from.sin_addr.s_addr != peer.sin_addr.s_addr || from.sin_port != peer.sin_port)) return Bytes{};

@@ -154,9 +154,9 @@ inline constexpr std::array Entries{
           L"Integrado entra en internet; XLink juega en red local con XLink Kai en un ordenador"},
     // Arara's network play for two consoles (classic_netplay.h): the game kept in step, frame by frame.
     Entry{"arara_netplay", Group::Network, L"Network play (two consoles)", L"Jogo em rede (dois consoles)", L"Juego en red (dos consolas)",
-          L"Same game on both, Host on one and Join on the other, same network",
-          L"O mesmo jogo nos dois, Hospedar em um e Entrar no outro, na mesma rede",
-          L"El mismo juego en ambas, Anfitrión en una y Unirse en la otra, misma red"},
+          L"Same game on both, Host on one and Join on the other, in the same online room or network",
+          L"O mesmo jogo nos dois, Hospedar em um e Entrar no outro, na mesma sala online ou rede",
+          L"El mismo juego en ambas, Anfitrión en una y Unirse en la otra, misma sala en línea o red"},
     // Nintendo 64 (ParaLLEl-N64, angrylion on the CPU). The recompiler is the fast one; Arara starts on the
     // cached interpreter until the recompiler is proven on the console, and falls back to it where the
     // recompiler cannot have its code cache.

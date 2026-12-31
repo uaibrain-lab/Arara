@@ -53,6 +53,7 @@
 #include "jadyx/classic/classic_menu.h"
 #include "jadyx/classic/classic_netplay.h"
 #include "jadyx/classic/classic_netplay_options.h"
+#include "jadyx/classic/classic_netplay_room.h"
 #include "jadyx/classic/classic_netplay_socket.h"
 #include "jadyx/classic/classic_picture.h"
 #include "jadyx/classic/classic_settings.h"
@@ -1234,7 +1235,7 @@ int RunNativeClassic(const winrt::Windows::UI::Core::CoreWindow& window, const B
         // Network play with a second console (classic_netplay.h), when the player chose Host or Join: the
         // game waits until both are in, from the host's moment, then each frame waits for both pads.
         struct Net {
-            Classic::Netplay::Socket socket;
+            std::unique_ptr<Classic::Netplay::Transport> socket;
             Classic::Netplay::Session session;
             Classic::Netplay::Session::Phase shown{Classic::Netplay::Session::Phase::Connecting};
         };
@@ -1246,6 +1247,14 @@ int RunNativeClassic(const winrt::Windows::UI::Core::CoreWindow& window, const B
             toast.reset();
             toasts.push_back(std::move(t));
         };
+        // What the side that waits for the other sees: in the online room, or on this network.
+        const auto show_waiting = [&] {
+            const bool hosting = net->session.GetRole() == Classic::Netplay::Role::Host, online = net->socket->Online();
+            if (hosting) show(I18n::TrC(I18n::Text::UiNetplayWaiting),
+                              I18n::TrC(online ? I18n::Text::UiNetplayWaitingRoomDetail : I18n::Text::UiNetplayWaitingDetail));
+            else show(I18n::TrC(I18n::Text::UiNetplaySearching),
+                      I18n::TrC(online ? I18n::Text::UiNetplaySearchingRoomDetail : I18n::Text::UiNetplaySearchingDetail));
+        };
         {
             const auto values = core->OptionValues();
             const auto chosen = values.find(std::string{Classic::Netplay::OptionKey});
@@ -1253,17 +1262,25 @@ int RunNativeClassic(const winrt::Windows::UI::Core::CoreWindow& window, const B
             if (mode != Classic::Netplay::Mode::Off && hardcore) WriteDiag("Classic: network play is left off in hardcore");
             else if (mode != Classic::Netplay::Mode::Off) {
                 const bool hosting = mode == Classic::Netplay::Mode::Host;
-                auto socket = hosting ? Classic::Netplay::Socket::Listen() : Classic::Netplay::Socket::Find();
+                // In an online room (the Online tab, as for the Switch): over the internet through it.
+                // Otherwise the console's own network.
+                std::unique_ptr<Classic::Netplay::Transport> socket = Classic::Netplay::OpenRoomLink(hosting);
+                if (!socket) {
+                    auto local = hosting ? Classic::Netplay::Socket::Listen() : Classic::Netplay::Socket::Find();
+                    if (local) socket = std::make_unique<Classic::Netplay::Socket>(std::move(*local));
+                }
                 if (!socket) {
                     WriteDiag("Classic: network play could not open its socket");
                     show(I18n::TrC(I18n::Text::UiNetplayEnded), I18n::TrC(I18n::Text::UiNetplayNoNetwork));
                 } else {
                     const Classic::Netplay::Identity id{core->CoreName() + " " + core->CoreVersion(), net_game, Classic::Netplay::OptionsHash(values)};
                     const auto nonce = static_cast<std::uint32_t>(std::random_device{}()) | 1u;
-                    net.emplace(Net{std::move(*socket), Classic::Netplay::Session{hosting ? Classic::Netplay::Role::Host : Classic::Netplay::Role::Guest, id, nonce}});
-                    WriteDiag(std::string{"Classic: network play, "} + (hosting ? "hosting" : "joining") + ", game " + net_game);
-                    if (hosting) show(I18n::TrC(I18n::Text::UiNetplayWaiting), I18n::TrC(I18n::Text::UiNetplayWaitingDetail));
-                    else show(I18n::TrC(I18n::Text::UiNetplaySearching), I18n::TrC(I18n::Text::UiNetplaySearchingDetail));
+                    const bool online = socket->Online();
+                    const auto delay = socket->SuggestedDelay();
+                    net.emplace(Net{std::move(socket), Classic::Netplay::Session{hosting ? Classic::Netplay::Role::Host : Classic::Netplay::Role::Guest, id, nonce, delay}});
+                    WriteDiag(std::string{"Classic: network play, "} + (hosting ? "hosting" : "joining") + (online ? " through the online room" : " on this network") +
+                              ", delay " + std::to_string(delay) + " frames, game " + net_game);
+                    show_waiting();
                     model.rewind = false; // Each side's own moment in time would split the game in two.
                 }
             }
@@ -1277,7 +1294,7 @@ int RunNativeClassic(const winrt::Windows::UI::Core::CoreWindow& window, const B
             auto& session = net->session;
             const auto at = Clock::now();
             for (int i = 0; i < 4096; ++i) {
-                auto packet = net->socket.Receive();
+                auto packet = net->socket->Receive();
                 if (!packet) break;
                 if (!packet->empty()) session.Receive(*packet, at);
             }
@@ -1296,7 +1313,7 @@ int RunNativeClassic(const winrt::Windows::UI::Core::CoreWindow& window, const B
                 if (!core->LoadState(*state)) { WriteDiag("Classic: network play, the host's state could not be loaded"); session.Leave(); }
                 else WriteDiag("Classic: network play, the host's state is loaded at frame " + std::to_string(session.Frame()));
             }
-            for (const auto& packet : session.Poll(at)) net->socket.Send(packet);
+            for (const auto& packet : session.Poll(at)) net->socket->Send(packet);
             const auto phase = session.GetPhase();
             if (phase != net->shown) {
                 if (phase == Phase::Transferring && net->shown == Phase::Playing) {
@@ -1318,17 +1335,14 @@ int RunNativeClassic(const winrt::Windows::UI::Core::CoreWindow& window, const B
                 net->shown = phase;
             }
             // While the other console is not there yet, the word stays on the screen.
-            if (phase == Phase::Connecting && !toast && toasts.empty()) {
-                if (session.GetRole() == Classic::Netplay::Role::Host) show(I18n::TrC(I18n::Text::UiNetplayWaiting), I18n::TrC(I18n::Text::UiNetplayWaitingDetail));
-                else show(I18n::TrC(I18n::Text::UiNetplaySearching), I18n::TrC(I18n::Text::UiNetplaySearchingDetail));
-            }
+            if (phase == Phase::Connecting && !toast && toasts.empty()) show_waiting();
             // Ended: the game goes on alone, with the player's own pads.
             if (phase == Phase::Failed) net.reset();
         };
         const auto leave_net = [&] {
             if (!net) return;
             net->session.Leave();
-            for (const auto& packet : net->session.Poll(Clock::now())) net->socket.Send(packet);
+            for (const auto& packet : net->session.Poll(Clock::now())) net->socket->Send(packet);
             net.reset();
         };
         // Faster: each press the next speed, then normal again. Rewind: held, back in time.
@@ -1762,7 +1776,7 @@ int RunNativeClassic(const winrt::Windows::UI::Core::CoreWindow& window, const B
                             });
                         }
                     }
-                    for (const auto& packet : session.Poll(Clock::now())) net->socket.Send(packet);
+                    for (const auto& packet : session.Poll(Clock::now())) net->socket->Send(packet);
                 } else if (rewinding && rewind_on) {
                     // Back a moment every few screens (about three times as fast as it was played), with
                     // its picture and no sound; at the oldest, the game waits there.
