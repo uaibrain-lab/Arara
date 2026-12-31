@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# APPX 0.5.0.3 (Eden, PS2, Xenia, God of War III, profiles and the classic consoles, NES to GameCube/Wii),
-# authorized on 2026-12-22 for one Xbox Developer Mode test. It only packs binaries that earlier runs built and verified; it publishes no
+# APPX 0.5.1.0 (Eden, PS2, Xenia, God of War III, profiles and the classic consoles, NES to Nintendo 64),
+# asked for on 2026-12-31 as the release 0.5.1.0. It only packs binaries that earlier runs built and verified; it publishes no
 # release and deploys nothing. Contains no game, BIOS or key.
 name: Arara signed preview
 on:
@@ -11,16 +11,16 @@ permissions:
   contents: read
   actions: read
 env:
-  HOST_COMMIT: 4dec096c8dd7281bdcbb9b4802865100a1003490
-  HOST_RUN: '51063651909'
-  PS2_COMMIT: 9cb71a3d4b3bc788d445021f5879b4f37f02df0f
-  PS2_RUN: '51063651909'
+  HOST_COMMIT: a220cc84dd12710ba00e0fc7885776f6436bb8d2
+  HOST_RUN: '52952565459'
+  PS2_COMMIT: 9ee8fe267cae3331795f3fd39f8c3ecd13596fb2
+  PS2_RUN: '52952565459'
   GOW3_COMMIT: f50cbdfd3cc802e21f5fbcd1a193a524777034d5
   XENIA_COMMIT: 1dec2705600050205035154bfc190655099cf55d
   # Same identity and publisher as the earlier test packages: it installs over them and keeps the games, saves and folders.
   TEST_NAME: Arara.Test.GoW3.20261216
   TEST_PUBLISHER: CN=AraraGoW3Test20261216
-  TEST_VERSION: 0.5.0.3
+  TEST_VERSION: 0.5.1.0
 jobs:
   preview:
     runs-on: windows-2025
