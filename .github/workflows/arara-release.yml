@@ -1,0 +1,34 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Release 0.5.1.0: the APPX 0.5.1.0 that run 52956660339 packed, as it is, after checking its hashes,
+# put up as a draft release at a220cc84. Builds nothing and deploys nothing; the draft is published
+# by hand once its text is approved.
+name: Arara release 0.5.1.0
+on:
+  push:
+    branches: [release/arara-0.5.1.0]
+    paths: ['.github/workflows/arara-release.yml']
+permissions:
+  contents: write
+  actions: read
+concurrency: { group: arara-release-0.5.1.0, cancel-in-progress: false }
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v5
+        with: { github-token: '${{ github.token }}', run-id: '52956660339', name: Arara-Xbox-x64, path: out }
+      - name: Check and put up the draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TARGET: a220cc84dd12710ba00e0fc7885776f6436bb8d2
+        run: |
+          set -euo pipefail
+          cd out
+          sha256sum -c SHA256SUMS.txt
+          python3 -c "import json;d=json.load(open('BUILD-INFO.json'));assert d['version']=='0.5.1.0' and d['hostCommit']=='a220cc84dd12710ba00e0fc7885776f6436bb8d2',d"
+          if gh release view v0.5.1.0 -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then echo "::error::v0.5.1.0 already exists"; exit 1; fi
+          gh release create v0.5.1.0 -R "$GITHUB_REPOSITORY" --draft --target "$TARGET" --title "Arara 0.5.1.0" \
+            --notes-file ../.github/release-notes/0.5.1.0.md \
+            Arara-x64.appx Microsoft.VCLibs.x64.14.00.appx SHA256SUMS.txt BUILD-INFO.json
+          gh release view v0.5.1.0 -R "$GITHUB_REPOSITORY" --json url,tagName,isDraft,assets -q '.url, .tagName, .isDraft, (.assets[].name)'
